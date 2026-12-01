@@ -96,11 +96,18 @@ driven headless, fresh EXE-vs-native comparisons (`docs/accuracy/oracle.md`).
 | 6 | Timing from the original source: one 36 Hz tick per frame | done |
 | 7 | `.RO` / `ROADS.LZS` writer and LZS encoder; semantic round trip for all editions | done |
 | 8 | Modern editor (document model, undo/redo, map packs, editor view, live GPU preview, playtest from any row) | done |
-| 9 | Verification: state hashing, differential fuzzing, presentation-independence, golden traces, accuracy report | done (55 CTest tests) |
+| 9 | Verification: state hashing, differential fuzzing, presentation-independence, golden traces, accuracy report | done (61 CTest tests) |
 | 9a | Fresh EXE oracle: original SKYROADS.EXE driven headless through PortForge (outside the build); 4 scenarios, 2,565 ticks, 12 fields/tick, 0 mismatches | done ([accuracy/oracle.md](accuracy/oracle.md)) |
 | 9b | Bug found by the harness: DEMO.REC indexed by the last displayed rather than the live position | fixed |
 | 10 | Android ARM64 packaging (debug APK built and run on emulator) | done |
-| 11 | Remaining: coin-op variant, Xmas shareware build, settings-overlay entry for timing, high-resolution HUD, PC-speaker audio, pixel-exact faithful oracle comparison (harness can dump guest frames), oracle scenarios for the non-1993 editions, road-music RNG | planned |
+| 11 | Launcher play on the native `RoadRun` (`ProductRoadDriver`): pause menu, results card, per-road stats ([design/RUNS.md](design/RUNS.md)) | done |
+| 12 | Runs: `.srrun` recording, best and recent runs kept automatically, Save replay, the replay player, road preview playing the best run | done |
+| 13 | Map packs replace campaigns: your own packs of any length, copy roads in, the editor on one pack map, packs played map after map ([design/PACKS.md](design/PACKS.md), [PACK_FORMAT.md](PACK_FORMAT.md)) | done |
+| 14 | Map backgrounds: any installed game's worlds or your own picture, chosen from pictures in the launcher and the editor | done |
+| 15 | Widescreen cockpit: generated side extensions of the original dashboard | done |
+| 16 | Editor 3D editing through the game's own view (F7) | done |
+| 17 | Launcher options menus (right-click, M, gamepad Y), clickable footer buttons | done |
+| 18 | Remaining: ghosts (race your best run), replay browser, the original menus path on `RoadRun`, touch and on-screen keyboard, coin-op variant, Xmas shareware build, PC-speaker audio, pixel-exact faithful oracle comparison, oracle scenarios for the non-1993 editions, road-music RNG | planned |
 
 ## 6. What was deliberately not imported
 

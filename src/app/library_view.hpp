@@ -143,8 +143,6 @@ public:
     void open_game_page();
     // Opens the selected card's page (game or pack) on a road or map.
     void open_page(std::size_t road = 0);
-    // Whether the selected road has a run to watch (shown in the footer).
-    void set_watch_available(bool available) { watch_available_ = available; }
 
 private:
     enum class Page { Grid, Game, Pack };
@@ -198,7 +196,6 @@ private:
     std::vector<std::size_t> marked_or_cursor() const;
 
     Page page_ = Page::Grid;
-    bool watch_available_ = false;
     int road_cursor_ = 0;            // game: 0 = play from intro, 1..30; pack: 1..N
     int hover_road_ = -1;
     int map_scroll_ = 0;             // pack page: first visible list line

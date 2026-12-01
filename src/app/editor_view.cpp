@@ -293,6 +293,12 @@ void EditorView::minimap_scroll(float y) {
     const double ppr = std::min(double(minimap_.h - 2) / double(doc_.rows()), double(2 * s_));
     const double k = std::max(0.0, double(minimap_.y + minimap_.h - 1) - double(y)) / ppr;
     const std::size_t row = std::min(doc_.rows(), std::size_t(k));
+    if (view3d_) {
+        // In 3D the minimap drives the camera.
+        camera_row_ = std::clamp(double(row), -2.0, double(std::max<std::size_t>(1, doc_.rows())));
+        scroll_row_ = row;
+        return;
+    }
     const std::size_t vis = visible_rows();
     scroll_to_row(row > vis / 2 ? row - vis / 2 : 0);
 }
@@ -629,6 +635,13 @@ EditorCommand EditorView::on_pointer_down(const EditorInput& in) {
         minimap_scroll(in.y);
         return {};
     }
+    if (in.button == 2 && view3d_ && view3d_rect_.contains(int(in.x), int(in.y))) {
+        // Middle drag in 3D: pull the road toward you to drive forward.
+        drag_ = Drag::Pan;
+        pan_origin_y_ = in.y;
+        pan_origin_camera_ = camera_row_;
+        return {};
+    }
     CellPos p;
     if (!cell_at(in.x, in.y, p)) return {};
     if (in.button == 2) {
@@ -688,6 +701,14 @@ void EditorView::on_pointer_motion(const EditorInput& in) {
     case Drag::None: return;
     case Drag::Minimap: minimap_scroll(in.y); return;
     case Drag::Pan: {
+        if (view3d_) {
+            // A view's height of drag is about eight rows.
+            const double rows = double(in.y - pan_origin_y_) * 8.0 / double(std::max(1, view3d_rect_.h));
+            camera_row_ = std::clamp(pan_origin_camera_ + rows, -2.0,
+                                     double(std::max<std::size_t>(1, doc_.rows())));
+            scroll_row_ = std::size_t(std::max(0.0, camera_row_));
+            return;
+        }
         const long rows = long(std::lround((in.y - pan_origin_y_) / float(std::max(1, cell_h_))));
         scroll_to_row(std::size_t(std::max(0L, long(pan_origin_row_) + rows)));
         return;
@@ -1235,11 +1256,11 @@ void EditorView::draw_right(UiCanvas& cv, double t) {
     };
 
     // ---- 3D preview slot (the shell paints into preview_rect()).
-    header("3D PREVIEW");
+    header(view3d_ ? "VIEW" : "3D PREVIEW");
     if (view3d_) {
         // The road is in the main area while editing in 3D.
         cv.vertical_gradient(preview_, rgb(0x0a0c2a), rgb(0x1a0b2e));
-        cv.text_clipped(preview_.x + 6 * s, preview_.y + preview_.h / 2 - 4 * s, "In the main view (F7: 2D)",
+        cv.text_clipped(preview_.x + 6 * s, preview_.y + preview_.h / 2 - 4 * s, "Editing in 3D (F7: top-down)",
                         kDim, s, preview_.w - 12 * s);
     } else if (!preview_active_) {
         cv.vertical_gradient(preview_, rgb(0x0a0c2a), rgb(0x1a0b2e));

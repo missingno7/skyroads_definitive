@@ -20,7 +20,7 @@ enum class EditionFamily {
     XmasSpecial,  // SkyRoads Xmas Special (1993)
     Demo,         // shareware / demo releases
     CoinOp,       // coin-operated variant
-    Custom,       // community campaign or modified data
+    Custom,       // modified data (an unknown version)
 };
 
 enum class Compatibility {

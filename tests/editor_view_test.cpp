@@ -223,6 +223,15 @@ int main() {
         wheel.y = cy(e.view3d_rect());
         e.handle(wheel);
         check(e.camera_row() > before + 2.5, "wheel moves forward");
+        // A middle drag down the view drives forward too, even over the sky.
+        {
+            const UiRect r = e.view3d_rect();
+            const double start = e.camera_row();
+            e.handle(EditorInput::pointer(K::PointerDown, cx(r), float(r.y + 4), 2));
+            e.handle(EditorInput::pointer(K::PointerMotion, cx(r), float(r.y + 4 + r.h / 2), 2));
+            e.handle(EditorInput::pointer(K::PointerUp, cx(r), float(r.y + 4 + r.h / 2), 2));
+            check(e.camera_row() > start + 3.0, "middle drag moves along the road in 3D");
+        }
         for (int i = 0; i < 15; ++i) e.handle(EditorInput::key_press(Key::Up));
         check(double(e.cursor().row) <= e.camera_row() + 2.5 + 1e-9 &&
                   double(e.cursor().row) >= e.camera_row() - 1.8 - 1e-9,

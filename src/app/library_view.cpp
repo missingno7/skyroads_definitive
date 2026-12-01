@@ -122,10 +122,21 @@ void LibraryView::layout(int width, int height) {
     grid_ = {gap_ * 2, header + gap_, width - gap_ * 4, std::max(1, height - header - footer - gap_ * 2)};
     const int min_card = 120 * scale_;
     columns_ = std::max(1, (grid_.w + gap_) / (min_card + gap_));
-    card_w_ = (grid_.w - gap_ * (columns_ - 1)) / columns_;
-    thumb_h_ = card_w_ * 3 / 4;  // VGA 4:3 presentation of the 320x200 frame
-    card_h_ = thumb_h_ + 34 * scale_;
-    visible_rows_ = std::max(1, (grid_.h + gap_) / (card_h_ + gap_));
+    auto size_cards = [&]() {
+        card_w_ = (grid_.w - gap_ * (columns_ - 1)) / columns_;
+        thumb_h_ = card_w_ * 3 / 4;  // VGA 4:3 presentation of the 320x200 frame
+        card_h_ = thumb_h_ + 34 * scale_;
+        visible_rows_ = std::max(1, (grid_.h + gap_) / (card_h_ + gap_));
+    };
+    size_cards();
+    // Wide windows: smaller cards rather than a single row, so games and
+    // packs are both in view (cards stay readable).
+    while (visible_rows_ < 2 && columns_ < 8) {
+        const int next_w = (grid_.w - gap_ * columns_) / (columns_ + 1);
+        if (next_w < 96 * scale_) break;
+        ++columns_;
+        size_cards();
+    }
 }
 
 void LibraryView::ensure_visible() {

@@ -102,7 +102,7 @@ buttons; Start (gamepad) opens the settings.
 
 ## Verification
 
-`ctest --test-dir build` runs 60 tests: decoders, gameplay units, per-edition
+`ctest --test-dir build` runs 61 tests: decoders, gameplay units, per-edition
 golden traces, differential fuzzing, presentation independence, editor and
 library tests, and committed oracle traces of the original executable. The
 accuracy status of every subsystem is in
@@ -133,7 +133,8 @@ src/render    faithful indexed renderer and GLES3 enhanced renderer
 src/audio     OPL sequencer, Nuked OPL3, Sound Blaster PCM mixing
 src/editor    road formats, editor document
 src/app       launcher and editor UI (software canvas)
-src/platform  SDL3 shell (window, input, audio, pacing)
+src/platform  SDL3 shell: app_sdl.cpp (main) and shell/ (platform, game
+              session, gameplay adapters, launcher, editor session, previews)
 src/tools     headless and asset tools
 tests/        CTest suite        docs/   design, audits, accuracy
 reference/    fingerprints, reference-only code

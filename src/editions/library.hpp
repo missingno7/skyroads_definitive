@@ -17,7 +17,7 @@
 namespace skyroads {
 
 struct LibraryEntry {
-    std::string id;               // stable: content id (+ campaign hash)
+    std::string id;               // stable: content id, or the pack's id
     std::string title;
     std::string subtitle;         // edition / version / language line
     std::filesystem::path source; // directory or archive

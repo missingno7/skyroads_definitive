@@ -183,7 +183,8 @@ The format and the launcher flow are in [PACK_FORMAT.md](PACK_FORMAT.md) and
 <!-- Layout: top bar | tool panel | road grid + minimap | right panel | status bar -->
 
 - **Top bar:** road name (click to rename; `*` when unsaved), and the
-  UNDO / REDO / PLAY / 3D / SAVE buttons.
+  UNDO / REDO / 3D EDIT (top-down or 3D editing, F7) / PLAY / PREVIEW (the
+  side 3D preview, F6) / SAVE buttons.
 - **Tool panel:**
   - the tools (paint `b`, select `m`, fill `u`, pick `i`, erase `x`);
   - the 6 structures, each drawn with the road's own colours;

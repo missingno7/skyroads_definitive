@@ -233,6 +233,7 @@ private:
     // 3D editing
     bool view3d_ = false;
     double camera_row_ = 0.0;   // the camera's road row (fractional)
+    double pan_origin_camera_ = 0.0;
     bool vga_aspect_ = true;
     UiRect view3d_rect_{};
     // Screen position (canvas pixels) of a world point, false when it is
