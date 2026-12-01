@@ -21,6 +21,16 @@ enum class ProductFrameLimit : uint8_t {
     Fps144 = 3,
     Fps240 = 4,
     Unrestricted = 5,
+    // Appended (not inserted) so existing settings records keep decoding.
+    Fps165 = 6,
+};
+
+// Presentation order for the settings overlay.
+inline constexpr ProductFrameLimit kProductFrameLimitOrder[] = {
+    ProductFrameLimit::Display, ProductFrameLimit::Fps60,
+    ProductFrameLimit::Fps120, ProductFrameLimit::Fps144,
+    ProductFrameLimit::Fps165, ProductFrameLimit::Fps240,
+    ProductFrameLimit::Unrestricted,
 };
 
 inline constexpr double product_frame_limit_hz(
@@ -31,6 +41,7 @@ inline constexpr double product_frame_limit_hz(
     case ProductFrameLimit::Fps60: return 60.0;
     case ProductFrameLimit::Fps120: return 120.0;
     case ProductFrameLimit::Fps144: return 144.0;
+    case ProductFrameLimit::Fps165: return 165.0;
     case ProductFrameLimit::Fps240: return 240.0;
     case ProductFrameLimit::Unrestricted: return 0.0;
     }
@@ -173,7 +184,7 @@ inline ProductRuntimeSettingsLoad load_product_runtime_settings(
     }
     const uint8_t frame_limit = version == 1 ? 0u : bytes[6];
     if (frame_limit >
-        static_cast<uint8_t>(ProductFrameLimit::Unrestricted)) {
+        static_cast<uint8_t>(ProductFrameLimit::Fps165)) {
         result.status = ProductRuntimeSettingsStatus::InvalidFlags;
         return result;
     }

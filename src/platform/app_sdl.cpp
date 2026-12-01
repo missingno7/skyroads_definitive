@@ -2869,6 +2869,9 @@ private:
             case skyroads::ProductFrameLimit::Fps144:
                 frame_limit = "144";
                 break;
+            case skyroads::ProductFrameLimit::Fps165:
+                frame_limit = "165";
+                break;
             case skyroads::ProductFrameLimit::Fps240:
                 frame_limit = "240";
                 break;
@@ -2957,13 +2960,19 @@ private:
                     break;
                 case 3:
                     {
-                        constexpr int count = 6;
-                        int value = static_cast<int>(
-                            settings_->frame_limit);
+                        constexpr int count = static_cast<int>(
+                            std::size(skyroads::kProductFrameLimitOrder));
+                        int value = 0;
+                        for (int i = 0; i < count; ++i) {
+                            if (skyroads::kProductFrameLimitOrder[i] ==
+                                settings_->frame_limit) {
+                                value = i;
+                            }
+                        }
                         const int direction = left ? -1 : 1;
                         value = (value + direction + count) % count;
                         settings_->frame_limit =
-                            static_cast<skyroads::ProductFrameLimit>(value);
+                            skyroads::kProductFrameLimitOrder[value];
                         next_render_ns_ = SDL_GetTicksNS();
                     }
                     break;
