@@ -55,10 +55,12 @@ set(SKYROADS_ENGINE_INCLUDES
 set(SKYROADS_ENGINE_EXTRA_SOURCES
     src/core/hash.cpp
     src/core/inflate.cpp
+    src/core/png.cpp
     src/core/json.cpp
     src/assets/asset_provider.cpp
     src/editions/edition.cpp
     src/editions/library.cpp
+    src/editions/pack.cpp
     src/editor/road_format.cpp
     src/app/ui_canvas.cpp
     src/app/library_view.cpp

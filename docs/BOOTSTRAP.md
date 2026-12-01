@@ -95,7 +95,7 @@ driven headless, fresh EXE-vs-native comparisons (`docs/accuracy/oracle.md`).
 | 5 | Edition generalization: intro title-card count, demo archives, world subsets, demo gating, `show_level_only` | done |
 | 6 | Timing from the original source: one 36 Hz tick per frame | done |
 | 7 | `.RO` / `ROADS.LZS` writer and LZS encoder; semantic round trip for all editions | done |
-| 8 | Modern editor (document model, undo/redo, campaign builder, editor view, live GPU preview, playtest from any row) | done |
+| 8 | Modern editor (document model, undo/redo, map packs, editor view, live GPU preview, playtest from any row) | done |
 | 9 | Verification: state hashing, differential fuzzing, presentation-independence, golden traces, accuracy report | done (55 CTest tests) |
 | 9a | Fresh EXE oracle: original SKYROADS.EXE driven headless through PortForge (outside the build); 4 scenarios, 2,565 ticks, 12 fields/tick, 0 mismatches | done ([accuracy/oracle.md](accuracy/oracle.md)) |
 | 9b | Bug found by the harness: DEMO.REC indexed by the last displayed rather than the live position | fixed |

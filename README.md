@@ -61,17 +61,21 @@ frame timing) live in `settings.json` in the user data folder.
 
 ## Track editor
 
-Press **E** (or right-click) on a library entry, or run `skyroads --edit <game>`.
-Top-down tile editing with tools, structures, surfaces, palette and level
-settings, undo/redo, copy/paste, row insert/delete, a live GPU 3D preview, and
-**Enter** to playtest (Shift+Enter from the cursor row) in the real engine.
-Alt+PageUp/PageDown switches roads. Save writes `.RO` files, Export writes a
-`ROADS.LZS`, Publish creates a campaign in your library — never inside an
-original distribution. See [docs/editor.md](docs/editor.md).
+Maps live in **packs**: your own collections of maps, of any length, with a
+name, author, description and title image. Make one with the **New pack** tile
+in the library, then add blank maps (**N**) or copy roads in from a game or
+another pack (**C**, or **E** / Space-mark on a game's road grid). **E** on a
+pack map opens the editor: top-down tile editing with tools, structures,
+surfaces, palette and level settings, undo/redo, copy/paste, row insert/delete,
+a live GPU 3D preview, and **Enter** to playtest (Shift+Enter from the cursor
+row). **Save** writes the map back into its pack; Alt+PageUp/PageDown moves
+between the pack's maps. Original games are never edited. The pack menu (**P**)
+exports a ZIP to share. See [docs/editor.md](docs/editor.md) and
+[docs/PACK_FORMAT.md](docs/PACK_FORMAT.md).
 
 ## Verification
 
-`ctest --test-dir build` runs 55 tests: decoders, gameplay units, per-edition
+`ctest --test-dir build` runs 60 tests: decoders, gameplay units, per-edition
 golden traces, differential fuzzing, presentation independence, editor and
 library tests, and committed oracle traces of the original executable. The
 accuracy status of every subsystem is in
@@ -100,7 +104,7 @@ src/editions  edition profiles, identification, game library
 src/game      authoritative gameplay engine (fixed 36 Hz)
 src/render    faithful indexed renderer and GLES3 enhanced renderer
 src/audio     OPL sequencer, Nuked OPL3, Sound Blaster PCM mixing
-src/editor    road formats, editor document, campaign builder
+src/editor    road formats, editor document
 src/app       launcher and editor UI (software canvas)
 src/platform  SDL3 shell (window, input, audio, pacing)
 src/tools     headless and asset tools
@@ -108,5 +112,5 @@ tests/        CTest suite        docs/   design, audits, accuracy
 reference/    fingerprints, reference-only code
 ```
 
-Docs: [timing](docs/TIMING.md) · [campaigns](docs/CAMPAIGNS.md) ·
+Docs: [timing](docs/TIMING.md) · [map packs](docs/PACK_FORMAT.md) ·
 [bootstrap audit](docs/BOOTSTRAP.md) · [provenance](docs/PROVENANCE.md).

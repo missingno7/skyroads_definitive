@@ -44,10 +44,17 @@ std::string language_name(const std::string& code) {
 
 void describe(LibraryEntry& e) {
     const EditionProfile* p = e.report.profile;
-    if (e.campaign) {
-        e.title = e.manifest.name.empty() ? "Untitled campaign" : e.manifest.name;
-        e.subtitle = "Campaign" + (e.manifest.author.empty() ? std::string() : " by " + e.manifest.author) +
-                     (e.manifest.version.empty() ? std::string() : ", v" + e.manifest.version);
+    if (e.pack) {
+        if (!e.pack_data) {
+            e.title = e.source.filename().string();
+            e.subtitle = "Pack can't be read";
+            return;
+        }
+        const PackDetails& d = e.pack_data->details;
+        e.title = d.name;
+        const std::size_t n = e.pack_data->maps.size();
+        e.subtitle = std::to_string(n) + (n == 1 ? " map" : " maps") +
+                     (d.author.empty() ? std::string() : ", by " + d.author);
         return;
     }
     if (p == nullptr) {
@@ -69,45 +76,6 @@ std::string LibraryEntry::source_label() const {
     return zip_prefix.empty() ? source.string() : source.string() + "!/" + zip_prefix;
 }
 
-CampaignManifest CampaignManifest::parse(const std::string& text) {
-    CampaignManifest m;
-    m.raw = Json::parse(text);
-    const Json& j = m.raw;
-    if (!j.is_object()) throw std::runtime_error("campaign manifest must be a JSON object");
-    const std::string format = j["format"].as_string(kCampaignFormat);
-    if (format != kCampaignFormat) throw std::runtime_error("unsupported campaign format: " + format);
-    m.name = j["name"].as_string("");
-    m.author = j["author"].as_string("");
-    m.description = j["description"].as_string("");
-    m.version = j["version"].as_string("");
-    m.base_edition = j["base_edition"].as_string("classic-en");
-    m.base_content_id = j["base_content_id"].as_string("");
-    m.preview = j["preview"].as_string("");
-    m.preview_road = int(j["preview_road"].as_int(1));
-    for (const auto& r : j["roads"].items()) m.road_files.push_back(r.as_string());
-    if (m.name.empty()) throw std::runtime_error("campaign manifest needs a name");
-    return m;
-}
-
-Json CampaignManifest::to_json() const {
-    Json j = Json::object();
-    j["format"] = kCampaignFormat;
-    j["name"] = name;
-    j["author"] = author;
-    j["description"] = description;
-    j["version"] = version;
-    j["base_edition"] = base_edition;
-    if (!base_content_id.empty()) j["base_content_id"] = base_content_id;
-    if (!road_files.empty()) {
-        Json roads = Json::array();
-        for (const auto& r : road_files) roads.push_back(r);
-        j["roads"] = roads;
-    }
-    if (!preview.empty()) j["preview"] = preview;
-    j["preview_road"] = preview_road;
-    return j;
-}
-
 GameLibrary::GameLibrary(std::vector<std::filesystem::path> roots) : roots_(std::move(roots)) {}
 
 void GameLibrary::set_roots(std::vector<std::filesystem::path> roots) { roots_ = std::move(roots); }
@@ -119,7 +87,7 @@ void GameLibrary::add_external(std::shared_ptr<const AssetProvider> provider,
 
 void GameLibrary::scan() {
     entries_.clear();
-    pending_campaigns_.clear();
+    pending_packs_.clear();
     for (const auto& [provider, label] : external_) {
         try {
             add_candidate(provider, label, {});
@@ -139,9 +107,29 @@ void GameLibrary::scan() {
             scan_archive(root);
         }
     }
-    resolve_campaigns();
+    // Your own packs: each folder is one, and you can edit it.
+    if (!user_packs_root_.empty()) {
+        std::error_code ec;
+        std::vector<std::filesystem::path> folders;
+        for (const auto& e : std::filesystem::directory_iterator(user_packs_root_, ec)) {
+            if (e.is_directory(ec)) folders.push_back(e.path());
+        }
+        std::sort(folders.begin(), folders.end());
+        for (const auto& folder : folders) {
+            const std::size_t before = pending_packs_.size();
+            try {
+                auto provider = std::shared_ptr<const AssetProvider>(open_directory_provider(folder));
+                if (!Pack::is_package(*provider)) continue;
+                add_candidate(provider, folder, {});
+            } catch (const std::exception&) {
+                continue;
+            }
+            if (pending_packs_.size() > before) pending_packs_.back().pack_folder = folder;
+        }
+    }
+    resolve_packs();
     std::stable_sort(entries_.begin(), entries_.end(), [](const LibraryEntry& a, const LibraryEntry& b) {
-        if (a.campaign != b.campaign) return !a.campaign;
+        if (a.pack != b.pack) return !a.pack;
         const int ya = a.report.profile ? a.report.profile->year : 0;
         const int yb = b.report.profile ? b.report.profile->year : 0;
         if (a.title != b.title) return a.title < b.title;
@@ -152,7 +140,9 @@ void GameLibrary::scan() {
 
 void GameLibrary::scan_directory(const std::filesystem::path& dir, int depth) {
     std::error_code ec;
-    if (has_name(dir, "ROADS.LZS") || has_name(dir, kCampaignManifestName)) {
+    if (!user_packs_root_.empty() && dir == user_packs_root_) return;  // scanned on its own
+    if (has_name(dir, "ROADS.LZS") || has_name(dir, kPackManifestName) ||
+        has_name(dir, kLegacyCampaignManifestName)) {
         try {
             add_candidate(std::shared_ptr<const AssetProvider>(open_directory_provider(dir)), dir, {});
         } catch (const std::exception& error) {
@@ -189,7 +179,7 @@ void GameLibrary::scan_archive(const std::filesystem::path& archive) {
     for (const auto& prefix : prefixes) {
         try {
             auto provider = std::shared_ptr<const AssetProvider>(open_zip_provider(archive, prefix));
-            if (!provider->exists("ROADS.LZS") && !provider->exists(kCampaignManifestName)) continue;
+            if (!provider->exists("ROADS.LZS") && !Pack::is_package(*provider)) continue;
             add_candidate(provider, archive, prefix);
         } catch (const std::exception& error) {
             LibraryEntry e;
@@ -207,19 +197,17 @@ void GameLibrary::add_candidate(std::shared_ptr<const AssetProvider> provider,
     LibraryEntry e;
     e.source = source;
     e.zip_prefix = prefix;
-    std::vector<std::uint8_t> manifest;
-    if (provider->read(kCampaignManifestName, manifest)) {
-        e.campaign = true;
-        e.provider = provider;  // campaign overlay only; base bound later
+    if (Pack::is_package(*provider)) {
+        e.pack = true;
         try {
-            e.manifest = CampaignManifest::parse(std::string(manifest.begin(), manifest.end()));
+            e.pack_data = std::make_shared<const Pack>(Pack::read(*provider));
         } catch (const std::exception& error) {
-            e.report.notes.push_back(std::string("invalid manifest: ") + error.what());
+            e.report.notes.push_back(std::string("pack can't be read: ") + error.what());
             describe(e);
             entries_.push_back(std::move(e));
             return;
         }
-        pending_campaigns_.push_back(std::move(e));
+        pending_packs_.push_back(std::move(e));
         return;
     }
     e.provider = provider;
@@ -229,61 +217,33 @@ void GameLibrary::add_candidate(std::shared_ptr<const AssetProvider> provider,
     entries_.push_back(std::move(e));
 }
 
-void GameLibrary::resolve_campaigns() {
-    for (auto& c : pending_campaigns_) {
+// A pack plays on its base game: that game's art, sounds and rules, with
+// the pack's own maps.
+void GameLibrary::resolve_packs() {
+    for (auto& p : pending_packs_) {
+        const PackDetails& d = p.pack_data->details;
         const LibraryEntry* base = nullptr;
         for (const auto& e : entries_) {
-            if (e.campaign || !e.report.playable()) continue;
-            if (!c.manifest.base_content_id.empty()) {
-                if (e.report.content_id == c.manifest.base_content_id) { base = &e; break; }
-            } else if (e.report.profile && e.report.profile->id == c.manifest.base_edition) {
+            if (e.pack || !e.report.playable()) continue;
+            if (!d.base_content_id.empty() && e.report.content_id == d.base_content_id) {
                 base = &e;
                 break;
             }
+            if (base == nullptr && e.report.profile && e.report.profile->id == d.base_edition) base = &e;
         }
-        std::shared_ptr<const AssetProvider> overlay = c.provider;
+        p.id = d.id;
         if (base == nullptr) {
-            c.report.notes.push_back("required base edition '" + c.manifest.base_edition +
-                                     "' is not in the library");
-            c.id = sha256_hex(std::vector<std::uint8_t>(c.manifest.name.begin(), c.manifest.name.end()));
-            describe(c);
-            entries_.push_back(std::move(c));
-            continue;
+            p.report.notes.push_back("needs " + d.base_edition + ", which is not in the library");
+        } else {
+            p.base_entry_id = base->id;
+            p.provider = base->provider;
+            p.report = base->report;
+            p.report.notes.clear();
         }
-        c.base_entry_id = base->id;
-        // Editor-format roads listed in the manifest are packed into a
-        // ROADS.LZS that shadows the base's.
-        if (!c.manifest.road_files.empty()) {
-            try {
-                std::vector<RoadDocument> roads;
-                for (const auto& name : c.manifest.road_files) {
-                    roads.push_back(parse_ro(overlay->read_required(name)));
-                }
-                std::vector<std::uint8_t> base_roads = base->provider->read_required("ROADS.LZS");
-                auto memory = std::make_shared<MemoryAssetProvider>("campaign-roads");
-                memory->put("ROADS.LZS", build_roads_archive_from(base_roads, roads));
-                overlay = std::make_shared<OverlayAssetProvider>(overlay, memory);
-            } catch (const std::exception& error) {
-                c.report.notes.push_back(std::string("road build failed: ") + error.what());
-            }
-        }
-        c.provider = std::make_shared<OverlayAssetProvider>(base->provider, overlay);
-        const auto notes = c.report.notes;
-        c.report = identify_installation(*c.provider);
-        c.report.notes.insert(c.report.notes.begin(), notes.begin(), notes.end());
-        if (c.report.profile && c.report.profile->id == "compatible") {
-            c.report.profile = base->report.profile;  // inherits base rules
-        }
-        if (c.report.compatibility == Compatibility::Known || c.report.compatibility == Compatibility::Verified) {
-            c.report.compatibility = Compatibility::Compatible;
-        }
-        Sha256 id;
-        id.update("campaign:" + c.manifest.name + ":" + c.report.content_id);
-        c.id = id.finish_hex();
-        describe(c);
-        entries_.push_back(std::move(c));
+        describe(p);
+        entries_.push_back(std::move(p));
     }
-    pending_campaigns_.clear();
+    pending_packs_.clear();
 }
 
 const LibraryEntry* GameLibrary::find(const std::string& key) const {
@@ -297,7 +257,7 @@ const LibraryEntry* GameLibrary::find(const std::string& key) const {
         }
     }
     for (const auto& e : entries_) {
-        if (!e.campaign && e.report.profile && e.report.profile->id == key && e.report.playable()) return &e;
+        if (!e.pack && e.report.profile && e.report.profile->id == key && e.report.playable()) return &e;
     }
     std::error_code ec;
     const auto wanted = std::filesystem::weakly_canonical(key, ec);
@@ -330,7 +290,7 @@ UserDataStore::UserDataStore(std::filesystem::path root) : root_(std::move(root)
 
 std::filesystem::path UserDataStore::installation_dir(const LibraryEntry& entry) const {
     const std::string key = entry.id.size() > 16 ? entry.id.substr(0, 16) : entry.id;
-    const auto dir = root_ / (entry.campaign ? "campaigns" : "installations") / key;
+    const auto dir = root_ / (entry.pack ? "pack-data" : "installations") / key;
     std::filesystem::create_directories(dir);
     const auto info = dir / "info.json";
     Json j = Json::object();

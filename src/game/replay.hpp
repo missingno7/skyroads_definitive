@@ -14,7 +14,7 @@
 //   magic "SRRUN" 1A 0D 0A, u32 format version
 //   chunks: 4-byte id, u32 payload length, payload
 //     HEAD  road, road digest, options, recording time, engine, edition
-//           content id, player, state-hash version
+//           content id, player, state-hash version, pack map id
 //     INPT  per-tick controls (5 bits) and game-clock delta, run-length
 //           encoded
 //     CHKP  state hash every kRunCheckpointInterval ticks (desync check)
@@ -60,7 +60,8 @@ enum class RunExit : std::uint8_t { Completed = 0, Crashed = 1, Aborted = 2 };
 
 struct RunRecord {
     // HEAD
-    std::uint32_t road = 0;            // playable road 1..30
+    std::uint32_t road = 0;            // playable road 1..30 of a game; position for a pack map
+    std::string map;                   // pack map id ("M0003"); empty for a game road
     std::uint64_t road_digest = 0;
     bool adjust_jumps = true;
     std::int64_t recorded_at = 0;      // seconds since the Unix epoch (UTC)
@@ -126,7 +127,7 @@ RunCheck check_run(const RunRecord& run, const DecodedRoadLevel& level);
 class RunRecorder final : public ProductTickObserver {
 public:
     RunRecorder(std::uint32_t road, const DecodedRoadLevel& level, bool adjust_jumps,
-                std::string content_id);
+                std::string content_id, std::string map = {});
 
     void on_tick(const InputActions& controls, std::uint16_t clock,
                  const GameplayTickResult& result) override;

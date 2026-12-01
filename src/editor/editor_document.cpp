@@ -99,7 +99,7 @@ bool looks_like_distribution(const std::filesystem::path& dir) {
     bool marker = false;
     for (const auto& e : std::filesystem::directory_iterator(dir, ec)) {
         const std::string n = upper(e.path().filename().string());
-        if (n == "CAMPAIGN.JSON") return false;  // a user campaign package
+        if (n == "PACK.JSON" || n == "CAMPAIGN.JSON") return false;  // a map pack
         if (n == "ROADS.LZS" || n == "TREKDAT.LZS" || n == "SKYROADS.EXE" || n == "CONVROAD.EXE") marker = true;
     }
     return marker;

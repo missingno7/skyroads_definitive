@@ -418,9 +418,7 @@ EditorCommand EditorView::on_key(const EditorInput& in) {
             return cmd;
         case 'a': set_selection(CellRect::whole_rows(0, doc_.rows())); return cmd;
         case 'f': doc_.fill(target, brush_); return cmd;
-        case 's': cmd.kind = in.shift ? EditorCommand::Kind::SaveAs : EditorCommand::Kind::Save; return cmd;
-        case 'e': cmd.kind = EditorCommand::Kind::ExportRoads; return cmd;
-        case 'p': cmd.kind = EditorCommand::Kind::PublishCampaign; return cmd;
+        case 's': cmd.kind = EditorCommand::Kind::Save; return cmd;
         default: break;
         }
     }
@@ -790,9 +788,9 @@ void EditorView::draw_top_bar(UiCanvas& cv, double) {
         EditorCommand::Kind kind;
     };
     const Btn btns[] = {
-        {"PLAY", EditorCommand::Kind::Playtest},      {"3D", EditorCommand::Kind::Preview3D},
-        {"SAVE", EditorCommand::Kind::Save},          {"SAVE AS", EditorCommand::Kind::SaveAs},
-        {"EXPORT", EditorCommand::Kind::ExportRoads}, {"PUBLISH", EditorCommand::Kind::PublishCampaign},
+        {"PLAY", EditorCommand::Kind::Playtest},
+        {"3D", EditorCommand::Kind::Preview3D},
+        {"SAVE", EditorCommand::Kind::Save},
     };
     int bx = top_.w - 6 * s;
     for (int i = int(sizeof(btns) / sizeof(btns[0])) - 1; i >= 0; --i) {
@@ -1247,7 +1245,7 @@ void EditorView::draw_right(UiCanvas& cv, double t) {
         if (!doc_.save_path().empty()) src = doc_.save_path().filename().string();
         else if (so.kind == DocumentSource::Kind::Archive) src = "road " + std::to_string(so.archive_index);
         else if (so.kind == DocumentSource::Kind::RoFile) src = so.file.filename().string();
-        else src = "new road";
+        else src = doc_.road().name.empty() ? "new road" : doc_.road().name;
         header("LEVEL  " + src);
     }
     {

@@ -123,10 +123,9 @@ int main() {
     check(c.kind == EditorCommand::Kind::Playtest && c.row == 12, "shift+enter = playtest from cursor");
     check(v.handle(EditorInput::key_press(Key::F6)).kind == EditorCommand::Kind::Preview3D, "F6 preview");
     check(v.handle(EditorInput::character('s', false, true)).kind == EditorCommand::Kind::Save, "ctrl+s");
-    check(v.handle(EditorInput::character('s', true, true)).kind == EditorCommand::Kind::SaveAs, "ctrl+shift+s");
+    check(v.handle(EditorInput::character('s', true, true)).kind == EditorCommand::Kind::Save, "ctrl+shift+s saves too");
     check(v.handle(EditorInput::key_press(Key::F10)).kind == EditorCommand::Kind::Save, "F10 save");
-    check(v.handle(EditorInput::character('e', false, true)).kind == EditorCommand::Kind::ExportRoads, "ctrl+e");
-    check(v.handle(EditorInput::character('p', false, true)).kind == EditorCommand::Kind::PublishCampaign, "ctrl+p");
+    check(v.handle(EditorInput::character('e', false, true)).kind == EditorCommand::Kind::None, "ctrl+e does nothing");
     v.clear_selection();
     check(v.handle(EditorInput::key_press(Key::Escape)).kind == EditorCommand::Kind::Quit, "escape quits");
 

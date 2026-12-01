@@ -142,6 +142,7 @@ std::vector<std::uint8_t> encode_run(const RunRecord& r) {
     head.str(r.engine);
     head.str(r.content_id);
     head.str(r.player);
+    head.str(r.map);
     out.chunk("HEAD", head);
 
     // Runs of ticks sharing the same controls and the same clock delta.
@@ -214,6 +215,7 @@ RunRecord decode_run(const std::vector<std::uint8_t>& b) {
             r.engine = c.str();
             r.content_id = c.str();
             r.player = c.str();
+            if (c.left() > 0) r.map = c.str();
             head = true;
         } else if (std::memcmp(id, "INPT", 4) == 0) {
             const std::uint32_t n = c.u32();
@@ -354,8 +356,9 @@ RunCheck check_run(const RunRecord& run, const DecodedRoadLevel& level) {
 
 // ------------------------------------------------------------ recording
 RunRecorder::RunRecorder(std::uint32_t road, const DecodedRoadLevel& level, bool adjust_jumps,
-                         std::string content_id) {
+                         std::string content_id, std::string map) {
     record_.road = road;
+    record_.map = std::move(map);
     record_.road_digest = road_digest(level);
     record_.adjust_jumps = adjust_jumps;
     record_.recorded_at = std::int64_t(std::time(nullptr));

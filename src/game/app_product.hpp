@@ -193,6 +193,13 @@ struct ProductRunRequest {
     bool show_level_only = false;
     // Optional per-tick observer (ghost recording/playback).
     ProductTickObserver* tick_observer = nullptr;
+    // A road given directly (a pack map) instead of an archive entry
+    // (ProductRoadDriver only). It is drawn with the art of `world`;
+    // playable_level then only tags the scene (0..29) and `final_road`
+    // chooses the completion message.
+    std::shared_ptr<const DecodedRoadLevel> road;
+    std::size_t world = 0;
+    bool final_road = false;
 };
 
 struct ProductRunResult {

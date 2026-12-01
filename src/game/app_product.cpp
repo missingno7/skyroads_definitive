@@ -472,10 +472,11 @@ struct ProductRoadDriver::Impl {
     Impl(const ProductResources& resources, const ProductRunRequest& req,
          AppInputAdapter& in, AppVideoAdapter& vid, AppAudioAdapter& aud)
         : request(req),
-          archive_index(req.attract ? 0u : road_archive_index_for_playable(req.playable_level)),
-          world(req.attract ? 0u : product_world_for_level(req.playable_level)),
+          archive_index(req.road || req.attract ? 0u : road_archive_index_for_playable(req.playable_level)),
+          world(req.road ? req.world : req.attract ? 0u : product_world_for_level(req.playable_level)),
           input(in), video(vid), audio(aud), controls(in),
-          run(resources.roads().decode(archive_index), road_run_config(req), req.tick_observer) {
+          run(req.road ? *req.road : resources.roads().decode(archive_index), road_run_config(req),
+              req.tick_observer) {
         const DecodedRoadLevel& level = run.level();
         video.begin_level(req.attract ? 0u : req.playable_level, archive_index, world, level,
                           resources.trek(), resources.visuals(),
@@ -570,7 +571,9 @@ void ProductRoadDriver::close() {
         d.switch_pages();
     }
     if (d.run.result().target_return_value() == static_cast<std::uint16_t>(CrashType::None)) {
-        const bool final_road = !d.request.attract && d.request.playable_level + 1u == kPlayableLevelCount;
+        const bool final_road = d.request.road
+            ? d.request.final_road
+            : !d.request.attract && d.request.playable_level + 1u == kPlayableLevelCount;
         const GameplayCompletionDisplay display = gameplay_completion_display(final_road);
         d.video.initialize_completion_screen();
         d.video.draw_completion_message(display, gameplay_completion_text(display.message));

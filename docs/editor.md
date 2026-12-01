@@ -10,7 +10,7 @@ game, as long as the compatibility warnings below are respected.
 |---|---|---|
 | Cell semantics | `src/editor/road_cell_semantics.{hpp,cpp}` | `road_format` |
 | Document model | `src/editor/editor_document.{hpp,cpp}` | semantics, `road_format` |
-| Campaign packages | `src/editor/campaign_builder.{hpp,cpp}` | document, `editions/library`, `assets/asset_provider` |
+| Map packs | `src/editions/pack.{hpp,cpp}` | road formats, `editions/library`, `assets/asset_provider` |
 | View (UI) | `src/app/editor_view.{hpp,cpp}` | document, `app/ui_canvas` |
 | Snapshot tool | `src/app/editor_snapshot.cpp` → `skyroads-editor-snapshot` | view |
 
@@ -147,8 +147,8 @@ and refuses any result larger than 64 KiB.
 
 - An imported archive and the directory it is in are protected.
 - Any directory that contains `ROADS.LZS`, `TREKDAT.LZS`, `SKYROADS.EXE` or
-  `CONVROAD.EXE` is protected, unless it also contains `CAMPAIGN.JSON` (a user
-  campaign).
+  `CONVROAD.EXE` is protected, unless it also contains `PACK.JSON` (a map
+  pack) or an older `CAMPAIGN.JSON`.
 - A `.RO` opened from a protected place gets no save path, so Save needs
   Save As.
 - The shell can add more protected roots with `protect_path()`, for example
@@ -156,45 +156,34 @@ and refuses any result larger than 64 KiB.
 - `save_ro` and `export_to_archive` throw an exception when the target is
   protected.
 
-## Campaign packages (`CampaignProject`)
+## Map packs (`Pack`)
 
-A campaign package is a directory or a ZIP (stored entries, written with
-`write_zip_stored`). It contains:
+A pack is the user's own list of maps: details (name, author, description,
+title image) and maps of any number, each with a name, an optional section
+heading, its road and a look (the background of one of the original worlds).
+The format and the launcher flow are in [PACK_FORMAT.md](PACK_FORMAT.md) and
+[design/PACKS.md](design/PACKS.md).
 
-- `CAMPAIGN.JSON` (`skyroads-campaign/1`, written by
-  `CampaignManifest::to_json`; unknown keys of a loaded manifest are kept)
-  with a `roads` list;
-- `ROAD01.RO`, `ROAD02.RO`, … in editor format;
-- optionally `ROADS.LZS`, packed over the base edition's archive
-  (`pack_roads_archive`). This lets the folder be copied straight into an
-  original installation.
-
-`GameLibrary` mounts a package over the edition named in `base_edition` (or
-`base_content_id`). It packs the listed `.RO` roads over the base archive's
-roads 1..N. The attract road and any remaining base roads are kept.
-
-- `load(path)` reads a package back. Roads come from the `.RO` list, or from
-  the package's `ROADS.LZS` when the list is empty.
-- `add_road`, `remove_road`, `move_road` and `renumber_files` edit the road
-  list.
-- `validate(base)` reports:
-  - names: missing name, file names that are duplicated, reserved, not flat,
-    or not DOS 8.3;
-  - errors in each road;
-  - the number of roads, if it is not 30;
-  - an archive that is too large.
-- `write(target, kind, base)` writes the package. A directory target must be
-  empty or already be a campaign. Writes into a distribution are refused.
-- `publish(library_root, kind, base, replace)` writes
-  `<root>/<package_name()>[.zip]`, which is "publish to library". The next
-  `GameLibrary::scan()` lists the campaign.
+- `Pack::create(name)` makes a pack with a fresh id; `Pack::load(path)` reads a
+  folder or a ZIP; `Pack::read(provider)` also reads older
+  `skyroads-campaign/1` packages, keeping the worlds of their road positions.
+- `add_map`, `remove_map`, `move_map` and `duplicate_map` edit the list. Map
+  ids (`M0001`...) are never reused while a higher one exists, so stats and
+  runs keyed by them survive reordering.
+- `save(folder)` writes everything and removes maps that left the pack;
+  `save_map(folder, i)` writes one map and the manifest (the editor's Save);
+  `export_zip(file)` writes a ZIP to share. Writes into a game distribution
+  are refused.
+- `dos_export_problems(base)` / `dos_roads_archive(base)`: a `ROADS.LZS` for
+  the original game when the pack fits it (at most 30 maps, its limits, its
+  own worlds, 64 KiB).
 
 ## The editor view
 
 <!-- Layout: top bar | tool panel | road grid + minimap | right panel | status bar -->
 
 - **Top bar:** road name (click to rename; `*` when unsaved), and the
-  UNDO / REDO / PLAY / 3D / SAVE / SAVE AS / EXPORT / PUBLISH buttons.
+  UNDO / REDO / PLAY / 3D / SAVE buttons.
 - **Tool panel:**
   - the tools (paint `b`, select `m`, fill `u`, pick `i`, erase `x`);
   - the 6 structures, each drawn with the road's own colours;
@@ -260,8 +249,8 @@ still shows about 36 rows.
 | F6 | Turn the live 3D preview on or off | — |
 | F1 / F2 / F3 / F4 | Structures / grid / surface glyphs / row numbers | F1 (buildings) |
 | F8 | Go to the next validation issue | — |
-| F10, Ctrl+S, Ctrl+Shift+S | Save, save, save as | F10 |
-| Ctrl+E, Ctrl+P | Export to ROADS.LZS, publish a campaign | — |
+| F10, Ctrl+S | Save the map into its pack | F10 |
+| Alt+PgUp / Alt+PgDn | Previous / next map of the pack (unsaved edits are kept until you save or leave) | — |
 | `b m u i x`, Tab | Paint / select / fill / pick / erase tool, cycle tools | — |
 | `z`, Shift+`z`, `c` | Zoom in, zoom out, center on the cursor | — |
 | Esc | Clear the selection, or quit | Esc |
@@ -288,20 +277,21 @@ How to handle each command:
 
 | `EditorCommand::Kind` | What the shell does |
 |---|---|
-| `Playtest` | Start the road from `cmd.row`, using the document's road (`write_ro` or `archive_with`) |
+| `Playtest` | Play the document's road from `cmd.row` as a one-map pack |
 | `Preview3D` | Turn the preview on or off with `view.set_preview_active(...)` |
-| `Save` | Call `document().save()`, or ask for a path when `save_path()` is empty |
-| `SaveAs` | Ask for a path, then call `save_ro(path)` |
-| `ExportRoads` | Ask for a base archive, an index and an output path, then call `export_to_archive` |
-| `PublishCampaign` | Add the road to a `CampaignProject` and call `publish` |
-| `Quit` | Confirm first if `document().dirty()` |
+| `Save` | Put `document().road()` into the pack and call `Pack::save_map`, then `document().mark_clean()` |
+| `Quit` | With unsaved changes, ask Save / Discard / Cancel |
+
+The SDL shell's `EditorSession` edits one map of one of your packs at a time;
+original games are never edited (their roads are copied into a pack first, see
+[design/PACKS.md](design/PACKS.md)).
 
 Report results with `view.set_status(message, error)`.
 
 ## Compatibility rules (original DOS game)
 
-`EditorDocument::validate()` and `CampaignProject::validate()` report these
-problems.
+`EditorDocument::validate()` and `Pack::validate()` report these problems.
+Maps marked Definitive-only skip the warnings.
 
 **Warnings:**
 
@@ -311,8 +301,6 @@ problems.
 - a tunnel with a top colour, which `norm_road` clears when packing;
 - trailing empty rows, which the original editor's save leaves out;
 - no deck under the start position (row 3, lane 4);
-- not exactly 30 roads in a campaign;
-- file names that are not DOS 8.3.
 
 **Errors:**
 
@@ -334,7 +322,7 @@ road.
 | `editor_view_test` | unit | Drawing at 7 canvas sizes; drag paint is one step; original keys; selection; rows; clipboard; every command; fill, pick and erase tools; wheel and zoom; painting past the end |
 | `editor_ro_roundtrip_test` | unit, exit 77 when absent | Every `external/skyroads2x/skyroads/roads/*.ro` round-trips byte for byte, survives edits plus undo, and is protected from overwriting |
 | `editor_archive_roundtrip_test` | assets | Every road of `ROADS.LZS`: semantic round trip; palette roles match the GPU scene; a random 40-edit session, then undo all equals the original, redo all equals the edited road, and the road repacks |
-| `editor_campaign_test` | assets | Builds a directory package and a ZIP package from edited roads in a temporary library that holds a copy of the base game; `GameLibrary::scan` mounts both over the base; the edited roads, the kept base roads and the reloaded packages are checked |
+| `pack_test` | assets | Packs made from edited roads of a copied base game: the map list (ids, move, duplicate, remove), folder and ZIP round trips, saving one map, an old `CAMPAIGN.JSON` package read as a pack, and `GameLibrary::scan` binding your packs (editable), shared packs (read-only) and the old campaign to the base game; a pack whose base is missing is listed but not playable |
 
 ## What maps to editor.c
 

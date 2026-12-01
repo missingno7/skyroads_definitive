@@ -1,6 +1,7 @@
-// Game library: discovers original distributions and community campaigns
-// in library folders (directories and ZIP archives), identifies each one,
-// and mounts it as an isolated read-only asset namespace.
+// Game library: discovers original distributions and map packs in library
+// folders (directories and ZIP archives) and in the user's own packs
+// folder, identifies each one, and mounts it as an isolated read-only
+// asset namespace. A pack is played on its base game's art and sounds.
 #pragma once
 
 #include <filesystem>
@@ -11,27 +12,9 @@
 #include "asset_provider.hpp"
 #include "edition.hpp"
 #include "json.hpp"
+#include "pack.hpp"
 
 namespace skyroads {
-
-inline constexpr const char* kCampaignManifestName = "CAMPAIGN.JSON";
-inline constexpr const char* kCampaignFormat = "skyroads-campaign/1";
-
-struct CampaignManifest {
-    std::string name;
-    std::string author;
-    std::string description;
-    std::string version;
-    std::string base_edition;     // EditionProfile id the campaign builds on
-    std::string base_content_id;  // optional exact base data set
-    std::vector<std::string> road_files;  // optional .RO list (editor format)
-    std::string preview;          // optional preview image name in package
-    int preview_road = 1;         // road used for a generated thumbnail
-    Json raw;
-
-    static CampaignManifest parse(const std::string& text);  // throws
-    Json to_json() const;
-};
 
 struct LibraryEntry {
     std::string id;               // stable: content id (+ campaign hash)
@@ -39,9 +22,12 @@ struct LibraryEntry {
     std::string subtitle;         // edition / version / language line
     std::filesystem::path source; // directory or archive
     std::string zip_prefix;       // inside archive, '/'-terminated or empty
-    bool campaign = false;
-    CampaignManifest manifest;    // when campaign
-    std::string base_entry_id;    // when campaign: mounted base
+    bool pack = false;
+    std::shared_ptr<const Pack> pack_data;  // when pack
+    std::filesystem::path pack_folder;      // one of your packs: its folder (writable)
+    std::string base_entry_id;    // when pack: the base game it plays on
+
+    bool own_pack() const { return pack && !pack_folder.empty(); }
     InstallationReport report;
     std::shared_ptr<const AssetProvider> provider;
 
@@ -53,6 +39,9 @@ public:
     explicit GameLibrary(std::vector<std::filesystem::path> roots = {});
 
     void set_roots(std::vector<std::filesystem::path> roots);
+    // Folder of the user's own packs: each subfolder is an editable pack.
+    void set_user_packs_root(std::filesystem::path root) { user_packs_root_ = std::move(root); }
+    const std::filesystem::path& user_packs_root() const { return user_packs_root_; }
 
     // Registers a distribution that is not reachable through the host
     // filesystem (e.g. data packaged inside an Android APK). It is
@@ -80,11 +69,12 @@ private:
     void add_candidate(std::shared_ptr<const AssetProvider> provider,
                        const std::filesystem::path& source,
                        const std::string& prefix);
-    void resolve_campaigns();
+    void resolve_packs();
 
     std::vector<std::filesystem::path> roots_;
     std::vector<LibraryEntry> entries_;
-    std::vector<LibraryEntry> pending_campaigns_;
+    std::vector<LibraryEntry> pending_packs_;
+    std::filesystem::path user_packs_root_;
     std::vector<std::pair<std::shared_ptr<const AssetProvider>, std::filesystem::path>> external_;
 };
 
@@ -94,8 +84,9 @@ public:
     explicit UserDataStore(std::filesystem::path root);
 
     const std::filesystem::path& root() const { return root_; }
-    // Directory for one installation/campaign, keyed by content identity so
-    // moving or renaming the distribution keeps progress. Created on demand.
+    // Directory for one installation or pack, keyed by content identity
+    // (a pack by its id) so moving or renaming keeps progress. Created on
+    // demand.
     std::filesystem::path installation_dir(const LibraryEntry& entry) const;
     std::filesystem::path settings_path() const { return root_ / "settings.json"; }
     std::filesystem::path library_config_path() const { return root_ / "library.json"; }

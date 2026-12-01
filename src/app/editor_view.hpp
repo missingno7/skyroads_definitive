@@ -67,11 +67,8 @@ struct EditorCommand {
         None,
         Playtest,         // play the current road starting at `row`
         Preview3D,        // toggle the live 3D preview in preview_rect()
-        Save,             // save to document().save_path() (SaveAs if empty)
-        SaveAs,           // ask for a .RO path, then document().save_ro(path)
-        ExportRoads,      // ask for a base ROADS.LZS + index and an output path
-        PublishCampaign,  // add/publish the road through CampaignProject
-        Quit,             // leave the editor (shell checks document().dirty())
+        Save,             // save the map into its pack
+        Quit,             // leave the editor (shell checks for unsaved changes)
     } kind = Kind::None;
     std::size_t row = 0;
 };

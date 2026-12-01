@@ -11,11 +11,6 @@ namespace skyroads {
 
 namespace {
 
-std::string road_tag(std::uint32_t road) {
-    char text[16];
-    std::snprintf(text, sizeof text, "ROAD%02u", static_cast<unsigned>(road));
-    return text;
-}
 
 std::tm local_time(std::int64_t seconds) {
     const std::time_t t = static_cast<std::time_t>(seconds);
@@ -46,33 +41,41 @@ std::filesystem::path unique_file(const std::filesystem::path& dir, const std::s
 
 } // namespace
 
+std::string road_slot(std::uint32_t road) {
+    char text[16];
+    std::snprintf(text, sizeof text, "ROAD%02u", static_cast<unsigned>(road));
+    return text;
+}
+
+std::string run_slot(const RunRecord& run) { return run.map.empty() ? road_slot(run.road) : run.map; }
+
 RunLibrary::RunLibrary(std::filesystem::path installation_dir)
     : dir_(std::move(installation_dir) / "replays") {}
 
-std::filesystem::path RunLibrary::best_path(std::uint32_t road, std::uint64_t digest) const {
+std::filesystem::path RunLibrary::best_path(const std::string& slot, std::uint64_t digest) const {
     char hex[17];
     std::snprintf(hex, sizeof hex, "%016llx", static_cast<unsigned long long>(digest));
-    return dir_ / "best" / (road_tag(road) + "-" + hex + ".srrun");
+    return dir_ / "best" / (slot + "-" + hex + ".srrun");
 }
 
-std::optional<RunRecord> RunLibrary::best(std::uint32_t road, std::uint64_t digest) const {
-    auto run = load_run(best_path(road, digest));
-    if (!run || run->road != road || run->road_digest != digest || !run->completed()) return std::nullopt;
+std::optional<RunRecord> RunLibrary::best(const std::string& slot, std::uint64_t digest) const {
+    auto run = load_run(best_path(slot, digest));
+    if (!run || run_slot(*run) != slot || run->road_digest != digest || !run->completed()) return std::nullopt;
     return run;
 }
 
 bool RunLibrary::offer_best(const RunRecord& run) {
     if (!run.completed() || run.finish_ticks == 0) return false;
-    const auto current = best(run.road, run.road_digest);
+    const auto current = best(run_slot(run), run.road_digest);
     if (current && current->finish_ticks <= run.finish_ticks) return false;
-    save_run(best_path(run.road, run.road_digest), run);
+    save_run(best_path(run_slot(run), run.road_digest), run);
     return true;
 }
 
 void RunLibrary::add_recent(const RunRecord& run) {
     if (run.exit == RunExit::Aborted || run.ticks.empty()) return;
     const std::filesystem::path dir = dir_ / "recent";
-    const std::string prefix = road_tag(run.road) + "-";
+    const std::string prefix = run_slot(run) + "-";
     save_run(unique_file(dir, prefix + stamp(run.recorded_at, "%Y%m%d-%H%M%S")), run);
 
     // Names sort by time; drop the oldest of this road beyond the limit.
@@ -89,9 +92,9 @@ void RunLibrary::add_recent(const RunRecord& run) {
     }
 }
 
-std::optional<RunRecord> RunLibrary::showcase(std::uint32_t road, const DecodedRoadLevel& level) const {
+std::optional<RunRecord> RunLibrary::showcase(const std::string& slot, const DecodedRoadLevel& level) const {
     const std::uint64_t digest = road_digest(level);
-    if (auto run = best(road, digest)) {
+    if (auto run = best(slot, digest)) {
         if (check_run(*run, level).ok) return run;
     }
     std::optional<RunRecord> newest;
@@ -100,7 +103,7 @@ std::optional<RunRecord> RunLibrary::showcase(std::uint32_t road, const DecodedR
         for (const auto& e : std::filesystem::directory_iterator(dir_ / folder, ec)) {
             if (e.path().extension() != ".srrun") continue;
             auto run = load_run(e.path());
-            if (!run || run->road != road || run->road_digest != digest || run->ticks.empty()) continue;
+            if (!run || run_slot(*run) != slot || run->road_digest != digest || run->ticks.empty()) continue;
             if (newest && run->recorded_at <= newest->recorded_at) continue;
             if (!check_run(*run, level).ok) continue;
             newest = std::move(run);
@@ -112,8 +115,9 @@ std::optional<RunRecord> RunLibrary::showcase(std::uint32_t road, const DecodedR
 std::filesystem::path RunLibrary::save(const RunRecord& run) {
     char road[16];
     std::snprintf(road, sizeof road, "Road %02u", static_cast<unsigned>(run.road));
+    const std::string name = run.map.empty() ? std::string(road) : run.map;
     const std::filesystem::path file =
-        unique_file(dir_ / "saved", std::string(road) + " " + stamp(run.recorded_at, "%Y-%m-%d %H-%M-%S"));
+        unique_file(dir_ / "saved", name + " " + stamp(run.recorded_at, "%Y-%m-%d %H-%M-%S"));
     save_run(file, run);
     return file;
 }

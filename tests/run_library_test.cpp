@@ -51,7 +51,7 @@ bool same(const RunRecord& a, const RunRecord& b) {
     }
     return a.road == b.road && a.road_digest == b.road_digest && a.adjust_jumps == b.adjust_jumps &&
            a.recorded_at == b.recorded_at && a.engine == b.engine && a.content_id == b.content_id &&
-           a.player == b.player && a.state_hash_version == b.state_hash_version &&
+           a.player == b.player && a.state_hash_version == b.state_hash_version && a.map == b.map &&
            a.checkpoints == b.checkpoints && a.exit == b.exit && a.crash == b.crash &&
            a.finish_ticks == b.finish_ticks && a.fuel == b.fuel && a.oxygen == b.oxygen &&
            a.final_hash == b.final_hash;
@@ -145,7 +145,7 @@ int main(int argc, char** argv) {
             "run_library_test";
         std::filesystem::remove_all(dir);
         RunLibrary library(dir);
-        check(!library.best(7, run.road_digest), "no best yet");
+        check(!library.best(road_slot(7), run.road_digest), "no best yet");
         check(library.offer_best(sample(7, 1500, 1)), "first finish kept");
         check(!library.offer_best(sample(7, 1600, 2)), "slower not kept");
         check(!library.offer_best(sample(7, 1500, 3)), "equal not kept");
@@ -154,13 +154,13 @@ int main(int argc, char** argv) {
         crashed.exit = RunExit::Crashed;
         crashed.finish_ticks = 0;
         check(!library.offer_best(crashed), "crash never best");
-        const auto best = library.best(7, run.road_digest);
+        const auto best = library.best(road_slot(7), run.road_digest);
         check(best && best->finish_ticks == 1400 && best->recorded_at == 4, "best persists");
-        check(!library.best(7, run.road_digest ^ 1), "best is per road version");
+        check(!library.best(road_slot(7), run.road_digest ^ 1), "best is per road version");
         RunRecord edited = sample(7, 2000, 6);
         edited.road_digest ^= 1;
         check(library.offer_best(edited), "edited road starts its own best");
-        check(library.best(7, run.road_digest)->finish_ticks == 1400, "old version's best kept");
+        check(library.best(road_slot(7), run.road_digest)->finish_ticks == 1400, "old version's best kept");
 
         for (std::int64_t t = 0; t < 8; ++t) library.add_recent(sample(7, 100, 1764600000 + t * 60));
         library.add_recent(sample(8, 100, 1764600000));
@@ -206,21 +206,28 @@ int main(int argc, char** argv) {
                 "run_library_showcase";
             std::filesystem::remove_all(showroom);
             RunLibrary runs(showroom);
-            check(!runs.showcase(1, road), "nothing to show");
+            check(!runs.showcase(road_slot(1), road), "nothing to show");
             runs.add_recent(simulate(road, 90, 0x00, 200));
             runs.add_recent(simulate(road, 120, 0x09, 300));
-            check(runs.showcase(1, road)->recorded_at == 300, "newest recent run");
+            check(runs.showcase(road_slot(1), road)->recorded_at == 300, "newest recent run");
             runs.save(simulate(road, 80, 0x05, 400));
-            check(runs.showcase(1, road)->recorded_at == 400, "newer saved run");
+            check(runs.showcase(road_slot(1), road)->recorded_at == 400, "newer saved run");
             tampered.recorded_at = 500;
             tampered.exit = RunExit::Crashed;
             tampered.finish_ticks = 0;
             runs.add_recent(tampered);
-            check(runs.showcase(1, road)->recorded_at == 400, "run that does not reproduce is skipped");
-            check(!runs.showcase(1, flat_road(61)), "runs of another road version are not shown");
+            check(runs.showcase(road_slot(1), road)->recorded_at == 400, "run that does not reproduce is skipped");
+            check(!runs.showcase(road_slot(1), flat_road(61)), "runs of another road version are not shown");
             check(runs.offer_best(finished), "finish becomes best");
-            check(runs.showcase(1, road)->recorded_at == 100, "best wins over newer runs");
-            check(!runs.showcase(2, road), "other road");
+            check(runs.showcase(road_slot(1), road)->recorded_at == 100, "best wins over newer runs");
+            check(!runs.showcase(road_slot(2), road), "other road");
+            RunRecord pack_run = simulate(road, 3000, 0x01, 600);
+            pack_run.map = "M0003";
+            check(run_slot(pack_run) == "M0003" && run_slot(finished) == "ROAD01", "slots");
+            check(same(decode_run(encode_run(pack_run)), pack_run), "map id round trip");
+            check(runs.offer_best(pack_run), "a pack map has its own best");
+            check(runs.showcase("M0003", road)->recorded_at == 600, "pack map showcase");
+            check(runs.showcase(road_slot(1), road)->recorded_at == 100, "game road unchanged");
             std::filesystem::remove_all(showroom);
         }
         std::cout << "PASS run-library bytes=" << file.size() << " ticks=" << run.ticks.size() << '\n';

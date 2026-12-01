@@ -156,6 +156,10 @@ skyroads_test(run_library_test
 skyroads_test(replay_playback_test
     EXPECT_PREFIX "PASS replay-playback")
 
+skyroads_test(png_test
+    ARGS "${CMAKE_CURRENT_SOURCE_DIR}/data"
+    EXPECT_PREFIX "PASS png")
+
 skyroads_test(asset_provider_test
     ARGS unit "${CMAKE_CURRENT_SOURCE_DIR}/data/provider_deflate.zip" "{OUT}"
     EXPECT_PREFIX "PASS asset-provider unit ")
@@ -334,10 +338,10 @@ skyroads_test(editor_archive_roundtrip_test LABEL assets
     ARGS archive "{GAME}/ROADS.LZS"
     REQUIRED_FILES ROADS.LZS
     EXPECT_PREFIX "PASS editor-document archive roads=31 ")
-skyroads_test(editor_campaign_test LABEL assets
+skyroads_test(pack_test LABEL assets
     ARGS "{GAME}" "{OUT}"
     REQUIRED_FILES ROADS.LZS
-    EXPECT_PREFIX "PASS editor-campaign campaigns=2 ")
+    EXPECT_PREFIX "PASS pack packs=3 ")
 
 # ------------------------------------------------------- verification
 # Gameplay verification harness (docs/accuracy/README.md, cmake/verification.cmake).

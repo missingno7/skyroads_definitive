@@ -1,9 +1,16 @@
 // Game library browser: the top-level SkyRoads Definitive interface.
 // Pure presentation/interaction model; the SDL shell feeds it input and
 // presents its canvas.
+//
+// Pages: the grid of games and packs (with a New pack tile), a game page
+// (the original road grid) and a pack page (its map list). Maps are copied
+// into your packs from either page: mark them (Space) and choose a pack,
+// or start from a pack's "Copy maps in" and pick them.
 #pragma once
 
+#include <functional>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -20,23 +27,36 @@ struct LauncherRoad {
     bool ghost = false;             // a best-run ghost is recorded
 };
 
+struct LauncherMap {
+    std::string id;
+    std::string name;
+    std::string section;   // heading shown before this map
+    int world = 0;
+    LauncherRoad stats;
+};
+
 struct LauncherCard {
     std::string id;
     std::string title;
-    std::string subtitle;      // edition · language · year
+    std::string subtitle;      // edition · language · year, or the pack's maps and author
     std::string source;
     std::string compatibility; // verified/known/compatible/incomplete
     std::string language;
     int year = 0;
     std::size_t roads = 0;
     std::size_t completed = 0;
-    bool campaign = false;
     bool playable = true;
     std::vector<std::uint8_t> thumbnail;  // RGBA 320x200, may be empty
-    std::vector<LauncherRoad> road_list;  // 30 entries when known
+    std::vector<LauncherRoad> road_list;  // a game: its 30 roads
     // RGBA 320x200 of the edition's own road-select background (GOMENU):
     // world names and thumbnails are cropped from it.
     std::vector<std::uint8_t> road_select_art;
+    // A pack.
+    bool pack = false;
+    bool own_pack = false;     // yours: editable
+    std::string author;
+    std::string description;
+    std::vector<LauncherMap> maps;
 };
 
 struct LauncherInput {
@@ -44,6 +64,13 @@ struct LauncherInput {
         Up, Down, Left, Right, Confirm, Back, PageUp, PageDown, Home, End,
         Refresh, CycleSort, ToggleFilterEditing, Backspace, Text,
         Click, DoubleClick, Wheel, Motion, Drop, Editor, Settings, Watch,
+        Context,     // right click (x, y)
+        Mark,        // Space: mark a road or map for copying
+        NewMap,      // N
+        CopyIn,      // C
+        MapMenu,     // M
+        PackMenu,    // P
+        Delete,      // Del
     } kind;
     float x = 0, y = 0;  // canvas pixels for pointer events; wheel delta in y
     std::string text;
@@ -52,11 +79,29 @@ struct LauncherInput {
         : kind(k), x(px), y(py), text(std::move(t)) {}
 };
 
+// Changes to a pack, carried out by the shell.
+enum class PackAction {
+    NewMap, RenameMap, DuplicateMap, MoveUp, MoveDown, RemoveMap, SetSection, SetWorld,
+    SetName, SetAuthor, SetDescription, ChooseTitleImage, ClearTitleImage,
+    ExportZip, ExportDos, EditCopy, DeletePack,
+};
+
 struct LauncherCommand {
-    enum class Kind { None, Launch, Edit, Quit, Refresh, Import, Settings, Watch } kind = Kind::None;
-    std::string id;    // entry id for Launch/Edit
-    std::string path;  // for Import
-    std::size_t road = 0;  // Launch: 0 = original intro flow, else road 1..30; Watch: road
+    enum class Kind {
+        None, Launch, Edit, Quit, Refresh, Import, Settings, Watch,
+        NewPack,    // text: the name
+        CopyMaps,   // id: source card; roads: 1-based roads/maps; path: target pack id ("" = new pack named `text`)
+        Pack,       // id: pack; road: 1-based map (0 = the pack); action; text; value
+    } kind = Kind::None;
+    std::string id;    // entry id
+    std::string path;  // Import: file; CopyMaps: target pack
+    // Launch: 0 = original intro flow, else road 1..30 or pack map 1..N;
+    // Watch, Edit: the road or map.
+    std::size_t road = 0;
+    std::vector<std::size_t> roads;
+    PackAction action = PackAction::NewMap;
+    std::string text;
+    int value = 0;
 
     LauncherCommand() = default;
     LauncherCommand(Kind k, std::string entry = {}, std::string file = {}, std::size_t road_index = 0)
@@ -76,31 +121,79 @@ public:
     void draw(UiCanvas& canvas, double time_seconds);
 
     const LauncherCard* selected() const;
-    bool filter_editing() const { return filter_editing_; }
+    // While a text prompt is open (or the search is being typed) the shell
+    // sends typed text and keeps shortcut letters out.
+    bool filter_editing() const { return filter_editing_ || modal_.kind == Modal::Kind::Text; }
+    bool modal_open() const { return modal_.kind != Modal::Kind::None; }
     bool on_game_page() const { return page_ == Page::Game; }
-    // When a road is selected on the game page: its 1-based number and the
+    bool on_pack_page() const { return page_ == Page::Pack; }
+    // When a road or pack map is selected: its 1-based number and the
     // canvas rectangle the shell should fill with a live 3D preview.
     bool road_preview(std::size_t& road, UiRect& rect) const;
     void open_game_page();
+    // Opens the selected card's page (game or pack) on a road or map.
+    void open_page(std::size_t road = 0);
     // Whether the selected road has a run to watch (shown in the footer).
     void set_watch_available(bool available) { watch_available_ = available; }
 
 private:
-    enum class Page { Grid, Game };
+    enum class Page { Grid, Game, Pack };
+
+    struct Modal {
+        enum class Kind { None, Menu, Text } kind = Kind::None;
+        std::string title;
+        std::string message;
+        struct Option {
+            std::string label;
+            std::function<LauncherCommand()> choose;
+        };
+        std::vector<Option> options;
+        std::size_t cursor = 0;
+        std::string text;
+        std::function<LauncherCommand(const std::string&)> done;
+        std::vector<UiRect> rects;
+        UiRect frame{};
+    };
+
+    LauncherCommand handle_grid(const LauncherInput& input);
     LauncherCommand handle_game_page(const LauncherInput& input);
+    LauncherCommand handle_pack_page(const LauncherInput& input);
+    LauncherCommand handle_modal(const LauncherInput& input);
+    void draw_grid(UiCanvas& canvas, double time_seconds);
     void draw_game_page(UiCanvas& canvas, double time_seconds);
+    void draw_pack_page(UiCanvas& canvas, double time_seconds);
+    void draw_modal(UiCanvas& canvas, double time_seconds);
+    void draw_preview_box(UiCanvas& canvas, const LauncherCard& card, bool show_thumbnail);
     int road_hit(float x, float y) const;
+
+    void open_menu(std::string title, std::vector<Modal::Option> options, std::string message = {});
+    void open_prompt(std::string title, std::string text,
+                     std::function<LauncherCommand(const std::string&)> done);
+    // "Copy to a pack" for the marked roads/maps (or the selected one).
+    void open_copy_menu(const LauncherCard& source, std::vector<std::size_t> roads);
+    void open_map_menu();
+    void open_pack_menu();
+    std::vector<std::size_t> marked_or_cursor() const;
 
     Page page_ = Page::Grid;
     bool watch_available_ = false;
-    int road_cursor_ = 0;            // 0 = play from intro, 1..30 roads
+    int road_cursor_ = 0;            // game: 0 = play from intro, 1..30; pack: 1..N
     int hover_road_ = -1;
+    int map_scroll_ = 0;             // pack page: first visible list line
     UiRect preview_rect_{};
-    std::vector<UiRect> road_rects_; // 0..30, last drawn
+    std::vector<UiRect> road_rects_; // game: 0..30; pack: 1..N (index 0 unused)
+    std::set<std::size_t> marks_;    // marked roads/maps (1-based) on the open page
+    // Copying maps into a pack chosen first (pack page "Copy maps in").
+    std::string copy_target_;        // pack id
+    std::string copy_target_name_;
+    Modal modal_;
+
     void rebuild_visible();
     void layout(int width, int height);
     void ensure_visible();
     int hit_test(float x, float y) const;
+    bool new_pack_tile() const { return filter_.empty() && copy_target_.empty(); }
+    std::size_t grid_items() const { return visible_.size() + (new_pack_tile() ? 1 : 0); }
 
     std::vector<LauncherCard> cards_;
     std::vector<std::size_t> visible_;

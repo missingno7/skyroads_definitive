@@ -39,7 +39,7 @@ Json report_json(const LibraryEntry& e) {
     j["title"] = e.title;
     j["subtitle"] = e.subtitle;
     j["source"] = e.source_label();
-    j["campaign"] = e.campaign;
+    j["pack"] = e.pack;
     j["profile"] = e.report.profile ? e.report.profile->id : "";
     j["compatibility"] = to_string(e.report.compatibility);
     j["roads"] = std::uint64_t(e.report.road_count);
