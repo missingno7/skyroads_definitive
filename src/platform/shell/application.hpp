@@ -529,20 +529,20 @@ public:
                 const bool preview =
                     demo_.active() &&
                     flow_.selected_level() >= demo_.full_roads;
+                const bool keep_records = !preview && !options_.playtest &&
+                                          persistent_writes_enabled() &&
+                                          !persistence_->directory().empty();
+                std::optional<skyroads::RunRecord> record;
                 const auto result = run_road(
                     false, flow_.selected_level(),
                     std::numeric_limits<std::uint64_t>::max(),
-                    preview);
-                if (!preview && !options_.playtest &&
-                    persistent_writes_enabled() &&
-                    !persistence_->directory().empty()) {
-                    skyroads::RoadStats stats(persistence_->directory() / "stats.json");
-                    stats.record(
-                        flow_.selected_level(),
-                        result.game.result.exit ==
-                            skyroads::GameplaySessionExit::RoadCompleted,
-                        result.game.session.physics_ticks);
-                    stats.save();
+                    preview, keep_records ? &record : nullptr);
+                if (keep_records) {
+                    // Stats and runs, as in the launcher's road loop.
+                    keep_run(game_road(flow_.selected_level()),
+                             result.game.result.exit ==
+                                 skyroads::GameplaySessionExit::RoadCompleted,
+                             result, record);
                 }
                 if (preview) {
                     // sky2.c: a show_level_only preview always ends with
@@ -1411,12 +1411,13 @@ private:
         }
     }
 
+    // One road of the original menus (attract demo, level select, smoke)
+    // through the native RoadRun. Esc ends the road at once, as in the
+    // original; there is no pause menu here. A player road is recorded
+    // into `record` when it is given.
     skyroads::ProductRunResult run_road(
-        bool attract,
-        std::size_t playable_level,
-        std::uint64_t maximum_frames,
-        bool show_level_only = false
-        ) {
+        bool attract, std::size_t playable_level, std::uint64_t maximum_frames,
+        bool show_level_only = false, std::optional<skyroads::RunRecord>* record = nullptr) {
         platform_.input().clear_edges();
         gameplay_audio_.begin_level();
         input_.set_demo_mode(attract);
@@ -1426,19 +1427,31 @@ private:
         request.attract = attract;
         request.show_level_only = show_level_only;
         request.maximum_displayed_frames = maximum_frames;
-        // sky2.c enables the original mid-air jump correction globally
-        // before entering the product loop.  Leaving ProductRunRequest's
-        // test-friendly default here disabled a real part of player motion.
-        request.adjust_jumps =
-            true;
-        request.control_device =
-            attract
-            ? skyroads::GameplayControlDevice::Demo
-            : gameplay_control_device();
-        const skyroads::ProductRunResult result =
-            skyroads::run_product_level(
-                content_.gameplay(), request,
-                input_, video_, gameplay_audio_);
+        // sky2.c enables the original mid-air jump correction globally.
+        request.adjust_jumps = true;
+        request.control_device = attract ? skyroads::GameplayControlDevice::Demo
+                                         : gameplay_control_device();
+        std::optional<skyroads::RunRecorder> recorder;
+        if (record != nullptr && !attract && !show_level_only) {
+            recorder.emplace(static_cast<std::uint32_t>(playable_level + 1u),
+                             level_of(game_road(playable_level)), request.adjust_jumps, content_id_,
+                             std::string());
+            request.tick_observer = &*recorder;
+        }
+        skyroads::ProductRoadDriver driver(content_.gameplay(), request, input_, video_,
+                                           gameplay_audio_);
+        driver.open();
+        for (;;) {
+            const std::uint64_t shown = driver.run().displayed_frames();
+            const bool escape = shown >= maximum_frames || input_.escape_requested(shown);
+            if (!driver.frame(escape)) break;
+        }
+        driver.close();
+        const skyroads::ProductRunResult result = driver.result();
+        if (recorder) {
+            recorder->finish(result.game.result);
+            *record = recorder->record();
+        }
         video_.end_level();
         platform_.input().clear_edges();
         return result;

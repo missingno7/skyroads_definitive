@@ -916,7 +916,7 @@ void usage() {
         "               --script FILE | --pattern idle|cruise|slalom|jump | --random SEED,\n"
         "               --frames N, --video null|digest|faithful|scene|scene-wide|scene-nointerp|all,\n"
         "               --driver trace|product, --dump-script FILE\n"
-        "  cross-check  TraceHost mirror vs shipping ProductHost, all roads\n"
+        "  cross-check  TraceHost mirror vs reference ProductHost, all roads\n"
         "  fuzz         --seeds N --frames N [--long] [--videos a,b]\n"
         "  golden       --write FILE | --check FILE\n"
         "  demo         DEMO.REC playback to the road end\n"

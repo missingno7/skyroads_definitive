@@ -2,7 +2,7 @@
 //
 // Two independent drivers execute the same road with the same inputs:
 //
-//  * ProductDriver calls the real skyroads::run_product_level (the shipping
+//  * ProductDriver calls skyroads::run_product_level (the reference
 //    ProductHost in app_product.cpp).  Adapters observe every displayed frame
 //    and every control read.
 //  * TraceDriver runs the same pure game()/game_body templates with a
@@ -1049,7 +1049,7 @@ public:
         return out;
     }
 
-    // The shipping ProductHost via run_product_level.
+    // The reference ProductHost via run_product_level.
     RunSummary product(const RunConfig& config) {
         RunSummary out;
         with_video(config, out, [&](AppVideoAdapter& presentation) {

@@ -2,6 +2,7 @@
 // product shell.  This is intentionally a state/digest runner, not a claim of
 // complete faithful or enhanced presentation.
 #include "app_product.hpp"
+#include "road_run.hpp"
 
 #include <cstdint>
 #include <cstdlib>
@@ -437,9 +438,15 @@ int main(int argc, char** argv) {
         request.playable_level = level - 1u;
         request.maximum_displayed_frames = ticks;
         request.adjust_jumps = adjust_jumps;
-        const skyroads::ProductRunResult result =
-            skyroads::run_product_level(
-                resources, request, input, video, audio);
+        // The shipping road loop: ProductRoadDriver over the native RoadRun.
+        skyroads::ProductRoadDriver driver(resources, request, input, video, audio);
+        driver.open();
+        for (;;) {
+            const std::uint64_t shown = driver.run().displayed_frames();
+            if (!driver.frame(shown >= ticks || input.escape_requested(shown))) break;
+        }
+        driver.close();
+        const skyroads::ProductRunResult result = driver.result();
 
         if (video.gameplay_frames() !=
                 result.displayed_frames ||

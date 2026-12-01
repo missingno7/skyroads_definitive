@@ -204,4 +204,9 @@ Per installation, keyed by content id. Campaigns are separate.
 5. Replay player. Gate: `replay_playback_test`. *Done.*
 6. Ghost (enhanced), then the timer and delta HUD.
 7. Move the intro/menus path onto `RoadRun` and retire the inverted
-   session from the product.
+   session from the product. *Done:* the attract demo, level-select roads
+   and the smoke run go through `ProductRoadDriver` with `OriginalRules`
+   (Esc ends the road at once); level-select runs are recorded and kept
+   like launcher runs. The headless runner uses the driver too, and its
+   golden digests are unchanged. `run_product_level` (ProductHost) remains
+   only as the verifier's reference (`roadrun-check`, `cross-check`).

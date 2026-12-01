@@ -107,7 +107,7 @@ public:
 };
 
 // Indexed presentation owns the complete frame lifecycle.  Level resources
-// passed to begin_level() remain valid until run_product_level() returns, but
+// passed to begin_level() remain valid until the road ends (end_level), but
 // are immutable and product-owned.  They give a faithful adapter the decoded
 // road, projection shapes, sprites/HUD, bootstrap frame, and palette without
 // exposing a file format or machine address.  draw_gameplay_frame receives the
@@ -257,6 +257,10 @@ private:
     std::unique_ptr<Impl> impl_;
 };
 
+// The whole road in one call through the session transliteration of game.c
+// (ProductHost). Nothing ships on it any more: the shell and the headless
+// runner use ProductRoadDriver. It stays as the reference the verifier
+// compares the driver with (roadrun-check, cross-check).
 ProductRunResult run_product_level(
     const ProductResources& resources,
     const ProductRunRequest& request,

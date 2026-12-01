@@ -107,7 +107,8 @@ driven headless, fresh EXE-vs-native comparisons (`docs/accuracy/oracle.md`).
 | 15 | Widescreen cockpit: generated side extensions of the original dashboard | done |
 | 16 | Editor 3D editing through the game's own view (F7) | done |
 | 17 | Launcher options menus (right-click, M, gamepad Y), clickable footer buttons | done |
-| 18 | Remaining: ghosts (race your best run), replay browser, the original menus path on `RoadRun`, touch and on-screen keyboard, coin-op variant, Xmas shareware build, PC-speaker audio, pixel-exact faithful oracle comparison, oracle scenarios for the non-1993 editions, road-music RNG | planned |
+| 18 | The original menus (attract demo, level select) on `RoadRun`; level-select runs recorded too | done |
+| 19 | Remaining: ghosts (race your best run), replay browser, touch and on-screen keyboard, coin-op variant, Xmas shareware build, PC-speaker audio, pixel-exact faithful oracle comparison, oracle scenarios for the non-1993 editions, road-music RNG | planned |
 
 ## 6. What was deliberately not imported
 

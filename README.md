@@ -54,7 +54,8 @@ grid (one row per world). Enter on a road starts it directly; "Play from the
 intro" runs the original menus. Each road shows the original SKYROADS.CFG
 finish counter plus Definitive's own attempts and best time (36.0043 Hz
 physics ticks, stored as `stats.json` per installation; Esc-aborted runs count
-as attempts). **S** (or F1) opens the settings page; F1 in game opens the same
+as attempts). Roads played from the original menus count and keep their
+replays the same way. **S** (or F1) opens the settings page; F1 in game opens the same
 settings as a panel over the live picture, in whichever mode is active.
 Presentation settings never change gameplay. New settings (CRT filter,
 frame timing) live in `settings.json` in the user data folder.
