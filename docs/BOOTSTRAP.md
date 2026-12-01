@@ -95,10 +95,12 @@ driven headless, fresh EXE-vs-native comparisons (`docs/accuracy/oracle.md`).
 | 5 | Edition generalization: intro title-card count, demo archives, world subsets, demo gating, `show_level_only` | done |
 | 6 | Timing resolution (`original36` default, `forged30` compatibility) | done |
 | 7 | `.RO` / `ROADS.LZS` writer and LZS encoder; semantic round trip for all editions | done |
-| 8 | Modern editor (document model, undo/redo, campaign builder, editor view, playtest) | in progress |
-| 9 | Verification: state hashing, differential fuzzing, presentation-independence, golden traces, accuracy report | in progress |
-| 10 | Android packaging | in progress |
-| 11 | Remaining: coin-op variant, Xmas shareware, settings UI for timing, vector HUD, PC-speaker audio, oracle-based edition evidence | planned |
+| 8 | Modern editor (document model, undo/redo, campaign builder, editor view, live GPU preview, playtest from any row) | done |
+| 9 | Verification: state hashing, differential fuzzing, presentation-independence, golden traces, accuracy report | done (55 CTest tests) |
+| 9a | Fresh EXE oracle: original SKYROADS.EXE driven headless through PortForge (outside the build); 4 scenarios, 2,565 ticks, 12 fields/tick, 0 mismatches under `original36` | done ([accuracy/oracle.md](accuracy/oracle.md)) |
+| 9b | Bugs found by the harness: stale DEMO.REC indexing on two-tick frames, wall-clock PIT phase under `forged30` | fixed |
+| 10 | Android ARM64 packaging (debug APK built and run on emulator) | done |
+| 11 | Remaining: coin-op variant, Xmas shareware build, settings-overlay entry for timing, high-resolution HUD, PC-speaker audio, pixel-exact faithful oracle comparison (harness can dump guest frames), oracle scenarios for the non-1993 editions, road-music RNG | planned |
 
 ## 6. What was deliberately not imported
 

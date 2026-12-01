@@ -48,6 +48,25 @@ French full releases, English and German Xmas Special, German shareware demo,
 Sony bundle demos; anything else that passes structural validation plays as
 "compatible". Saves live in the user data directory per installation.
 
+## Track editor
+
+Press **E** (or right-click) on a library entry, or run `skyroads --edit <game>`.
+Top-down tile editing with tools, structures, surfaces, palette and level
+settings, undo/redo, copy/paste, row insert/delete, a live GPU 3D preview, and
+**Enter** to playtest (Shift+Enter from the cursor row) in the real engine.
+Alt+PageUp/PageDown switches roads. Save writes `.RO` files, Export writes a
+`ROADS.LZS`, Publish creates a campaign in your library — never inside an
+original distribution. See [docs/editor.md](docs/editor.md).
+
+## Verification
+
+`ctest --test-dir build` runs 55 tests: decoders, gameplay units, per-edition
+golden traces, differential fuzzing, presentation independence, editor and
+library tests, and committed oracle traces of the original executable. The
+accuracy status of every subsystem is in
+[docs/accuracy/accuracy-report.json](docs/accuracy/accuracy-report.json)
+(`python -I tools/accuracy_report.py` prints it).
+
 ## Tools
 
 ```text
@@ -57,6 +76,8 @@ skyroads-tool roads-export <dist> <out> write every road as .RO
 skyroads-tool roads-pack out.lzs a.ro…  pack roads (first = attract road)
 skyroads-tool roads-roundtrip <dist>    semantic round-trip check of ROADS.LZS
 skyroads-headless --assets <dir> ...    deterministic gameplay record
+skyroads-verify trace|fuzz|golden|demo|oracle ...   verification harness
+skyroads-editor-snapshot ...            render the editor view headless
 ```
 
 ## Layout
