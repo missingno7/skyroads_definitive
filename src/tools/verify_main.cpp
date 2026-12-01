@@ -352,8 +352,20 @@ int cmd_roadrun_check(const Args& a) {
     auto compare = [&](const RunConfig& c, const std::string& label) {
         const RunSummary product = g.engine->product(c);
         const RoadRunOutcome native = run_roadrun(*g.engine, c);
+        // The shell path: every adapter call (DigestVideo), frame, read,
+        // sound and the final state against run_product_level.
+        RunConfig digest = c;
+        digest.video = VideoKind::Digest;
+        const RunSummary product_calls = g.engine->product(digest);
+        const RunSummary driven = g.engine->driven(digest);
         std::string why;
-        if (product.frame_hashes != native.frame_hashes) why = "displayed frames";
+        if (driven.video_digest != product_calls.video_digest) why = "driver adapter calls";
+        else if (driven.frame_hashes != product_calls.frame_hashes) why = "driver frames";
+        else if (driven.read_masks != product_calls.read_masks) why = "driver control reads";
+        else if (driven.sfx_digest != product_calls.sfx_digest) why = "driver sfx";
+        else if (driven.final_session_hash != product_calls.final_session_hash) why = "driver final session";
+        else if (driven.ticks != product_calls.ticks) why = "driver audio ticks";
+        else if (product.frame_hashes != native.frame_hashes) why = "displayed frames";
         else if (product.read_masks != native.masks) why = "control reads";
         else if (product.sfx_digest != native.sfx_digest) why = "sfx";
         else if (product.final_session_hash != native.session_hash) why = "final session";

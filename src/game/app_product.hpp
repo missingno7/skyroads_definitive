@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <string>
 #include <utility>
 
@@ -213,6 +214,38 @@ GameplayConfig product_gameplay_config(
 uint16_t product_road_word(
     const DecodedRoadLevel& level,
     const RoadCellResult& cell);
+
+class RoadRun;
+
+// One road driven frame by frame by its caller (the shell): the game()
+// prologue, then one outer frame per frame() call through the native
+// RoadRun, then the game() epilogue. Between frames the caller owns the
+// time: it may pause, show menus or abort. Adapter calls are made in
+// exactly the order ProductHost makes them, so presentation and audio
+// match run_product_level (skyroads-verify roadrun-check).
+class ProductRoadDriver {
+public:
+    ProductRoadDriver(const ProductResources& resources,
+                      const ProductRunRequest& request,
+                      AppInputAdapter& input,
+                      AppVideoAdapter& video,
+                      AppAudioAdapter& audio);
+    ~ProductRoadDriver();
+    ProductRoadDriver(const ProductRoadDriver&) = delete;
+    ProductRoadDriver& operator=(const ProductRoadDriver&) = delete;
+
+    void open();               // dashboard, opening ship, palette fade-in
+    bool frame(bool escape);   // false once the run has ended
+    void abort();              // end the run as an abort
+    void close();              // completion message, palette fade-out
+
+    const RoadRun& run() const;
+    ProductRunResult result() const;
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
 
 ProductRunResult run_product_level(
     const ProductResources& resources,

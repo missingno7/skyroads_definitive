@@ -43,6 +43,7 @@
 #include "product_presentation.hpp"
 #include "product_scene_mesh.hpp"
 #include "state_hash.hpp"
+#include "road_run.hpp"
 
 namespace skyroads::verify {
 
@@ -1074,6 +1075,42 @@ public:
             out.sfx_digest = audio.digest();
             if (audio.events != result.emitted_sfx || tap.frame_hashes.size() != result.displayed_frames)
                 out.invariant_failures.push_back("adapter accounting differs from product accounting");
+        });
+        finish(out);
+        return out;
+    }
+
+    // The shell path: ProductRoadDriver (RoadRun driven frame by frame)
+    // with the same adapters as product().
+    RunSummary driven(const RunConfig& config) {
+        RunSummary out;
+        with_video(config, out, [&](AppVideoAdapter& presentation) {
+            TraceAudio audio;
+            VideoTap tap(presentation);
+            ProductInput input(config, tap, audio, out);
+            ProductRunRequest request;
+            request.attract = config.attract;
+            request.playable_level = config.playable_level;
+            request.maximum_displayed_frames = config.max_frames;
+            request.adjust_jumps = config.adjust_jumps;
+            request.control_device = config.demo ? GameplayControlDevice::Demo
+                                                 : GameplayControlDevice::Keyboard;
+            request.tick_observer = config.observer;
+            ProductRoadDriver driver(resources_, request, input, tap, audio);
+            driver.open();
+            while (driver.frame(driver.run().displayed_frames() >= config.max_frames)) {
+            }
+            driver.close();
+            const ProductRunResult result = driver.result();
+            out.exit = exit_name(result.game.result.exit);
+            out.crash = result.game.result.target_return_value();
+            out.frames = result.displayed_frames;
+            out.reads = result.simulation_ticks;
+            out.ticks = audio.advanced;
+            out.sfx = result.emitted_sfx;
+            out.final_session_hash = session_state_hash(result.game.session);
+            out.frame_hashes = tap.frame_hashes;
+            out.sfx_digest = audio.digest();
         });
         finish(out);
         return out;

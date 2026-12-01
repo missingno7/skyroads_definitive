@@ -25,18 +25,46 @@ InputActions RoadRun::read(RoadRunControls& controls) {
 }
 
 bool RoadRun::frame(RoadRunControls& controls, bool escape, RoadRunFrame& out) {
-    out = RoadRunFrame{};
-    if (phase_ == RoadRunPhase::Finished) return false;
-    if (phase_ == RoadRunPhase::Racing) {
-        racing_frame(controls, escape, out);
-    } else {
-        road_end_frame(escape, out);
+    if (phase_ == RoadRunPhase::Finished) {
+        out = RoadRunFrame{};
+        return false;
     }
+    if (begin_frame(escape, out)) end_frame(controls, out);
     return true;
 }
 
-// One iteration of run_gameplay_session's outer loop.
-void RoadRun::racing_frame(RoadRunControls& controls, bool escape, RoadRunFrame& out) {
+bool RoadRun::begin_frame(bool escape, RoadRunFrame& out) {
+    out = RoadRunFrame{};
+    if (phase_ == RoadRunPhase::Finished) return false;
+    ending_road_end_ = phase_ == RoadRunPhase::RoadEnd;
+    if (phase_ == RoadRunPhase::Racing) {
+        racing_begin(escape, out);
+    } else {
+        road_end_begin(escape, out);
+    }
+    awaiting_end_ = out.displayed;
+    return out.displayed;
+}
+
+void RoadRun::end_frame(RoadRunControls& controls, RoadRunFrame& out) {
+    if (!awaiting_end_) return;
+    awaiting_end_ = false;
+    if (ending_road_end_) {
+        road_end_end(out);
+    } else {
+        racing_end(controls, out);
+    }
+}
+
+void RoadRun::abort() {
+    if (phase_ != RoadRunPhase::Finished) finish(gameplay_abort_result());
+    awaiting_end_ = false;
+}
+
+// One iteration of run_gameplay_session's outer loop, up to the point where
+// the frame is shown and the clock has moved on (display_frame,
+// display_controls, update_gameplay_warning, wait, switch_pages).
+void RoadRun::racing_begin(bool escape, RoadRunFrame& out) {
     GameplaySession& s = session_;
     // synchronize_clock; wrap handling.
     s.gameplay.clock = now_;
@@ -87,6 +115,11 @@ void RoadRun::racing_frame(RoadRunControls& controls, bool escape, RoadRunFrame&
     }
     // wait_while_clock_equals(frame_time) is satisfied by that tick.
 
+}
+
+// The rest of the iteration: read the controls and run the elapsed ticks.
+void RoadRun::racing_end(RoadRunControls& controls, RoadRunFrame& out) {
+    GameplaySession& s = session_;
     if (run_.device != GameplayControlDevice::Demo) {
         controls_ = read(controls);
         if (s.show_level_only) controls_ = InputActions{};
@@ -139,8 +172,8 @@ void RoadRun::racing_frame(RoadRunControls& controls, bool escape, RoadRunFrame&
     }
 }
 
-// One iteration of run_gameplay_road_end.
-void RoadRun::road_end_frame(bool escape, RoadRunFrame& out) {
+// One iteration of run_gameplay_road_end: the check and display_frame ...
+void RoadRun::road_end_begin(bool escape, RoadRunFrame& out) {
     GameplaySession& s = session_;
     s.gameplay.clock = now_;
     if (s.gameplay.clock >= kGameplayRoadEndTime) {
@@ -156,6 +189,11 @@ void RoadRun::road_end_frame(bool escape, RoadRunFrame& out) {
     out.state = s.gameplay;
     out.sticky = false;
     ++displayed_frames_;
+}
+
+// ... then wait for one timer change (one tick) and move on.
+void RoadRun::road_end_end(RoadRunFrame& out) {
+    GameplaySession& s = session_;
     // Wait for one timer change: one tick.
     now_ = static_cast<std::uint16_t>(now_ + 1u);
     out.clock_ticks += 1;

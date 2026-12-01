@@ -39,6 +39,7 @@
 #include "library.hpp"
 #include "library_view.hpp"
 #include "road_stats.hpp"
+#include "menu_view.hpp"
 #include "settings_view.hpp"
 #include "ui_canvas.hpp"
 #include "demo_controller.hpp"
@@ -124,7 +125,6 @@ struct ProductOptions {
     bool force_vga_aspect = false;
     std::string capture_frame;
     std::uint64_t capture_after = 0;  // presents to skip before capturing
-    bool exit_after_game = false;     // return to the caller when the road ends
     bool playtest = false;            // editor playtest: no stats
     std::string edit_game;            // --edit: open the track editor directly
     float crt = 0.0f;                  // optional CRT filter strength
@@ -2340,6 +2340,98 @@ private:
         }
     }
 
+public:
+    // Shows a menu panel until an action is chosen (its index) or Back (-1).
+    // Over gameplay the live picture stays underneath; otherwise the panel
+    // sits on the launcher backdrop. Settings can be opened from it via
+    // `settings_action`.
+    int run_menu(skyroads::MenuView& view, bool over_gameplay, int settings_action = -1) {
+        skyroads::UiCanvas canvas;
+        input_.clear_edges();
+        const bool previous_capture = ui_capture_;
+        set_ui_capture(true);
+        const std::uint64_t start = SDL_GetTicksNS();
+        int result = -1;
+        for (;;) {
+            pump_events();
+            if (quitting_) break;
+            if (suspended_) {
+                SDL_Delay(16);
+                continue;
+            }
+            int width = 0;
+            int height = 0;
+            window_pixel_size(width, height);
+            const float density = window_pixel_density();
+            const int pw = std::clamp(width * 42 / 100, std::min(width, 420), std::min(width, 900));
+            const int scale = std::max(1, pw / 260);
+            const int ph = std::min(height, view.preferred_height(scale));
+            const int px = (width - pw) / 2;
+            const int py_top = (height - ph) / 2;
+            using K = skyroads::LauncherInput::Kind;
+            bool done = false;
+            auto feed = [&](const skyroads::LauncherInput& in) {
+                const skyroads::MenuResult r = view.handle(in);
+                if (r.back) {
+                    result = -1;
+                    done = true;
+                } else if (r.chosen >= 0 && r.chosen == settings_action) {
+                    run_settings_overlay_from_game();
+                    input_.clear_edges();
+                    set_ui_capture(true);
+                } else if (r.chosen >= 0) {
+                    result = r.chosen;
+                    done = true;
+                }
+            };
+            for (const auto& e : take_ui_events()) {
+                const float x = e.x * density - float(px);
+                const float y = e.y * density - float(py_top);
+                if (e.kind == UiEvent::Kind::Click) feed({K::Click, x, y});
+                else if (e.kind == UiEvent::Kind::Motion) feed({K::Motion, x, y});
+            }
+            const std::pair<ProductAction, K> semantic[] = {
+                {ProductAction::Up, K::Up}, {ProductAction::Down, K::Down},
+                {ProductAction::Left, K::Left}, {ProductAction::Right, K::Right},
+                {ProductAction::Confirm, K::Confirm}, {ProductAction::Jump, K::Confirm},
+                {ProductAction::Back, K::Back}};
+            for (const auto& [action, kind] : semantic) {
+                if (!done && input_.consume_pressed(action)) feed({kind});
+            }
+            if (done) break;
+            make_current();
+            const double t = (SDL_GetTicksNS() - start) / 1e9;
+            if (over_gameplay) {
+                draw_overlay_background(width, height);
+                if (canvas.width() != pw || canvas.height() != ph) canvas.resize(pw, ph);
+                canvas.clear(skyroads::rgb(0x000000));
+                view.draw(canvas, {0, 0, pw, ph}, t);
+                renderer_.draw_rgba_canvas_region(
+                    api_, canvas.pixels().data(), pw, ph, px, height - py_top - ph);
+            } else {
+                if (canvas.width() != width || canvas.height() != height) canvas.resize(width, height);
+                canvas.vertical_gradient({0, 0, width, height}, skyroads::rgb(0x05061a), skyroads::rgb(0x1a0b2e));
+                view.draw(canvas, {px, py_top, pw, ph}, t);
+                renderer_.draw_rgba_canvas(api_, canvas.pixels().data(), width, height, width, height);
+            }
+            finish_present();
+            SDL_Delay(8);
+        }
+        set_ui_capture(previous_capture);
+        input_.clear_edges();
+        resync_frame_clock();
+        return result;
+    }
+
+    // After time spent outside the gameplay loop (a menu), restart frame
+    // pacing from now instead of trying to catch up.
+    void resync_frame_clock() {
+        next_tick_ns_ = SDL_GetTicksNS();
+        tick_remainder_ = 0;
+        next_render_ns_ = next_tick_ns_;
+    }
+
+private:
     void run_settings_overlay_from_game() {
         if (!has_overlay_base_ && !has_last_gameplay_) return;
         skyroads::SettingsView view;
@@ -3761,23 +3853,18 @@ public:
         if (options_.smoke_frames != 0) {
             return run_smoke();
         }
-        const bool direct_road = options_.start_road != 0;
-        if (direct_road) {
-            // --road N (and the launcher) start the road at once, through
-            // the same road-select confirm (and music choice) as the menu.
-            apply_effects(flow_.restore_level_select(
-                static_cast<uint16_t>(options_.start_road - 1u)));
-            skyroads::ProductTickInput confirm;
-            confirm.command = skyroads::ProductFlowInput::Confirm;
-            confirm.pressed = true;
-            apply_effects(flow_.input(confirm, next_random()));
-        } else {
-            apply_effects(flow_.start());
+        if (options_.start_road != 0) {
+            // Launcher play (and --road): the native road loop.
+            const int status = play_roads(options_.start_road);
+            if (persistent_writes_enabled()) {
+                persistence_->save_config(flow_.config());
+                persistence_->save_runtime_settings(settings_);
+            }
+            return status;
         }
-        bool has_last_screen = direct_road;
-        skyroads::ProductFlowScreen last_screen =
-            direct_road ? skyroads::ProductFlowScreen::LevelSelect
-                        : skyroads::ProductFlowScreen::Intro;
+        apply_effects(flow_.start());
+        bool has_last_screen = false;
+        skyroads::ProductFlowScreen last_screen = skyroads::ProductFlowScreen::Intro;
         while (!platform_.quitting() &&
                flow_.screen() !=
                    skyroads::ProductFlowScreen::Exit) {
@@ -3820,19 +3907,6 @@ public:
                             skyroads::GameplaySessionExit::RoadCompleted,
                         result.game.session.physics_ticks);
                     stats.save();
-                }
-                if (options_.exit_after_game &&
-                    (product_game_result(result) ==
-                         skyroads::ProductGameResult::Abort ||
-                     result.game.result.exit ==
-                         skyroads::GameplaySessionExit::RoadCompleted)) {
-                    // Launcher road / editor playtest: Esc or reaching the
-                    // end returns to the caller; crashes retry the road as
-                    // in the original game.
-                    if (persistent_writes_enabled()) {
-                        persistence_->save_config(flow_.config());
-                    }
-                    return 0;
                 }
                 if (preview) {
                     // sky2.c: a show_level_only preview always ends with
@@ -4240,6 +4314,142 @@ private:
         platform_.input().clear_edges();
     }
 
+    enum class RoadEnd { Completed, Crashed, Restart, Quit };
+
+    // One road through the native RoadRun, frame by frame. Between frames
+    // Esc opens the pause menu (the original aborted immediately).
+    RoadEnd drive_road(std::size_t playable_level, bool show_level_only,
+                       skyroads::ProductRunResult& result) {
+        platform_.input().clear_edges();
+        gameplay_audio_.begin_level();
+        input_.set_demo_mode(false);
+        bridge_.has_state = false;
+        skyroads::ProductRunRequest request;
+        request.playable_level = playable_level;
+        request.show_level_only = show_level_only;
+        request.adjust_jumps = true;  // sky2.c enables it globally
+        request.control_device = gameplay_control_device();
+        skyroads::ProductRoadDriver driver(
+            content_.gameplay(), request, input_, video_, gameplay_audio_);
+        driver.open();
+        RoadEnd end = RoadEnd::Crashed;
+        bool stopped = false;
+        while (!platform_.quitting()) {
+            if (platform_.input().consume_pressed(ProductAction::Back)) {
+                skyroads::MenuView menu;
+                menu.set_title("PAUSED");
+                menu.set_subtitle("Road " + std::to_string(playable_level + 1));
+                menu.set_actions({"Resume", "Restart road", "Settings", "Quit to roads"});
+                const int choice = platform_.run_menu(menu, true, 2);
+                if (choice == 1 || choice == 3) {
+                    end = choice == 1 ? RoadEnd::Restart : RoadEnd::Quit;
+                    stopped = true;
+                    driver.abort();
+                }
+                if (platform_.quitting()) break;
+                if (stopped) break;
+            }
+            if (!driver.frame(false)) break;
+        }
+        if (platform_.quitting()) driver.abort();
+        if (!stopped && !platform_.quitting()) driver.close();
+        result = driver.result();
+        video_.end_level();
+        platform_.input().clear_edges();
+        if (stopped) return end;
+        if (platform_.quitting()) return RoadEnd::Quit;
+        return result.game.result.exit == skyroads::GameplaySessionExit::RoadCompleted
+            ? RoadEnd::Completed : RoadEnd::Crashed;
+    }
+
+    // The launcher's road loop: crash restarts the road, the finish shows
+    // the results, Esc pauses.
+    int play_roads(std::size_t road) {
+        apply_effects(flow_.restore_level_select(static_cast<uint16_t>(road - 1u)));
+        auto confirm = [&]() {
+            skyroads::ProductTickInput in;
+            in.command = skyroads::ProductFlowInput::Confirm;
+            in.pressed = true;
+            apply_effects(flow_.input(in, next_random()));  // road music
+        };
+        confirm();
+        while (!platform_.quitting()) {
+            const std::size_t level = flow_.selected_level();
+            const bool preview =
+                demo_.active() && level >= static_cast<std::size_t>(demo_.full_roads);
+            skyroads::ProductRunResult result;
+            const RoadEnd end = drive_road(level, preview, result);
+            if (end == RoadEnd::Restart) continue;  // music keeps playing
+            const bool completed = end == RoadEnd::Completed;
+            if (!preview && !options_.playtest && persistent_writes_enabled() &&
+                !persistence_->directory().empty() && end != RoadEnd::Quit) {
+                skyroads::RoadStats stats(persistence_->directory() / "stats.json");
+                const skyroads::RoadRecord before = stats.road(level);
+                const bool best = stats.record(level, completed, result.game.session.physics_ticks);
+                stats.save();
+                if (completed) last_best_ = {before.best_ticks, best};
+            }
+            if (end == RoadEnd::Quit || preview) {
+                if (preview) show_order_screen();
+                apply_effects(flow_.finish_game(skyroads::ProductGameResult::Abort));
+                break;
+            }
+            apply_effects(flow_.finish_game(product_game_result(result)));
+            if (persistent_writes_enabled()) persistence_->save_config(flow_.config());
+            if (!completed) continue;  // RestartPlayerLevel: same road, same song
+            if (options_.playtest) break;
+            const int choice = show_results(level, result);
+            if (choice == 0) {
+                confirm();
+            } else if (choice == 1 && level + 1u < skyroads::kPlayableLevelCount) {
+                skyroads::ProductTickInput down;
+                down.command = skyroads::ProductFlowInput::Down;
+                down.pressed = true;
+                apply_effects(flow_.input(down, next_random()));
+                confirm();
+            } else {
+                break;
+            }
+        }
+        return 0;
+    }
+
+    int show_results(std::size_t level, const skyroads::ProductRunResult& result) {
+        const std::uint32_t ticks = result.game.session.physics_ticks;
+        skyroads::MenuView menu;
+        menu.set_title(level + 1u == skyroads::kPlayableLevelCount ? "THE END" : "ROAD COMPLETED");
+        menu.set_subtitle("Road " + std::to_string(level + 1));
+        if (last_best_.second) {
+            menu.set_highlight(last_best_.first ? "New best time!" : "First finish!");
+        }
+        std::vector<skyroads::MenuLine> lines;
+        lines.push_back({"Time", skyroads::RoadStats::format_ticks(ticks), skyroads::rgb(0x6fff9a)});
+        if (last_best_.first && !last_best_.second) {
+            const std::uint32_t best = last_best_.first;
+            const double delta = (double(ticks) - double(best)) / skyroads::kGameTicksPerSecond;
+            char text[32];
+            std::snprintf(text, sizeof text, "+%.2f s", delta);
+            lines.push_back({"Best", skyroads::RoadStats::format_ticks(best), skyroads::rgb(0x9ea3d6)});
+            lines.push_back({"Behind best", text, skyroads::rgb(0xffc24f)});
+        }
+        const auto& state = result.game.session.gameplay;
+        lines.push_back({"Fuel left", std::to_string(state.fuel * 100u / skyroads::kMaxFuel) + "%",
+                         skyroads::rgb(0xf2f2ff)});
+        lines.push_back({"Oxygen left", std::to_string(state.oxygen * 100u / skyroads::kMaxOxy) + "%",
+                         skyroads::rgb(0xf2f2ff)});
+        menu.set_lines(std::move(lines));
+        const bool has_next = level + 1u < skyroads::kPlayableLevelCount;
+        std::vector<std::string> actions = {"Retry"};
+        if (has_next) actions.push_back("Next road");
+        actions.push_back("Back to roads");
+        menu.set_actions(std::move(actions));
+        const int choice = platform_.run_menu(menu, false);
+        last_best_ = {0, false};
+        if (choice == 0) return 0;
+        if (choice == 1 && has_next) return 1;
+        return 2;
+    }
+
     skyroads::ProductRunResult run_road(
         bool attract,
         std::size_t playable_level,
@@ -4419,6 +4629,7 @@ private:
     SessionHooks* hooks_;
     skyroads::DemoGating demo_;
     std::vector<uint8_t> order_screen_bytes_;
+    std::pair<std::uint32_t, bool> last_best_{0, false};  // previous best, new best?
     GameplayBridgeState bridge_;
     SdlGameplayInput input_;
     SdlGameplayVideo video_;
@@ -4933,7 +5144,6 @@ private:
         std::filesystem::create_directories(target.data_dir);
         ProductOptions options = options_;
         options.start_road = index_;
-        options.exit_after_game = true;
         options.playtest = true;
         options.capture_frame.clear();
         platform_.set_ui_capture(false);
@@ -5232,8 +5442,6 @@ private:
                                 entry->title, entry->report.profile};
             ProductOptions options = options_;
             options.start_road = road;
-            // A road started from the launcher returns here when it ends.
-            options.exit_after_game = road != 0;
             run_game_session(options, platform_, settings_, hooks_,
                              store_.root(), target);
             view_.set_status({});

@@ -103,10 +103,9 @@ run, or one you imported). The format is `.srrun`, chunked and versioned:
      * **Next road**
      * **Back to roads**
    * Best runs are always kept as the ghost automatically.
-5. **Crash (port rules)**
-   * The original crash animation plays, then a compact results card with
-     instant Retry, Watch replay and Back.
-   * The original rules (auto-restart) remain selectable.
+5. **Crash**
+   * The original crash animation plays and the road restarts, as in the
+     original. The results card appears only at the finish.
 6. **Replay player**
    * Play/pause, 0.25×–4× speed, step one tick at a time, seek bar using
      the snapshots, and switch faithful/enhanced live.
@@ -151,9 +150,10 @@ Per installation, keyed by content id. Campaigns are separate.
 ## 8. Order of work, each step verified before the next
 
 1. `RoadRun` with original rules. Gate: hash equality with the current
-   session for every road, edition and DEMO.REC.
-2. Shell drives `RoadRun` for launcher play: pause menu, then results
-   screen.
+   session for every road, edition and DEMO.REC. *Done.*
+2. Shell drives `RoadRun` for launcher play (`ProductRoadDriver`): pause
+   menu, then results screen. Gate: `roadrun-check` compares the driven
+   path's adapter-call digest with `run_product_level`. *Done.*
 3. `.srrun` writer and reader, with auto-save of best and recent runs.
 4. Replay player.
 5. Ghost (enhanced), then the timer and delta HUD.

@@ -58,8 +58,17 @@ public:
 
     // Advances one outer frame. `escape` is the original Esc test at the
     // head of the frame (or of a road-end frame). Returns false once the
-    // run has finished; `out` then describes nothing new.
+    // run had already finished.
     bool frame(RoadRunControls& controls, bool escape, RoadRunFrame& out);
+
+    // The same frame in its two halves, so a shell can show (and wait on)
+    // the frame before the controls are read, exactly as game.c does:
+    // begin_frame produces the state to display (false when the run has
+    // ended instead); end_frame reads the controls and runs the ticks.
+    bool begin_frame(bool escape, RoadRunFrame& out);
+    void end_frame(RoadRunControls& controls, RoadRunFrame& out);
+    // Ends the run as an abort (e.g. "quit" from a pause menu).
+    void abort();
 
     RoadRunPhase phase() const { return phase_; }
     bool finished() const { return phase_ == RoadRunPhase::Finished; }
@@ -74,8 +83,10 @@ public:
     std::uint64_t ticks_before_frame() const { return ticks_before_frame_; }
 
 private:
-    void racing_frame(RoadRunControls& controls, bool escape, RoadRunFrame& out);
-    void road_end_frame(bool escape, RoadRunFrame& out);
+    void racing_begin(bool escape, RoadRunFrame& out);
+    void racing_end(RoadRunControls& controls, RoadRunFrame& out);
+    void road_end_begin(bool escape, RoadRunFrame& out);
+    void road_end_end(RoadRunFrame& out);
     void finish(GameplaySessionResult result);
     InputActions read(RoadRunControls& controls);
 
@@ -91,6 +102,8 @@ private:
     std::uint64_t displayed_frames_ = 0;
     std::uint64_t control_reads_ = 0;
     std::uint64_t ticks_total_ = 0;
+    bool awaiting_end_ = false;
+    bool ending_road_end_ = false;
     std::uint64_t ticks_before_frame_ = 0;
 };
 
