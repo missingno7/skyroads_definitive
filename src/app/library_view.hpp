@@ -17,6 +17,7 @@ struct LauncherRoad {
     std::uint32_t attempts = 0;
     std::uint32_t completions = 0;
     std::uint32_t best_ticks = 0;   // 0 = none
+    bool ghost = false;             // a best-run ghost is recorded
 };
 
 struct LauncherCard {
@@ -34,6 +35,9 @@ struct LauncherCard {
     std::vector<std::string> notes;  // limitations and diagnostics
     std::vector<std::uint8_t> thumbnail;  // RGBA 320x200, may be empty
     std::vector<LauncherRoad> road_list;  // 30 entries when known
+    // RGBA 320x200 of the edition's own road-select background (GOMENU):
+    // world names and thumbnails are cropped from it.
+    std::vector<std::uint8_t> road_select_art;
 };
 
 struct LauncherInput {
@@ -75,6 +79,9 @@ public:
     const LauncherCard* selected() const;
     bool filter_editing() const { return filter_editing_; }
     bool on_game_page() const { return page_ == Page::Game; }
+    // When a road is selected on the game page: its 1-based number and the
+    // canvas rectangle the shell should fill with a live 3D preview.
+    bool road_preview(std::size_t& road, UiRect& rect) const;
     void open_game_page();
 
 private:
@@ -85,6 +92,8 @@ private:
 
     Page page_ = Page::Grid;
     int road_cursor_ = 0;            // 0 = play from intro, 1..30 roads
+    int hover_road_ = -1;
+    UiRect preview_rect_{};
     std::vector<UiRect> road_rects_; // 0..30, last drawn
     void rebuild_visible();
     void layout(int width, int height);

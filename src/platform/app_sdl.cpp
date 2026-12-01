@@ -140,7 +140,8 @@ struct ProductOptions {
     bool force_vga_aspect = false;
     std::string capture_frame;
     std::uint64_t capture_after = 0;  // presents to skip before capturing
-    bool exit_after_game = false;     // editor playtest: return after the road
+    bool exit_after_game = false;     // return to the caller when the road ends
+    bool playtest = false;            // editor playtest: no stats
     std::string edit_game;            // --edit: open the track editor directly
     float crt = 0.0f;                  // optional CRT filter strength
 };
@@ -1123,6 +1124,7 @@ struct UiEvent {
     float x = 0;       // pointer position (window points) or wheel delta
     float y = 0;
     std::string text;  // text input, dropped path, or "repeat"
+    int clicks = 1;    // mouse button events: 2 = double click
 };
 
 class ProductPlatform {
@@ -1502,18 +1504,20 @@ public:
                 if (event.drop.data != nullptr) {
                     push_ui_event(
                         {UiEvent::Kind::DropFile, 0, 0, 0,
-                         event.drop.data});
+                         event.drop.data, 0});
                 }
                 break;
             case SDL_EVENT_MOUSE_BUTTON_DOWN:
                 push_ui_event(
                     {UiEvent::Kind::Click, int(event.button.button),
-                     event.button.x, event.button.y, {}});
+                     event.button.x, event.button.y, {},
+                     int(event.button.clicks)});
                 break;
             case SDL_EVENT_MOUSE_BUTTON_UP:
                 push_ui_event(
                     {UiEvent::Kind::Release, int(event.button.button),
-                     event.button.x, event.button.y, {}});
+                     event.button.x, event.button.y, {},
+                     int(event.button.clicks)});
                 break;
             case SDL_EVENT_MOUSE_MOTION:
                 push_ui_event(
@@ -1521,17 +1525,17 @@ public:
                      (event.motion.state & SDL_BUTTON_LMASK) ? 1
                      : (event.motion.state & SDL_BUTTON_RMASK) ? 3
                      : (event.motion.state & SDL_BUTTON_MMASK) ? 2 : 0,
-                     event.motion.x, event.motion.y, {}});
+                     event.motion.x, event.motion.y, {}, 0});
                 break;
             case SDL_EVENT_MOUSE_WHEEL:
                 push_ui_event(
                     {UiEvent::Kind::Wheel, 0,
-                     event.wheel.x, event.wheel.y, {}});
+                     event.wheel.x, event.wheel.y, {}, 0});
                 break;
             case SDL_EVENT_TEXT_INPUT:
                 if (event.text.text != nullptr) {
                     push_ui_event(
-                        {UiEvent::Kind::Text, 0, 0, 0, event.text.text});
+                        {UiEvent::Kind::Text, 0, 0, 0, event.text.text, 0});
                 }
                 break;
             case SDL_EVENT_KEY_DOWN:
@@ -1540,7 +1544,7 @@ public:
                     push_ui_event(
                         {UiEvent::Kind::Key,
                          int(event.key.scancode), 0, 0,
-                         event.key.repeat ? "repeat" : ""});
+                         event.key.repeat ? "repeat" : "", 0});
                 }
                 if (!cold_replay_active()) {
                     handle_key(
@@ -4973,7 +4977,7 @@ public:
                     false, flow_.selected_level(),
                     std::numeric_limits<std::uint64_t>::max(),
                     preview);
-                if (!preview && !options_.exit_after_game &&
+                if (!preview && !options_.playtest &&
                     persistent_writes_enabled() &&
                     !persistence_->directory().empty()) {
                     skyroads::RoadStats stats(persistence_->directory() / "stats.json");
@@ -4985,10 +4989,16 @@ public:
                     stats.save();
                 }
                 if (options_.exit_after_game &&
-                    product_game_result(result) ==
-                        skyroads::ProductGameResult::Abort) {
-                    // Editor playtest: Esc returns to the editor; crashes
-                    // retry the road as in the original game.
+                    (product_game_result(result) ==
+                         skyroads::ProductGameResult::Abort ||
+                     result.game.result.exit ==
+                         skyroads::GameplaySessionExit::RoadCompleted)) {
+                    // Launcher road / editor playtest: Esc or reaching the
+                    // end returns to the caller; crashes retry the road as
+                    // in the original game.
+                    if (persistent_writes_enabled()) {
+                        persistence_->save_config(flow_.config());
+                    }
                     return 0;
                 }
                 if (preview) {
@@ -6072,6 +6082,60 @@ int run_game_session(
     return application.run();
 }
 
+// Live enhanced 3D view of a road in a canvas rectangle: the editor preview
+// and the launcher road preview. World picture without the dashboard,
+// filled to the frame; widescreen projection through the recovered lens.
+class RoadPreview {
+public:
+    void set_level(const skyroads::ProductResources& resources,
+                   std::size_t playable_level,
+                   const skyroads::DecodedRoadLevel& level) {
+        geometry_ = skyroads::DecodedLevelGeometry::decode(level, playable_level);
+        mesh_ = skyroads::build_product_scene_mesh(geometry_);
+        const std::size_t world = playable_level / 3u;
+        palette_ = resources.visuals().palette(level.palette, world);
+        builder_ = std::make_unique<skyroads::GameplaySceneBuilder>(
+            geometry_, palette_, skyroads::product_gameplay_config(level, true));
+        layers_ = std::make_unique<skyroads::ProductEnhancedRasterLayers>();
+        layers_->background = resources.visuals().world_frame(world);
+        layers_->background_fill = true;
+        rows_ = level.rows.size();
+    }
+
+    bool ready() const { return mesh_ != nullptr; }
+    std::size_t rows() const { return rows_; }
+
+    // `row` in road rows (fractional), `lane` in 0..7 lanes (3.5 = centre).
+    void present(ProductPlatform& platform, const skyroads::UiCanvas& canvas,
+                 skyroads::UiRect r, double row, double lane) const {
+        int w = 0;
+        int h = 0;
+        platform.window_pixel_size(w, h);
+        skyroads::GameplayState state;
+        state.position.x = static_cast<std::uint32_t>(std::max(0.0, row) * 65536.0);
+        state.position.y = static_cast<std::uint16_t>(
+            skyroads::kCrossOrigin * skyroads::kCrossUnit +
+            std::clamp(lane, 0.0, 7.0) * skyroads::kCrossPerLane * skyroads::kCrossUnit);
+        state.position.z = skyroads::kGameplayGround;
+        const skyroads::GameplayScene scene =
+            builder_->build(state, skyroads::GameplayPersistent{}, 0);
+        const float sx = float(w) / float(canvas.width());
+        const float sy = float(h) / float(canvas.height());
+        platform.present_canvas_with_preview(
+            canvas.pixels(), canvas.width(), canvas.height(),
+            int(r.x * sx), int(h - (r.y + r.h) * sy), int(r.w * sx), int(r.h * sy),
+            mesh_, scene, *layers_);
+    }
+
+private:
+    std::shared_ptr<const skyroads::DecodedLevelGeometry> geometry_;
+    std::shared_ptr<const skyroads::ProductSceneMesh> mesh_;
+    std::unique_ptr<skyroads::GameplaySceneBuilder> builder_;
+    std::unique_ptr<skyroads::ProductEnhancedRasterLayers> layers_;
+    skyroads::GameplayPalette palette_{};
+    std::size_t rows_ = 0;
+};
+
 // Integrated track editor session: edits the roads of one library entry
 // (an original distribution or a campaign) without touching its files.
 class EditorSession {
@@ -6352,6 +6416,7 @@ private:
         ProductOptions options = options_;
         options.start_road = index_;
         options.exit_after_game = true;
+        options.playtest = true;
         options.capture_frame.clear();
         platform_.set_ui_capture(false);
         run_game_session(options, platform_, settings_, hooks_, store_.root(), target);
@@ -6363,24 +6428,14 @@ private:
     void update_preview() {
         if (!view_->preview_active()) return;
         const auto& document = view_->document();
-        if (mesh_revision_ != document.revision() || !geometry_) {
+        if (mesh_revision_ != document.revision() || !preview_.ready()) {
             const skyroads::RoadDocument& road = document.road();
             skyroads::DecodedRoadLevel level;
             level.archive_index = index_;
             level.config = road.config;
             level.palette = road.palette;
             level.rows = road.rows;
-            const std::size_t playable = index_ - 1;
-            geometry_ = skyroads::DecodedLevelGeometry::decode(level, playable);
-            mesh_ = skyroads::build_product_scene_mesh(geometry_);
-            world_ = playable / 3u;
-            palette_ = resources_->visuals().palette(road.palette, world_);
-            builder_ = std::make_unique<skyroads::GameplaySceneBuilder>(
-                geometry_, palette_, skyroads::product_gameplay_config(level, true));
-            layers_ = std::make_unique<skyroads::ProductEnhancedRasterLayers>();
-            // World picture only (no dashboard), filled to the preview.
-            layers_->background = resources_->visuals().world_frame(world_);
-            layers_->background_fill = true;
+            preview_.set_level(*resources_, index_ - 1, level);
             mesh_revision_ = document.revision();
         }
     }
@@ -6399,20 +6454,9 @@ private:
         }
         view_->draw(canvas_, t);
         update_preview();
-        if (view_->preview_active() && mesh_) {
-            skyroads::GameplayState state;
-            const double lane = view_->focus_lane();
-            state.position.x = std::uint32_t(view_->focus_row()) << 16;
-            state.position.y = std::uint16_t(std::clamp(lane, 0.0, 1.0) * 0xFFFF);
-            const skyroads::GameplayScene scene =
-                builder_->build(state, skyroads::GameplayPersistent{}, 0);
-            const skyroads::UiRect r = view_->preview_rect();
-            const float sx = float(w) / float(cw);
-            const float sy = float(h) / float(ch);
-            platform_.present_canvas_with_preview(
-                canvas_.pixels(), cw, ch,
-                int(r.x * sx), int(h - (r.y + r.h) * sy), int(r.w * sx), int(r.h * sy),
-                mesh_, scene, *layers_);
+        if (view_->preview_active() && preview_.ready()) {
+            preview_.present(platform_, canvas_, view_->preview_rect(),
+                             double(view_->focus_row()), view_->focus_lane() * 7.0);
         } else {
             platform_.present_canvas(canvas_.pixels(), cw, ch);
         }
@@ -6452,12 +6496,7 @@ private:
     float last_pointer_x_ = 0;
     float last_pointer_y_ = 0;
     std::uint64_t mesh_revision_ = ~std::uint64_t(0);
-    std::shared_ptr<const skyroads::DecodedLevelGeometry> geometry_;
-    std::shared_ptr<const skyroads::ProductSceneMesh> mesh_;
-    std::unique_ptr<skyroads::GameplaySceneBuilder> builder_;
-    std::unique_ptr<skyroads::ProductEnhancedRasterLayers> layers_;
-    skyroads::GameplayPalette palette_{};
-    std::size_t world_ = 0;
+    RoadPreview preview_;
 };
 
 std::vector<std::filesystem::path> default_library_roots(
@@ -6540,7 +6579,8 @@ public:
             (void)platform_.input().consume_pressed(A::Overlay);
             draw((SDL_GetTicksNS() - start) / 1e9);
             if (!options_.capture_frame.empty()) {
-                write_canvas_ppm(options_.capture_frame);
+                // The platform has captured the presented framebuffer
+                // (canvas plus any GPU preview); one frame is enough.
                 return 0;
             }
             SDL_Delay(16);
@@ -6553,7 +6593,8 @@ private:
         const float d = canvas_scale_;
         switch (e.kind) {
         case UiEvent::Kind::Click:
-            return {e.code == SDL_BUTTON_RIGHT ? K::Editor : K::Click,
+            return {e.code == SDL_BUTTON_RIGHT ? K::Editor
+                    : e.clicks >= 2 ? K::DoubleClick : K::Click,
                     e.x * density_ / d, e.y * density_ / d, {}};
         case UiEvent::Kind::Release:
         case UiEvent::Kind::Motion:
@@ -6671,6 +6712,8 @@ private:
                                 entry->title, entry->report.profile};
             ProductOptions options = options_;
             options.start_road = road;
+            // A road started from the launcher returns here when it ends.
+            options.exit_after_game = road != 0;
             run_game_session(options, platform_, settings_, hooks_,
                              store_.root(), target);
             view_.set_status({});
@@ -6724,6 +6767,11 @@ private:
         return roads;
     }
 
+    const std::vector<std::uint8_t>& road_select_art_for(const skyroads::LibraryEntry& entry) {
+        (void)thumbnail_for(entry);
+        return road_select_art_[entry.id];
+    }
+
     const std::vector<std::uint8_t>& thumbnail_for(const skyroads::LibraryEntry& entry) {
         auto it = thumbnails_.find(entry.id);
         if (it != thumbnails_.end()) return it->second;
@@ -6737,6 +6785,14 @@ private:
                 const skyroads::ProductUiSurface surface =
                     make_main_menu_surface(content.ui(), content.animation(), 0);
                 rgba = skyroads::indexed_to_rgba(surface.pixels, surface.palette);
+                // And its road-select background (world names, thumbnails).
+                if (!content.ui().level_select.empty()) {
+                    skyroads::ProductUiSurface roads;
+                    skyroads::product_ui_draw_archive(
+                        roads, content.ui().level_select[0], 0, false);
+                    road_select_art_[entry.id] =
+                        skyroads::indexed_to_rgba(roads.pixels, roads.palette);
+                }
             } catch (const std::exception& error) {
                 SDL_Log("thumbnail for %s failed: %s", entry.title.c_str(), error.what());
                 rgba.clear();
@@ -6772,6 +6828,7 @@ private:
             if (c.playable) {
                 c.completed = completion_for(e);
                 c.thumbnail = thumbnail_for(e);
+                c.road_select_art = road_select_art_for(e);
                 c.road_list = roads_for(e);
             }
             cards.push_back(std::move(c));
@@ -6790,13 +6847,50 @@ private:
         const int ch = std::max(200, int(h / canvas_scale_));
         if (canvas_.width() != cw || canvas_.height() != ch) canvas_.resize(cw, ch);
         view_.draw(canvas_, t);
+        std::size_t preview_road = 0;
+        skyroads::UiRect preview_rect{};
+        const bool preview = !settings_open_ && view_.road_preview(preview_road, preview_rect) &&
+                             update_road_preview(preview_road, t);
         if (settings_open_) {
             const int pw = std::min(canvas_.width() - 20, std::max(480, canvas_.width() * 60 / 100));
             const int ph = std::min(canvas_.height() - 20, std::max(400, canvas_.height() * 82 / 100));
             settings_area_ = {(canvas_.width() - pw) / 2, (canvas_.height() - ph) / 2, pw, ph};
             settings_view_.draw(canvas_, settings_area_, t, false);
         }
-        platform_.present_canvas(canvas_.pixels(), canvas_.width(), canvas_.height());
+        if (preview) {
+            // Slow fly-through from the start of the road, looping.
+            const double row = std::fmod((t - preview_started_) * 4.0,
+                                         std::max<double>(1.0, double(preview_.rows())));
+            preview_.present(platform_, canvas_, preview_rect, row, 3.5);
+        } else {
+            platform_.present_canvas(canvas_.pixels(), canvas_.width(), canvas_.height());
+        }
+    }
+
+    bool update_road_preview(std::size_t road, double t) {
+        const skyroads::LauncherCard* card = view_.selected();
+        if (card == nullptr) return false;
+        const std::string key = card->id + "#" + std::to_string(road);
+        if (key == preview_key_) return preview_.ready();
+        preview_key_ = key;
+        preview_started_ = t;
+        try {
+            const skyroads::LibraryEntry* entry = library_.find(card->id);
+            if (entry == nullptr) return false;
+            auto& resources = resources_[entry->id];
+            if (!resources) {
+                skyroads::ProviderAssetReader reader(entry->provider);
+                resources = std::make_unique<skyroads::ProductResources>(
+                    skyroads::ProductResources::load(reader));
+            }
+            const auto level = resources->roads().decode(road);
+            preview_.set_level(*resources, road - 1, level);
+            return true;
+        } catch (const std::exception& error) {
+            SDL_Log("road preview unavailable: %s", error.what());
+            preview_ = RoadPreview{};
+            return false;
+        }
     }
 
     void write_canvas_ppm(const std::string& path) const {
@@ -6820,6 +6914,11 @@ private:
     skyroads::UiRect settings_area_{};
     skyroads::UiCanvas canvas_;
     std::unordered_map<std::string, std::vector<std::uint8_t>> thumbnails_;
+    std::unordered_map<std::string, std::vector<std::uint8_t>> road_select_art_;
+    std::unordered_map<std::string, std::unique_ptr<skyroads::ProductResources>> resources_;
+    RoadPreview preview_;
+    std::string preview_key_;
+    double preview_started_ = 0.0;
     float density_ = 1.0f;
     float canvas_scale_ = 1.0f;
 };

@@ -51,6 +51,10 @@ public:
     void blit_indexed(UiRect dest, const IndexedFrame& pixels, const GameplayPalette& palette);
     // Nearest-neighbour blit of an RGBA image.
     void blit_rgba(UiRect dest, const std::vector<std::uint8_t>& rgba, int sw, int sh);
+    // Nearest-neighbour blit of the (sx, sy, sw_region, sh_region) part of
+    // an RGBA image of size sw x sh.
+    void blit_rgba_region(UiRect dest, const std::vector<std::uint8_t>& rgba, int sw, int sh,
+                          int sx, int sy, int sw_region, int sh_region);
 
 private:
     void put(int x, int y, Rgba c) {

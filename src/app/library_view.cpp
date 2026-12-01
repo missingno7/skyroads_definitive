@@ -344,7 +344,6 @@ LauncherCommand LibraryView::handle_game_page(const LauncherInput& in) {
     case K::Back: page_ = Page::Grid; break;
     case K::Left:
         if (road_cursor_ > 1 && (road_cursor_ - 1) % 3 != 0) --road_cursor_;
-        else road_cursor_ = 0;
         break;
     case K::Right:
         if (road_cursor_ == 0) road_cursor_ = 1;
@@ -361,12 +360,13 @@ LauncherCommand LibraryView::handle_game_page(const LauncherInput& in) {
     case K::Confirm: launch(road_cursor_); break;
     case K::Editor: cmd = {LauncherCommand::Kind::Edit, c->id, {}, 0}; break;
     case K::Settings: cmd.kind = LauncherCommand::Kind::Settings; break;
-    case K::Motion: {
+    case K::Motion: hover_road_ = road_hit(in.x, in.y); break;
+    case K::Click: {
+        // A click selects (and previews); a double click or Enter plays.
         const int hit = road_hit(in.x, in.y);
         if (hit >= 0) road_cursor_ = hit;
         break;
     }
-    case K::Click:
     case K::DoubleClick: {
         const int hit = road_hit(in.x, in.y);
         if (hit >= 0) {
@@ -380,96 +380,148 @@ LauncherCommand LibraryView::handle_game_page(const LauncherInput& in) {
     return cmd;
 }
 
+bool LibraryView::road_preview(std::size_t& road, UiRect& rect) const {
+    if (page_ != Page::Game || road_cursor_ <= 0 || selected() == nullptr) return false;
+    const auto& list = selected()->road_list;
+    if (std::size_t(road_cursor_) > list.size() || !list[std::size_t(road_cursor_ - 1)].present) return false;
+    road = std::size_t(road_cursor_);
+    rect = preview_rect_;
+    return rect.w > 0 && rect.h > 0;
+}
+
 void LibraryView::draw_game_page(UiCanvas& cv, double t) {
     const LauncherCard& c = *selected();
     const int s = scale_;
     const Rgba text = rgb(0xf2f2ff), dim = rgb(0x9ea3d6), accent = rgb(0x3fd0ff),
-               accent2 = rgb(0xff4fd8), good = rgb(0x6fff9a), warn = rgb(0xffc24f);
+               good = rgb(0x6fff9a), warn = rgb(0xffc24f);
     cv.vertical_gradient({0, 0, cv.width(), cv.height()}, rgb(0x05061a), rgb(0x1a0b2e));
     cv.fill({0, 0, cv.width(), 40 * s}, rgb(0x000000, 120));
     cv.text_clipped(gap_ * 2, 8 * s, c.title, accent, 2 * s, cv.width() - gap_ * 4);
     cv.text_clipped(gap_ * 2, 27 * s, c.subtitle, dim, s, cv.width() - gap_ * 4);
 
     const int top = 40 * s + gap_;
-    const int left_w = std::max(200 * s, cv.width() * 38 / 100);
-    const UiRect thumb{gap_ * 2, top, left_w - gap_ * 2, (left_w - gap_ * 2) * 3 / 4};
-    if (!c.thumbnail.empty()) cv.blit_rgba(thumb, c.thumbnail, 320, 200);
-    else cv.vertical_gradient(thumb, rgb(0x20245a), rgb(0x0a0c22));
-
-    std::uint32_t finished = 0, best_sum = 0, with_best = 0, attempts = 0, present = 0;
-    for (const auto& r : c.road_list) {
-        present += r.present ? 1u : 0u;
-        finished += r.finished > 0 ? 1u : 0u;
-        attempts += r.attempts;
-        if (r.best_ticks) {
-            best_sum += r.best_ticks;
-            ++with_best;
-        }
+    const int left_w = std::max(200 * s, cv.width() * 42 / 100);
+    // Preview: the shell draws a live 3D fly-through of the selected road
+    // here; with "play from the intro" selected it shows the title screen.
+    preview_rect_ = {gap_ * 2, top, left_w - gap_ * 2, (left_w - gap_ * 2) * 9 / 16};
+    cv.fill(preview_rect_, rgb(0x000000));
+    if (road_cursor_ == 0 || c.road_list.empty()) {
+        const int tw = preview_rect_.h * 4 / 3;
+        const UiRect thumb{preview_rect_.x + (preview_rect_.w - tw) / 2, preview_rect_.y, tw, preview_rect_.h};
+        if (!c.thumbnail.empty()) cv.blit_rgba(thumb, c.thumbnail, 320, 200);
     }
-    int y = thumb.y + thumb.h + 8 * s;
-    cv.text(thumb.x, y, "Roads finished  " + std::to_string(finished) + " / " + std::to_string(present), text, s);
-    y += 11 * s;
-    cv.text(thumb.x, y, "Runs played     " + std::to_string(attempts), text, s);
-    y += 11 * s;
-    if (with_best == present && with_best > 0) {
-        cv.text(thumb.x, y, "Sum of bests    " + RoadStats::format_ticks(best_sum), good, s);
+    cv.frame(preview_rect_, rgb(0x3fd0ff, 140), std::max(1, s / 2));
+
+    int y = preview_rect_.y + preview_rect_.h + 8 * s;
+    if (road_cursor_ > 0 && std::size_t(road_cursor_) <= c.road_list.size()) {
+        const LauncherRoad& r = c.road_list[std::size_t(road_cursor_ - 1)];
+        const int world = (road_cursor_ - 1) / 3;
+        // World name from the edition's own road-select art.
+        if (!c.road_select_art.empty()) {
+            const UiRect name{preview_rect_.x, y, 160 * s, 11 * s};
+            cv.blit_rgba_region(name, c.road_select_art, 320, 200,
+                                (world / 5) * 160, (world % 5) * 39, 160, 11);
+            y += 13 * s;
+        }
+        cv.text(preview_rect_.x, y, "Road " + std::to_string(road_cursor_) +
+                    "  (world " + std::to_string(world + 1) + ", road " +
+                    std::to_string((road_cursor_ - 1) % 3 + 1) + ")", text, s);
+        y += 12 * s;
+        cv.text(preview_rect_.x, y, "Best time   " + RoadStats::format_ticks(r.best_ticks),
+                r.best_ticks ? good : dim, s);
+        y += 11 * s;
+        cv.text(preview_rect_.x, y, "Finished    " + std::to_string(r.finished) + "x   runs " +
+                    std::to_string(r.attempts), text, s);
+        y += 11 * s;
+        if (r.ghost) {
+            cv.text(preview_rect_.x, y, "Ghost       best run recorded", accent, s);
+            y += 11 * s;
+        }
+    } else {
+        std::uint32_t finished = 0, attempts = 0, present = 0;
+        for (const auto& r : c.road_list) {
+            present += r.present ? 1u : 0u;
+            finished += r.finished > 0 ? 1u : 0u;
+            attempts += r.attempts;
+        }
+        cv.text(preview_rect_.x, y, "Original intro and menus", text, s);
+        y += 12 * s;
+        cv.text(preview_rect_.x, y, "Roads finished  " + std::to_string(finished) + " / " +
+                    std::to_string(present), text, s);
+        y += 11 * s;
+        cv.text(preview_rect_.x, y, "Runs played     " + std::to_string(attempts), text, s);
         y += 11 * s;
     }
     y += 4 * s;
-    cv.text_clipped(thumb.x, y, c.source, dim, s, thumb.w);
+    cv.text_clipped(preview_rect_.x, y, c.source, dim, s, preview_rect_.w);
     y += 12 * s;
-    for (std::size_t k = 0; k < c.notes.size() && k < 3; ++k) {
-        cv.text_clipped(thumb.x, y, "* " + c.notes[k], warn, s, thumb.w);
+    for (std::size_t k = 0; k < c.notes.size() && k < 2 && y < cv.height() - 24 * s; ++k) {
+        cv.text_clipped(preview_rect_.x, y, "* " + c.notes[k], warn, s, preview_rect_.w);
         y += 10 * s;
     }
 
+    // Road grid grouped by world, labelled with the original road-select
+    // art (world thumbnail and name) of this edition.
     road_rects_.assign(c.road_list.size() + 1, UiRect{});
-    const int gx = left_w + gap_ + 10 * s;
+    const int gx = left_w + gap_;
     const int gw = cv.width() - gx - gap_ * 2;
     const int foot = 14 * s;
-    const UiRect intro{gx, top, gw, 18 * s};
+    const UiRect intro{gx, top, gw, 16 * s};
     road_rects_[0] = intro;
-    cv.fill(intro, road_cursor_ == 0 ? rgb(0x2a2f74) : rgb(0x1d2050));
-    cv.text_clipped(intro.x + 8 * s, intro.y + 5 * s, "PLAY FROM THE INTRO  (original menus)", text, s, intro.w - 16 * s);
-    const int rows = int((c.road_list.size() + 2) / 3);
-    const int grid_top = intro.y + intro.h + 6 * s;
-    const int cell_h = std::max(14 * s, (cv.height() - grid_top - foot - gap_) / std::max(1, rows));
-    const int cell_w = (gw - 2 * 4 * s) / 3;
-    for (std::size_t i = 0; i < c.road_list.size(); ++i) {
-        const LauncherRoad& r = c.road_list[i];
-        const int row = int(i) / 3, col = int(i) % 3;
-        const UiRect cell{gx + col * (cell_w + 4 * s), grid_top + row * cell_h, cell_w, cell_h - 3 * s};
-        road_rects_[i + 1] = cell;
-        const bool sel = int(i) + 1 == road_cursor_;
-        cv.fill(cell, !r.present ? rgb(0x0c0d22) : sel ? rgb(0x2a2f74) : rgb(0x1d2050));
-        const Rgba status = !r.present ? dim : r.finished ? good : r.attempts ? warn : dim;
-        cv.fill({cell.x, cell.y, 3 * s, cell.h}, status);
-        std::string label = "ROAD " + std::to_string(i + 1);
-        if (r.present && r.finished) label += "  x" + std::to_string(r.finished);
-        cv.text_clipped(cell.x + 7 * s, cell.y + 3 * s, label, r.present ? text : dim, s, cell.w - 10 * s);
-        if (!r.present) {
-            if (cell.h >= 22 * s) {
-                cv.text_clipped(cell.x + 7 * s, cell.y + cell.h - 11 * s, "not in this edition", dim, s, cell.w - 10 * s);
+    cv.fill(intro, road_cursor_ == 0 ? rgb(0x2a2f74) : hover_road_ == 0 ? rgb(0x24286a) : rgb(0x1d2050));
+    cv.text_clipped(intro.x + 8 * s, intro.y + 4 * s, "PLAY FROM THE INTRO  (original menus and road select)",
+                    text, s, intro.w - 16 * s);
+    const int worlds = int((c.road_list.size() + 2) / 3);
+    const int grid_top = intro.y + intro.h + 4 * s;
+    const int row_h = std::max(18 * s, (cv.height() - grid_top - foot - gap_) / std::max(1, worlds));
+    const int thumb_h = row_h - 3 * s;
+    const int thumb_w = c.road_select_art.empty() ? 0 : thumb_h * 52 * 6 / (28 * 5);
+    const int name_h = std::min(11 * s, std::max(0, row_h / 2 - 2 * s));
+    for (int w = 0; w < worlds; ++w) {
+        const int ry = grid_top + w * row_h;
+        const int art_x = (w / 5) * 160, art_y = (w % 5) * 39;
+        if (thumb_w > 0) {
+            cv.blit_rgba_region({gx, ry, thumb_w, thumb_h}, c.road_select_art, 320, 200,
+                                art_x + 8, art_y + 11, 52, 28);
+            const int name_w = std::min(gw - thumb_w - 6 * s, name_h * 160 / 11);
+            cv.blit_rgba_region({gx + thumb_w + 4 * s, ry, name_w, name_h}, c.road_select_art, 320, 200,
+                                art_x, art_y, 160, 11);
+        } else {
+            cv.text(gx, ry + 2 * s, "WORLD " + std::to_string(w + 1), accent, s);
+        }
+        const int cells_x = gx + thumb_w + 4 * s;
+        const int cell_y = ry + (thumb_w > 0 ? name_h + s : 11 * s);
+        const int cell_h = std::max(9 * s, ry + thumb_h - cell_y);
+        const int cell_w = (gx + gw - cells_x - 2 * 3 * s) / 3;
+        for (int k = 0; k < 3; ++k) {
+            const std::size_t i = std::size_t(w * 3 + k);
+            if (i >= c.road_list.size()) break;
+            const LauncherRoad& r = c.road_list[i];
+            const UiRect cell{cells_x + k * (cell_w + 3 * s), cell_y, cell_w, cell_h};
+            road_rects_[i + 1] = cell;
+            const bool sel = int(i) + 1 == road_cursor_;
+            const bool hov = int(i) + 1 == hover_road_;
+            cv.fill(cell, !r.present ? rgb(0x0c0d22) : sel ? rgb(0x2a2f74) : hov ? rgb(0x24286a) : rgb(0x1d2050));
+            const Rgba status = !r.present ? dim : r.finished ? good : r.attempts ? warn : dim;
+            cv.fill({cell.x, cell.y, 3 * s, cell.h}, status);
+            std::string label = std::to_string(i + 1);
+            if (!r.present) label += "  -";
+            else if (r.best_ticks) label += "  " + RoadStats::format_ticks(r.best_ticks);
+            else if (r.finished) label += "  x" + std::to_string(r.finished);
+            cv.text_clipped(cell.x + 6 * s, cell.y + (cell.h - 8 * s) / 2, label,
+                            !r.present ? dim : r.best_ticks ? good : text, s, cell.w - 8 * s);
+            if (sel) {
+                const double pulse = 0.5 + 0.5 * std::sin(t * 4.0);
+                cv.frame(cell, rgb(0x3fd0ff, std::uint8_t(150 + 105 * pulse)), std::max(1, s));
             }
-        } else if (cell.h >= 22 * s) {
-            cv.text_clipped(cell.x + 7 * s, cell.y + cell.h - 11 * s,
-                            "best " + RoadStats::format_ticks(r.best_ticks), r.best_ticks ? good : dim, s,
-                            cell.w - 10 * s);
-        }
-        if (sel) {
-            const double pulse = 0.5 + 0.5 * std::sin(t * 4.0);
-            cv.frame(cell, rgb(0x3fd0ff, std::uint8_t(150 + 105 * pulse)), 2 * s);
-        }
-        if (col == 0) {
-            const std::string world = std::to_string(row + 1);
-            cv.text(gx - 4 * s - UiCanvas::text_width(world, s), cell.y + 3 * s, world, accent2, s);
         }
     }
     if (road_cursor_ == 0) {
         const double pulse = 0.5 + 0.5 * std::sin(t * 4.0);
-        cv.frame(intro, rgb(0x3fd0ff, std::uint8_t(150 + 105 * pulse)), 2 * s);
+        cv.frame(intro, rgb(0x3fd0ff, std::uint8_t(150 + 105 * pulse)), std::max(1, s));
     }
-    cv.text_clipped(gx, cv.height() - foot, "ENTER play  E edit  S settings  ESC back", accent, s, gw);
+    cv.text_clipped(gx, cv.height() - foot, "click select  ENTER / double-click play  E edit  S settings  ESC back",
+                    accent, s, gw);
 }
 
 } // namespace skyroads

@@ -103,6 +103,22 @@ void UiCanvas::blit_rgba(UiRect d, const std::vector<std::uint8_t>& rgba, int sw
     }
 }
 
+void UiCanvas::blit_rgba_region(UiRect d, const std::vector<std::uint8_t>& rgba, int sw, int sh,
+                                int sx, int sy, int rw, int rh) {
+    if (d.w <= 0 || d.h <= 0 || rw <= 0 || rh <= 0 || sx < 0 || sy < 0 || sx + rw > sw ||
+        sy + rh > sh || rgba.size() < std::size_t(sw) * std::size_t(sh) * 4u) {
+        return;
+    }
+    for (int y = std::max(0, d.y); y < std::min(height_, d.y + d.h); ++y) {
+        const int py = sy + (y - d.y) * rh / d.h;
+        for (int x = std::max(0, d.x); x < std::min(width_, d.x + d.w); ++x) {
+            const int px = sx + (x - d.x) * rw / d.w;
+            const std::uint8_t* p = &rgba[(std::size_t(py) * std::size_t(sw) + std::size_t(px)) * 4];
+            put(x, y, {p[0], p[1], p[2], p[3]});
+        }
+    }
+}
+
 std::vector<std::uint8_t> indexed_to_rgba(const IndexedFrame& pixels, const GameplayPalette& palette) {
     std::vector<std::uint8_t> out(pixels.size() * 4);
     for (std::size_t i = 0; i < pixels.size(); ++i) {
