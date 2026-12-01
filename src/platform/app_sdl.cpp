@@ -907,6 +907,7 @@ private:
 // the Forged runtime-settings record, which keeps its binary format).
 struct ExtendedSettings {
     int crt = 0;  // 0 off, 1 light, 2 strong
+    skyroads::WideBackground wide_background = skyroads::WideBackground::Mirror;
 };
 
 inline float crt_strength(int level) {
@@ -939,6 +940,10 @@ std::vector<skyroads::SettingItem> make_setting_items(
         s.pixel_aspect == skyroads::ProductPixelAspect::Square ? 1 : 0);
     add("widescreen", "PRESENTATION", "Widescreen", "Fills wide screens in the 3D view.",
         {"Off", "On"}, s.widescreen ? 1 : 0);
+    add("wide_background", "PRESENTATION", "Wide background",
+        "How the picture behind the road fills a widescreen.",
+        {"Mirrored sides", "Zoom to fill", "Stretch", "Black bars"},
+        static_cast<int>(e.wide_background));
     add("interpolation", "PRESENTATION", "Smooth motion",
         "Smoother movement on high refresh rate displays.",
         {"Off", "On"}, s.interpolation ? 1 : 0);
@@ -977,6 +982,8 @@ void apply_setting_item(const skyroads::SettingItem& item,
         s.frame_limit = skyroads::kProductFrameLimitOrder[std::size_t(v)];
     } else if (item.key == "crt") {
         e.crt = v;
+    } else if (item.key == "wide_background") {
+        e.wide_background = static_cast<skyroads::WideBackground>(std::clamp(v, 0, 3));
     } else if (item.key == "perf") {
         s.performance_overlay = v != 0;
     } else if (item.key == "stereo") {
@@ -995,6 +1002,11 @@ ExtendedSettings load_extended_settings(const std::filesystem::path& file) {
     try {
         const skyroads::Json j = skyroads::Json::parse(text.str());
         e.crt = int(std::clamp<std::int64_t>(j["crt"].as_int(0), 0, 2));
+        const std::string wide = j["wide_background"].as_string("mirror");
+        e.wide_background = wide == "fill" ? skyroads::WideBackground::Fill
+            : wide == "stretch" ? skyroads::WideBackground::Stretch
+            : wide == "black" ? skyroads::WideBackground::Black
+            : skyroads::WideBackground::Mirror;
     } catch (const std::exception&) {
     }
     return e;
@@ -1004,6 +1016,8 @@ void save_extended_settings(const std::filesystem::path& file, const ExtendedSet
     skyroads::Json j = skyroads::Json::object();
     j["format"] = "skyroads-definitive-settings/1";
     j["crt"] = e.crt;
+    static const char* const kWide[] = {"mirror", "fill", "stretch", "black"};
+    j["wide_background"] = kWide[static_cast<int>(e.wide_background)];
     std::ofstream(file, std::ios::binary | std::ios::trunc) << j.dump() << '\n';
 }
 
@@ -1334,7 +1348,11 @@ public:
     const ExtendedSettings& extended() const { return extended_; }
     void set_extended(const ExtendedSettings& settings) {
         extended_ = settings;
+        apply_extended();
+    }
+    void apply_extended() {
         renderer_.set_crt_strength(crt_strength(extended_.crt));
+        renderer_.set_wide_background(extended_.wide_background);
     }
     void set_extended_changed(std::function<void()> callback) {
         extended_changed_ = std::move(callback);
@@ -1342,7 +1360,7 @@ public:
     // Applies one settings-view item to both settings records and persists.
     void apply_setting(const skyroads::SettingItem& item) {
         apply_setting_item(item, *settings_, extended_);
-        renderer_.set_crt_strength(crt_strength(extended_.crt));
+        apply_extended();
         next_render_ns_ = SDL_GetTicksNS();
     }
     skyroads::ProductRuntimeSettings& runtime_settings() { return *settings_; }

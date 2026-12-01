@@ -764,7 +764,11 @@ void Gles3Renderer::draw_enhanced(
             static_cast<float>(
                 packet.viewport.central_logical.width)
         : 1.0f;
-    if (layers.background_fill) {
+    const WideBackground background_mode =
+        layers.background_fill ? WideBackground::Fill
+        : packet.viewport.uses_extended_sides ? wide_background_
+        : WideBackground::Mirror;
+    if (background_mode == WideBackground::Fill) {
         // Cover: the world occupies rows 0..137 of the 320x200 layer and is
         // shown with the VGA 4:3 pixel aspect (x1.2 vertically).
         constexpr double world_rows = 138.0;
@@ -783,6 +787,14 @@ void Gles3Renderer::draw_enhanced(
             static_cast<int>(full_h)};
         draw_indexed_layer(api, layers.background, nullptr, fill, 1.0f, false);
         api.viewport(out.x, out.y, out.width, out.height);
+    } else if (background_mode == WideBackground::Stretch) {
+        draw_indexed_layer(api, layers.background, nullptr, viewport_rect, 1.0f, false);
+    } else if (background_mode == WideBackground::Black) {
+        // The cleared frame provides the bars.
+        draw_indexed_layer(api, layers.background, nullptr,
+                           packet.viewport.central_logical, 1.0f, false);
+        api.viewport(packet.viewport.output.x, packet.viewport.output.y,
+                     packet.viewport.output.width, packet.viewport.output.height);
     } else {
         draw_indexed_layer(
             api, layers.background, nullptr, viewport_rect,

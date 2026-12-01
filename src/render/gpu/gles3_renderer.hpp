@@ -130,6 +130,15 @@ bool validate_gles3_shader_source(
     const std::string& source, bool fragment);
 
 // Target-derived indexed assets composited around the continuous native mesh.
+// How the 320-pixel world picture behind the 3D road is extended when the
+// enhanced view is wider than the original 4:3 frame.
+enum class WideBackground : uint8_t {
+    Mirror = 0,   // the original picture centred, sides mirrored
+    Fill = 1,     // scaled up uniformly to cover the width (top aligned)
+    Stretch = 2,  // stretched horizontally to the full width
+    Black = 3,    // the original picture centred, black bars at the sides
+};
+
 struct ProductEnhancedRasterLayers {
     IndexedFrame background{};
     // When set, the 320x138 world picture is scaled uniformly to cover the
@@ -231,6 +240,7 @@ public:
     // 0 disables; 0..1 blends the optional CRT scanline/mask filter into
     // indexed layers. Presentation only.
     void set_crt_strength(float strength) { crt_strength_ = strength; }
+    void set_wide_background(WideBackground mode) { wide_background_ = mode; }
 
     void draw_faithful_indexed(
         Gles3Api& api,
@@ -295,6 +305,7 @@ private:
     uint32_t ship_program_ = 0;
     uint32_t canvas_program_ = 0;
     float crt_strength_ = 0.0f;
+    WideBackground wide_background_ = WideBackground::Mirror;
     uint32_t canvas_texture_ = 0;
     uint32_t scene_vao_ = 0;
     uint32_t scene_vbo_ = 0;
