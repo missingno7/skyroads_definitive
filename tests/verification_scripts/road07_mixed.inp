@@ -1,0 +1,15 @@
+SKYROADS_INPUT_V1
+# Mixed manoeuvres on road 7 (frame-indexed: entry i = i-th control read).
+unit frame
+20 U
+12 UL
+30 U
+1 UJ
+40 U
+10 UR
+5 -
+8 D
+60 U
+1 UJ
+30 UL
+30 UR

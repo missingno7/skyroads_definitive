@@ -150,6 +150,10 @@ public:
                         static_cast<uint8_t>(deck == 0 ? 0 : deck + 15),
                         static_cast<uint8_t>(
                             explicit_roof == 0 ? 61 : explicit_roof),
+                        // Identity metadata only (hashed into the mesh id).
+                        // The rendered wall faces use explicit selectors in
+                        // product_scene_mesh.cpp, measured from TREKDAT:
+                        // front = 62, side = 63 (left) / 64 (right).
                         62,
                         64,
                         interior,

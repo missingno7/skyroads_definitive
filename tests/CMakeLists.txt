@@ -306,3 +306,127 @@ if(SKYROADS_TEST_GLES3 AND WIN32 AND SKYROADS_GLES_LIBRARY AND SKYROADS_EGL_LIBR
     set_property(TEST gles3_hidden_context_smoke APPEND PROPERTY
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${angle_bin}")
 endif()
+
+# ----------------------------------------------------------- track editor
+skyroads_test(editor_document_test
+    ARGS unit "{OUT}"
+    EXPECT_PREFIX "PASS editor-document unit ")
+skyroads_test(editor_view_test
+    EXPECT_PREFIX "PASS editor-view")
+# Historical editor-format roads (skipped, exit 77, when the tree is absent).
+skyroads_test(editor_ro_roundtrip_test
+    EXECUTABLE editor_document_test
+    ARGS ro "${CMAKE_SOURCE_DIR}/external/skyroads2x/skyroads/roads" "{OUT}"
+    EXPECT_PREFIX "PASS editor-document ro ")
+skyroads_test(editor_archive_roundtrip_test LABEL assets
+    EXECUTABLE editor_document_test
+    ARGS archive "{GAME}/ROADS.LZS"
+    REQUIRED_FILES ROADS.LZS
+    EXPECT_PREFIX "PASS editor-document archive roads=31 ")
+skyroads_test(editor_campaign_test LABEL assets
+    ARGS "{GAME}" "{OUT}"
+    REQUIRED_FILES ROADS.LZS
+    EXPECT_PREFIX "PASS editor-campaign campaigns=2 ")
+
+# ------------------------------------------------------- verification
+# Gameplay verification harness (docs/accuracy/README.md, cmake/verification.cmake).
+skyroads_test(verification_state_hash_test
+    EXPECT_CONTAINS "PASS verification-state-hash fields=31 padding_independent=yes version=1"
+                    "session_hash=8c65f455f912c20f initial_hash=10bf09ab7288a397")
+
+if(TARGET skyroads-verify)
+    # TraceHost mirror == shipping ProductHost (run_product_level) on every
+    # displayed frame, control read, SFX and final session; all roads, both
+    # cadences, patterns + a tick-indexed random script + DEMO.REC.
+    skyroads_test(verification_cross_check_test LABEL assets
+        EXECUTABLE skyroads-verify
+        ARGS cross-check --game "{GAME}" --frames 600
+        REQUIRED_FILES ROADS.LZS DEMO.REC
+        EXPECT_PREFIX "PASS verify-cross-check ")
+    # Differential fuzzing: run-to-run determinism, presentation independence
+    # (null vs digest vs faithful indexed vs enhanced scene/mesh, widescreen,
+    # interpolation off), invariants, product-driver agreement.
+    # Longer manual mode: skyroads-verify fuzz --game <dir> --long
+    skyroads_test(verification_fuzz_test LABEL assets
+        EXECUTABLE skyroads-verify
+        ARGS fuzz --game "{GAME}" --seeds 3 --frames 500
+        REQUIRED_FILES ROADS.LZS
+        EXPECT_PREFIX "PASS verify-fuzz ")
+    # DEMO.REC to completion through DemoController, both cadences.
+    skyroads_test(verification_demo_playback_test LABEL assets
+        EXECUTABLE skyroads-verify
+        ARGS demo --game "{GAME}"
+        REQUIRED_FILES DEMO.REC
+        PINNED_SHA256 ${SHA_DEMO}
+        EXPECT_CONTAINS
+            "DEMO cadence=original36 live_exit=complete product_equals_bridge=yes live_equals_bridge=yes"
+            "DEMO cadence=forged30 live_exit=complete product_equals_bridge=yes")
+    # Per-tick trace file + input script: format and determinism pinned.
+    skyroads_test(verification_trace_file_test LABEL assets
+        EXECUTABLE skyroads-verify
+        ARGS trace --game "{GAME}" --edition skyroads-english --road 7
+             --cadence original36 --frames 400
+             --script "${CMAKE_CURRENT_SOURCE_DIR}/verification_scripts/road07_mixed.inp"
+             --out "{OUT}/trace.jsonl"
+        REQUIRED_FILES ROADS.LZS
+        PINNED_SHA256 ${SHA_ROADS}
+        RUNS 2
+        EXPECT_PREFIX "SKYROADS_VERIFY_V1 edition=skyroads-english road=7 cadence=original36 script=road07_mixed.inp "
+        DIGEST_SPEC verification_trace_file.digests)
+    # Oracle-verified fixtures: original SKYROADS.EXE under PortForge
+    # (docs/accuracy/oracle.md), compared field by field per tick.
+    set(SKYROADS_ORACLE_FIXTURES "${CMAKE_CURRENT_SOURCE_DIR}/expected/oracle")
+    foreach(pattern cruise slalom jump)
+        skyroads_test(verification_oracle_road01_${pattern}_test LABEL assets
+            EXECUTABLE skyroads-verify
+            ARGS oracle --game "{GAME}" --oracle "${SKYROADS_ORACLE_FIXTURES}/road01_${pattern}.oracle.jsonl"
+                 --road 1 --pattern ${pattern} --cadence original36
+            REQUIRED_FILES ROADS.LZS
+            PINNED_SHA256 ${SHA_ROADS}
+            EXPECT_PREFIX "PASS verify-oracle ")
+    endforeach()
+    foreach(cadence original36 forged30)
+        skyroads_test(verification_oracle_demo_${cadence}_test LABEL assets
+            EXECUTABLE skyroads-verify
+            ARGS oracle --game "{GAME}" --oracle "${SKYROADS_ORACLE_FIXTURES}/demo_road00.oracle.jsonl"
+                 --demo --cadence ${cadence}
+            REQUIRED_FILES ROADS.LZS DEMO.REC
+            PINNED_SHA256 ${SHA_ROADS} ${SHA_DEMO}
+            EXPECT_PREFIX "PASS verify-oracle ")
+    endforeach()
+    # Second fuzz edition with entirely different roads (Xmas), if present.
+    if(IS_DIRECTORY "${CMAKE_SOURCE_DIR}/games/skyroads-engxmas")
+        skyroads_test(verification_fuzz_engxmas_test LABEL assets
+            EXECUTABLE skyroads-verify
+            ARGS fuzz --game "${CMAKE_SOURCE_DIR}/games/skyroads-engxmas"
+                 --seeds 1 --frames 500 --seed-base 7
+            EXPECT_PREFIX "PASS verify-fuzz ")
+    endif()
+    # Golden trace digests per edition, keyed by cadence. Registered only for
+    # editions present under games/ (the data is not redistributable).
+    foreach(edition skyroads-english skyroads-english-1994 skyroads-french
+                    skyroads-german skyroads-engxmas skyroads-germxmas)
+        set(edition_dir "${CMAKE_SOURCE_DIR}/games/${edition}")
+        if(IS_DIRECTORY "${edition_dir}")
+            skyroads_test(verification_golden_${edition}_test LABEL assets
+                EXECUTABLE skyroads-verify
+                ARGS golden --game "${edition_dir}"
+                     --check "${SKYROADS_TEST_EXPECTED}/verification_golden_${edition}.txt"
+                EXPECT_PREFIX "PASS verify-golden ")
+        endif()
+    endforeach()
+endif()
+
+# Machine-readable accuracy report: schema + every referenced test exists.
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_Interpreter_FOUND)
+    add_test(NAME verification_accuracy_report_test
+        COMMAND "${Python3_EXECUTABLE}" -I
+                "${CMAKE_SOURCE_DIR}/tools/accuracy_report.py" --check
+                --ctest-dir "${CMAKE_BINARY_DIR}"
+                "${CMAKE_SOURCE_DIR}/docs/accuracy/accuracy-report.json")
+    set_tests_properties(verification_accuracy_report_test PROPERTIES
+        LABELS unit
+        PASS_REGULAR_EXPRESSION "PASS accuracy-report "
+        TIMEOUT ${SKYROADS_TEST_TIMEOUT})
+endif()
