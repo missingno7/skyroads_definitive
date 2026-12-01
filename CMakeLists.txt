@@ -118,7 +118,8 @@ else()
     add_executable(skyroads ${SKYROADS_APP_SOURCES})
     if(WIN32)
         find_path(SKYROADS_GLES_INCLUDE_DIR GLES3/gl3.h
-            HINTS "${SKYROADS_ANGLE_ROOT}/include" REQUIRED)
+            HINTS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/khronos"
+            NO_DEFAULT_PATH REQUIRED)
         find_library(SKYROADS_GLES_LIBRARY NAMES GLESv2 libGLESv2
             HINTS "${SKYROADS_ANGLE_ROOT}/lib" REQUIRED NO_DEFAULT_PATH)
         find_library(SKYROADS_EGL_LIBRARY NAMES EGL libEGL
@@ -134,7 +135,10 @@ target_link_libraries(skyroads PRIVATE
     skyroads-engine skyroads-audio skyroads-gpu SDL3::SDL3
     "${SKYROADS_GLES_LIBRARY}" "${SKYROADS_EGL_LIBRARY}")
 skyroads_warnings(skyroads)
-set_target_properties(skyroads PROPERTIES OUTPUT_NAME_DEBUG skyroads)
+if(NOT ANDROID)
+    # Android must keep libmain.so in every configuration (SDLActivity).
+    set_target_properties(skyroads PROPERTIES OUTPUT_NAME_DEBUG skyroads)
+endif()
 
 if(WIN32 AND NOT ANDROID AND NOT MSVC)
     # Our own code carries its C++ runtime; ANGLE brings its newer one.

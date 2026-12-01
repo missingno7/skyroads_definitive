@@ -1,0 +1,118 @@
+# SkyRoads Definitive — bootstrap audit and migration plan
+
+Status: 2026-12-01. This document records the initial audit of the existing
+SkyRoads preservation, reconstruction and port projects, the per-subsystem
+choice of implementation, and the migration plan. Detailed evidence lives in
+the audit reports it summarizes:
+
+| report | scope |
+|---|---|
+| [audit/forged.md](audit/forged.md) | `skyroads_forged` detached native product (C++17, SDL3/GLES3), its tests and oracle evidence |
+| [audit/vanilla.md](audit/vanilla.md) | `skyroads-vanilla` historical source build, compile switches, timing, formats, editor |
+| [audit/editions.md](audit/editions.md) + [../reference/fingerprints/editions.json](../reference/fingerprints/editions.json) | every available distribution, hashes, decode-level differences, detection rules |
+| [audit/external-references.md](audit/external-references.md) | skyroads2x (SourceForge), skyroads-sdl, OpenRoads, skyroads-port, SkyRoads-Codex, skyroads_port |
+| [audit/tests.md](audit/tests.md) | which Forged tests were ported, which were excluded and why |
+| [TIMING.md](TIMING.md) | resolution of the 30 Hz / 36 Hz question |
+
+## 1. The projects
+
+| project | what it is | strongest assets | limits |
+|---|---|---|---|
+| **skyroads_forged** (local `D:\Games\DOS\dos_recosystem\skyroads_forged`, private GitHub) | PortForge recovery project that ended in a *detached* native product: 24k lines of C++17 in `native/` (header-mostly pure core + SDL3/GLES3 shell) | Gameplay core written against the original functions (segment:offset correspondence), oracle-compared against the EXE; faithful 320×200 renderer verified pixel-exact on 34 oracle cases; GLES3 whole-level mesh renderer using the recovered TREKDAT lens; Nuked OPL3 music; Android scaffold | Every oracle requires PortForge + EXE; the headline corpus (28,023 ticks) fixtures and verifier are gone; 5.5k-line `app_sdl.cpp`; hard-coded to the 1993 English data; 30 Hz harness cadence baked in |
+| **skyroads-vanilla** (private GitHub) | The supplied 1993 Bluemoon source compiled natively: immutable `original/*.c` + reviewable patches, hand-translated `trek.asm`/`adlib.asm` | Historical authority for formats, compile switches, editor, road tools; `makeroad.c` reproduces TREKDAT bit-exactly; patch ledger | Global-state C with platform patches; only the full-English profile builds; renderer oracle covers 10 frames; no gameplay golden traces; SDL2 |
+| **skyroads2x tree** (local `external/skyroads2x`, SourceForge) | Bluemoon's development tree plus French, German, Xmas, Sony and coin-op data and EXEs | Only source of edition data, `.ro` road sources, art/music sources, coin-op variant | No licence grant (the SourceForge GPL tag is uploader metadata) |
+| **skyroads_port** (private) | Python dos_re recovery | Measured LZS details, fade/DAC semantics, observed flow, ~25 JSON traces | Python, interpreter-dependent |
+| others | skyroads-sdl (C/SDL2 line port of the source, no licence for game code), OpenRoads (MIT TypeScript, independent), skyroads-port (MIT C, EXE-RE'd, DEMO.REC test), SkyRoads-Codex (Rust, unlicensed, redistributes data) | Cross-reference only | Licence risk for anything derived from the Bluemoon source |
+
+## 2. Subsystem comparison and selection
+
+Legend — *Completeness*: C complete, P partial. *Evidence*: what verification
+exists today. **Choice** is the implementation SkyRoads Definitive adopted.
+
+| subsystem | Forged | Vanilla | evidence | **choice** and notes |
+|---|---|---|---|---|
+| LZS / picture / HUD / music / SFX decoders | C, header-only | C (`src/native/lzs.c`) | Forged unit digests for every shipped file; skyroads_port LZS fixtures | **Forged** decoders, now behind `AssetProvider` |
+| ROADS.LZS / .RO | decode only; rejected demo archives | `convroad.c`, editor `.ro` I/O | Forged per-road digests | **Forged decoder** extended for absent entries + new **`road_format`** writer/encoder (semantic round trip on all editions) |
+| TREKDAT projection | decoder + recovered lens (`trek_archive`) | `makeroad.c` reproduces shipped tables exactly | Forged trek digests (16 phases); vanilla makeroad rebuild | **Forged** at runtime; `makeroad.c` remains the generator of record in `reference/` |
+| Gameplay physics, collision, surfaces, tunnels, fuel/oxygen, jump planning | C, function-by-function correspondence with `game.c`, exact integer widths | original C compiled | Forged unit tests + historical oracle (not reproducible); vanilla none | **Forged** (`src/game`). Single authoritative engine; vanilla is reference only |
+| Session / game parent / progression | C | original | Forged unit tests | **Forged**, plus demo `show_level_only` preview |
+| Demo playback (DEMO.REC) | C (position-indexed) | original | Forged demo action digests | **Forged** |
+| RNG | gameplay has none; host LCG for music | `rnd()` from PIT counter reads (music only) | — | Forged LCG; documented as known discrepancy (music order) |
+| Timing | 30 Hz harness cadence | 36 Hz clock + separate 180 Hz audio | source | **Both cadences** (`original36` default, `forged30` compatibility) — see TIMING.md |
+| Faithful renderer | C, pixel-exact on 34 oracle cases | hand-translated `trek.asm` | Forged oracle (historical), unit digests | **Forged** |
+| Enhanced GPU renderer | C (GLES3, whole-level mesh, depth, ship billboard, interpolation) | none | fake-GL unit test, hidden-context smoke | **Forged**, plus RGBA canvas program for launcher/editor |
+| Intro / menus / flow | C for 1993 English data | original | Forged flow tests | **Forged**, generalized to per-edition intro card counts |
+| Music sequencer + Nuked OPL3 / SB PCM | C | translated `adlib.asm` | Forged music trace digests | **Forged** |
+| Input (keyboard, gamepad, touch) | C | SDL2 keyboard | Forged touch-layout test | **Forged** |
+| Persistence | single SKYROADS.CFG in pref dir | `data/` beside exe | Forged config tests | **New**: per-installation directories keyed by content id |
+| Editions | single edition | compile-time `public.h` | — | **New** data-driven `EditionProfile` + fingerprints (`src/editions`) |
+| Asset access | flat directory reader | fixed `data/` | — | **New** `AssetProvider` (dirs + ZIP, case-insensitive, overlays) |
+| Game library / launcher | — | — | — | **New** (`src/editions/library`, `src/app/library_view`) |
+| Track editor | — | original `editor.c` (STAGE_EDITOR build) | — | **New** modern editor (`src/editor`, `src/app/editor_view`), `editor.c` as behaviour reference |
+| Android | gradle scaffold + APK | — | built APK (Forged) | **Forged scaffold**, adapted (`android/`) |
+| Oracle tooling | PortForge-based | DOSBox-X renderer harness | historical | kept **outside** the product; see `docs/accuracy/` |
+
+## 3. Historical source and editions
+
+* `public.h` as shipped selects the **Christmas demo** (`DEMO_VERSION=1`,
+  `XMAS_VERSION=1`, `SHOW_CD_LOGO=1`). Vanilla forces the full English
+  profile through defines; compiling the historical source does not by
+  itself reproduce any particular released executable.
+* All switches (`DEMO_VERSION`, `XMAS_VERSION`, `GERMAN_VERSION`,
+  `SONY_VERSION`, `SHOW_CD_LOGO`, coin-op `public.h`, `STAGE_EDITOR`) and
+  their effects are catalogued in [audit/vanilla.md §2](audit/vanilla.md).
+* Distinct data sets found (see [audit/editions.md](audit/editions.md)):
+  1993 English (Creative Dimensions era, 10 songs, older road 16), 1994-era
+  English/German (14 songs), French (Xmas backgrounds, roads 5/9/12 from
+  Xmas), English and German Xmas Special (30 new roads), German shareware
+  demo (3 full + 12 preview roads), Sony bundle demos (3 roads, one world),
+  coin-op overlay (arcade build).
+* One historical discrepancy: vanilla's `original/roads/ahti_1.ro` differs
+  from skyroads2x in 6 bytes; the skyroads2x copy matches the shipped
+  archive and is treated as authentic.
+* Hashes of every reference file are in `reference/fingerprints/editions.json`.
+
+## 4. Reproducing historical verification
+
+The Forged claims "28,023 accepted gameplay ticks, zero mismatches",
+"3,194 cold-replay frames" and "11,005 boundaries" **cannot be re-run**:
+their fixtures are absent from disk, their verifier was deleted in Forged
+commit `c95cf2d`, and Forged's own `MIGRATION.md` invalidates the v1
+recordings. Per the project rules they are **not** promoted; the accuracy
+report lists them as historical, unreproduced evidence. New edition-specific
+evidence is built in this repository (golden traces, differential fuzzing,
+presentation independence) and, where the PortForge oracle can still be
+driven headless, fresh EXE-vs-native comparisons (`docs/accuracy/oracle.md`).
+
+## 5. Migration plan and status
+
+| # | step | status |
+|---|---|---|
+| 1 | Standalone CMake project from Forged `native/` in a product layout; vendored SDL3/ANGLE prebuilt packages; builds with `-Werror` | done |
+| 2 | Port the PortForge-free Forged tests to CTest (32 tests) | done |
+| 3 | `AssetProvider` (directories, ZIP, overlays), edition fingerprints, structural identification, content IDs | done |
+| 4 | Game library, launcher UI with edition thumbnails, per-installation saves, `--game/--road/--library` | done |
+| 5 | Edition generalization: intro title-card count, demo archives, world subsets, demo gating, `show_level_only` | done |
+| 6 | Timing resolution (`original36` default, `forged30` compatibility) | done |
+| 7 | `.RO` / `ROADS.LZS` writer and LZS encoder; semantic round trip for all editions | done |
+| 8 | Modern editor (document model, undo/redo, campaign builder, editor view, playtest) | in progress |
+| 9 | Verification: state hashing, differential fuzzing, presentation-independence, golden traces, accuracy report | in progress |
+| 10 | Android packaging | in progress |
+| 11 | Remaining: coin-op variant, Xmas shareware, settings UI for timing, vector HUD, PC-speaker audio, oracle-based edition evidence | planned |
+
+## 6. What was deliberately not imported
+
+PortForge, dos_re, generated code blocks, the interpreter, guest-memory
+snapshot bridges, ArtifactV2/replay contracts, and Forged's release-export
+and repo-layout gates. The PortForge-coupled `skyroads_hooks.hpp` is kept
+only as reference (`reference/forged-hooks/`). The development verifier
+build (`SKYROADS_BUILD_DEVELOPMENT_VERIFIER`) remains optional and off.
+
+## 7. Provenance
+
+See [PROVENANCE.md](PROVENANCE.md). In short: code under `src/` derived from
+Forged is the user's own reconstruction work and carries its correspondence
+comments; new code is independently authored; historical Bluemoon source is
+referenced from `external/` and never compiled into the product; no original
+game data is committed or bundled; redistribution rights for the historical
+source and data are unresolved, so the repository stays private.

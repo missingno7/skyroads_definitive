@@ -1,0 +1,80 @@
+# SkyRoads Definitive
+
+A native, accurate, modern source port of SkyRoads (Bluemoon Interactive,
+1993) and its editions, with a built-in game library, faithful 320×200 and
+enhanced GPU presentation, and a modern track editor. It combines the
+user's earlier SkyRoads projects (Forged, Vanilla, skyroads_port) into one
+engine; see [docs/BOOTSTRAP.md](docs/BOOTSTRAP.md).
+
+**Private project.** Redistribution rights for the historical source and the
+original game data are unresolved ([docs/PROVENANCE.md](docs/PROVENANCE.md)).
+No game data is included; supply your own.
+
+## Build (Windows, MinGW-w64)
+
+Requirements: MSYS2 MinGW-w64 GCC (`C:\msys64\mingw64\bin`), CMake ≥ 3.20 and
+Ninja (the copies bundled with Visual Studio 2022 work), Git for Windows.
+
+```bash
+bash tools/bootstrap_deps.sh        # extract pinned SDL3/ANGLE packages
+source tools/env.sh                 # put CMake/Ninja/GCC on PATH (Git Bash)
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++
+cmake --build build
+ctest --test-dir build              # tests use games/skyroads-english
+```
+
+Linux/macOS: install SDL3 and an OpenGL ES 3 / EGL implementation and use the
+same CMake commands. Android: see `android/README.md`.
+
+## Play
+
+Put one or more original distributions (folders or ZIP files, any edition)
+into `games/` next to the executable or in the working directory, or drop
+them onto the launcher window. Then run `build/skyroads.exe`.
+
+```text
+skyroads                         launcher (library browser)
+skyroads --list-games            print the library
+skyroads --game xmas-en          start an edition directly (id, id prefix, profile or path)
+skyroads --game classic-en --road 12
+skyroads --assets D:\SKYROADS    play one distribution without the library
+skyroads --timing forged30       Forged-compatible 30 fps cadence (default: original 36 Hz)
+skyroads --enhanced | --faithful presentation mode (F1 in game opens settings)
+```
+
+Recognized editions: 1993 English original, 1994-era English, German and
+French full releases, English and German Xmas Special, German shareware demo,
+Sony bundle demos; anything else that passes structural validation plays as
+"compatible". Saves live in the user data directory per installation.
+
+## Tools
+
+```text
+skyroads-tool library <dir>...          scan and identify
+skyroads-tool identify <dir|zip>        hashes and edition for one distribution
+skyroads-tool roads-export <dist> <out> write every road as .RO
+skyroads-tool roads-pack out.lzs a.ro…  pack roads (first = attract road)
+skyroads-tool roads-roundtrip <dist>    semantic round-trip check of ROADS.LZS
+skyroads-headless --assets <dir> ...    deterministic gameplay record
+```
+
+## Layout
+
+```text
+src/core      hashing, inflate, JSON, LZS
+src/assets    asset provider (dirs/ZIP) and original-format decoders
+src/editions  edition profiles, identification, game library
+src/game      authoritative gameplay engine (fixed 36 Hz)
+src/render    faithful indexed renderer and GLES3 enhanced renderer
+src/audio     OPL sequencer, Nuked OPL3, Sound Blaster PCM mixing
+src/editor    road formats, editor document, campaign builder
+src/app       launcher and editor UI (software canvas)
+src/platform  SDL3 shell (window, input, audio, pacing)
+src/tools     headless and asset tools
+tests/        CTest suite        docs/   design, audits, accuracy
+reference/    fingerprints, reference-only code
+```
+
+Docs: [timing](docs/TIMING.md) · [campaigns](docs/CAMPAIGNS.md) ·
+[bootstrap audit](docs/BOOTSTRAP.md) · [provenance](docs/PROVENANCE.md).
