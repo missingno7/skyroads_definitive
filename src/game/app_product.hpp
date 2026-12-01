@@ -59,6 +59,16 @@ private:
     GameplayVisualAssets visuals_;
 };
 
+// Observes every fixed physics step of a product run: the controls the
+// session applied, the game clock the step saw, and its result. Used for
+// ghost recording/playback; observers never feed back into the simulation.
+class ProductTickObserver {
+public:
+    virtual ~ProductTickObserver() = default;
+    virtual void on_tick(const InputActions& controls, std::uint16_t clock,
+                         const GameplayTickResult& result) = 0;
+};
+
 // Input owns semantic actions only.  Device key codes and event APIs belong
 // in concrete platform adapters.
 class AppInputAdapter {
@@ -198,6 +208,8 @@ struct ProductRunRequest {
     GameplaySessionEntryWords entry_words{};
     // DEMO_VERSION show_level_only preview (German shareware demo).
     bool show_level_only = false;
+    // Optional per-tick observer (ghost recording/playback).
+    ProductTickObserver* tick_observer = nullptr;
     // How timer ticks group into displayed frames (see product_flow.hpp).
     // Library default stays Forged30 so historical fixtures reproduce; the
     // shipping shell selects Original36.

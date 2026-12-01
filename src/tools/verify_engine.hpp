@@ -779,6 +779,7 @@ struct RunConfig {
     uint32_t initial_intervals = 1;
     VideoKind video = VideoKind::Digest;
     bool keep_events = true;
+    ProductTickObserver* observer = nullptr;  // product driver only
 };
 
 class FanoutVideo final : public AppVideoAdapter {
@@ -1116,6 +1117,7 @@ public:
             request.control_device = config.demo ? GameplayControlDevice::Demo
                                                  : GameplayControlDevice::Keyboard;
             request.frame_cadence = config.cadence;
+            request.tick_observer = config.observer;
             const ProductRunResult result = run_product_level(resources_, request, input, tap, audio);
             out.exit = exit_name(result.game.result.exit);
             out.crash = result.game.result.target_return_value();

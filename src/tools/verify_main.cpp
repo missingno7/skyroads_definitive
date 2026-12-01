@@ -1,6 +1,7 @@
 // skyroads-verify: gameplay verification harness CLI.
 // See docs/accuracy/README.md for formats and src/tools/verify_engine.hpp
 // for the drivers.
+#include "ghost.hpp"
 #include "verify_engine.hpp"
 
 #include <chrono>
@@ -271,6 +272,117 @@ int cmd_cross_check(const Args& a) {
 }
 
 // ------------------------------------------------------------ fuzz
+
+// Records real product runs tick by tick and replays them through the
+// native GameplayStepper: ghosts must reproduce the run exactly.
+class RecordingObserver final : public ProductTickObserver {
+public:
+    struct Entry {
+        InputActions controls;
+        uint16_t clock = 0;
+        GameplayState state;
+        GameplayPersistent persistent;
+        bool road_end = false;
+    };
+    void on_tick(const InputActions& controls, uint16_t clock, const GameplayTickResult& r) override {
+        entries.push_back({controls, clock, r.state, r.persistent, r.exit == GameplayTickExit::RoadEnd});
+    }
+    std::vector<Entry> entries;
+};
+
+bool same_persistent(const GameplayPersistent& a, const GameplayPersistent& b) {
+    return a.jump_adjusted == b.jump_adjusted && a.jumping == b.jumping &&
+           a.jump_start_height == b.jump_start_height && a.on_ground == b.on_ground &&
+           a.slippery == b.slippery && a.sticky == b.sticky && a.sink_distance == b.sink_distance &&
+           a.previous_target_height == b.previous_target_height;
+}
+
+int cmd_ghost_check(const Args& a) {
+    Common g = open_game(a);
+    const uint64_t seeds = a.number("--seeds", 2);
+    const uint64_t frames = a.number("--frames", 600);
+    uint64_t runs = 0, ticks = 0, completions = 0;
+    int failures = 0;
+    for (ProductFrameCadence cadence : cadences_from(a, "all")) {
+        for (std::size_t road = 0; road < kPlayableLevelCount; ++road) {
+            const std::size_t archive = road_archive_index_for_playable(road);
+            if (!g.engine->road_present(archive)) continue;
+            const DecodedRoadLevel level = g.engine->resources().roads().decode(archive);
+            std::vector<InputScript> scripts;
+            for (const char* p : {"cruise", "slalom", "jump"}) scripts.push_back(InputScript::pattern(p, frames * 2 + 16));
+            for (uint64_t seed = 1; seed <= seeds; ++seed) {
+                scripts.push_back(InputScript::random(seed * 7919 + road, frames * 2 + 16));
+            }
+            for (const InputScript& script : scripts) {
+                RecordingObserver rec;
+                RunConfig c;
+                c.playable_level = road;
+                c.cadence = cadence;
+                c.max_frames = frames;
+                c.script = &script;
+                c.video = VideoKind::Null;
+                c.observer = &rec;
+                (void)g.engine->product(c);
+                GhostTape tape;
+                for (const auto& e : rec.entries) tape.ticks.push_back({ghost_pack(e.controls), e.clock});
+                // Round trip through the on-disk format.
+                tape.road = uint32_t(road + 1);
+                tape.road_digest = ghost_road_digest(level);
+                const GhostTape loaded = decode_ghost(encode_ghost(tape));
+                GameplayStepper stepper(level, c.adjust_jumps);
+                for (std::size_t i = 0; i < loaded.ticks.size(); ++i) {
+                    stepper.step(ghost_unpack(loaded.ticks[i].controls), loaded.ticks[i].clock);
+                    const auto& e = rec.entries[i];
+                    if (gameplay_state_hash(stepper.state()) != gameplay_state_hash(e.state) ||
+                        !same_persistent(stepper.persistent(), e.persistent) ||
+                        stepper.finished() != e.road_end) {
+                        ++failures;
+                        std::cout << "FAIL ghost replay diverges road=" << road + 1 << " cadence="
+                                  << to_string(cadence) << " tick=" << i << '\n';
+                        break;
+                    }
+                }
+                completions += !rec.entries.empty() && rec.entries.back().road_end ? 1 : 0;
+                ticks += rec.entries.size();
+                ++runs;
+            }
+        }
+    }
+    // DEMO.REC drives the attract road to its end: a completed run.
+    if (g.engine->demo() != nullptr) {
+        for (ProductFrameCadence cadence : cadences_from(a, "all")) {
+            RecordingObserver rec;
+            RunConfig c;
+            c.attract = true;
+            c.demo = true;
+            c.demo_controller = g.engine->demo();
+            c.cadence = cadence;
+            c.max_frames = 4000;
+            c.video = VideoKind::Null;
+            c.observer = &rec;
+            (void)g.engine->product(c);
+            GameplayStepper stepper(g.engine->resources().roads().decode(0), c.adjust_jumps);
+            for (std::size_t i = 0; i < rec.entries.size(); ++i) {
+                stepper.step(rec.entries[i].controls, rec.entries[i].clock);
+                if (gameplay_state_hash(stepper.state()) != gameplay_state_hash(rec.entries[i].state) ||
+                    stepper.finished() != rec.entries[i].road_end) {
+                    ++failures;
+                    std::cout << "FAIL ghost replay of DEMO.REC diverges at tick " << i << '\n';
+                    break;
+                }
+            }
+            completions += stepper.finished() ? 1 : 0;
+            ticks += rec.entries.size();
+            ++runs;
+        }
+    }
+    if (failures == 0) {
+        std::cout << "PASS verify-ghost runs=" << runs << " ticks=" << ticks
+                  << " completed=" << completions << '\n';
+        return 0;
+    }
+    return 1;
+}
 
 int cmd_fuzz(const Args& a) {
     Common g = open_game(a);
@@ -626,6 +738,7 @@ int main(int argc, char** argv) {
         if (command == "trace") return cmd_trace(args);
         if (command == "cross-check") return cmd_cross_check(args);
         if (command == "fuzz") return cmd_fuzz(args);
+        if (command == "ghost-check") return cmd_ghost_check(args);
         if (command == "golden") return cmd_golden(args);
         if (command == "demo") return cmd_demo(args);
         if (command == "oracle") return cmd_oracle(args);

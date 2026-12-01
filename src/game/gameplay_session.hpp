@@ -216,6 +216,29 @@ inline InputActions read_host_controls(Host& host, const GameplaySession& sessio
     }
 }
 
+// Hosts may observe every physics step (controls, the clock the step saw,
+// and its result); hosts without observe_tick are unaffected.
+template <typename H, typename = void>
+struct host_observes_ticks : std::false_type {};
+template <typename H>
+struct host_observes_ticks<
+    H, std::void_t<decltype(std::declval<H&>().observe_tick(
+           std::declval<const InputActions&>(), std::declval<uint16_t>(),
+           std::declval<const GameplayTickResult&>()))>> : std::true_type {};
+
+template <typename Host>
+inline void observe_host_tick(Host& host, const InputActions& controls, uint16_t clock,
+                              const GameplayTickResult& tick) {
+    if constexpr (host_observes_ticks<Host>::value) {
+        host.observe_tick(controls, clock, tick);
+    } else {
+        (void)host;
+        (void)controls;
+        (void)clock;
+        (void)tick;
+    }
+}
+
 // game.c 1365-1371, evaluated once per fixed tick before the physics step.
 template <typename Host>
 inline void apply_show_level_only(GameplaySession& session, Host& host) {
@@ -326,6 +349,7 @@ run_gameplay_session_after_display_controls(
             controls = gameplay_session_detail::read_host_controls(host, session);
         }
         gameplay_session_detail::apply_show_level_only(session, host);
+        const uint16_t tick_clock = session.gameplay.clock;
         const GameplayTickResult tick = gameplay_tick(
             session.gameplay,
             session.persistent,
@@ -341,6 +365,7 @@ run_gameplay_session_after_display_controls(
         ++session.physics_ticks;
         session.persistent = tick.persistent;
         gameplay_session_detail::deliver_sfx(host, tick.sfx);
+        gameplay_session_detail::observe_host_tick(host, controls, tick_clock, tick);
         if (tick.exit == GameplayTickExit::RoadEnd) {
             return run_gameplay_road_end(session, host);
         }
@@ -481,6 +506,7 @@ inline GameplaySessionResult run_gameplay_session(
             }
             gameplay_session_detail::apply_show_level_only(session, host);
 
+            const uint16_t tick_clock = session.gameplay.clock;
             const GameplayTickResult tick = gameplay_tick(
                 session.gameplay,
                 session.persistent,
@@ -496,6 +522,7 @@ inline GameplaySessionResult run_gameplay_session(
             ++session.physics_ticks;
             session.persistent = tick.persistent;
             gameplay_session_detail::deliver_sfx(host, tick.sfx);
+            gameplay_session_detail::observe_host_tick(host, controls, tick_clock, tick);
 
             if (tick.exit == GameplayTickExit::RoadEnd) {
                 return run_gameplay_road_end(session, host);

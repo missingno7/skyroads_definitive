@@ -216,6 +216,13 @@ public:
         return audio_.sound_busy(state);
     }
 
+    void observe_tick(const InputActions& controls, uint16_t clock,
+                      const GameplayTickResult& result) {
+        if (request_.tick_observer != nullptr) {
+            request_.tick_observer->on_tick(controls, clock, result);
+        }
+    }
+
     void emit_sfx(
         const GameplaySfxEmission& emission) {
         audio_.emit_sfx(emission);

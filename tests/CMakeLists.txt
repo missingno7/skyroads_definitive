@@ -356,6 +356,13 @@ if(TARGET skyroads-verify)
         ARGS fuzz --game "{GAME}" --seeds 3 --frames 500
         REQUIRED_FILES ROADS.LZS
         EXPECT_PREFIX "PASS verify-fuzz ")
+    # Ghost runs: real product runs recorded tick by tick (controls + clock)
+    # replay identically through the native GameplayStepper.
+    skyroads_test(verification_ghost_test LABEL assets
+        EXECUTABLE skyroads-verify
+        ARGS ghost-check --game "{GAME}" --seeds 2 --frames 600
+        REQUIRED_FILES ROADS.LZS
+        EXPECT_PREFIX "PASS verify-ghost ")
     # DEMO.REC to completion through DemoController, both cadences.
     skyroads_test(verification_demo_playback_test LABEL assets
         EXECUTABLE skyroads-verify
