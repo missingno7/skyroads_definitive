@@ -32,6 +32,9 @@ struct LauncherMap {
     std::string name;
     std::string section;   // heading shown before this map
     int world = 0;
+    std::string game;      // edition whose world it shows; empty = the pack's base game
+    bool own_picture = false;
+    std::string look_label;  // "World 3", "World 3 of ...", "Own picture"
     LauncherRoad stats;
 };
 
@@ -43,6 +46,7 @@ struct LauncherCard {
     std::string compatibility; // verified/known/compatible/incomplete
     std::string language;
     int year = 0;
+    std::string edition;       // edition profile id (a game), or the base game's (a pack)
     std::size_t roads = 0;
     std::size_t completed = 0;
     bool playable = true;
@@ -81,7 +85,9 @@ struct LauncherInput {
 
 // Changes to a pack, carried out by the shell.
 enum class PackAction {
-    NewMap, RenameMap, DuplicateMap, MoveUp, MoveDown, RemoveMap, SetSection, SetWorld,
+    NewMap, RenameMap, DuplicateMap, MoveUp, MoveDown, RemoveMap, SetSection,
+    SetWorld,       // value: world 0..9; text: edition of the game it comes from ("" = base)
+    ChoosePicture,  // the map's own background picture
     SetName, SetAuthor, SetDescription, ChooseTitleImage, ClearTitleImage,
     ExportZip, ExportDos, EditCopy, DeletePack,
 };

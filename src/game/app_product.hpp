@@ -200,6 +200,9 @@ struct ProductRunRequest {
     std::shared_ptr<const DecodedRoadLevel> road;
     std::size_t world = 0;
     bool final_road = false;
+    // Art to draw with instead of the resources' own (ProductRoadDriver
+    // only): the base game's art with the map's background in `world`.
+    std::shared_ptr<const GameplayVisualAssets> visuals;
 };
 
 struct ProductRunResult {

@@ -158,7 +158,7 @@ skyroads_test(replay_playback_test
 
 skyroads_test(png_test
     ARGS "${CMAKE_CURRENT_SOURCE_DIR}/data"
-    EXPECT_PREFIX "PASS png")
+    EXPECT_PREFIX "PASS png world_error=")
 
 skyroads_test(asset_provider_test
     ARGS unit "${CMAKE_CURRENT_SOURCE_DIR}/data/provider_deflate.zip" "{OUT}"

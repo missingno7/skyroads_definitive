@@ -293,6 +293,21 @@ public:
         }
         return worlds_[index];
     }
+    // The same art with one world's picture and palette replaced: a map's
+    // own background, or a world taken from another installed game.
+    GameplayVisualAssets with_world(std::size_t index, PictureArchive picture) const {
+        if (index >= worlds_.size()) {
+            throw std::out_of_range("gameplay world index is out of range");
+        }
+        gameplay_visual_detail::validate_palette_count(picture, 114, "WORLD");
+        if (picture.pictures.size() != 1) {
+            throw GameplayVisualAssetError("WORLD picture count differs");
+        }
+        gameplay_visual_detail::validate_picture(picture.pictures.front(), 0, 138, 320, "WORLD");
+        GameplayVisualAssets copy = *this;
+        copy.worlds_[index] = std::move(picture);
+        return copy;
+    }
     const HudSegmentArchive& speed() const { return speed_; }
     const HudSegmentArchive& oxygen() const { return oxygen_; }
     const HudSegmentArchive& fuel() const { return fuel_; }

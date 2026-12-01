@@ -1,13 +1,16 @@
 // PNG reader: every row filter, 4-bit palette with transparency, 16-bit
-// grey, refusal of damaged files, and the cover resize.
+// grey, refusal of damaged files, and the cover resize. Also map
+// backgrounds: a picture becomes an original-style 320x138 world.
 //
 //   png_test DATA_DIR   (fixtures from tests/data/make_png_fixtures.py)
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
 
 #include "png.hpp"
+#include "world_picture.hpp"
 
 using namespace skyroads;
 
@@ -70,7 +73,50 @@ int main(int argc, char** argv) {
         check(cover.width == 8 && cover.height == 4 && cover.pixels.size() == 8 * 4 * 4, "cover size");
         const RgbaImage same = resize_cover(rgba, 4, 5);
         check(same.pixels == rgba.pixels, "same size is unchanged");
-        std::cout << "PASS png\n";
+        // A picture as a map background: a smooth 640x480 gradient with a
+        // transparent corner.
+        RgbaImage photo;
+        photo.width = 640;
+        photo.height = 480;
+        photo.pixels.resize(640 * 480 * 4);
+        for (int y = 0; y < 480; ++y) {
+            for (int x = 0; x < 640; ++x) {
+                std::uint8_t* p = &photo.pixels[(std::size_t(y) * 640 + std::size_t(x)) * 4];
+                p[0] = std::uint8_t(x * 255 / 639);
+                p[1] = std::uint8_t(y * 255 / 479);
+                p[2] = std::uint8_t(128 + (x - y) / 8);
+                p[3] = (x < 40 && y > 200 && y < 280) ? 0 : 255;  // survives the cover crop
+            }
+        }
+        const PictureArchive world = world_from_image(photo);
+        check(world.palette.size() == kWorldPaletteSize && world.ega_colors.size() == kWorldPaletteSize,
+              "world palette band");
+        check(world.pictures.size() == 1, "one world picture");
+        const IndexedPicture& pic = world.pictures.front();
+        check(pic.lines == 138 && pic.line_length == 320 && pic.pixels.size() == 320 * 138 &&
+                  pic.destination_offset == 0,
+              "world geometry");
+        bool in_band = true;
+        for (const auto v : pic.pixels) in_band = in_band && v >= 1 && v < kWorldPaletteSize;
+        check(in_band, "local colours 1..113 (0 is road colour 0)");
+        bool six_bit = true;
+        for (const auto& c : world.palette) six_bit = six_bit && c.red < 64 && c.green < 64 && c.blue < 64;
+        check(six_bit, "VGA 6-bit palette");
+        // The reduced picture stays close to the original, on average.
+        const RgbaImage square = resize_exact(resize_cover(photo, 320, 166), 320, 138);
+        double error = 0;
+        for (std::size_t i = 0; i < pic.pixels.size(); ++i) {
+            const auto& c = world.palette[pic.pixels[i]];
+            const std::uint8_t* want = &square.pixels[i * 4];
+            if (want[3] < 255) continue;
+            error += std::fabs(c.red * 255.0 / 63 - want[0]) + std::fabs(c.green * 255.0 / 63 - want[1]) +
+                     std::fabs(c.blue * 255.0 / 63 - want[2]);
+        }
+        error /= double(pic.pixels.size()) * 3.0;
+        check(error < 8.0, "reduced colours stay close");
+        const auto& corner = world.palette[pic.pixels[69 * 320 + 2]];
+        check(corner.red < 4 && corner.green < 4 && corner.blue < 4, "transparent becomes black");
+        std::cout << "PASS png world_error=" << error << '\n';
         return 0;
     } catch (const std::exception& error) {
         std::cerr << "FAIL png: " << error.what() << '\n';

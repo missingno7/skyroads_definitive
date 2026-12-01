@@ -8,7 +8,7 @@ case-insensitively):
 | `PACK.JSON` | the manifest (below) |
 | `TITLE.PNG` | optional title image, shown on the pack's card |
 | `M0001.RO`, `M0002.RO`, ... | one road per map in the original editor's `.RO` format, named by the map's id |
-| other `.PNG` | custom backgrounds named by maps (reserved; see below) |
+| `M0001BG.PNG`, ... | a map's own background picture (any size; named by `look.image`) |
 
 Your own packs live in `<user data>/packs/<name>/` and can be edited. Packs
 found in a library folder (a folder or a ZIP) are read-only; "Edit a copy"
@@ -45,11 +45,29 @@ loop.
 | `maps[].id` | yes | up to 8 characters, unique; the road is `<id>.RO` |
 | `maps[].name` | no | shown in the map list |
 | `maps[].section` | no | a heading shown before this map |
-| `maps[].look.world` | no (default 0) | 0..9: the original world whose background the map uses |
-| `maps[].look.game`, `maps[].look.image` | no | reserved: a world from another installed game, or a custom background picture |
+| `maps[].look.world` | no (default 0) | 0..9: the original world whose background the map uses (and the world slot its own picture takes) |
+| `maps[].look.game` | no | edition profile id of another installed game whose world is used; empty = the base game |
+| `maps[].look.image` | no | a PNG in the pack used as the map's background instead of a world |
 | `maps[].definitive_only` | no | the map may exceed the original game's limits |
 
 Unknown keys are kept when the pack is saved.
+
+## Backgrounds
+
+A map is drawn with its base game's art, with one world swapped when its look
+asks for it:
+
+- **another game's world** (`look.game`): that installed game's world picture
+  and palette; when the game isn't in the library the base game's world is
+  used;
+- **own picture** (`look.image`): the PNG is cover-cropped to the 320x138
+  world area (shown 1.2 times taller, as on VGA), reduced to 113 colours in
+  the world's palette band (median cut, light error diffusion) and drawn
+  exactly like an original world, so it works the same in faithful and
+  enhanced presentation and with every widescreen background mode.
+
+`world_from_image` (`src/render/faithful/world_picture.hpp`) does the
+conversion; `png_test` checks it.
 
 ## Older campaign packages
 

@@ -1,8 +1,8 @@
 # Design proposal: map packs and the editor flow
 
-Status: **implemented** (2026-12-01), except per-map backgrounds from other
-installed games and custom background pictures (the format reserves
-`look.game` and `look.image`; the launcher offers the base game's ten worlds).
+Status: **implemented** (2026-12-01), including backgrounds from other
+installed games and the map's own picture (reduced to an original-style
+113-colour world for both presentations).
 
 ## 1. What is wrong today
 

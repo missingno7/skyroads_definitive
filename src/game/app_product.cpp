@@ -478,10 +478,10 @@ struct ProductRoadDriver::Impl {
           run(req.road ? *req.road : resources.roads().decode(archive_index), road_run_config(req),
               req.tick_observer) {
         const DecodedRoadLevel& level = run.level();
+        const GameplayVisualAssets& visuals = req.visuals ? *req.visuals : resources.visuals();
         video.begin_level(req.attract ? 0u : req.playable_level, archive_index, world, level,
-                          resources.trek(), resources.visuals(),
-                          resources.visuals().base_frame(world),
-                          resources.visuals().palette(level.palette, world));
+                          resources.trek(), visuals, visuals.base_frame(world),
+                          visuals.palette(level.palette, world));
     }
 
     void emit(const std::vector<GameplaySfxEmission>& sfx) {

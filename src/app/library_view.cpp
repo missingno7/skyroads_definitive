@@ -315,14 +315,35 @@ void LibraryView::open_map_menu() {
                      });
                      return LauncherCommand{};
                  }});
-    o.push_back({"Background...", [this, action, world = map.world] {
-                     std::vector<Modal::Option> worlds;
-                     for (int w = 0; w < 10; ++w) {
-                         worlds.push_back({std::string(w == world ? "> " : "  ") + "World " + std::to_string(w + 1),
-                                           [action, w] { return action(PackAction::SetWorld, {}, w); }});
+    o.push_back({"Background...", [this, action, map, base = c->edition] {
+                     // The base game's worlds, another game's, or a picture.
+                     auto worlds_of = [this, action, map](std::string edition, std::string title) {
+                         std::vector<Modal::Option> worlds;
+                         const bool current = !map.own_picture && map.game == edition;
+                         for (int w = 0; w < 10; ++w) {
+                             const bool here = current && w == map.world;
+                             worlds.push_back({std::string(here ? "> " : "  ") + "World " + std::to_string(w + 1),
+                                               [action, w, edition] { return action(PackAction::SetWorld, edition, w); }});
+                         }
+                         open_menu(title, std::move(worlds));
+                         if (current) modal_.cursor = std::size_t(std::clamp(map.world, 0, 9));
+                     };
+                     std::vector<Modal::Option> o2;
+                     o2.push_back({"Worlds of the base game...", [worlds_of] {
+                                       worlds_of({}, "Background");
+                                       return LauncherCommand{};
+                                   }});
+                     std::set<std::string> seen{base};
+                     for (const auto& g : cards_) {
+                         if (g.pack || !g.playable || g.edition.empty() || !seen.insert(g.edition).second) continue;
+                         o2.push_back({"Worlds of " + g.title + " (" + g.subtitle + ")...",
+                                       [worlds_of, edition = g.edition, title = g.title] {
+                                           worlds_of(edition, "Worlds of " + title);
+                                           return LauncherCommand{};
+                                       }});
                      }
-                     open_menu("Background", std::move(worlds));
-                     modal_.cursor = std::size_t(world);
+                     o2.push_back({"Own picture...", [action] { return action(PackAction::ChoosePicture); }});
+                     open_menu("Background of " + map.name, std::move(o2), "Now: " + map.look_label);
                      return LauncherCommand{};
                  }});
     o.push_back({"Section heading...", [this, action, section = map.section] {
@@ -1054,9 +1075,10 @@ void LibraryView::draw_pack_page(UiCanvas& cv, double t) {
         const LauncherMap& m = c.maps[std::size_t(road_cursor_ - 1)];
         cv.text_clipped(preview_rect_.x, y, m.name, kText, 2 * s, text_w);
         y += 20 * s;
-        cv.text(preview_rect_.x, y, "Map " + std::to_string(road_cursor_) + " of " + std::to_string(c.maps.size()) +
-                                        "   World " + std::to_string(m.world + 1),
-                kDim, s);
+        cv.text_clipped(preview_rect_.x, y,
+                        "Map " + std::to_string(road_cursor_) + " of " + std::to_string(c.maps.size()) + "   " +
+                            m.look_label,
+                        kDim, s, text_w);
         y += 11 * s;
         cv.text(preview_rect_.x, y,
                 m.stats.best_ticks ? "Best time  " + RoadStats::format_ticks(m.stats.best_ticks)
