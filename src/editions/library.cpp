@@ -112,9 +112,25 @@ GameLibrary::GameLibrary(std::vector<std::filesystem::path> roots) : roots_(std:
 
 void GameLibrary::set_roots(std::vector<std::filesystem::path> roots) { roots_ = std::move(roots); }
 
+void GameLibrary::add_external(std::shared_ptr<const AssetProvider> provider,
+                               std::filesystem::path label) {
+    external_.emplace_back(std::move(provider), std::move(label));
+}
+
 void GameLibrary::scan() {
     entries_.clear();
     pending_campaigns_.clear();
+    for (const auto& [provider, label] : external_) {
+        try {
+            add_candidate(provider, label, {});
+        } catch (const std::exception& error) {
+            LibraryEntry e;
+            e.source = label;
+            e.report.notes.push_back(error.what());
+            describe(e);
+            entries_.push_back(std::move(e));
+        }
+    }
     for (const auto& root : roots_) {
         std::error_code ec;
         if (std::filesystem::is_directory(root, ec)) {

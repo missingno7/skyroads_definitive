@@ -53,6 +53,12 @@ public:
     explicit GameLibrary(std::vector<std::filesystem::path> roots = {});
 
     void set_roots(std::vector<std::filesystem::path> roots);
+
+    // Registers a distribution that is not reachable through the host
+    // filesystem (e.g. data packaged inside an Android APK). It is
+    // identified on every scan like any discovered directory.
+    void add_external(std::shared_ptr<const AssetProvider> provider,
+                      std::filesystem::path label);
     const std::vector<std::filesystem::path>& roots() const { return roots_; }
 
     // Rescans every root. Errors on individual candidates become entries
@@ -79,6 +85,7 @@ private:
     std::vector<std::filesystem::path> roots_;
     std::vector<LibraryEntry> entries_;
     std::vector<LibraryEntry> pending_campaigns_;
+    std::vector<std::pair<std::shared_ptr<const AssetProvider>, std::filesystem::path>> external_;
 };
 
 // Writable per-installation data, kept outside every distribution.

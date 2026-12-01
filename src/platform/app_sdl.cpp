@@ -22,6 +22,7 @@
 #include <functional>
 #include <iostream>
 #include <limits>
+#include <map>
 #include <memory>
 #include <optional>
 #include <sstream>
@@ -5725,6 +5726,81 @@ private:
 #endif
 };
 
+// Read-only provider over SDL's I/O layer. On Android this reads data
+// packaged in the APK's assets/ tree, which std::filesystem cannot see.
+class SdlAssetProvider final : public skyroads::AssetProvider {
+public:
+    explicit SdlAssetProvider(std::string directory)
+        : directory_(std::move(directory)) {
+        SDL_EnumerateDirectory(
+            directory_.c_str(),
+            [](void* user, const char*, const char* name) -> SDL_EnumerationResult {
+                auto* self = static_cast<SdlAssetProvider*>(user);
+                try {
+                    self->files_.emplace(skyroads::normalize_asset_name(name), name);
+                } catch (const std::exception&) {
+                }
+                return SDL_ENUM_CONTINUE;
+            },
+            this);
+    }
+    std::vector<skyroads::AssetEntry> list() const override {
+        std::vector<skyroads::AssetEntry> out;
+        for (const auto& [key, raw] : files_) out.push_back({key, 0});
+        return out;
+    }
+    bool exists(const std::string& name) const override {
+        return files_.count(skyroads::normalize_asset_name(name)) != 0;
+    }
+    bool read(const std::string& name, std::vector<std::uint8_t>& out) const override {
+        const auto it = files_.find(skyroads::normalize_asset_name(name));
+        out.clear();
+        if (it == files_.end()) return false;
+        const std::string path = directory_.empty() ? it->second : directory_ + "/" + it->second;
+        std::size_t size = 0;
+        void* data = SDL_LoadFile(path.c_str(), &size);
+        if (data == nullptr) {
+            throw std::runtime_error("cannot read " + path + ": " + SDL_GetError());
+        }
+        out.assign(static_cast<const std::uint8_t*>(data),
+                   static_cast<const std::uint8_t*>(data) + size);
+        SDL_free(data);
+        return true;
+    }
+    std::string describe() const override { return "sdl:" + directory_; }
+    std::filesystem::path location() const override { return directory_; }
+    bool empty() const { return files_.empty(); }
+
+private:
+    std::string directory_;
+    std::map<std::string, std::string> files_;
+};
+
+// Packaged distributions: assets/games/<name>/ (private test builds), or a
+// single distribution at the asset root (the Forged packaging).
+void register_packaged_distributions(skyroads::GameLibrary& library) {
+#if defined(SKYROADS_PRODUCT_PACKAGED_ASSETS)
+    std::vector<std::string> folders;
+    SDL_EnumerateDirectory(
+        "games",
+        [](void* user, const char*, const char* name) -> SDL_EnumerationResult {
+            static_cast<std::vector<std::string>*>(user)->push_back(name);
+            return SDL_ENUM_CONTINUE;
+        },
+        &folders);
+    for (const auto& folder : folders) {
+        auto provider = std::make_shared<SdlAssetProvider>("games/" + folder);
+        if (!provider->empty() && provider->exists("ROADS.LZS")) {
+            library.add_external(provider, "apk:games/" + folder);
+        }
+    }
+    auto root = std::make_shared<SdlAssetProvider>(std::string());
+    if (root->exists("ROADS.LZS")) library.add_external(root, "apk:assets");
+#else
+    (void)library;
+#endif
+}
+
 struct LaunchTarget {
     std::shared_ptr<const skyroads::AssetProvider> provider;
     std::filesystem::path data_dir;
@@ -5801,6 +5877,16 @@ std::vector<std::filesystem::path> default_library_roots(
         add(std::filesystem::path(base) / "games");
     }
     add(std::filesystem::current_path() / "games");
+#if defined(__ANDROID__)
+    // App-specific external storage is user-reachable over USB/file managers
+    // without extra permissions: Android/data/<app id>/files/games.
+    if (const char* external = SDL_GetAndroidExternalStoragePath()) {
+        std::error_code ec_android;
+        std::filesystem::create_directories(
+            std::filesystem::path(external) / "games", ec_android);
+        add(std::filesystem::path(external) / "games");
+    }
+#endif
     const auto user_games = user_root / "games";
     std::error_code ec;
     std::filesystem::create_directories(user_games, ec);
@@ -6066,6 +6152,7 @@ int main(int argc, char** argv) {
         skyroads::UserDataStore store(user_data_root());
         skyroads::GameLibrary library(
             default_library_roots(options, store.root()));
+        register_packaged_distributions(library);
 
         if (options.list_games) {
             library.scan();
