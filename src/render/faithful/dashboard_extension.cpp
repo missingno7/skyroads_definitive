@@ -12,7 +12,7 @@ namespace {
 
 using Rgb = std::array<float, 3>;
 constexpr int kBand = 16;          // outer columns whose colours the sides may use
-constexpr float kSeamStep = 9.0f;  // colour change (0..63 scale, summed) that marks a seam
+constexpr float kSeamStep = 6.0f;  // colour change (0..63 scale, summed) that marks a seam
 // Inward distances at which a seam is looked for again to measure its slope
 // (the original's seams are long straight lines).
 constexpr std::array<int, 4> kProbes{{6, 12, 20, 28}};
@@ -38,23 +38,22 @@ public:
     }
     bool opaque(int inward, int y) const { return local(inward, y) != 0 || y >= 9; }
 
-    // The surface colour at a point with the dither averaged out (2x2).
+    // The surface colour at a point with the dither averaged out. The
+    // dither is a checkerboard, so averaging along the row removes it while
+    // keeping every step between rows sharp (seams are found row by row).
     // Transparent points have no colour.
     bool colour(int inward, int y, Rgb& out) const {
         if (!opaque(inward, y)) return false;
         Rgb sum{0, 0, 0};
         int n = 0;
-        for (int dy = 0; dy < 2; ++dy) {
-            for (int dx = 0; dx < 2; ++dx) {
-                const int yy = std::min(kDashboardRows - 1, y + dy);
-                const int xx = inward + dx;
-                if (!opaque(xx, yy)) continue;
-                const auto& c = pal_[local(xx, yy)];
-                sum[0] += c.red;
-                sum[1] += c.green;
-                sum[2] += c.blue;
-                ++n;
-            }
+        for (int dx = 0; dx < 2; ++dx) {
+            const int xx = inward + dx;
+            if (!opaque(xx, y)) continue;
+            const auto& c = pal_[local(xx, y)];
+            sum[0] += c.red;
+            sum[1] += c.green;
+            sum[2] += c.blue;
+            ++n;
         }
         for (auto& v : sum) v /= float(std::max(1, n));
         out = sum;
@@ -111,9 +110,23 @@ bool differs(const Row& a, const Row& b) {
 EdgeReading read_edge(const Side& side) {
     EdgeReading reading;
     const auto edge = profile(side, 0);
+    // Seams: rows where the surface changes. A slanted seam spreads its step
+    // over a couple of rows; only the strongest row of each step counts.
+    auto step = [&](int y) {
+        const Row& a = edge[std::size_t(y - 1)];
+        const Row& b = edge[std::size_t(y)];
+        if (a.sky != b.sky) return 1000.0f;
+        return a.sky ? 0.0f : distance(a.c, b.c);
+    };
     std::vector<int> seams;
     for (int y = 1; y < kDashboardRows; ++y) {
-        if (differs(edge[std::size_t(y - 1)], edge[std::size_t(y)])) seams.push_back(y);
+        const float here = step(y);
+        if (here <= kSeamStep) continue;
+        const float before = y > 1 ? step(y - 1) : 0.0f;
+        const float after = y + 1 < kDashboardRows ? step(y + 1) : 0.0f;
+        if (here < before || here < after) continue;
+        if (!seams.empty() && y - seams.back() < 2) continue;
+        seams.push_back(y);
     }
     std::vector<Facet>& facets = reading.facets;
     int start = 0;
@@ -227,8 +240,11 @@ EdgeReading read_edge(const Side& side) {
         }
     }
     if (!diagonals.empty()) {
+        // The folds lean the same way as the edge's seams, but are panel
+        // edges: at least as steep as the original's long diagonals.
         std::sort(diagonals.begin(), diagonals.end());
-        reading.diagonal = diagonals[diagonals.size() / 2];
+        const float measured = diagonals[diagonals.size() / 2];
+        reading.diagonal = std::copysign(std::max(1.3f, std::fabs(measured) * 2.5f), measured);
     }
     return reading;
 }
@@ -334,10 +350,31 @@ WideDashboard extend_dashboard(const IndexedPicture& dashboard, const std::vecto
             const float rim_run = 10.0f * (1.0f - std::exp(-float(d) / 10.0f));
             std::vector<float> rows;
             rows.reserve(facets.size());
+            float rim_row = 9.0f;
             for (std::size_t k = 0; k < facets.size(); ++k) {
                 const bool rim = facets[k].sky || (k + 1 < facets.size() && facets[k + 1].sky);
-                rows.push_back(facets[k].seam_row + facets[k].seam_slope * (rim ? rim_run : run));
+                float row = facets[k].seam_row + facets[k].seam_slope * (rim ? rim_run : run);
+                if (rim) {
+                    rim_row = std::max(rim_row, row);
+                } else {
+                    // A seam reaching the top edge or the bottom folds back,
+                    // so the planes between seams keep alternating outward
+                    // instead of being squeezed out.
+                    const float lo = rim_row + 1.0f;
+                    const float hi = float(kDashboardRows - 1);
+                    const float span = hi - lo;
+                    if (span > 1.0f) {
+                        float u = std::fmod(row - lo, 2.0f * span);
+                        if (u < 0.0f) u += 2.0f * span;
+                        row = lo + (u <= span ? u : 2.0f * span - u);
+                    }
+                }
+                rows.push_back(row);
             }
+            // Folding can reorder seams; keep them in order down the column
+            // (the last entry is the bottom of the picture, not a seam). The
+            // planes keep their top-to-bottom order between them.
+            if (rows.size() > 2) std::sort(rows.begin(), rows.end() - 1);
             for (int y = 0; y < kDashboardRows; ++y) {
                 std::size_t k = 0;
                 while (k + 1 < facets.size() && float(y) >= rows[k]) ++k;
