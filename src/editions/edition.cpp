@@ -107,6 +107,11 @@ std::vector<EditionProfile> make_profiles() {
     p.push_back(profile("sony-de", "SkyRoads", "Sony bundle demo", "de", 1994, F::Demo,
                         "SKYROADS.EXE", 3,
                         {{"ROADS.LZS", kRoadsSony}, {"MAINMENU.LZS", kMenuDe}}, {not_compared}));
+    for (auto& e : p) {
+        if (e.id == "demo-de") e.demo = {3, 15, "ORDER_GE.LZS"};
+        if (e.id == "sony-en") e.demo = {3, 3, "ORDER.LZS"};
+        if (e.id == "sony-de") e.demo = {3, 3, "ORDER_GE.LZS"};
+    }
     p.push_back(profile("compatible", "SkyRoads (unrecognized data)", "Compatible data", "", 0, F::Custom,
                         "", 30, {},
                         {"Data set not in the fingerprint table; played with the classic rules"}));
@@ -140,7 +145,8 @@ const std::vector<std::string>& required_game_files() {
             "INTRO.LZS", "MAINMENU.LZS", "SETMENU.LZS", "HELPMENU.LZS",
             "GOMENU.LZS", "MUZAX.LZS", "ANIM.LZS", "SFX.SND", "INTRO.SND",
             "DEMO.REC", "SPEED.DAT", "OXY_DISP.DAT", "FUL_DISP.DAT"};
-        for (int i = 0; i < 10; ++i) f.push_back("WORLD" + std::to_string(i) + ".LZS");
+        // WORLD*.LZS are required per present road (validated structurally).
+        f.push_back("WORLD0.LZS");
         return f;
     }();
     return files;
@@ -193,8 +199,12 @@ InstallationReport identify_installation(const AssetProvider& provider) {
         auto shared = std::shared_ptr<const AssetProvider>(&provider, [](const AssetProvider*) {});
         ProviderAssetReader reader(shared);
         const RoadsArchive roads = RoadsArchive::parse(reader.read_required("ROADS.LZS"));
-        for (std::size_t i = 0; i < roads.level_count(); ++i) (void)roads.decode(i);
-        report.road_count = roads.level_count() > 0 ? roads.level_count() - 1 : 0;
+        report.road_count = 0;
+        for (std::size_t i = 0; i < roads.level_count(); ++i) {
+            if (!roads.present(i)) continue;
+            (void)roads.decode(i);
+            if (i > 0) ++report.road_count;
+        }
         (void)ProductResources::load(reader);
     } catch (const std::exception& error) {
         report.notes.push_back(std::string("structural validation failed: ") + error.what());
@@ -223,9 +233,10 @@ InstallationReport identify_installation(const AssetProvider& provider) {
         report.compatibility = Compatibility::Compatible;
         report.notes.push_back("unrecognized data set; structurally compatible");
     }
-    if (report.road_count < kPlayableLevelCount) {
-        report.compatibility = Compatibility::Incomplete;
-        report.notes.push_back("ROADS.LZS provides fewer than 30 playable roads");
+    if (report.road_count < kPlayableLevelCount &&
+        report.profile->family != EditionFamily::Demo) {
+        report.notes.push_back("ROADS.LZS provides " + std::to_string(report.road_count) +
+                               " of 30 playable roads");
     }
     return report;
 }

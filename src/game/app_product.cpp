@@ -251,13 +251,47 @@ ProductResources ProductResources::load(
 
 ProductResources ProductResources::load(
     ProductAssetReader& assets) {
+    RoadsArchive roads = RoadsArchive::parse(
+        assets.read_required("ROADS.LZS"));
     std::array<
         PictureArchive,
         kGameplayWorldCount> worlds;
+    std::array<bool, kGameplayWorldCount> world_loaded{};
     for (std::size_t index = 0; index < worlds.size(); ++index) {
-        worlds[index] = decode_picture_archive(
-            assets.read_required(
-                "WORLD" + std::to_string(index) + ".LZS"));
+        std::vector<uint8_t> bytes;
+        if (assets.read_optional(
+                "WORLD" + std::to_string(index) + ".LZS", bytes)) {
+            worlds[index] = decode_picture_archive(bytes);
+            world_loaded[index] = true;
+            continue;
+        }
+        // Demo editions (e.g. the Sony bundle) ship only the worlds their
+        // roads use. A missing world is an error only if a present road
+        // needs it.
+        for (std::size_t level = index * 3u;
+             level < index * 3u + 3u && level < kPlayableLevelCount;
+             ++level) {
+            if (roads.present(road_archive_index_for_playable(level))) {
+                throw std::runtime_error(
+                    "required product asset is unavailable: WORLD" +
+                    std::to_string(index) + ".LZS");
+            }
+        }
+    }
+    std::size_t fallback = worlds.size();
+    for (std::size_t index = 0; index < worlds.size(); ++index) {
+        if (world_loaded[index]) {
+            fallback = index;
+            break;
+        }
+    }
+    if (fallback == worlds.size()) {
+        throw std::runtime_error("distribution contains no WORLD*.LZS");
+    }
+    for (std::size_t index = 0; index < worlds.size(); ++index) {
+        // Unreachable slots reuse this distribution's own first world so
+        // the visual asset table stays complete; never another edition's.
+        if (!world_loaded[index]) worlds[index] = worlds[fallback];
     }
 
     GameplayVisualAssets visuals =
@@ -278,8 +312,7 @@ ProductResources ProductResources::load(
                 10));
 
     return ProductResources(
-        RoadsArchive::parse(
-            assets.read_required("ROADS.LZS")),
+        std::move(roads),
         TrekArchive::parse(
             assets.read_required("TREKDAT.LZS")),
         std::move(visuals));
@@ -385,6 +418,7 @@ ProductRunResult run_product_level(
         request.control_device;
     game_request.entry_words =
         request.entry_words;
+    game_request.show_level_only = request.show_level_only;
 
     ProductRunResult result;
     result.archive_index = archive_index;

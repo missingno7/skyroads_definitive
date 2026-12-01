@@ -38,6 +38,17 @@ struct FileFingerprint {
     const char* sha256;  // lowercase hex
 };
 
+// DEMO_VERSION road gating (sky2.c / intro.c). Roads [0, full_roads) play
+// normally; [full_roads, preview_roads) play as an uncontrolled timed
+// preview (show_level_only) followed by the order screen; selecting a road
+// >= preview_roads shows the order screen instead of starting it.
+struct DemoGating {
+    int full_roads = 30;
+    int preview_roads = 30;
+    std::string order_screen;  // e.g. "ORDER_GE.LZS"
+    bool active() const { return full_roads < 30 || preview_roads < 30; }
+};
+
 struct EditionProfile {
     std::string id;           // stable profile id, e.g. "classic-en"
     std::string title;        // "SkyRoads"
@@ -49,6 +60,7 @@ struct EditionProfile {
     std::string executable;   // original EXE name when known
     int playable_roads = 30;  // roads reachable from the road grid
     bool verified_gameplay = false;
+    DemoGating demo;
     std::vector<std::string> limitations;
     // Files whose hashes identify this profile (all must match).
     std::vector<FileFingerprint> fingerprints;

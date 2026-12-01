@@ -185,6 +185,8 @@ struct ProductRunRequest {
         GameplayControlDevice::Keyboard;
     bool adjust_jumps = false;
     GameplaySessionEntryWords entry_words{};
+    // DEMO_VERSION show_level_only preview (German shareware demo).
+    bool show_level_only = false;
 #if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
     // Development-only, one-way import. The shipping build does not expose
     // an importer or checkpoint/replay format.

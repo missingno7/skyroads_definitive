@@ -4,6 +4,7 @@
 // a 72-colour VGA palette, and a row-major road made of seven uint16_t lanes.
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -78,6 +79,9 @@ struct DecodedRoadLevel {
 };
 
 struct RoadsArchiveEntry {
+    // Demo and shareware archives keep the 31-entry directory but mark
+    // roads they do not ship with offset 0 (docs/audit/editions.md 3.1).
+    bool present = true;
     uint16_t offset = 0;
     uint16_t decoded_bytes = 0;
     uint16_t end_offset = 0;
@@ -145,13 +149,20 @@ inline std::vector<RoadsArchiveEntry> parse_directory(
         const uint16_t decoded =
             read_u16(bytes, directory_offset + 2);
 
+        if (offset == 0 && index != 0) {
+            entries.push_back(RoadsArchiveEntry{false, 0, 0, 0, {}});
+            continue;
+        }
         if (offset < first_offset || offset >= bytes.size) {
             throw RoadsArchiveError(
                 "ROADS.LZS entry " + std::to_string(index) +
                 " starts outside the data area");
         }
-        if (!entries.empty() &&
-            offset <= entries.back().offset) {
+        const auto previous = std::find_if(
+            entries.rbegin(), entries.rend(),
+            [](const RoadsArchiveEntry& e) { return e.present; });
+        if (previous != entries.rend() &&
+            offset <= previous->offset) {
             throw RoadsArchiveError(
                 "ROADS.LZS entry offsets are not strictly increasing");
         }
@@ -162,14 +173,18 @@ inline std::vector<RoadsArchiveEntry> parse_directory(
         }
 
         entries.push_back(
-            RoadsArchiveEntry{offset, decoded, 0, {}});
+            RoadsArchiveEntry{true, offset, decoded, 0, {}});
     }
 
     for (std::size_t index = 0; index < entries.size(); ++index) {
-        const std::size_t end =
-            index + 1 < entries.size()
-            ? entries[index + 1].offset
-            : bytes.size;
+        if (!entries[index].present) continue;
+        std::size_t end = bytes.size;
+        for (std::size_t next = index + 1; next < entries.size(); ++next) {
+            if (entries[next].present) {
+                end = entries[next].offset;
+                break;
+            }
+        }
         const std::size_t start = entries[index].offset;
         const std::size_t minimum =
             kRoadsLevelHeaderBytes + kRoadsCodecHeaderBytes;
@@ -247,8 +262,23 @@ public:
         return entries_[index];
     }
 
+    bool present(std::size_t index) const {
+        return index < entries_.size() && entries_[index].present;
+    }
+
+    std::size_t present_count() const {
+        std::size_t n = 0;
+        for (const auto& e : entries_) n += e.present ? 1u : 0u;
+        return n;
+    }
+
     DecodedRoadLevel decode(std::size_t index) const {
         const RoadsArchiveEntry& metadata = entry(index);
+        if (!metadata.present) {
+            throw RoadsArchiveError(
+                "ROADS.LZS entry " + std::to_string(index) +
+                " is not included in this edition");
+        }
         const ByteView bytes(bytes_);
         const std::size_t start = metadata.offset;
 

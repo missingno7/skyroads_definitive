@@ -4649,6 +4649,12 @@ public:
     ProductApplication(const ProductApplication&) = delete;
     ProductApplication& operator=(const ProductApplication&) = delete;
 
+    void set_demo_gating(skyroads::DemoGating gating,
+                         std::vector<uint8_t> order_screen) {
+        demo_ = std::move(gating);
+        order_screen_bytes_ = std::move(order_screen);
+    }
+
     int run() {
         if (options_.smoke_frames != 0) {
             return run_smoke();
@@ -4719,11 +4725,23 @@ public:
             }
             if (screen ==
                 skyroads::ProductFlowScreen::PlayerGameplay) {
+                const bool preview =
+                    demo_.active() &&
+                    flow_.selected_level() >= demo_.full_roads;
                 const auto result = run_road(
                     false, flow_.selected_level(),
-                    std::numeric_limits<std::uint64_t>::max());
-                apply_effects(flow_.finish_game(
-                    product_game_result(result)));
+                    std::numeric_limits<std::uint64_t>::max(),
+                    preview);
+                if (preview) {
+                    // sky2.c: a show_level_only preview always ends with
+                    // the order-information screen of the edition.
+                    show_order_screen();
+                    apply_effects(flow_.finish_game(
+                        skyroads::ProductGameResult::Abort));
+                } else {
+                    apply_effects(flow_.finish_game(
+                        product_game_result(result)));
+                }
                 level_select_game_return_pending_ = true;
                 has_last_screen = false;
                 continue;
@@ -4785,6 +4803,18 @@ public:
                     }
                     show_main_menu_exit();
                     level_select_entry_pending_ = true;
+                }
+                if (screen ==
+                        skyroads::ProductFlowScreen::LevelSelect &&
+                    command.command ==
+                        skyroads::ProductFlowInput::Confirm &&
+                    demo_.active() &&
+                    flow_.selected_level() >= demo_.preview_roads) {
+                    // intro.c road menu: RET on a road the demo does not
+                    // include shows the order screen and stays in the menu.
+                    show_order_screen();
+                    has_last_screen = false;
+                    continue;
                 }
                 if (screen ==
                         skyroads::ProductFlowScreen::LevelSelect &&
@@ -5368,10 +5398,30 @@ private:
         }
     }
 
+    void show_order_screen() {
+        if (order_screen_bytes_.empty()) return;
+        skyroads::ProductUiSurface surface;
+        const skyroads::PictureArchive archive =
+            skyroads::decode_picture_archive(order_screen_bytes_);
+        skyroads::product_ui_draw_archive(surface, archive, 0, false);
+        platform_.fade_indexed(surface, true, 18);
+        platform_.input().clear_edges();
+        // order_info1(): xgetch() waits for any key.
+        while (!platform_.quitting()) {
+            platform_.pump_events();
+            if (platform_.input().any_held_or_pressed()) break;
+            platform_.present_indexed(surface.pixels, surface.palette, false);
+            SDL_Delay(16);
+        }
+        platform_.fade_indexed(surface, false, 18);
+        platform_.input().clear_edges();
+    }
+
     skyroads::ProductRunResult run_road(
         bool attract,
         std::size_t playable_level,
-        std::uint64_t maximum_frames
+        std::uint64_t maximum_frames,
+        bool show_level_only = false
 #if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
         , const skyroads::NativeImportState* state_import = nullptr
 #endif
@@ -5386,6 +5436,7 @@ private:
         skyroads::ProductRunRequest request;
         request.playable_level = playable_level;
         request.attract = attract;
+        request.show_level_only = show_level_only;
         request.maximum_displayed_frames = maximum_frames;
         // sky2.c enables the original mid-air jump correction globally
         // before entering the product loop.  Leaving ProductRunRequest's
@@ -5571,6 +5622,8 @@ private:
     skyroads::ProductRuntimeSettings& settings_;
     ProductPlatform& platform_;
     SessionHooks* hooks_;
+    skyroads::DemoGating demo_;
+    std::vector<uint8_t> order_screen_bytes_;
     GameplayBridgeState bridge_;
     SdlGameplayInput input_;
     SdlGameplayVideo video_;
@@ -5626,6 +5679,7 @@ struct LaunchTarget {
     std::shared_ptr<const skyroads::AssetProvider> provider;
     std::filesystem::path data_dir;
     std::string title;
+    const skyroads::EditionProfile* profile = nullptr;
 };
 
 std::shared_ptr<const skyroads::AssetProvider> open_distribution(
@@ -5669,6 +5723,11 @@ int run_game_session(
     ProductApplication application(
         options, persistence, std::move(content), config,
         settings, platform, hooks);
+    if (target.profile != nullptr && target.profile->demo.active()) {
+        std::vector<uint8_t> order;
+        (void)target.provider->read(target.profile->demo.order_screen, order);
+        application.set_demo_gating(target.profile->demo, std::move(order));
+    }
     trace("application-constructed");
     return application.run();
 }
@@ -5829,7 +5888,7 @@ private:
         try {
             LaunchTarget target{entry->provider,
                                 store_.installation_dir(*entry),
-                                entry->title};
+                                entry->title, entry->report.profile};
             run_game_session(options_, platform_, settings_, hooks_,
                              store_.root(), target);
             view_.set_status({});
@@ -6011,7 +6070,8 @@ int main(int argc, char** argv) {
             entry.id = entry.report.content_id;
             entry.provider = provider;
             direct = LaunchTarget{provider, store.installation_dir(entry),
-                                  entry.report.profile ? entry.report.profile->title : ""};
+                                  entry.report.profile ? entry.report.profile->title : "",
+                                  entry.report.profile};
         } else if (!options.game.empty() || options.smoke_frames != 0
 #if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
                    || !options.oracle_replay_tape.empty() ||
@@ -6036,7 +6096,8 @@ int main(int argc, char** argv) {
                 e.report = skyroads::identify_installation(*provider);
                 e.id = e.report.content_id;
                 e.provider = provider;
-                direct = LaunchTarget{provider, store.installation_dir(e), {}};
+                direct = LaunchTarget{provider, store.installation_dir(e), {},
+                                      e.report.profile};
             } else if (entry == nullptr) {
                 throw std::runtime_error(
                     "no matching game in the library (use --list-games)");
@@ -6047,7 +6108,7 @@ int main(int argc, char** argv) {
                 }
                 direct = LaunchTarget{entry->provider,
                                       store.installation_dir(*entry),
-                                      entry->title};
+                                      entry->title, entry->report.profile};
             }
         }
         if (direct) {

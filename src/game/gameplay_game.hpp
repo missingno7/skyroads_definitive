@@ -87,6 +87,8 @@ struct GameplayGameRequest {
     GameplayControlDevice control_device =
         GameplayControlDevice::Keyboard;
     GameplaySessionEntryWords entry_words{};
+    // Demo editions: play the road as a timed, uncontrolled preview.
+    bool show_level_only = false;
 };
 
 struct GameplayGameOutcome {
@@ -292,6 +294,8 @@ inline GameplayGameOutcome run_gameplay_game(
         config,
         host,
         [&](GameplaySession& session) {
+            session.show_level_only = request.show_level_only;
+            session.show_level_timer = 0;
             return run_gameplay_session(
                 session,
                 config,

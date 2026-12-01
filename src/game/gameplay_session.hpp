@@ -46,7 +46,15 @@ struct GameplaySession {
     // display_controls owns this warning-blink edge latch.  The game()
     // wrapper initializes it to zero immediately before entering game_body.
     uint16_t previous_warning_blink = 0;
+
+    // DEMO_VERSION show_level_only preview (sky2.c: show_level_only=Cur>=3
+    // in the German shareware demo). game.c zeroes the player controls and,
+    // after SHOW_LEVEL_TIME ticks, forces an explosion.
+    bool show_level_only = false;
+    uint16_t show_level_timer = 0;
 };
+
+inline constexpr uint16_t kShowLevelTime = 4u * 36u;  // game.c SHOW_LEVEL_TIME
 
 enum class GameplaySessionExit : uint8_t {
     Aborted,
@@ -183,6 +191,28 @@ inline void deliver_sfx(
     }
 }
 
+// game.c 1365-1371, evaluated once per fixed tick before the physics step.
+template <typename Host>
+inline void apply_show_level_only(GameplaySession& session, Host& host) {
+    if (!session.show_level_only) return;
+    if (session.show_level_timer++ >= kShowLevelTime &&
+        session.gameplay.crash == CrashType::None &&
+        session.gameplay.burning_time == 0) {
+        session.gameplay.crash = CrashType::Explosion;
+        session.gameplay.burning_time = 1;
+        GameplaySfxEmission emission;
+        emission.event = SfxEvent::Explosion;
+        emission.clock = session.gameplay.clock;
+        emission.position = session.gameplay.position;
+        emission.forward_velocity = session.gameplay.forward_velocity;
+        emission.fuel = session.gameplay.fuel;
+        emission.oxygen = session.gameplay.oxygen;
+        emission.crash = session.gameplay.crash;
+        emission.burning_time = session.gameplay.burning_time;
+        host.emit_sfx(emission);
+    }
+}
+
 } // namespace gameplay_session_detail
 
 inline constexpr bool gameplay_warning_blink_on(uint16_t clock) {
@@ -260,6 +290,7 @@ run_gameplay_session_after_display_controls(
     InputActions controls{};
     if (control_device != GameplayControlDevice::Demo) {
         controls = host.read_controls();
+        if (session.show_level_only) controls = InputActions{};
     }
     for (;;) {
         gameplay_session_detail::synchronize_clock(session, host);
@@ -269,6 +300,7 @@ run_gameplay_session_after_display_controls(
         if (control_device == GameplayControlDevice::Demo) {
             controls = host.read_controls();
         }
+        gameplay_session_detail::apply_show_level_only(session, host);
         const GameplayTickResult tick = gameplay_tick(
             session.gameplay,
             session.persistent,
@@ -407,6 +439,7 @@ inline GameplaySessionResult run_gameplay_session(
 
         if (control_device != GameplayControlDevice::Demo) {
             controls = host.read_controls();
+            if (session.show_level_only) controls = InputActions{};
         }
 
         for (;;) {
@@ -420,6 +453,7 @@ inline GameplaySessionResult run_gameplay_session(
             if (control_device == GameplayControlDevice::Demo) {
                 controls = host.read_controls();
             }
+            gameplay_session_detail::apply_show_level_only(session, host);
 
             const GameplayTickResult tick = gameplay_tick(
                 session.gameplay,
