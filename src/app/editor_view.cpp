@@ -1,5 +1,8 @@
 #include "editor_view.hpp"
 
+#include "product_presentation.hpp"
+#include "product_scene_mesh.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -191,6 +194,13 @@ void EditorView::layout(int width, int height) {
     grid_ = {grid_x, grid_area_.y + 18 * s + (full_h - grid_h), grid_w, grid_h};
     gutter_ = {grid_x - gutter_w - 2 * s, grid_.y, gutter_w, grid_.h};
     minimap_ = {grid_area_.x + grid_area_.w - mini_w - 6 * s, grid_area_.y + 6 * s, mini_w, grid_area_.h - 12 * s};
+    // The 3D view: the area left of the minimap, at the game's 4:3 shape.
+    {
+        const int w = std::max(1, minimap_.x - grid_area_.x - 12 * s);
+        const int h = std::max(1, grid_area_.h - 24 * s);
+        const int vw = std::min(w, h * 4 / 3), vh = std::min(h, vw * 3 / 4);
+        view3d_rect_ = {grid_area_.x + 6 * s + (w - vw) / 2, grid_area_.y + 18 * s, vw, vh};
+    }
 }
 
 UiRect EditorView::cell_rect(std::size_t row, std::size_t lane) const {
@@ -199,6 +209,7 @@ UiRect EditorView::cell_rect(std::size_t row, std::size_t lane) const {
 }
 
 bool EditorView::cell_at(float x, float y, CellPos& out) const {
+    if (view3d_) return cell_at3d(x, y, out);
     if (!grid_.contains(int(x), int(y)) || cell_w_ <= 0 || cell_h_ <= 0) return false;
     const int lane = (int(x) - grid_.x) / cell_w_;
     const int rel = (grid_.y + grid_.h - 1 - int(y)) / cell_h_;
@@ -226,6 +237,7 @@ void EditorView::move_cursor(long drow, long dlane, bool extend) {
     const long r = std::clamp(long(cursor_.row) + drow, 0L, max_row);
     const long l = std::clamp(long(cursor_.lane) + dlane, 0L, long(kRoadLanes) - 1);
     cursor_ = {std::size_t(r), std::size_t(l)};
+    if (view3d_) follow_cursor3d();
     if (extend) {
         set_selection(CellRect::span(anchor_, cursor_));
     } else {
@@ -306,6 +318,13 @@ EditorCommand EditorView::handle(const EditorInput& in) {
     case K::PointerUp: on_pointer_up(in); return {};
     case K::Wheel: {
         const int steps = int(std::lround(in.wheel_y));
+        if (view3d_ && grid_area_.contains(int(in.x), int(in.y))) {
+            // Wheel up drives forward along the road, as in 2D.
+            const double max_row = double(std::max<std::size_t>(1, doc_.rows()));
+            camera_row_ = std::clamp(camera_row_ + double(steps), -2.0, max_row);
+            scroll_row_ = std::size_t(std::max(0.0, camera_row_));
+            return {};
+        }
         if (in.ctrl && grid_area_.contains(int(in.x), int(in.y))) {
             set_zoom(zoom_ + (steps > 0 ? 1 : steps < 0 ? -1 : 0));
         } else if (grid_area_.contains(int(in.x), int(in.y))) {
@@ -376,6 +395,7 @@ EditorCommand EditorView::on_key(const EditorInput& in) {
     case Key::F3: show_specials = !show_specials; return cmd;
     case Key::F4: show_row_numbers = !show_row_numbers; return cmd;
     case Key::F6: cmd.kind = EditorCommand::Kind::Preview3D; return cmd;
+    case Key::F7: set_view3d(!view3d_); return cmd;
     case Key::F8:
         if (!issues_.empty()) {
             issue_cursor_ = (issue_cursor_ + 1) % issues_.size();
@@ -572,6 +592,7 @@ EditorCommand EditorView::activate(const Hit& h, const EditorInput& in) {
         if (h.arg == 2) show_specials = !show_specials;
         if (h.arg == 3) show_structures = !show_structures;
         break;
+    case Action::View3D: set_view3d(!view3d_); break;
     case Action::Command:
         cmd.kind = EditorCommand::Kind(h.arg);
         cmd.row = cmd.kind == EditorCommand::Kind::Playtest && in.shift ? cursor_.row : 0;
@@ -770,7 +791,18 @@ void EditorView::draw(UiCanvas& cv, double t) {
     hits_.clear();
     refresh_validation(t);
     cv.vertical_gradient({0, 0, cv.width(), cv.height()}, kBgTop, kBgBottom);
-    draw_grid(cv, t);
+    if (view3d_) {
+        // The shell draws the road here through the game's renderer.
+        cv.fill(view3d_rect_, rgb(0x000000));
+        cv.frame({view3d_rect_.x - 1, view3d_rect_.y - 1, view3d_rect_.w + 2, view3d_rect_.h + 2},
+                 with_alpha(kAccent, 90), 1);
+        const int s = s_;
+        cv.text_clipped(view3d_rect_.x, view3d_rect_.y - 12 * s,
+                        "3D  row " + std::to_string(std::lround(std::max(0.0, camera_row_))) + "  wheel moves",
+                        kDim, s, view3d_rect_.w);
+    } else {
+        draw_grid(cv, t);
+    }
     draw_minimap(cv);
     draw_tools(cv);
     draw_right(cv, t);
@@ -789,7 +821,7 @@ void EditorView::draw_top_bar(UiCanvas& cv, double) {
     };
     const Btn btns[] = {
         {"PLAY", EditorCommand::Kind::Playtest},
-        {"3D", EditorCommand::Kind::Preview3D},
+        {"PREVIEW", EditorCommand::Kind::Preview3D},
         {"SAVE", EditorCommand::Kind::Save},
     };
     int bx = top_.w - 6 * s;
@@ -799,6 +831,13 @@ void EditorView::draw_top_bar(UiCanvas& cv, double) {
         const bool active = btns[i].kind == EditorCommand::Kind::Preview3D && preview_active_;
         button(cv, {bx, 3 * s, w, 12 * s}, btns[i].label, active, Action::Command, int(btns[i].kind));
         bx -= 3 * s;
+    }
+    {
+        // Editing in 2D (top-down) or 3D (the game's view): F7.
+        const char* label = view3d_ ? "2D EDIT" : "3D EDIT";
+        const int w = UiCanvas::text_width(label, s) + 10 * s;
+        bx -= w + 3 * s;
+        button(cv, {bx, 3 * s, w, 12 * s}, label, view3d_, Action::View3D, 0);
     }
     const int uw = UiCanvas::text_width("REDO", s) + 10 * s;
     bx -= uw + 6 * s;
@@ -1197,7 +1236,12 @@ void EditorView::draw_right(UiCanvas& cv, double t) {
 
     // ---- 3D preview slot (the shell paints into preview_rect()).
     header("3D PREVIEW");
-    if (!preview_active_) {
+    if (view3d_) {
+        // The road is in the main area while editing in 3D.
+        cv.vertical_gradient(preview_, rgb(0x0a0c2a), rgb(0x1a0b2e));
+        cv.text_clipped(preview_.x + 6 * s, preview_.y + preview_.h / 2 - 4 * s, "In the main view (F7: 2D)",
+                        kDim, s, preview_.w - 12 * s);
+    } else if (!preview_active_) {
         cv.vertical_gradient(preview_, rgb(0x0a0c2a), rgb(0x1a0b2e));
         const int hy = preview_.y + preview_.h * 2 / 5;
         const int cx = preview_.x + preview_.w / 2;
@@ -1383,6 +1427,163 @@ void EditorView::draw_status(UiCanvas& cv, double t) {
             break;
         }
     }
+}
+
+
+// ------------------------------------------------------------- 3D editing
+
+void EditorView::set_view3d(bool on) {
+    if (on == view3d_) return;
+    view3d_ = on;
+    if (on) {
+        // The game's lens shows the camera row in the upper half and the rows
+        // just behind it (where the ship sits) large in the lower half: put
+        // the cursor there.
+        camera_row_ = std::max(-2.0, double(cursor_.row) + 0.8);
+        set_status("3D editing: wheel moves along the road, click to edit");
+    } else {
+        scroll_to_row(cursor_.row > std::size_t(visible_rows() / 2) ? cursor_.row - std::size_t(visible_rows() / 2) : 0);
+        set_status("top-down editing");
+    }
+}
+
+void EditorView::follow_cursor3d() {
+    // Keep the cursor in the near part of the lens (from a little under two
+    // rows behind the camera to two and a half ahead), where cells are
+    // large enough to work on.
+    const double row = double(cursor_.row);
+    if (row < camera_row_ - 1.8) camera_row_ = row + 1.8;
+    if (row > camera_row_ + 2.5) camera_row_ = row - 2.5;
+    camera_row_ = std::max(-2.0, camera_row_);
+    scroll_row_ = std::size_t(std::max(0.0, camera_row_));
+}
+
+bool EditorView::to_screen3d(float x, float y, float z, float& sx, float& sy) const {
+    const UiRect& r = view3d_rect_;
+    if (r.w <= 0 || r.h <= 0) return false;
+    ProductViewportRequest request;
+    request.drawable_width = r.w;
+    request.drawable_height = r.h;
+    request.mode = ProductPresentationMode::EnhancedGeometry;
+    request.pixel_aspect = vga_aspect_ ? ProductPixelAspect::VgaCorrected4x3 : ProductPixelAspect::Square;
+    request.widescreen = true;
+    const ProductViewportLayout layout = make_product_viewport_layout(request);
+    ProductRecoveredProjection projection;
+    projection.camera_track = float(camera_row_) + kProductRoadCellDepthOffset;
+    projection.central_x_scale = float(layout.central_logical.width) / float(std::max(1, layout.content.width));
+    const float depth = z - projection.camera_track;
+    if (depth <= projection.near_clip || depth >= projection.vanishing_depth) return false;
+    const ProductProjectedPoint p = project_product_point(projection, x, y, z);
+    // Clip space to canvas pixels (GL y runs up; the layout is centred).
+    sx = float(r.x + layout.content.x) + (p.clip_x + 1.0f) * 0.5f * float(layout.content.width);
+    sy = float(r.y + r.h) - (float(layout.content.y) + (p.clip_y + 1.0f) * 0.5f * float(layout.content.height));
+    return true;
+}
+
+// The height of a cell's top surface in lane units (as the scene mesh
+// builds it): the deck for decks and tubes, a half or full block otherwise.
+float EditorView::cell_top3d(std::size_t row, std::size_t lane) const {
+    if (row >= doc_.rows()) return 0.0f;
+    const std::uint16_t word = doc_.cell(row, lane);
+    switch ((word >> 8) & 0x0F) {
+    case 2:
+    case 3: return kProductHalfStructureHeight;
+    case 4:
+    case 5: return kProductFullStructureHeight;
+    default: return 0.0f;
+    }
+}
+
+namespace {
+// Whether (px, py) is inside the convex quad a-b-c-d (either winding).
+bool inside_quad(const float (&qx)[4], const float (&qy)[4], float px, float py) {
+    int sign = 0;
+    for (int i = 0; i < 4; ++i) {
+        const int j = (i + 1) % 4;
+        const float cross = (qx[j] - qx[i]) * (py - qy[i]) - (qy[j] - qy[i]) * (px - qx[i]);
+        const int s = cross > 0 ? 1 : cross < 0 ? -1 : 0;
+        if (s == 0) continue;
+        if (sign == 0) sign = s;
+        else if (s != sign) return false;
+    }
+    return true;
+}
+} // namespace
+
+bool EditorView::cell_center3d(std::size_t row, std::size_t lane, float& x, float& y) const {
+    const float cx = float(lane) - float(kRoadLanes) * 0.5f + 0.5f;
+    const float cz = float(row) + kProductRoadCellDepthOffset + 0.5f;
+    return to_screen3d(cx, cell_top3d(row, lane), cz, x, y) && view3d_rect_.contains(int(x), int(y));
+}
+
+bool EditorView::cell_at3d(float x, float y, CellPos& out) const {
+    if (!view3d_rect_.contains(int(x), int(y))) return false;
+    // Nearest rows first: they are drawn in front of the ones behind.
+    const long first = long(std::floor(camera_row_ - 2.5));
+    const long last = long(std::ceil(camera_row_ + 8.0));
+    for (long row = std::max(0L, first); row <= last && row < long(doc_.rows()); ++row) {
+        for (std::size_t lane = 0; lane < kRoadLanes; ++lane) {
+            const float x0 = float(lane) - float(kRoadLanes) * 0.5f, x1 = x0 + 1.0f;
+            const float z0 = float(row) + kProductRoadCellDepthOffset, z1 = z0 + 1.0f;
+            const float top = cell_top3d(std::size_t(row), lane);
+            float qx[4], qy[4];
+            // The top face...
+            if (to_screen3d(x0, top, z0, qx[0], qy[0]) && to_screen3d(x1, top, z0, qx[1], qy[1]) &&
+                to_screen3d(x1, top, z1, qx[2], qy[2]) && to_screen3d(x0, top, z1, qx[3], qy[3]) &&
+                inside_quad(qx, qy, x, y)) {
+                out = {std::size_t(row), lane};
+                return true;
+            }
+            // ...and the front of a raised block.
+            if (top > 0.0f && to_screen3d(x0, 0.0f, z0, qx[0], qy[0]) && to_screen3d(x1, 0.0f, z0, qx[1], qy[1]) &&
+                to_screen3d(x1, top, z0, qx[2], qy[2]) && to_screen3d(x0, top, z0, qx[3], qy[3]) &&
+                inside_quad(qx, qy, x, y)) {
+                out = {std::size_t(row), lane};
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+void EditorView::draw_overlay3d(UiCanvas& cv, double t) const {
+    cv.clear_transparent();
+    const int ox = view3d_rect_.x, oy = view3d_rect_.y;
+    const int thick = std::max(1, s_);
+    // Outline of a rectangle of cells (rows r0..r1, lanes l0..l1) on their
+    // top surfaces; the front edge at each lane's own height.
+    auto outline = [&](std::size_t r0, std::size_t l0, std::size_t rows, std::size_t lanes, Rgba c, int w) {
+        const std::size_t r1 = r0 + rows, l1 = l0 + lanes;
+        auto edge = [&](float ax, float ay, float az, float bx, float by, float bz) {
+            float x0, y0, x1, y1;
+            if (to_screen3d(ax, ay, az, x0, y0) && to_screen3d(bx, by, bz, x1, y1)) {
+                cv.line(int(x0) - ox, int(y0) - oy, int(x1) - ox, int(y1) - oy, c, w);
+            }
+        };
+        for (std::size_t lane = l0; lane < l1; ++lane) {
+            const float x0 = float(lane) - float(kRoadLanes) * 0.5f, x1 = x0 + 1.0f;
+            const float zf = float(r0) + kProductRoadCellDepthOffset;
+            const float zb = float(r1) + kProductRoadCellDepthOffset;
+            edge(x0, cell_top3d(r0, lane), zf, x1, cell_top3d(r0, lane), zf);                        // front
+            edge(x0, cell_top3d(r1 - 1, lane), zb, x1, cell_top3d(r1 - 1, lane), zb);                // back
+        }
+        for (std::size_t row = r0; row < r1; ++row) {
+            const float z0 = float(row) + kProductRoadCellDepthOffset, z1 = z0 + 1.0f;
+            const float xl = float(l0) - float(kRoadLanes) * 0.5f, xr = float(l1) - float(kRoadLanes) * 0.5f;
+            edge(xl, cell_top3d(row, l0), z0, xl, cell_top3d(row, l0), z1);                         // left
+            edge(xr, cell_top3d(row, l1 - 1), z0, xr, cell_top3d(row, l1 - 1), z1);                 // right
+        }
+    };
+    if (has_selection_) {
+        const double pulse = 0.5 + 0.5 * std::sin(t * 4.0);
+        outline(selection_.row, selection_.lane, selection_.rows, selection_.lanes,
+                rgb(0xff4fd8, std::uint8_t(180 + 75 * pulse)), thick);
+    }
+    if (hover_valid_ && !(hover_.row == cursor_.row && hover_.lane == cursor_.lane)) {
+        outline(hover_.row, hover_.lane, 1, 1, rgb(0xf2f2ff, 200), thick);
+    }
+    const double pulse = 0.5 + 0.5 * std::sin(t * 5.0);
+    outline(cursor_.row, cursor_.lane, 1, 1, rgb(0x3fd0ff, std::uint8_t(170 + 85 * pulse)), thick + 1);
 }
 
 } // namespace skyroads

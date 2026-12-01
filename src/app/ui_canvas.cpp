@@ -1,5 +1,8 @@
 #include "ui_canvas.hpp"
 
+#include <algorithm>
+#include <cstdlib>
+
 #include "../../third_party/font8x8/vga_rom_8x8.h"
 
 namespace skyroads {
@@ -17,6 +20,30 @@ void UiCanvas::resize(int width, int height) {
 void UiCanvas::clear(Rgba c) {
     for (std::size_t i = 0; i < pixels_.size(); i += 4) {
         pixels_[i] = c.r; pixels_[i + 1] = c.g; pixels_[i + 2] = c.b; pixels_[i + 3] = 255;
+    }
+}
+
+void UiCanvas::clear_transparent() { std::fill(pixels_.begin(), pixels_.end(), std::uint8_t(0)); }
+
+void UiCanvas::line(int x0, int y0, int x1, int y1, Rgba c, int thickness) {
+    const int dx = std::abs(x1 - x0), dy = -std::abs(y1 - y0);
+    const int sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+    int err = dx + dy;
+    const int half = std::max(0, thickness - 1) / 2;
+    for (int guard = 0; guard < 100000; ++guard) {
+        for (int oy = -half; oy < thickness - half; ++oy) {
+            for (int ox = -half; ox < thickness - half; ++ox) put(x0 + ox, y0 + oy, c);
+        }
+        if (x0 == x1 && y0 == y1) break;
+        const int e2 = 2 * err;
+        if (e2 >= dy) {
+            err += dy;
+            x0 += sx;
+        }
+        if (e2 <= dx) {
+            err += dx;
+            y0 += sy;
+        }
     }
 }
 

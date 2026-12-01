@@ -100,6 +100,24 @@ public:
     // Fraction 0..1 along the lane axis of the cursor (for preview cameras).
     double focus_lane() const { return (double(cursor_.lane) + 0.5) / double(kRoadLanes); }
 
+    // ---- 3D editing: the main area shows the road through the game's own
+    // lens instead of the top-down grid (F7 or the 2D/3D button). The shell
+    // renders the road into view3d_rect() from camera_row() and draws
+    // draw_overlay3d() over it; tools, selection and undo are shared with 2D.
+    bool view3d() const { return view3d_; }
+    void set_view3d(bool on);
+    UiRect view3d_rect() const { return view3d_rect_; }
+    double camera_row() const { return camera_row_; }
+    void set_pixel_aspect_vga(bool vga) { vga_aspect_ = vga; }
+    // Outlines of the cursor, selection and hovered cell, drawn into an
+    // overlay canvas the size of view3d_rect() (transparent elsewhere).
+    void draw_overlay3d(UiCanvas& overlay, double time_seconds) const;
+    // The cell under a point of the 3D view (canvas pixels).
+    bool cell_at3d(float x, float y, CellPos& out) const;
+    // Where the middle of a cell's top shows in the 3D view (false: out of
+    // the lens's range).
+    bool cell_center3d(std::size_t row, std::size_t lane, float& x, float& y) const;
+
     void set_status(std::string message, bool error = false);
     void set_title(std::string title) { title_ = std::move(title); }
     // While a text field (the road name, a level value) is being typed into,
@@ -142,6 +160,7 @@ private:
         None, Tool, Structure, BrushStructureToggle, DeckColour, BrushDeckToggle, TopColour, BrushTopToggle,
         Special, PaletteEntry, ChannelMinus, ChannelPlus, ChannelBar, DeriveToggle, DeriveAll, PaletteRestore,
         ConfigMinus, ConfigPlus, ConfigEdit, NameEdit, Overlay, Command, Undo, Redo, Issue, ZoomIn, ZoomOut,
+        View3D,
     };
     struct Hit {
         UiRect rect;
@@ -210,6 +229,17 @@ private:
     Field field_ = Field::None;
     std::string field_text_;
     std::string background_label_;
+
+    // 3D editing
+    bool view3d_ = false;
+    double camera_row_ = 0.0;   // the camera's road row (fractional)
+    bool vga_aspect_ = true;
+    UiRect view3d_rect_{};
+    // Screen position (canvas pixels) of a world point, false when it is
+    // outside the lens's depth range.
+    bool to_screen3d(float x, float y, float z, float& sx, float& sy) const;
+    float cell_top3d(std::size_t row, std::size_t lane) const;
+    void follow_cursor3d();
 
     std::string status_;
     bool status_error_ = false;

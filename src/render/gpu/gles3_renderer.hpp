@@ -274,10 +274,14 @@ public:
         int output_width, int output_height);
     // Draws an RGBA canvas into a sub-rectangle (GL window coordinates,
     // origin bottom-left) without clearing: overlay panels.
+    // Draws a width x height RGBA image at (x, y), scaled to output_width x
+    // output_height when given; skip_transparent leaves the picture under
+    // its transparent pixels (overlays).
     void draw_rgba_canvas_region(
         Gles3Api& api,
         const uint8_t* rgba, int width, int height,
-        int x, int y);
+        int x, int y, int output_width = 0, int output_height = 0,
+        bool skip_transparent = false);
 
 private:
     uint32_t build_program(

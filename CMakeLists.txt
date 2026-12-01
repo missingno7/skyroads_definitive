@@ -74,6 +74,8 @@ set(SKYROADS_ENGINE_EXTRA_SOURCES
     src/game/replay_playback.cpp
     src/render/faithful/world_picture.cpp
     src/render/faithful/dashboard_extension.cpp
+    src/render/gpu/product_presentation.cpp
+    src/render/gpu/product_scene_mesh.cpp
     src/game/run_library.cpp
     src/game/road_run.cpp
 )
@@ -106,8 +108,6 @@ endif()
 add_library(skyroads-gpu STATIC
     src/render/gpu/gles3_renderer.cpp
     src/render/gpu/gameplay_picture.cpp
-    src/render/gpu/product_presentation.cpp
-    src/render/gpu/product_scene_mesh.cpp
 )
 target_link_libraries(skyroads-gpu PUBLIC skyroads-engine)
 skyroads_warnings(skyroads-gpu)

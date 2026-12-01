@@ -228,6 +228,27 @@ The UI scale is a whole number, `min(width/640, height/400)`, and the layout
 fits 640×400 logical pixels. The first layout picks the largest zoom that
 still shows about 36 rows.
 
+### 3D editing
+
+**F7** or the **3D EDIT** button switches the editing area between the
+top-down grid and the road seen through the game's own renderer and lens
+(the same enhanced view as in play, with the map's background). Both edit the
+same document: tools, brush, selection, clipboard and undo/redo are shared.
+
+- The mouse wheel drives along the road; arrow keys move the cursor and the
+  view follows it.
+- The cursor (cyan), the selection (magenta) and the cell under the pointer
+  are outlined on their top surfaces.
+- Clicks pick the cell under the pointer: the top of raised blocks first, the
+  nearest row first, so a wall is picked rather than the deck behind it. Paint,
+  fill, erase, pick and select work as in 2D.
+- The lens shows about eight rows ahead and two behind; the cursor is kept in
+  its near part, where cells are large.
+
+`EditorView` does the projection and picking (`to_screen3d`, `cell_at3d`,
+`draw_overlay3d`) with the recovered projection in `product_presentation`;
+the shell renders the road into `view3d_rect()` and draws the overlay over it.
+
 ### Controls
 
 | Input | Action | editor.c |
@@ -247,6 +268,7 @@ still shows about 36 rows.
 | Ctrl+A, Ctrl+F | Select every row; fill the target with the brush | — |
 | Enter / F5 | Playtest from row 0 (Shift: from the cursor row) | Enter |
 | F6 | Turn the live 3D preview on or off | — |
+| F7 / 3D EDIT | Switch between top-down and 3D editing | — |
 | F1 / F2 / F3 / F4 | Structures / grid / surface glyphs / row numbers | F1 (buildings) |
 | F8 | Go to the next validation issue | — |
 | F10, Ctrl+S | Save the map into its pack | F10 |

@@ -34,6 +34,9 @@ public:
     const std::vector<std::uint8_t>& pixels() const { return pixels_; }
 
     void clear(Rgba color);
+    // All pixels fully transparent (an overlay drawn over other content).
+    void clear_transparent();
+    void line(int x0, int y0, int x1, int y1, Rgba color, int thickness = 1);
     void fill(UiRect r, Rgba color);              // alpha-blended
     void frame(UiRect r, Rgba color, int thickness = 1);
     void vertical_gradient(UiRect r, Rgba top, Rgba bottom);
@@ -67,6 +70,9 @@ private:
             p[0] = std::uint8_t((c.r * a + p[0] * (255 - a)) / 255);
             p[1] = std::uint8_t((c.g * a + p[1] * (255 - a)) / 255);
             p[2] = std::uint8_t((c.b * a + p[2] * (255 - a)) / 255);
+            // On a transparent overlay the pixel becomes as opaque as what
+            // was drawn on it.
+            if (p[3] < c.a) p[3] = c.a;
         }
     }
 

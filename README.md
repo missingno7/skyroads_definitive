@@ -80,8 +80,9 @@ in the library, then add blank maps (**N**) or copy roads in from a game or
 another pack (**C**, or **E** / Space-mark on a game's road grid). **E** on a
 pack map opens the editor: top-down tile editing with tools, structures,
 surfaces, palette and level settings, undo/redo, copy/paste, row insert/delete,
-a live GPU 3D preview, and **Enter** to playtest (Shift+Enter from the cursor
-row). **Save** writes the map back into its pack; Alt+PageUp/PageDown moves
+a live GPU 3D preview, 3D editing through the game's own view (**F7**: the
+wheel drives along the road, click to edit), and **Enter** to playtest
+(Shift+Enter from the cursor row). **Save** writes the map back into its pack; Alt+PageUp/PageDown moves
 between the pack's maps. Original games are never edited. The pack menu (**P**)
 exports a ZIP to share. See [docs/editor.md](docs/editor.md) and
 [docs/PACK_FORMAT.md](docs/PACK_FORMAT.md).

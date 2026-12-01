@@ -172,6 +172,71 @@ int main() {
     }
 
     v.draw(cv, 0.4);
+
+    // ---- 3D editing
+    {
+        EditorView e(EditorDocument(EditorDocument::blank_road(60)));
+        UiCanvas c3;
+        c3.resize(1280, 800);
+        e.draw(c3, 0);
+        e.set_cursor({20, 3});
+        e.handle(EditorInput::key_press(Key::F7));
+        check(e.view3d(), "F7 turns on 3D editing");
+        e.draw(c3, 0.1);
+        check(inside(e.view3d_rect(), c3), "3D view inside the canvas");
+        check(e.camera_row() > 20.0 && e.camera_row() < 22.0, "3D starts with the cursor near the camera");
+        // Every lane of the rows just ahead picks back to itself.
+        int picked = 0;
+        for (std::size_t row = 19; row <= 23; ++row) {
+            for (std::size_t lane = 0; lane < kRoadLanes; ++lane) {
+                float x = 0, y = 0;
+                if (!e.cell_center3d(row, lane, x, y)) continue;
+                CellPos p;
+                check(e.cell_at3d(x, y, p) && p.row == row && p.lane == lane,
+                      "3D pick row " + std::to_string(row) + " lane " + std::to_string(lane));
+                ++picked;
+            }
+        }
+        check(picked >= 21, "near rows are pickable in 3D");
+        // A raised block is picked on its top, in front of the cell behind it.
+        e.set_brush(CellBrush::word(0x0409));  // a full-height wall on a deck
+        e.set_tool(EditorView::Tool::Paint);
+        float wx = 0, wy = 0;
+        check(e.cell_center3d(21, 3, wx, wy), "cell 21,3 visible");
+        e.handle(EditorInput::pointer(K::PointerDown, wx, wy));
+        e.handle(EditorInput::pointer(K::PointerUp, wx, wy));
+        EditorDocument& ed = e.document();
+        check(ed.cell(21, 3) == 0x0409, "painting with the mouse in 3D");
+        float tx = 0, ty = 0;
+        CellPos top;
+        check(e.cell_center3d(21, 3, tx, ty) && e.cell_at3d(tx, ty, top) && top.row == 21 && top.lane == 3,
+              "a wall is picked on its top");
+        check(ed.can_undo(), "3D paint is undoable");
+        ed.undo();
+        check(ed.cell(21, 3) != 0x0409, "undo after 3D paint");
+        // The wheel drives along the road; keys keep the cursor in view.
+        const double before = e.camera_row();
+        EditorInput wheel;
+        wheel.kind = K::Wheel;
+        wheel.wheel_y = 3;
+        wheel.x = cx(e.view3d_rect());
+        wheel.y = cy(e.view3d_rect());
+        e.handle(wheel);
+        check(e.camera_row() > before + 2.5, "wheel moves forward");
+        for (int i = 0; i < 15; ++i) e.handle(EditorInput::key_press(Key::Up));
+        check(double(e.cursor().row) <= e.camera_row() + 2.5 + 1e-9 &&
+                  double(e.cursor().row) >= e.camera_row() - 1.8 - 1e-9,
+              "the camera follows the cursor");
+        // The overlay outlines the cursor.
+        UiCanvas overlay;
+        overlay.resize(e.view3d_rect().w, e.view3d_rect().h);
+        e.draw_overlay3d(overlay, 0.5);
+        std::size_t drawn = 0;
+        for (std::size_t i = 3; i < overlay.pixels().size(); i += 4) drawn += overlay.pixels()[i] >= 128 ? 1u : 0u;
+        check(drawn > 20, "overlay outlines the cursor");
+        e.handle(EditorInput::key_press(Key::F7));
+        check(!e.view3d(), "F7 back to top-down");
+    }
     if (failures) return 1;
     std::cout << "PASS editor-view\n";
     return 0;

@@ -1429,7 +1429,8 @@ public:
         const skyroads::GameplayScene& previous,
         const skyroads::GameplayScene& current,
         double alpha,
-        const skyroads::ProductEnhancedRasterLayers& layers) {
+        const skyroads::ProductEnhancedRasterLayers& layers,
+        const skyroads::UiCanvas* overlay = nullptr) {
         if (suspended_) return;
         make_current();
         int out_w = 0;
@@ -1450,6 +1451,11 @@ public:
             api_.scissor(px, py, pw, ph);
             renderer_.draw_enhanced(api_, packet, layers);
             api_.disable(skyroads::gles3::kScissorTest);
+            if (overlay != nullptr && overlay->width() > 0) {
+                // Outlines over the 3D picture (transparent elsewhere).
+                renderer_.draw_rgba_canvas_region(api_, overlay->pixels().data(), overlay->width(),
+                                                  overlay->height(), px, py, pw, ph, true);
+            }
         }
         finish_present();
     }
@@ -5093,6 +5099,19 @@ public:
     const std::optional<skyroads::RunRecord>& replay() const { return replay_; }
     std::size_t rows() const { return rows_; }
 
+    // The road seen from a camera row (fractional; the lens is fixed on the
+    // road's centre), with an optional overlay: 3D editing.
+    void present_view(ProductPlatform& platform, const skyroads::UiCanvas& canvas, skyroads::UiRect r,
+                      double row, const skyroads::UiCanvas* overlay) const {
+        skyroads::GameplayState state;
+        state.position.x = static_cast<std::uint32_t>(std::max(0.0, row) * 65536.0);
+        state.position.y = static_cast<std::uint16_t>(
+            skyroads::kCrossOrigin * skyroads::kCrossUnit + 3.5 * skyroads::kCrossPerLane * skyroads::kCrossUnit);
+        state.position.z = skyroads::kGameplayGround;
+        const skyroads::GameplayScene scene = builder_->build(state, skyroads::GameplayPersistent{}, 0);
+        present_scenes(platform, canvas, r, mesh_, scene, scene, 1.0, *layers_, overlay);
+    }
+
     // Fly-through: `row` in road rows (fractional), `lane` in 0..7 lanes
     // (3.5 = centre).
     void present(ProductPlatform& platform, const skyroads::UiCanvas& canvas,
@@ -5154,7 +5173,8 @@ private:
                         const std::shared_ptr<const skyroads::ProductSceneMesh>& mesh,
                         const skyroads::GameplayScene& previous,
                         const skyroads::GameplayScene& current, double alpha,
-                        const skyroads::ProductEnhancedRasterLayers& layers) const {
+                        const skyroads::ProductEnhancedRasterLayers& layers,
+                        const skyroads::UiCanvas* overlay = nullptr) const {
         int w = 0;
         int h = 0;
         platform.window_pixel_size(w, h);
@@ -5163,7 +5183,7 @@ private:
         platform.present_canvas_with_preview(
             canvas.pixels(), canvas.width(), canvas.height(),
             int(r.x * sx), int(h - (r.y + r.h) * sy), int(r.w * sx), int(r.h * sy),
-            mesh, previous, current, alpha, layers);
+            mesh, previous, current, alpha, layers, overlay);
     }
 
     std::shared_ptr<const skyroads::DecodedLevelGeometry> geometry_;
@@ -5569,8 +5589,8 @@ private:
         view_->set_status("Playtest finished (from row " + std::to_string(from_row) + ")");
     }
 
-    void update_preview() {
-        if (!view_->preview_active()) return;
+    void update_preview(bool needed = false) {
+        if (!view_->preview_active() && !needed) return;
         const auto& document = view_->document();
         if (mesh_revision_ != document.revision() || !preview_.ready()) {
             const skyroads::RoadDocument& road = document.road();
@@ -5611,6 +5631,19 @@ private:
             platform_.present_canvas(canvas_.pixels(), cw, ch);
             return;
         }
+        view_->set_pixel_aspect_vga(settings_.pixel_aspect == skyroads::ProductPixelAspect::VgaCorrected4x3);
+        if (view_->view3d()) {
+            // 3D editing: the road through the game's own renderer fills the
+            // editing area, with the cursor, selection and hover outlined.
+            update_preview(true);
+            const skyroads::UiRect r = view_->view3d_rect();
+            if (preview_.ready() && r.w > 0 && r.h > 0) {
+                if (overlay_.width() != r.w || overlay_.height() != r.h) overlay_.resize(r.w, r.h);
+                view_->draw_overlay3d(overlay_, t);
+                preview_.present_view(platform_, canvas_, r, view_->camera_row(), &overlay_);
+                return;
+            }
+        }
         update_preview();
         if (view_->preview_active() && preview_.ready()) {
             preview_.present(platform_, canvas_, view_->preview_rect(),
@@ -5640,6 +5673,7 @@ private:
     LookResolver looks_{library_};
     BackgroundPictures pictures_{library_};
     skyroads::BackgroundChooser chooser_;
+    skyroads::UiCanvas overlay_;
     std::unique_ptr<skyroads::EditorView> view_;
     std::size_t index_ = 0;
     bool text_input_ = false;

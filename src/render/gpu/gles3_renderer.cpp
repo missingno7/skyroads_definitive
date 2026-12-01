@@ -75,10 +75,14 @@ void main() {
 const char kCanvasFragment[] = R"(#version 300 es
 precision highp float;
 uniform sampler2D u_canvas;
+uniform int u_alpha_test;
 in vec2 v_uv;
 layout(location = 0) out vec4 out_color;
 void main() {
-    out_color = vec4(texture(u_canvas, vec2(v_uv.x, 1.0 - v_uv.y)).rgb, 1.0);
+    vec4 c = texture(u_canvas, vec2(v_uv.x, 1.0 - v_uv.y));
+    // An overlay leaves the picture under its transparent pixels alone.
+    if (u_alpha_test != 0 && c.a < 0.5) discard;
+    out_color = vec4(c.rgb, 1.0);
 }
 )";
 
@@ -576,6 +580,7 @@ void Gles3Renderer::draw_rgba_canvas(
     api.use_program(canvas_program_);
     api.bind_vertex_array(scene_vao_);
     api.uniform_1i(api.uniform_location(canvas_program_, "u_canvas"), 0);
+    api.uniform_1i(api.uniform_location(canvas_program_, "u_alpha_test"), 0);
     api.uniform_1f(api.uniform_location(canvas_program_, "u_clip_depth"), 0.0f);
     api.draw_arrays(gles3::kTriangles, 0, 3);
 }
@@ -583,12 +588,12 @@ void Gles3Renderer::draw_rgba_canvas(
 void Gles3Renderer::draw_rgba_canvas_region(
     Gles3Api& api,
     const uint8_t* rgba, int width, int height,
-    int x, int y) {
+    int x, int y, int output_width, int output_height, bool skip_transparent) {
     if (!ready_) {
         throw std::logic_error(
             "GLES renderer has no current context resources");
     }
-    api.viewport(x, y, width, height);
+    api.viewport(x, y, output_width > 0 ? output_width : width, output_height > 0 ? output_height : height);
     api.disable(gles3::kDepthTest);
     api.pixel_store_i(gles3::kUnpackAlignment, 1);
     api.active_texture(gles3::kTexture0);
@@ -599,6 +604,7 @@ void Gles3Renderer::draw_rgba_canvas_region(
     api.use_program(canvas_program_);
     api.bind_vertex_array(scene_vao_);
     api.uniform_1i(api.uniform_location(canvas_program_, "u_canvas"), 0);
+    api.uniform_1i(api.uniform_location(canvas_program_, "u_alpha_test"), skip_transparent ? 1 : 0);
     api.uniform_1f(api.uniform_location(canvas_program_, "u_clip_depth"), 0.0f);
     api.draw_arrays(gles3::kTriangles, 0, 3);
 }
