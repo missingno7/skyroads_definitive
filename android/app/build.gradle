@@ -1,0 +1,213 @@
+import java.security.MessageDigest
+
+plugins {
+    id "com.android.application"
+}
+
+// ---------------------------------------------------------------------------
+// Repository layout. This Gradle project lives in <repo>/android and builds
+// the repository's root CMakeLists.txt unchanged (target `skyroads`, which
+// becomes libmain.so on Android).
+// ---------------------------------------------------------------------------
+def repoRoot = rootProject.projectDir.parentFile
+
+// ---------------------------------------------------------------------------
+// SDL3: official SDL 3.4.10 Android release AAR (see README.md for
+// provenance). The AAR supplies both halves of SDL on Android:
+//   * the Java glue (org.libsdl.app.SDLActivity and friends) -> `implementation`
+//   * libSDL3.so + headers + CMake config -> reconstructed below as a plain
+//     CMake SDK so the root CMakeLists' find_package(SDL3 CONFIG REQUIRED)
+//     works without prefab (the prefab CLI is not in the local Gradle cache).
+// ---------------------------------------------------------------------------
+def sdl3Version = "3.4.10"
+def sdl3AarSha256 = "e80e8ab1bc969bed28192d34c2029f223ce06cf106aa3d1167220334b581ddb0"
+// Lookup order: -PSDL3_AAR, $SDL3_AAR, the repository's pinned package
+// directory, then the Forged bootstrap's user-scoped download location.
+def sdl3AarCandidates = [
+    new File(repoRoot, "third_party/packages/SDL3-${sdl3Version}.aar"),
+    new File(System.getenv("LOCALAPPDATA") ?: "",
+        "SkyRoadsForged/android-deps/SDL3-${sdl3Version}/SDL3-${sdl3Version}.aar"),
+]
+def sdl3AarOverride = providers.gradleProperty("SDL3_AAR")
+    .orElse(providers.environmentVariable("SDL3_AAR")).orNull
+def sdl3Aar = sdl3AarOverride ? file(sdl3AarOverride)
+    : (sdl3AarCandidates.find { it.isFile() } ?: sdl3AarCandidates[0])
+if (!sdl3Aar.isFile()) {
+    throw new GradleException(
+        "SDL3 Android AAR not found at ${sdl3Aar}. Place the official " +
+        "SDL3-${sdl3Version}.aar in third_party/packages/ or pass " +
+        "-PSDL3_AAR=<path> (see android/README.md).")
+}
+
+def sha256Of = { File f ->
+    def digest = MessageDigest.getInstance("SHA-256")
+    f.withInputStream { input ->
+        byte[] buffer = new byte[1 << 16]
+        int n
+        while ((n = input.read(buffer)) > 0) digest.update(buffer, 0, n)
+    }
+    digest.digest().encodeHex().toString()
+}
+def sdl3ActualSha256 = sha256Of(sdl3Aar)
+if (sdl3ActualSha256 != sdl3AarSha256 &&
+        !providers.gradleProperty("sdl3AllowUnpinned").isPresent()) {
+    throw new GradleException(
+        "SDL3 AAR ${sdl3Aar} has SHA-256 ${sdl3ActualSha256}; expected the " +
+        "pinned SDL ${sdl3Version} release ${sdl3AarSha256}. Pass " +
+        "-Psdl3AllowUnpinned to build with a different SDL3 AAR anyway.")
+}
+
+// Done at configuration time (not in a task) so that an Android Studio sync,
+// which configures CMake without running preBuild, also finds SDL3.
+def sdl3Sdk = new File(rootProject.projectDir, "build/sdl3-android-sdk/${sdl3Version}")
+def sdl3Stamp = new File(sdl3Sdk, ".source-sha256")
+if (!sdl3Stamp.isFile() || sdl3Stamp.text.trim() != sdl3ActualSha256) {
+    project.delete(sdl3Sdk)
+    // Same layout the AAR's own __main__.py produces (`python SDL3.aar -o`),
+    // which is what the AAR's cmake/SDL3Config.cmake expects.
+    project.copy {
+        into sdl3Sdk
+        includeEmptyDirs = false
+        from(zipTree(sdl3Aar)) {
+            include "prefab/modules/SDL3-Headers/include/**"
+            eachFile { it.path = it.path - "prefab/modules/SDL3-Headers/" }
+        }
+        from(zipTree(sdl3Aar)) {
+            include "prefab/modules/SDL3-shared/libs/android.*/libSDL3.so"
+            include "prefab/modules/SDL3_test/libs/android.*/libSDL3_test.a"
+            eachFile {
+                def m = (it.path =~ /libs\/android\.([^\/]+)\/([^\/]+)$/)
+                it.path = "lib/${m[0][1]}/${m[0][2]}"
+            }
+        }
+        from(zipTree(sdl3Aar)) {
+            include "cmake/*.cmake"
+            eachFile { it.path = "lib/cmake/SDL3/${it.name}" }
+        }
+        from(zipTree(sdl3Aar)) {
+            include "classes.jar"
+            eachFile { it.path = "share/java/SDL3/SDL3-${sdl3Version}.jar" }
+        }
+        from(zipTree(sdl3Aar)) {
+            include "META-INF/LICENSE.txt"
+            eachFile { it.path = "share/licenses/SDL3/LICENSE.txt" }
+        }
+    }
+    sdl3Stamp.text = sdl3ActualSha256 + "\n"
+}
+def sdl3CmakeDir = new File(sdl3Sdk, "lib/cmake/SDL3").absolutePath.replace('\\', '/')
+
+// ---------------------------------------------------------------------------
+// Game data. The APK ships NO game data by default (redistribution rights for
+// the original SkyRoads files are unresolved). For private, local-only test
+// builds, -PskyroadsBundleGamesDir=<dir> packages <dir>/** as assets/games/**
+// into DEBUG builds only. Release builds never receive bundled game data.
+// ---------------------------------------------------------------------------
+def bundleGamesDirProp = providers.gradleProperty("skyroadsBundleGamesDir").orNull
+// Relative paths resolve against the android/ directory (e.g. ../games).
+def bundleGamesDir = bundleGamesDirProp ? rootProject.file(bundleGamesDirProp) : null
+if (bundleGamesDir != null && !bundleGamesDir.isDirectory()) {
+    throw new GradleException(
+        "skyroadsBundleGamesDir=${bundleGamesDirProp} is not a directory")
+}
+def bundledAssetsRoot = layout.buildDirectory.dir("generated/skyroads-bundled-assets")
+if (bundleGamesDir != null) {
+    logger.warn("""
+        |*** LOCAL-ONLY BUILD: packaging game data from ${bundleGamesDir}
+        |*** into the DEBUG APK under assets/games/. Do not distribute it.""".stripMargin())
+}
+
+android {
+    namespace "com.skyroads.definitive"
+    compileSdk 36
+    ndkVersion "27.0.12077973"
+
+    defaultConfig {
+        applicationId "com.skyroads.definitive"
+        minSdk 21
+        targetSdk 36
+        versionCode 1
+        versionName "0.1.0"
+
+        externalNativeBuild {
+            cmake {
+                arguments "-DSDL3_DIR=${sdl3CmakeDir}",
+                    "-DSKYROADS_BUILD_TOOLS=OFF",
+                    "-DSKYROADS_BUILD_TESTS=OFF",
+                    // libmain.so is the only C++ library in the APK
+                    // (libSDL3.so is built with stl=none), so a static C++
+                    // runtime avoids having to load libc++_shared.so first.
+                    "-DANDROID_STL=c++_static"
+                targets "skyroads"
+            }
+        }
+
+        ndk {
+            abiFilters "arm64-v8a"
+        }
+    }
+
+    buildTypes {
+        debug {
+            debuggable true
+            jniDebuggable true
+            if (bundleGamesDir != null) {
+                versionNameSuffix "-local-bundled-games"
+            }
+        }
+        release {
+            // No release signing is configured; see README.md.
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    externalNativeBuild {
+        cmake {
+            path file("../../CMakeLists.txt")
+            version "3.22.1"
+        }
+    }
+
+    sourceSets {
+        main {
+            assets.srcDirs = []
+        }
+        debug {
+            assets.srcDirs = bundleGamesDir != null ? [bundledAssetsRoot] : []
+        }
+    }
+
+    packaging {
+        jniLibs {
+            // Keep .so files uncompressed and page-aligned in the APK.
+            useLegacyPackaging false
+        }
+    }
+}
+
+def stageBundledGames = tasks.register("stageBundledGames", Sync) {
+    description = "LOCAL ONLY: stages -PskyroadsBundleGamesDir into assets/games/."
+    into bundledAssetsRoot
+    if (bundleGamesDir != null) {
+        from(bundleGamesDir) {
+            into "games"
+            exclude "**/.*"
+        }
+    }
+}
+
+tasks.named("preBuild").configure {
+    if (bundleGamesDir != null) {
+        dependsOn stageBundledGames
+    }
+}
+
+dependencies {
+    // SDL's Java glue (SDLActivity, SDLSurface, controller/HID managers).
+    implementation files(sdl3Aar)
+}

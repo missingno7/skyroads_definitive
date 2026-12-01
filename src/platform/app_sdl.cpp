@@ -167,7 +167,7 @@ void print_usage(const char* executable) {
            "  --library <dir|zip>   add a game library location (repeatable)\n"
            "  --list-games          print the discovered library and exit\n"
            "  --game <id|profile|path>  bypass the launcher and start that game\n"
-           "  --road N              start at road N's road-select cursor\n"
+           "  --road N              start road N directly (1..30)\n"
            "  --assets <dir|zip>    play one distribution directly\n"
            "  --crt                 optional CRT scanline filter (presentation only)\n"
            "  --timing original36|forged30  frame cadence (default original36:\n"
@@ -4746,6 +4746,14 @@ public:
                 direct_road
                     ? static_cast<uint16_t>(options_.start_road - 1u)
                     : platform_.replay_bootstrap_level()));
+            if (direct_road) {
+                // --road N starts the road at once, through the same
+                // road-select confirm (and music choice) as the menu.
+                skyroads::ProductTickInput confirm;
+                confirm.command = skyroads::ProductFlowInput::Confirm;
+                confirm.pressed = true;
+                apply_effects(flow_.input(confirm, next_random()));
+            }
         } else if (restored_main_menu) {
             apply_effects(flow_.restore_main_menu(
                 platform_.replay_bootstrap_menu_cursor()));
