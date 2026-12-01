@@ -43,7 +43,7 @@ struct LauncherInput {
     enum class Kind {
         Up, Down, Left, Right, Confirm, Back, PageUp, PageDown, Home, End,
         Refresh, CycleSort, ToggleFilterEditing, Backspace, Text,
-        Click, DoubleClick, Wheel, Motion, Drop, Editor, Settings,
+        Click, DoubleClick, Wheel, Motion, Drop, Editor, Settings, Watch,
     } kind;
     float x = 0, y = 0;  // canvas pixels for pointer events; wheel delta in y
     std::string text;
@@ -53,10 +53,10 @@ struct LauncherInput {
 };
 
 struct LauncherCommand {
-    enum class Kind { None, Launch, Edit, Quit, Refresh, Import, Settings } kind = Kind::None;
+    enum class Kind { None, Launch, Edit, Quit, Refresh, Import, Settings, Watch } kind = Kind::None;
     std::string id;    // entry id for Launch/Edit
     std::string path;  // for Import
-    std::size_t road = 0;  // Launch: 0 = original intro flow, else road 1..30
+    std::size_t road = 0;  // Launch: 0 = original intro flow, else road 1..30; Watch: road
 
     LauncherCommand() = default;
     LauncherCommand(Kind k, std::string entry = {}, std::string file = {}, std::size_t road_index = 0)
@@ -82,6 +82,8 @@ public:
     // canvas rectangle the shell should fill with a live 3D preview.
     bool road_preview(std::size_t& road, UiRect& rect) const;
     void open_game_page();
+    // Whether the selected road has a run to watch (shown in the footer).
+    void set_watch_available(bool available) { watch_available_ = available; }
 
 private:
     enum class Page { Grid, Game };
@@ -90,6 +92,7 @@ private:
     int road_hit(float x, float y) const;
 
     Page page_ = Page::Grid;
+    bool watch_available_ = false;
     int road_cursor_ = 0;            // 0 = play from intro, 1..30 roads
     int hover_road_ = -1;
     UiRect preview_rect_{};

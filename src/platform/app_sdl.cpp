@@ -41,6 +41,8 @@
 #include "road_stats.hpp"
 #include "run_library.hpp"
 #include "menu_view.hpp"
+#include "replay_bar.hpp"
+#include "replay_playback.hpp"
 #include "settings_view.hpp"
 #include "ui_canvas.hpp"
 #include "demo_controller.hpp"
@@ -128,6 +130,8 @@ struct ProductOptions {
     std::string capture_frame;
     std::uint64_t capture_after = 0;  // presents to skip before capturing
     bool playtest = false;            // editor playtest: no stats
+    std::string replay_file;          // --replay: watch a .srrun
+    std::shared_ptr<const skyroads::RunRecord> replay;  // launcher: watch this run
     std::string edit_game;            // --edit: open the track editor directly
     float crt = 0.0f;                  // optional CRT filter strength
 };
@@ -148,6 +152,7 @@ void print_usage(const char* executable) {
            "  --list-games          print the discovered library and exit\n"
            "  --game <id|profile|path>  bypass the launcher and start that game\n"
            "  --road N              start road N directly (1..30)\n"
+           "  --replay FILE         watch a recorded run (.srrun)\n"
            "  --assets <dir|zip>    play one distribution directly\n"
            "  --edit <id|profile|path>  open the track editor on that game\n"
            "  --crt                 optional CRT scanline filter (presentation only)\n";
@@ -171,6 +176,10 @@ ProductOptions parse_options(int argc, char** argv) {
         }
         if (option == "--capture-after" && index + 1 < argc) {
             result.capture_after = parse_unsigned(argv[++index], "--capture-after");
+            continue;
+        }
+        if (option == "--replay" && index + 1 < argc) {
+            result.replay_file = argv[++index];
             continue;
         }
         if (option == "--list-games") {
@@ -2064,6 +2073,14 @@ private:
     }
 
     void finish_present() {
+        if (panel_ != nullptr && panel_->width() > 0) {
+            int width = 0;
+            int height = 0;
+            window_pixel_size(width, height);
+            renderer_.draw_rgba_canvas_region(
+                api_, panel_->pixels().data(), panel_->width(), panel_->height(),
+                panel_x_, height - panel_y_ - panel_->height());
+        }
         const GLenum error = glGetError();
         if (error != GL_NO_ERROR) {
             throw std::runtime_error(
@@ -2508,8 +2525,22 @@ private:
 
     bool smoke_ = false;
     std::string capture_frame_;
+    const skyroads::UiCanvas* panel_ = nullptr;
+    int panel_x_ = 0;
+    int panel_y_ = 0;
 public:
     void set_capture_after(std::uint64_t presents) { capture_skip_ = presents; }
+    // A UI panel composited over every present until cleared; window
+    // pixels, top-left origin.
+    void set_present_panel(const skyroads::UiCanvas* canvas, int x, int y) {
+        panel_ = canvas;
+        panel_x_ = x;
+        panel_y_ = y;
+    }
+    void open_settings_over_gameplay() {
+        run_settings_overlay_from_game();
+        resync_frame_clock();
+    }
     bool capture_written() const { return capture_written_; }
     void set_crt_strength(float strength) { renderer_.set_crt_strength(strength); }
 private:
@@ -2921,6 +2952,9 @@ public:
     std::uint64_t completion_enhanced_presentations() const {
         return completion_enhanced_presentations_;
     }
+
+    // Presents the last drawn state, interpolated by alpha (replay player).
+    bool present_frame(double alpha) { return present(alpha); }
 
     void smoke_draw_both_paths() {
         if (!picture_.has_scenes()) {
@@ -3447,6 +3481,27 @@ public:
     int run() {
         if (options_.smoke_frames != 0) {
             return run_smoke();
+        }
+        if (options_.replay || !options_.replay_file.empty()) {
+            std::shared_ptr<const skyroads::RunRecord> run = options_.replay;
+            if (!run) {
+                auto loaded = skyroads::load_run(options_.replay_file);
+                if (!loaded) {
+                    std::cerr << "skyroads: not a readable run: " << options_.replay_file << '\n';
+                    return 1;
+                }
+                run = std::make_shared<const skyroads::RunRecord>(std::move(*loaded));
+            }
+            // The road's music, as when playing it.
+            apply_effects(flow_.restore_level_select(
+                static_cast<uint16_t>(std::max<std::uint32_t>(run->road, 1u) - 1u)));
+            skyroads::ProductTickInput in;
+            in.command = skyroads::ProductFlowInput::Confirm;
+            in.pressed = true;
+            apply_effects(flow_.input(in, next_random()));
+            watch_replay(*run);
+            if (persistent_writes_enabled()) persistence_->save_runtime_settings(settings_);
+            return 0;
         }
         if (options_.start_road != 0) {
             // Launcher play (and --road): the native road loop.
@@ -4032,6 +4087,140 @@ private:
         return 0;
     }
 
+    // The replay player: the recorded run in the full gameplay view
+    // (faithful or enhanced, as set), with pause, 0.25x-4x, seeking and
+    // single steps. Esc leaves.
+    void watch_replay(const skyroads::RunRecord& run) {
+        if (run.road < 1 || run.road > skyroads::kPlayableLevelCount) return;
+        const std::size_t playable = run.road - 1u;
+        const std::size_t archive = skyroads::road_archive_index_for_playable(playable);
+        const std::size_t world = skyroads::product_world_for_level(playable);
+        const skyroads::ProductResources& resources = content_.gameplay();
+        const skyroads::DecodedRoadLevel level = resources.roads().decode(archive);
+        const skyroads::RunCheck check = skyroads::check_run(run, level);
+        if (!check.ok) {
+            SDL_Log("replay not shown: %s (tick %u)", check.problem.c_str(), unsigned(check.tick));
+            return;
+        }
+        skyroads::ReplayPlayback playback(run, level);
+        auto begin = [&]() {
+            video_.begin_level(playable, archive, world, level, resources.trek(), resources.visuals(),
+                               resources.visuals().base_frame(world),
+                               resources.visuals().palette(level.palette, world));
+        };
+
+        std::string title = "Road " + std::to_string(run.road);
+        std::string outcome = "Crashed";
+        if (run.completed()) {
+            outcome = "Finished " + skyroads::RoadStats::format_ticks(run.finish_ticks);
+        } else if (run.exit == skyroads::RunExit::Aborted) {
+            outcome = "Stopped";
+        }
+
+        skyroads::ReplayBar bar;
+        skyroads::UiCanvas canvas;
+        platform_.input().clear_edges();
+        platform_.set_ui_capture(true);
+        (void)platform_.take_ui_events();
+        std::uint64_t last = SDL_GetTicksNS();
+        std::uint64_t last_input = last;
+        bool done = false;
+        while (!done && !platform_.quitting()) {
+            platform_.pump_events();
+            int width = 0;
+            int height = 0;
+            platform_.window_pixel_size(width, height);
+            const float density = platform_.window_pixel_density();
+            const int margin = std::max(8, height / 60);
+            const int bw = std::max(std::min(width - 2 * margin, 360),
+                                    std::min(width - 2 * margin, std::max(640, width * 7 / 10)));
+            const int bh = skyroads::ReplayBar::height_for(bw);
+            const int bx = (width - bw) / 2;
+            const int by = height - bh - margin;
+            const double tick_seconds = 1.0 / skyroads::kGameTicksPerSecond;
+            using Hit = skyroads::ReplayBarHit::Kind;
+            auto act = [&](Hit kind, double fraction) {
+                switch (kind) {
+                case Hit::PlayPause: playback.toggle_pause(); break;
+                case Hit::Seek: playback.seek(fraction * playback.length()); break;
+                case Hit::Slower: playback.slower(); break;
+                case Hit::Faster: playback.faster(); break;
+                case Hit::Close: done = true; break;
+                case Hit::None: break;
+                }
+            };
+            for (const auto& e : platform_.take_ui_events()) {
+                last_input = SDL_GetTicksNS();
+                if (e.kind != UiEvent::Kind::Click) continue;
+                const skyroads::ReplayBarHit hit =
+                    bar.hit(e.x * density - float(bx), e.y * density - float(by));
+                act(hit.kind, hit.fraction);
+            }
+            auto pressed = [&](ProductAction a) {
+                if (!platform_.input().consume_pressed(a)) return false;
+                last_input = SDL_GetTicksNS();
+                return true;
+            };
+            if (pressed(ProductAction::Back)) done = true;
+            if (pressed(ProductAction::Confirm) | pressed(ProductAction::Jump)) playback.toggle_pause();
+            const double seek_ticks = 5.0 * skyroads::kGameTicksPerSecond;
+            if (pressed(ProductAction::Left)) {
+                if (playback.paused()) playback.step(-1);
+                else playback.seek(playback.position() - seek_ticks);
+            }
+            if (pressed(ProductAction::Right)) {
+                if (playback.paused()) playback.step(1);
+                else playback.seek(playback.position() + seek_ticks);
+            }
+            if (pressed(ProductAction::Up)) playback.faster();
+            if (pressed(ProductAction::Down)) playback.slower();
+            if (pressed(ProductAction::Overlay)) {
+                platform_.open_settings_over_gameplay();
+                platform_.set_ui_capture(true);
+                last = SDL_GetTicksNS();
+            }
+            if (done) break;
+
+            const std::uint64_t now = SDL_GetTicksNS();
+            playback.advance(double(now - last) / 1e9);
+            last = now;
+            playback.sync([&](const skyroads::GameplayState& state, bool sticky, bool fresh) {
+                if (fresh) begin();
+                video_.draw_gameplay_frame(state, sticky);
+            });
+
+            // The bar hides while playing untouched.
+            const bool show_bar = playback.paused() || now - last_input < UINT64_C(3000000000);
+            if (show_bar) {
+                if (canvas.width() != bw || canvas.height() != bh) canvas.resize(bw, bh);
+                skyroads::ReplayBarState st;
+                st.title = title;
+                st.seconds = playback.position() * tick_seconds;
+                st.length = playback.length() * tick_seconds;
+                st.paused = playback.paused();
+                st.ended = playback.at_end();
+                char speed[16];
+                std::snprintf(speed, sizeof speed, "%gx", playback.speed());
+                st.speed = speed;
+                st.outcome = outcome;
+                bar.draw(canvas, {0, 0, bw, bh}, st);
+                platform_.set_present_panel(&canvas, bx, by);
+            }
+            video_.present_frame(playback.alpha());
+            platform_.set_present_panel(nullptr, 0, 0);
+
+            // Pace to the display (presentation may not wait for vsync).
+            const double hz = std::max(60.0, platform_.display_refresh_hz());
+            const std::uint64_t frame_ns = std::uint64_t(1e9 / hz);
+            const std::uint64_t spent = SDL_GetTicksNS() - now;
+            if (spent < frame_ns) SDL_DelayNS(frame_ns - spent);
+        }
+        platform_.set_ui_capture(false);
+        platform_.input().clear_edges();
+        video_.end_level();
+        platform_.resync_frame_clock();
+    }
+
     // Stats and replays for one finished or crashed run.
     FinishRecords keep_run(std::size_t level, bool completed,
                            const skyroads::ProductRunResult& result,
@@ -4090,9 +4279,10 @@ private:
                          skyroads::rgb(0xf2f2ff)});
         menu.set_lines(std::move(lines));
 
-        enum class Item { Retry, Next, Save, Back };
+        enum class Item { Retry, Next, Watch, Save, Back };
         std::vector<Item> items = {Item::Retry};
         if (level + 1u < skyroads::kPlayableLevelCount) items.push_back(Item::Next);
+        if (record) items.push_back(Item::Watch);
         if (record) items.push_back(Item::Save);
         items.push_back(Item::Back);
         bool saved = false;
@@ -4102,6 +4292,7 @@ private:
                 switch (item) {
                 case Item::Retry: labels.push_back("Retry"); break;
                 case Item::Next: labels.push_back("Next road"); break;
+                case Item::Watch: labels.push_back("Watch replay"); break;
                 case Item::Save: labels.push_back(saved ? "Replay saved" : "Save replay"); break;
                 case Item::Back: labels.push_back("Back to roads"); break;
                 }
@@ -4113,6 +4304,10 @@ private:
             case Item::Retry: return ResultsChoice::Retry;
             case Item::Next: return ResultsChoice::Next;
             case Item::Back: return ResultsChoice::Back;
+            case Item::Watch:
+                watch_replay(*record);
+                menu.set_cursor(std::size_t(choice));
+                break;
             case Item::Save:
                 if (!saved) {
                     try {
@@ -4527,6 +4722,7 @@ public:
 
     bool ready() const { return mesh_ != nullptr; }
     bool replaying() const { return replay_.has_value(); }
+    const std::optional<skyroads::RunRecord>& replay() const { return replay_; }
     std::size_t rows() const { return rows_; }
 
     // Fly-through: `row` in road rows (fractional), `lane` in 0..7 lanes
@@ -5103,6 +5299,9 @@ private:
             case SDL_SCANCODE_F1:
                 return view_.filter_editing() ? skyroads::LauncherInput{K::Motion, -1, -1, {}}
                                               : skyroads::LauncherInput{K::Settings};
+            case SDL_SCANCODE_R:
+                return view_.filter_editing() ? skyroads::LauncherInput{K::Motion, -1, -1, {}}
+                                              : skyroads::LauncherInput{K::Watch};
             default: break;
             }
             break;
@@ -5172,6 +5371,11 @@ private:
         case C::Launch:
             launch(command.id, command.road);
             return !platform_.quitting();
+        case C::Watch:
+            if (preview_.replaying()) {
+                launch(command.id, 0, std::make_shared<const skyroads::RunRecord>(*preview_.replay()));
+            }
+            return !platform_.quitting();
         case C::Settings:
             settings_open_ = true;
             settings_view_.set_title("SETTINGS");
@@ -5183,7 +5387,8 @@ private:
         return true;
     }
 
-    void launch(const std::string& id, std::size_t road = 0) {
+    void launch(const std::string& id, std::size_t road = 0,
+                std::shared_ptr<const skyroads::RunRecord> replay = nullptr) {
         const skyroads::LibraryEntry* entry = library_.find(id);
         if (entry == nullptr || !entry->report.playable()) return;
         platform_.set_ui_capture(false);
@@ -5195,6 +5400,7 @@ private:
                                 entry->report.content_id};
             ProductOptions options = options_;
             options.start_road = road;
+            options.replay = std::move(replay);
             run_game_session(options, platform_, settings_, hooks_,
                              store_.root(), target);
             preview_key_.clear();
@@ -5349,6 +5555,7 @@ private:
         skyroads::UiRect preview_rect{};
         const bool preview = !settings_open_ && view_.road_preview(preview_road, preview_rect) &&
                              update_road_preview(preview_road, t);
+        view_.set_watch_available(preview && preview_.replaying());
         if (settings_open_) {
             const int pw = std::min(canvas_.width() - 20, std::max(480, canvas_.width() * 60 / 100));
             const int ph = std::min(canvas_.height() - 20, std::max(400, canvas_.height() * 82 / 100));

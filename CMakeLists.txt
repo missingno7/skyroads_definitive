@@ -64,8 +64,10 @@ set(SKYROADS_ENGINE_EXTRA_SOURCES
     src/app/library_view.cpp
     src/app/settings_view.cpp
     src/app/menu_view.cpp
+    src/app/replay_bar.cpp
     src/game/road_stats.cpp
     src/game/replay.cpp
+    src/game/replay_playback.cpp
     src/game/run_library.cpp
     src/game/road_run.cpp
 )

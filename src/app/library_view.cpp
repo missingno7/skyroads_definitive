@@ -381,6 +381,11 @@ LauncherCommand LibraryView::handle_game_page(const LauncherInput& in) {
     case K::Confirm: launch(road_cursor_); break;
     case K::Editor: cmd = {LauncherCommand::Kind::Edit, c->id, {}, 0}; break;
     case K::Settings: cmd.kind = LauncherCommand::Kind::Settings; break;
+    case K::Watch:
+        if (watch_available_ && road_ok(road_cursor_)) {
+            cmd = {LauncherCommand::Kind::Watch, c->id, {}, std::size_t(road_cursor_)};
+        }
+        break;
     case K::Motion: hover_road_ = road_hit(in.x, in.y); break;
     case K::Click: {
         // A click selects (and previews); a double click or Enter plays.
@@ -528,7 +533,11 @@ void LibraryView::draw_game_page(UiCanvas& cv, double t) {
         const double pulse = 0.5 + 0.5 * std::sin(t * 4.0);
         cv.frame(intro, rgb(0x3fd0ff, std::uint8_t(150 + 105 * pulse)), std::max(1, s));
     }
-    cv.text_clipped(gx, cv.height() - foot, "Enter Play  E Edit  S Settings  Esc Back", accent, s, gw);
+    cv.text_clipped(gx, cv.height() - foot,
+                    watch_available_ && road_cursor_ > 0
+                        ? "Enter Play  R Watch  E Edit  S Settings  Esc Back"
+                        : "Enter Play  E Edit  S Settings  Esc Back",
+                    accent, s, gw);
 }
 
 } // namespace skyroads

@@ -3,7 +3,7 @@
 Status: **in progress** (2026-12-01). Implemented: `RoadRun` (§2), launcher
 play with the pause menu and results card (§4), the `.srrun` format with
 automatic best and recent runs (§3, §6), and the road preview playing a run
-(§4). The rest is still a proposal.
+(§4), and the replay player (§4). The rest is still a proposal.
 
 ## 1. Where the engine stands
 
@@ -130,9 +130,19 @@ a format version, then `id + length + payload` chunks.
    * The original crash animation plays and the road restarts, as in the
      original. The results card appears only at the finish.
 6. **Replay player**
-   * Play/pause, 0.25×–4× speed, step one tick at a time, seek bar using
-     the snapshots, and switch faithful/enhanced live.
-   * Optional ghost overlay of another run.
+   * Opened from the results card (**Watch replay**), from the road page
+     (**R Watch**, the run the preview shows) or with `--replay FILE`.
+   * The run in the full gameplay view, faithful or enhanced as set (F1
+     switches live). A control bar: play/pause, time, 0.25x-4x, a seek bar
+     and close; it hides after 3 s of playing untouched.
+   * Keys: Space or Enter pause; Left/Right seek 5 s, or step one tick
+     while paused; Up/Down speed; Esc back.
+   * `ReplayPlayback` (`src/game/replay_playback.hpp`) owns the clock and
+     re-simulates: seeking back restarts the simulation, long skips draw
+     from a fresh view, short ones draw every tick in between.
+     `replay_playback_test` checks every state shown against a separate
+     simulation, including random seeks.
+   * Later: optional ghost overlay of another run.
 
 ## 5. Ghosts
 
@@ -191,7 +201,7 @@ Per installation, keyed by content id. Campaigns are separate.
    `run_library_test`. *Done.*
 4. Road preview plays the best or newest run. Gate: `run_library_test`
    (showcase choice, including runs that don't reproduce). *Done.*
-5. Replay player.
+5. Replay player. Gate: `replay_playback_test`. *Done.*
 6. Ghost (enhanced), then the timer and delta HUD.
 7. Move the intro/menus path onto `RoadRun` and retire the inverted
    session from the product.
