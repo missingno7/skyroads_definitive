@@ -1,0 +1,162 @@
+# Design proposal: native runs, replays, ghosts and the post-race flow
+
+Status: **proposal for discussion** (2026-12-01). Nothing here is implemented
+beyond the foundations listed in §1.
+
+## 1. Where the engine stands
+
+* **Authoritative physics is already native and pure.** `gameplay_tick`
+  is a function of (state, persistent, config, controls, game clock).
+  `sound_busy` is derived from state, and road and tunnel lookups come
+  from data.
+* **Foundations committed this session.** `GameplayStepper` steps one tick
+  at a time. `ProductTickObserver` reports every tick from the real
+  session. Ghost tapes store the controls and clock for each tick.
+  `skyroads-verify ghost-check` shows that re-simulating a recorded run
+  reproduces it exactly: about 160k ticks, both cadences, three editions,
+  including DEMO.REC played to the road end.
+* **What is still "the old game".** `run_gameplay_session` and
+  `run_gameplay_game_parent` own the loop and call the host back. The host
+  draws a frame, waits on the clock, reads controls, runs N ticks, then
+  plays the crash or burning terminal sequence and the road-end sequence.
+  The SDL shell sits inside those callbacks: pacing, rendering, events and
+  the F1 overlay all run from within `display_controls`. This is the
+  inversion the Forged audit flagged. Because of it, a pause menu, a
+  results screen, a replay player and a ghost would all have to be wedged
+  into callbacks.
+
+## 2. Proposal: take over the run with a native `RoadRun` state machine
+
+Replace the callback-driven session with an object the shell drives:
+
+```
+RoadRun run(road, config, rules, recorder*);
+while (...) {
+    run.set_controls(input);        // sampled by the shell
+    run.advance_ticks(n);           // n = ticks due from a 36.0043 Hz accumulator
+    render(run.snapshot(), alpha);  // read-only, any refresh rate
+}
+```
+
+* **The phases are explicit:** `Opening` (the original start fade and
+  timing), `Racing`, `Crashing` (crash type and timer), `Burning`,
+  `RoadEnd` (the original end-of-road sequence), `Finished(result)`.
+  Each phase transition is copied exactly from `gameplay_session.hpp` and
+  `gameplay_game.hpp`, which are themselves line-mapped to `game.c`.
+* **Time is fixed ticks only.** No wall clock ever enters `RoadRun`. The
+  `original36` cadence becomes a single input-sampling policy for the
+  run (once per tick), and `forged30` is just a different "ticks per
+  sample" schedule, so the PIT phase is no longer a question.
+* **The shell owns pacing and presentation**, so pause, overlays,
+  results, replay seek and ghosts are ordinary shell states.
+* **Verification gate.** For every road, edition and cadence, plus
+  DEMO.REC, `RoadRun` must produce per-tick and per-frame state hashes
+  identical to the current session through the existing
+  cross-check/golden/oracle suite, before the launcher switches to it.
+  The original-menus path ("play from the intro") then moves onto
+  `RoadRun` as well, so only one engine remains. `run_gameplay_session`
+  stays only as a test-time reference until it is retired.
+* **Rules that differ by mode are named, never improvised:**
+  * `OriginalRules`: Esc aborts at once, a crash restarts the road,
+    completion bumps the SKYROADS.CFG counter. Used by the intro/menus
+    path and verified.
+  * `PortRules`: Esc opens a pause menu and a crash goes to the results
+    screen. The physics is the same in both.
+
+## 3. One recording format for replays and ghosts
+
+A ghost is just a replay that the launcher picked (your best, the last
+run, or one you imported). The format is `.srrun`, chunked and versioned:
+
+| chunk | content |
+|---|---|
+| `HEAD` | format version, engine build, edition content id, road number, **road digest** (config + cells), cadence, rules, gameplay-affecting options (`adjust_jumps`), date, optional player name |
+| `INPT` | per-tick controls (5 bits) plus a game-clock delta, run-length encoded. A 2-minute run is about 4,300 ticks and should be a few hundred bytes |
+| `CHKP` | every 36 ticks: the authoritative state hash (detects desync on playback); every 10 s: a full state snapshot (lets the replay player seek and rewind instantly) |
+| `RSLT` | exit (completed, crash type, aborted), ticks, fuel and oxygen at the end, splits |
+| `CRC` | integrity |
+
+* **Validity:** a replay only plays on a road whose digest matches. If you
+  edit the road, its replays and ghosts are kept but shown as "for a
+  different version of this road".
+* **Versioning:** if engine behaviour ever changes, `HEAD`'s engine
+  version plus the checkpoint hashes show which replays still reproduce.
+  The verify suite would include a set of committed reference replays.
+
+## 4. Player-facing flow (launcher mode)
+
+1. **Road page → Enter**
+   * A short "ready" overlay shows best time, ghost on/off and the ghost
+     source.
+2. **Racing**
+   * HUD additions (enhanced only, optional): run timer, delta to the
+     ghost, split markers.
+   * The faithful presentation stays pixel-original unless you opt in.
+3. **Esc: pause menu**
+   * Resume, Restart (R), Settings, Quit to roads.
+   * The game time freezes; `RoadRun` simply isn't advanced.
+4. **Finish: results screen**
+   * Time, delta to best, *NEW BEST*, fuel and oxygen remaining, splits.
+   * Actions:
+     * **Retry** (R, instant)
+     * **Watch replay**
+     * **Save replay**: give it a name; otherwise it is kept in "recent"
+     * **Next road**
+     * **Back to roads**
+   * Best runs are always kept as the ghost automatically.
+5. **Crash (port rules)**
+   * The original crash animation plays, then a compact results card with
+     instant Retry, Watch replay and Back.
+   * The original rules (auto-restart) remain selectable.
+6. **Replay player**
+   * Play/pause, 0.25×–4× speed, step one tick at a time, seek bar using
+     the snapshots, and switch faithful/enhanced live.
+   * Optional ghost overlay of another run.
+
+## 5. Ghosts
+
+* **Source:** personal best (default), last run, or any saved/imported
+  replay.
+* **Stepping:** the ghost is a second `RoadRun` stepped in lockstep with
+  the player, the same tick index for both. It's cheap and needs no
+  physics changes.
+* **Enhanced rendering:** a translucent (dithered) ship billboard,
+  depth-tested against the 3D road, placed through the same recovered
+  TREKDAT lens as the player.
+* **Faithful mode:** off by default, because it is not original. If you
+  turn it on, it is drawn into the indexed frame as a stippled sprite.
+
+## 6. Persistence
+
+Per installation, keyed by content id. Campaigns are separate.
+
+```
+<user>/installations/<id>/SKYROADS.CFG   original progress (unchanged format)
+                         /stats.json     attempts, completions, best ticks
+                         /replays/best/ROAD07.srrun
+                         /replays/recent/ (last N per road)
+                         /replays/saved/<name>.srrun
+```
+
+## 7. Other port features this enables (later, optional)
+
+* **Practice mode:** start from any row and restore a checkpoint after a
+  crash. Practice runs are flagged and never set records.
+* **Whole-world and whole-game timer** (speedrun mode), using splits per
+  road.
+* **Input rebinding and gamepad tuning** in the settings page.
+* **Video export of replays:** headless re-render at any resolution.
+* **Replay-based regression fixtures:** every saved replay is also a
+  determinism test.
+
+## 8. Order of work, each step verified before the next
+
+1. `RoadRun` with original rules. Gate: hash equality with the current
+   session for every road, edition, cadence and DEMO.REC.
+2. Shell drives `RoadRun` for launcher play: pause menu, then results
+   screen.
+3. `.srrun` writer and reader, with auto-save of best and recent runs.
+4. Replay player.
+5. Ghost (enhanced), then the timer and delta HUD.
+6. Move the intro/menus path onto `RoadRun` and retire the inverted
+   session from the product.
