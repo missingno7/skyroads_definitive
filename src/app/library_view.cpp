@@ -28,11 +28,15 @@ std::string lower(std::string s) {
     return s;
 }
 
+// Recognized editions need no badge; only unusual states are shown.
+const char* compat_badge(const std::string& c) {
+    if (c == "compatible") return "Unknown version";
+    if (c == "incomplete") return "Files missing";
+    return "";
+}
+
 Rgba compat_color(const std::string& c) {
-    if (c == "verified") return kGood;
-    if (c == "known") return kAccent;
-    if (c == "compatible") return kWarn;
-    return kBad;
+    return c == "compatible" ? kWarn : kBad;
 }
 
 const char* sort_name(LibraryView::Sort s) {
@@ -40,7 +44,7 @@ const char* sort_name(LibraryView::Sort s) {
     case LibraryView::Sort::Title: return "title";
     case LibraryView::Sort::Year: return "year";
     case LibraryView::Sort::Language: return "language";
-    case LibraryView::Sort::Completion: return "completion";
+    case LibraryView::Sort::Completion: return "progress";
     }
     return "";
 }
@@ -236,24 +240,29 @@ void LibraryView::draw(UiCanvas& cv, double t) {
     cv.fill({0, 0, cv.width(), 40 * s}, rgb(0x000000, 120));
     cv.text(gap_ * 2, 8 * s, "SKYROADS", kAccent, 2 * s);
     cv.text(gap_ * 2 + UiCanvas::text_width("SKYROADS ", 2 * s), 8 * s, "DEFINITIVE", kAccent2, 2 * s);
-    std::string info = std::to_string(visible_.size()) + " of " + std::to_string(cards_.size()) +
-                       " games  |  sort: " + sort_name(sort_);
+    std::string info = visible_.size() == cards_.size()
+        ? std::to_string(cards_.size()) + (cards_.size() == 1 ? " game" : " games")
+        : std::to_string(visible_.size()) + " of " + std::to_string(cards_.size()) + " games";
+    info += "   Sorted by " + std::string(sort_name(sort_));
     cv.text(gap_ * 2, 27 * s, info, kDim, s);
     const std::string filter_line =
-        filter_editing_ ? "filter: " + filter_ + ((int(t * 2) % 2) ? "_" : " ")
-                        : (filter_.empty() ? std::string("/ to filter") : "filter: " + filter_);
+        filter_editing_ ? "Search: " + filter_ + ((int(t * 2) % 2) ? "_" : " ")
+                        : (filter_.empty() ? std::string("/ Search") : "Search: " + filter_);
     cv.text(cv.width() - gap_ * 2 - UiCanvas::text_width(filter_line, s), 27 * s, filter_line,
             filter_editing_ ? kText : kDim, s);
 
     if (visible_.empty()) {
-        const std::string msg = cards_.empty()
-            ? "No games found. Drop a SkyRoads folder or ZIP here, or place it in:"
-            : "No games match the filter.";
-        cv.text(grid_.x, grid_.y + 20 * s, msg, kText, s);
-        int y = grid_.y + 36 * s;
-        for (const auto& r : roots_) {
-            cv.text_clipped(grid_.x + 16 * s, y, r, kAccent, s, grid_.w - 16 * s);
-            y += 12 * s;
+        if (cards_.empty()) {
+            cv.text(grid_.x, grid_.y + 20 * s, "Add your SkyRoads games", kText, 2 * s);
+            cv.text(grid_.x, grid_.y + 44 * s,
+                    "Drop a game folder or ZIP file onto this window, or copy it into:", kDim, s);
+            int y = grid_.y + 60 * s;
+            for (std::size_t k = 0; k < roots_.size() && k < 2; ++k) {
+                cv.text_clipped(grid_.x + 16 * s, y, roots_[k], kAccent, s, grid_.w - 16 * s);
+                y += 12 * s;
+            }
+        } else {
+            cv.text(grid_.x, grid_.y + 20 * s, "No games match your search.", kText, s);
         }
     }
 
@@ -271,18 +280,24 @@ void LibraryView::draw(UiCanvas& cv, double t) {
             if (!c.playable) cv.fill(thumb, rgb(0x000000, 150));
         } else {
             cv.vertical_gradient(thumb, rgb(0x20245a), rgb(0x0a0c22));
-            cv.text(thumb.x + 8 * s, thumb.y + thumb.h / 2 - 4 * s, c.campaign ? "CAMPAIGN" : "NO PREVIEW", kDim, s);
+            cv.text(thumb.x + 8 * s, thumb.y + thumb.h / 2 - 4 * s, c.campaign ? "Campaign" : "No preview", kDim, s);
         }
         cv.text_clipped(r.x + 6 * s, r.y + thumb_h_ + 2 * s, c.title, kText, s, r.w - 12 * s);
-        cv.text_clipped(r.x + 6 * s, r.y + thumb_h_ + 12 * s, c.subtitle, kDim, s, r.w - 12 * s);
-        std::string stats = std::to_string(c.roads) + " roads";
-        if (c.playable) stats += " " + std::to_string(c.completed) + " done";
-        
-        const Rgba cc = compat_color(c.compatibility);
-        const int bw = UiCanvas::text_width(c.compatibility, s) + 6 * s;
-        cv.fill({r.x + r.w - bw - 6 * s, r.y + thumb_h_ + 21 * s, bw, 10 * s}, rgb(0x000000, 140));
-        cv.text(r.x + r.w - bw - 3 * s, r.y + thumb_h_ + 22 * s, c.compatibility, cc, s);
-        cv.text_clipped(r.x + 6 * s, r.y + thumb_h_ + 22 * s, stats, kDim, s, r.w - bw - 16 * s);
+        // Details in a smaller face so they fit narrow cards.
+        const int ds = std::max(1, s - 1);
+        cv.text_clipped(r.x + 6 * s, r.y + thumb_h_ + 13 * s, c.subtitle, kDim, ds, r.w - 12 * s);
+                const std::string stats = c.playable
+            ? std::to_string(c.completed) + " of " + std::to_string(c.roads) + " roads finished"
+            : std::string();
+        const std::string badge = compat_badge(c.compatibility);
+        int bw = 0;
+        if (!badge.empty()) {
+            bw = UiCanvas::text_width(badge, s) + 6 * s;
+            bw = UiCanvas::text_width(badge, ds) + 6 * s;
+            cv.fill({r.x + r.w - bw - 6 * s, r.y + thumb_h_ + 21 * s, bw, 10 * s}, rgb(0x000000, 140));
+            cv.text(r.x + r.w - bw - 3 * s, r.y + thumb_h_ + 23 * s, badge, compat_color(c.compatibility), ds);
+        }
+        cv.text_clipped(r.x + 6 * s, r.y + thumb_h_ + 23 * s, stats, kDim, ds, r.w - bw - 16 * s);
         if (sel) {
             const double pulse = 0.5 + 0.5 * std::sin(t * 4.0);
             cv.frame(r, rgb(0x3fd0ff, std::uint8_t(150 + 105 * pulse)), 2 * s);
@@ -293,15 +308,21 @@ void LibraryView::draw(UiCanvas& cv, double t) {
     const UiRect panel{gap_ * 2, cv.height() - 76 * s + gap_ / 2, cv.width() - gap_ * 4, 66 * s};
     cv.fill(panel, kPanel);
     if (const auto* c = selected()) {
-        cv.text_clipped(panel.x + 8 * s, panel.y + 6 * s, c->title + " - " + c->subtitle, kText, s, panel.w - 16 * s);
-        cv.text_clipped(panel.x + 8 * s, panel.y + 17 * s, c->source, kDim, s, panel.w - 16 * s);
-        int y = panel.y + 28 * s;
-        for (std::size_t k = 0; k < c->notes.size() && k < 2; ++k) {
-            cv.text_clipped(panel.x + 8 * s, y, "* " + c->notes[k], kWarn, s, panel.w - 16 * s);
-            y += 10 * s;
+        cv.text_clipped(panel.x + 8 * s, panel.y + 6 * s, c->title, kText, s, panel.w / 2 - 16 * s);
+        cv.text_clipped(panel.x + 8 * s, panel.y + 17 * s, c->subtitle, kDim, s, panel.w - 16 * s);
+        std::string line;
+        if (c->compatibility == "incomplete") {
+            line = "Some game files are missing, so this copy can't be played.";
+        } else if (c->compatibility == "compatible") {
+            line = "This version isn't in our list of known editions. It plays with the standard rules.";
+        } else if (c->playable) {
+            line = std::to_string(c->roads) + " roads, " + std::to_string(c->completed) + " finished";
         }
+        cv.text_clipped(panel.x + 8 * s, panel.y + 30 * s, line,
+                        c->compatibility == "incomplete" ? kBad : c->compatibility == "compatible" ? kWarn : kDim,
+                        s, panel.w - 16 * s);
     }
-    const std::string hints = "ENTER open  E edit  S settings  F5 rescan  TAB sort  / filter  ESC quit";
+    const std::string hints = "Enter Open  E Editor  S Settings  / Search  Esc Quit";
     cv.text_clipped(panel.x + 8 * s, panel.y + panel.h - 11 * s, hints, kAccent, s, panel.w - 16 * s);
     if (!status_.empty()) {
         cv.text_clipped(panel.x + panel.w / 2, panel.y + 6 * s, status_, kGood, s, panel.w / 2 - 8 * s);
@@ -423,41 +444,29 @@ void LibraryView::draw_game_page(UiCanvas& cv, double t) {
                                 (world / 5) * 160, (world % 5) * 39, 160, 11);
             y += 13 * s;
         }
-        cv.text(preview_rect_.x, y, "Road " + std::to_string(road_cursor_) +
-                    "  (world " + std::to_string(world + 1) + ", road " +
-                    std::to_string((road_cursor_ - 1) % 3 + 1) + ")", text, s);
-        y += 12 * s;
-        cv.text(preview_rect_.x, y, "Best time   " + RoadStats::format_ticks(r.best_ticks),
+        cv.text(preview_rect_.x, y, "Road " + std::to_string(road_cursor_), text, 2 * s);
+        y += 20 * s;
+        cv.text(preview_rect_.x, y,
+                r.best_ticks ? "Best time  " + RoadStats::format_ticks(r.best_ticks) : std::string("No best time yet"),
                 r.best_ticks ? good : dim, s);
         y += 11 * s;
-        cv.text(preview_rect_.x, y, "Finished    " + std::to_string(r.finished) + "x   runs " +
-                    std::to_string(r.attempts), text, s);
-        y += 11 * s;
-        if (r.ghost) {
-            cv.text(preview_rect_.x, y, "Ghost       best run recorded", accent, s);
+        if (r.finished) {
+            cv.text(preview_rect_.x, y,
+                    "Finished " + std::to_string(r.finished) + (r.finished == 1 ? " time" : " times"), dim, s);
             y += 11 * s;
         }
     } else {
-        std::uint32_t finished = 0, attempts = 0, present = 0;
+        std::uint32_t finished = 0, present = 0;
         for (const auto& r : c.road_list) {
             present += r.present ? 1u : 0u;
             finished += r.finished > 0 ? 1u : 0u;
-            attempts += r.attempts;
         }
-        cv.text(preview_rect_.x, y, "Original intro and menus", text, s);
-        y += 12 * s;
-        cv.text(preview_rect_.x, y, "Roads finished  " + std::to_string(finished) + " / " +
-                    std::to_string(present), text, s);
+        cv.text(preview_rect_.x, y, "The original game", text, 2 * s);
+        y += 20 * s;
+        cv.text(preview_rect_.x, y, "Intro, menus and road select as in 1993.", dim, s);
         y += 11 * s;
-        cv.text(preview_rect_.x, y, "Runs played     " + std::to_string(attempts), text, s);
-        y += 11 * s;
-    }
-    y += 4 * s;
-    cv.text_clipped(preview_rect_.x, y, c.source, dim, s, preview_rect_.w);
-    y += 12 * s;
-    for (std::size_t k = 0; k < c.notes.size() && k < 2 && y < cv.height() - 24 * s; ++k) {
-        cv.text_clipped(preview_rect_.x, y, "* " + c.notes[k], warn, s, preview_rect_.w);
-        y += 10 * s;
+        cv.text(preview_rect_.x, y,
+                std::to_string(finished) + " of " + std::to_string(present) + " roads finished", dim, s);
     }
 
     // Road grid grouped by world, labelled with the original road-select
@@ -469,8 +478,7 @@ void LibraryView::draw_game_page(UiCanvas& cv, double t) {
     const UiRect intro{gx, top, gw, 16 * s};
     road_rects_[0] = intro;
     cv.fill(intro, road_cursor_ == 0 ? rgb(0x2a2f74) : hover_road_ == 0 ? rgb(0x24286a) : rgb(0x1d2050));
-    cv.text_clipped(intro.x + 8 * s, intro.y + 4 * s, "PLAY FROM THE INTRO  (original menus and road select)",
-                    text, s, intro.w - 16 * s);
+    cv.text_clipped(intro.x + 8 * s, intro.y + 4 * s, "Play the original game", text, s, intro.w - 16 * s);
     const int worlds = int((c.road_list.size() + 2) / 3);
     const int grid_top = intro.y + intro.h + 4 * s;
     const int row_h = std::max(18 * s, (cv.height() - grid_top - foot - gap_) / std::max(1, worlds));
@@ -487,7 +495,7 @@ void LibraryView::draw_game_page(UiCanvas& cv, double t) {
             cv.blit_rgba_region({gx + thumb_w + 4 * s, ry, name_w, name_h}, c.road_select_art, 320, 200,
                                 art_x, art_y, 160, 11);
         } else {
-            cv.text(gx, ry + 2 * s, "WORLD " + std::to_string(w + 1), accent, s);
+            cv.text(gx, ry + 2 * s, "World " + std::to_string(w + 1), accent, s);
         }
         const int cells_x = gx + thumb_w + 4 * s;
         const int cell_y = ry + (thumb_w > 0 ? name_h + s : 11 * s);
@@ -520,8 +528,7 @@ void LibraryView::draw_game_page(UiCanvas& cv, double t) {
         const double pulse = 0.5 + 0.5 * std::sin(t * 4.0);
         cv.frame(intro, rgb(0x3fd0ff, std::uint8_t(150 + 105 * pulse)), std::max(1, s));
     }
-    cv.text_clipped(gx, cv.height() - foot, "click select  ENTER / double-click play  E edit  S settings  ESC back",
-                    accent, s, gw);
+    cv.text_clipped(gx, cv.height() - foot, "Enter Play  E Edit  S Settings  Esc Back", accent, s, gw);
 }
 
 } // namespace skyroads

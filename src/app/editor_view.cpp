@@ -58,13 +58,7 @@ Rgba with_alpha(Rgba c, std::uint8_t a) {
 
 int luminance(Rgba c) { return (c.r * 30 + c.g * 59 + c.b * 11) / 100; }
 
-std::string hex4(unsigned v) {
-    char b[8];
-    std::snprintf(b, sizeof b, "%04X", v & 0xFFFFu);
-    return b;
-}
-
-const char* const kConfigNames[3] = {"Grav +/-", "Fuel [/]", "Oxy  {/}"};  // editor.c legend
+const char* const kConfigNames[3] = {"Gravity", "Fuel", "Oxygen"};
 
 } // namespace
 
@@ -559,7 +553,7 @@ EditorCommand EditorView::activate(const Hit& h, const EditorInput& in) {
     case Action::DeriveToggle: derive_shades = !derive_shades; break;
     case Action::DeriveAll:
         doc_.rederive_all_shades();
-        set_status("shades re-derived (editor.c ray_trace)");
+        set_status("Shades updated");
         break;
     case Action::PaletteRestore: doc_.set_palette(loaded_palette_, "restore palette"); break;
     case Action::ConfigMinus: nudge_config(h.arg, in.shift ? -10 : -1); break;
@@ -1232,7 +1226,7 @@ void EditorView::draw_right(UiCanvas& cv, double t) {
     // ---- cell inspector: one line of swatches and the semantic description.
     const CellPos at = hover_valid_ && drag_ == Drag::None ? hover_ : cursor_;
     const std::uint16_t word = doc_.cell(at.row, at.lane);
-    header("CELL " + std::to_string(at.row) + ":" + std::to_string(at.lane + 1) + "  $" + hex4(word));
+    header("ROW " + std::to_string(at.row) + "  LANE " + std::to_string(at.lane + 1));
     {
         const CellPaletteRoles roles = cell_palette_roles(word);
         int vx = x0;
@@ -1251,9 +1245,9 @@ void EditorView::draw_right(UiCanvas& cv, double t) {
         std::string src;
         const auto& so = doc_.source();
         if (!doc_.save_path().empty()) src = doc_.save_path().filename().string();
-        else if (so.kind == DocumentSource::Kind::Archive) src = so.file.filename().string() + " #" + std::to_string(so.archive_index);
-        else if (so.kind == DocumentSource::Kind::RoFile) src = so.file.filename().string() + " (locked)";
-        else src = "unsaved";
+        else if (so.kind == DocumentSource::Kind::Archive) src = "road " + std::to_string(so.archive_index);
+        else if (so.kind == DocumentSource::Kind::RoFile) src = so.file.filename().string();
+        else src = "new road";
         header("LEVEL  " + src);
     }
     {
@@ -1280,8 +1274,7 @@ void EditorView::draw_right(UiCanvas& cv, double t) {
             hit(val, Action::ConfigEdit, i);
             y += 13 * s;
         }
-        const std::string info = std::to_string(doc_.rows()) + " rows" +
-                                 (packed_bytes_ ? "  lzs " + std::to_string(packed_bytes_) + " B" : std::string());
+        const std::string info = std::to_string(doc_.rows()) + " rows";
         cv.text_clipped(x0, y + s, info, doc_.rows() > kOriginalMaxRoadRows ? kWarn : kFaint, s, w);
         y += 12 * s;
     }
@@ -1357,14 +1350,15 @@ void EditorView::draw_status(UiCanvas& cv, double t) {
     for (const auto& i : issues_) (i.severity == RoadIssue::Severity::Error ? errors : warnings)++;
     const int room = r.w - rw - 24 * s;
     if (issues_.empty()) {
-        cv.text(x, y1, std::string(1, kGlyphOk) + " road OK", kGood, s);
+        cv.text(x, y1, std::string(1, kGlyphOk) + " Road OK", kGood, s);
     } else {
-        const std::string summary = std::to_string(errors) + "E " + std::to_string(warnings) + "W";
+        const std::string summary = errors ? std::to_string(errors) + (errors == 1 ? " problem" : " problems")
+                                           : std::to_string(warnings) + (warnings == 1 ? " note" : " notes");
         const Rgba col = errors ? kBad : kWarn;
         const int w = cv.text(x, y1, summary, col, s);
         const RoadIssue& is = issues_[std::min(issue_cursor_, issues_.size() - 1)];
         std::string msg = " " + is.message;
-        if (is.row || is.lane) msg += " @" + std::to_string(is.row) + ":" + std::to_string(is.lane + 1);
+        if (is.row || is.lane) msg += " (row " + std::to_string(is.row) + ")";
         if (issues_.size() > 1) msg += " [F8]";
         cv.text_clipped(x + w, y1, msg, col, s, std::max(0, room - w));
         hit({x, y1 - s, std::max(w, room), 10 * s}, Action::Issue, int(issue_cursor_ + 1));
@@ -1372,11 +1366,10 @@ void EditorView::draw_status(UiCanvas& cv, double t) {
 
     // Line 2: key hints, the longest variant that fits.
     static const char* const variants[] = {
-        "LMB tool  RMB pick  MMB pan  ^wheel zoom | 1-6 block  a..; deck  SHIFT+key top  INS/DEL row | "
-        "^Z ^Y ^C ^X ^V ^D  ENTER play  F6 3D  ^S save  ESC quit",
-        "LMB tool RMB pick MMB pan | 1-6 block a..; deck A..: top | INS/DEL row | ^Z ^Y ^C ^X ^V ^D | "
-        "ENTER play F6 3D ^S save",
-        "1-6 block a..; deck A..: top INS/DEL row ^Z/^Y ^C/^X/^V ENTER play F6 3D ^S",
+        "Left click Draw   Right click Pick   Ins/Del Rows   Ctrl+Z Undo   Enter Test drive   F6 3D view   "
+        "Ctrl+S Save   Esc Back",
+        "Click Draw   Right click Pick   Enter Test drive   Ctrl+S Save   Esc Back",
+        "Enter Test drive   Ctrl+S Save   Esc Back",
     };
     for (const char* v : variants) {
         const std::string h = v;

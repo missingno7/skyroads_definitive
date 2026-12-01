@@ -48,7 +48,7 @@ private:
     std::vector<SettingItem> items_;
     std::size_t cursor_ = 0;
     std::string title_ = "SETTINGS";
-    std::string footer_ = "ARROWS change   ENTER cycle   ESC close";
+    std::string footer_ = "Arrows or click to change   Esc Close";
     std::vector<UiRect> rows_;  // last drawn row rectangles
     int hover_ = -1;
 };

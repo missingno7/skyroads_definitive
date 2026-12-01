@@ -112,7 +112,7 @@ std::vector<EditionProfile> make_profiles() {
         if (e.id == "sony-en") e.demo = {3, 3, "ORDER.LZS"};
         if (e.id == "sony-de") e.demo = {3, 3, "ORDER_GE.LZS"};
     }
-    p.push_back(profile("compatible", "SkyRoads (unrecognized data)", "Compatible data", "", 0, F::Custom,
+    p.push_back(profile("compatible", "SkyRoads", "Unknown version", "", 0, F::Custom,
                         "", 30, {},
                         {"Data set not in the fingerprint table; played with the classic rules"}));
     return p;

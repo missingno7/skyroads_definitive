@@ -52,7 +52,7 @@ void describe(LibraryEntry& e) {
     }
     if (p == nullptr) {
         e.title = e.source.filename().string();
-        e.subtitle = "Incomplete distribution";
+        e.subtitle = "Files missing";
         return;
     }
     e.title = p->title;

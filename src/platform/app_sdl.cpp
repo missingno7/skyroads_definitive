@@ -931,31 +931,31 @@ std::vector<skyroads::SettingItem> make_setting_items(
         items.push_back(std::move(item));
     };
     add("mode", "PRESENTATION", "Display mode",
-        "Faithful: the original 320x200 picture. Enhanced: real 3D geometry at any resolution.",
+        "Original 320x200 picture, or 3D at any size.",
         {"Faithful 320x200", "Enhanced 3D"},
         s.presentation == skyroads::ProductPresentationMode::EnhancedGeometry ? 1 : 0);
-    add("aspect", "PRESENTATION", "Pixel aspect", "VGA 4:3 stretches like a 1993 monitor.",
+    add("aspect", "PRESENTATION", "Pixel shape", "4:3 matches the monitors the game was made for.",
         {"VGA 4:3", "Square pixels"},
         s.pixel_aspect == skyroads::ProductPixelAspect::Square ? 1 : 0);
-    add("widescreen", "PRESENTATION", "Widescreen", "Extends the enhanced view to the window width.",
+    add("widescreen", "PRESENTATION", "Widescreen", "Fills wide screens in the 3D view.",
         {"Off", "On"}, s.widescreen ? 1 : 0);
     add("interpolation", "PRESENTATION", "Smooth motion",
-        "Interpolates between 36 Hz game states on fast displays (presentation only).",
+        "Smoother movement on high refresh rate displays.",
         {"Off", "On"}, s.interpolation ? 1 : 0);
     int cap = 0;
     for (std::size_t i = 0; i < std::size(skyroads::kProductFrameLimitOrder); ++i) {
         if (skyroads::kProductFrameLimitOrder[i] == s.frame_limit) cap = int(i);
     }
-    add("frame_cap", "PRESENTATION", "Frame rate cap", "Rendering rate; never changes gameplay.",
+    add("frame_cap", "PRESENTATION", "Frame rate limit", "How often the picture is redrawn.",
         {"Display (" + std::to_string(std::max(1, int(std::lround(display_hz)))) + " Hz)",
          "60 Hz", "120 Hz", "144 Hz", "165 Hz", "240 Hz", "Unlimited"}, cap);
-    add("crt", "PRESENTATION", "CRT filter", "Scanlines and aperture mask on the indexed picture.",
+    add("crt", "PRESENTATION", "CRT effect", "Scanlines like an old monitor.",
         {"Off", "Light", "Strong"}, std::clamp(e.crt, 0, 2));
-    add("perf", "PRESENTATION", "FPS / TPS counter", "Performance overlay.",
+    add("perf", "PRESENTATION", "Show frame rate", "Displays frames per second.",
         {"Off", "On"}, s.performance_overlay ? 1 : 0);
-    add("stereo", "AUDIO", "Sound effects", "Stereo pans effects by ship position.",
+    add("stereo", "AUDIO", "Sound effects", "Stereo follows the ship across the road.",
         {"Centered", "Stereo"}, s.stereo ? 1 : 0);
-    add("mute", "AUDIO", "Mute", "Silences music and effects.", {"Off", "On"}, s.muted ? 1 : 0);
+    add("mute", "AUDIO", "Mute", "Turns off music and sound effects.", {"Off", "On"}, s.muted ? 1 : 0);
     return items;
 }
 
@@ -1569,7 +1569,7 @@ public:
         ++enhanced_gameplay_presentations_;
         if (!enhanced_gameplay_diagnostic_reported_) {
             SDL_Log(
-                "SkyRoads Forged enhanced gameplay renderer active "
+                "enhanced gameplay renderer active "
                 "size=%dx%d interpolation=%d",
                 width, height, settings_->interpolation ? 1 : 0);
             enhanced_gameplay_diagnostic_reported_ = true;
@@ -2326,7 +2326,7 @@ private:
         if (!has_overlay_base_ && !has_last_gameplay_) return;
         skyroads::SettingsView view;
         view.set_title("SETTINGS");
-        view.set_footer("ARROWS / CLICK change    ESC or F1 resume");
+        view.set_footer("Arrows or click to change   Esc Resume");
         view.set_items(make_setting_items(*settings_, extended_, display_refresh_hz_));
         skyroads::UiCanvas canvas;
         input_.clear_edges();
@@ -5160,15 +5160,16 @@ private:
         case C::Quit: return false;
         case C::Refresh:
             refresh();
-            view_.set_status("library rescanned");
+            view_.set_status("Library updated");
             return true;
         case C::Import:
             try {
                 const auto dest = library_.import(command.path);
                 refresh();
-                view_.set_status("imported " + dest.filename().string());
+                view_.set_status("Added " + dest.filename().string());
             } catch (const std::exception& error) {
-                view_.set_status(std::string("import failed: ") + error.what());
+                SDL_Log("import of %s failed: %s", command.path.c_str(), error.what());
+                view_.set_status("That file couldn't be added.");
             }
             return true;
         case C::Edit:
@@ -5180,7 +5181,8 @@ private:
                                          store_, library_, *entry);
                     if (!editor.run()) return false;
                 } catch (const std::exception& error) {
-                    view_.set_status(std::string("editor: ") + error.what());
+                    SDL_Log("editor failed to open: %s", error.what());
+                    view_.set_status("The editor couldn't open this game.");
                 }
                 platform_.set_window_title("SkyRoads Definitive");
                 platform_.set_ui_capture(true);
@@ -5193,7 +5195,7 @@ private:
         case C::Settings:
             settings_open_ = true;
             settings_view_.set_title("SETTINGS");
-            settings_view_.set_footer("ARROWS / CLICK change    ESC back");
+            settings_view_.set_footer("Arrows or click to change   Esc Back");
             settings_view_.set_items(make_setting_items(
                 settings_, platform_.extended(), platform_.display_refresh_hz()));
             return true;
@@ -5218,7 +5220,8 @@ private:
                              store_.root(), target);
             view_.set_status({});
         } catch (const std::exception& error) {
-            view_.set_status(std::string("could not start: ") + error.what());
+            SDL_Log("game failed to start: %s", error.what());
+            view_.set_status("The game couldn't be started.");
         }
         platform_.set_window_title("SkyRoads Definitive");
         for (std::size_t a = 0;
@@ -5303,7 +5306,25 @@ private:
 
     void refresh() {
         library_.scan();
+        log_library();
         refresh_completion();
+    }
+
+    // Identification details are for developers and bug reports, not for
+    // the launcher: they go to the log.
+    void log_library() const {
+        for (const auto& e : library_.entries()) {
+            SDL_Log("library: %s | %s | %s | %s | profile=%s | %s",
+                    e.id.substr(0, 12).c_str(), e.title.c_str(), e.subtitle.c_str(),
+                    e.source_label().c_str(),
+                    e.report.profile ? e.report.profile->id.c_str() : "-",
+                    skyroads::to_string(e.report.compatibility));
+            if (e.report.profile) {
+                for (const auto& l : e.report.profile->limitations) SDL_Log("  limitation: %s", l.c_str());
+            }
+            for (const auto& n : e.report.notes) SDL_Log("  note: %s", n.c_str());
+            for (const auto& m : e.report.missing) SDL_Log("  missing: %s", m.c_str());
+        }
     }
 
     void refresh_completion() {
@@ -5321,10 +5342,7 @@ private:
             if (e.report.profile) {
                 c.language = e.report.profile->language;
                 c.year = e.report.profile->year;
-                for (const auto& l : e.report.profile->limitations) c.notes.push_back(l);
             }
-            for (const auto& n : e.report.notes) c.notes.insert(c.notes.begin(), n);
-            for (const auto& m : e.report.missing) c.notes.insert(c.notes.begin(), "missing " + m);
             if (c.playable) {
                 c.completed = completion_for(e);
                 c.thumbnail = thumbnail_for(e);

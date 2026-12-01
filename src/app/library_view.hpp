@@ -32,7 +32,6 @@ struct LauncherCard {
     std::size_t completed = 0;
     bool campaign = false;
     bool playable = true;
-    std::vector<std::string> notes;  // limitations and diagnostics
     std::vector<std::uint8_t> thumbnail;  // RGBA 320x200, may be empty
     std::vector<LauncherRoad> road_list;  // 30 entries when known
     // RGBA 320x200 of the edition's own road-select background (GOMENU):
