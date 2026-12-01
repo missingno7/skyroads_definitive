@@ -91,6 +91,10 @@ public:
         if (window_ == nullptr) {
             fail_sdl("SDL_CreateWindow");
         }
+        // Fullscreen is borderless at the desktop resolution (no mode
+        // change); hidden and smoke runs always stay windowed.
+        SDL_SetWindowFullscreenMode(window_, nullptr);
+        window_locked_ = hidden || smoke;
         create_context(false);
         display_refresh_hz_ = detect_display_refresh_hz();
         if (!SDL_AddEventWatch(
@@ -194,6 +198,16 @@ public:
                 release_all_touches();
                 quitting_ = true;
                 break;
+            case SDL_EVENT_WINDOW_ENTER_FULLSCREEN:
+            case SDL_EVENT_WINDOW_LEAVE_FULLSCREEN:
+                // The system may change it too (e.g. a window manager key).
+                if (!window_locked_ &&
+                    extended_.fullscreen !=
+                        (event.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN)) {
+                    extended_.fullscreen = !extended_.fullscreen;
+                    if (extended_changed_) extended_changed_();
+                }
+                break;
             case SDL_EVENT_WINDOW_FOCUS_LOST:
                 input_.release_source(
                     ProductInputSource::Keyboard);
@@ -241,6 +255,13 @@ public:
                 break;
             case SDL_EVENT_KEY_DOWN:
             case SDL_EVENT_KEY_UP:
+                if (is_fullscreen_key(event.key)) {
+                    // Not seen by the game or the UI (Enter would confirm).
+                    if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
+                        toggle_fullscreen();
+                    }
+                    break;
+                }
                 if (event.type == SDL_EVENT_KEY_DOWN) {
                     push_ui_event(
                         {UiEvent::Kind::Key,
@@ -337,6 +358,14 @@ public:
     void apply_extended() {
         renderer_.set_crt_strength(crt_strength(extended_.crt));
         renderer_.set_wide_background(extended_.wide_background);
+        apply_fullscreen();
+    }
+    // Alt+Enter / F11: borderless fullscreen and back; remembered.
+    void toggle_fullscreen() {
+        if (window_locked_) return;
+        extended_.fullscreen = !extended_.fullscreen;
+        apply_fullscreen();
+        if (extended_changed_) extended_changed_();
     }
     void set_extended_changed(std::function<void()> callback) {
         extended_changed_ = std::move(callback);
@@ -1147,6 +1176,25 @@ private:
         }
     }
 
+    static bool is_fullscreen_key(const SDL_KeyboardEvent& key) {
+#if defined(SDL_PLATFORM_ANDROID)
+        (void)key;
+        return false;
+#else
+        if (key.scancode == SDL_SCANCODE_F11) return true;
+        return (key.scancode == SDL_SCANCODE_RETURN || key.scancode == SDL_SCANCODE_KP_ENTER) &&
+               (key.mod & SDL_KMOD_ALT) != 0;
+#endif
+    }
+
+    void apply_fullscreen() {
+#if !defined(SDL_PLATFORM_ANDROID)
+        if (window_locked_ || window_ == nullptr) return;
+        const bool now = (SDL_GetWindowFlags(window_) & SDL_WINDOW_FULLSCREEN) != 0;
+        if (now != extended_.fullscreen) SDL_SetWindowFullscreen(window_, extended_.fullscreen);
+#endif
+    }
+
     void handle_key(
         SDL_Scancode code, bool down, bool repeat) {
         const auto action = keyboard_action(code);
@@ -1509,6 +1557,7 @@ private:
     }
 
     bool smoke_ = false;
+    bool window_locked_ = false;  // hidden, smoke or fixed size: never fullscreen
     std::string capture_frame_;
 public:
     struct FileChoice {
@@ -1557,7 +1606,12 @@ private:
     int panel_y_ = 0;
 public:
     void set_capture_after(std::uint64_t presents) { capture_skip_ = presents; }
-    void set_window_size(int width, int height) { SDL_SetWindowSize(window_, width, height); }
+    // A fixed size (captures) keeps the window windowed.
+    void set_window_size(int width, int height) {
+        if (SDL_GetWindowFlags(window_) & SDL_WINDOW_FULLSCREEN) SDL_SetWindowFullscreen(window_, false);
+        window_locked_ = true;
+        SDL_SetWindowSize(window_, width, height);
+    }
 
     // Native open/save dialogs. They answer later (SDL calls back, possibly
     // from another thread); take_file_choice() hands the answers to the

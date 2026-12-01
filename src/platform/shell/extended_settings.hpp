@@ -10,6 +10,7 @@ namespace shell {
 struct ExtendedSettings {
     int crt = 0;  // 0 off, 1 light, 2 strong
     skyroads::WideBackground wide_background = skyroads::WideBackground::Mirror;
+    bool fullscreen = false;  // borderless fullscreen on the window's display
 };
 
 inline float crt_strength(int level) {
@@ -33,6 +34,10 @@ std::vector<skyroads::SettingItem> make_setting_items(
         item.value = value;
         items.push_back(std::move(item));
     };
+#if !defined(SDL_PLATFORM_ANDROID)
+    add("fullscreen", "PRESENTATION", "Window", "Alt+Enter or F11 switches at any time.",
+        {"Windowed", "Fullscreen"}, e.fullscreen ? 1 : 0);
+#endif
     add("mode", "PRESENTATION", "Display mode",
         "Original 320x200 picture, or 3D at any size.",
         {"Faithful 320x200", "Enhanced 3D"},
@@ -82,6 +87,8 @@ void apply_setting_item(const skyroads::SettingItem& item,
         s.interpolation = v != 0;
     } else if (item.key == "frame_cap") {
         s.frame_limit = skyroads::kProductFrameLimitOrder[std::size_t(v)];
+    } else if (item.key == "fullscreen") {
+        e.fullscreen = v != 0;
     } else if (item.key == "crt") {
         e.crt = v;
     } else if (item.key == "wide_background") {
@@ -104,6 +111,7 @@ ExtendedSettings load_extended_settings(const std::filesystem::path& file) {
     try {
         const skyroads::Json j = skyroads::Json::parse(text.str());
         e.crt = int(std::clamp<std::int64_t>(j["crt"].as_int(0), 0, 2));
+        e.fullscreen = j["fullscreen"].as_bool(false);
         const std::string wide = j["wide_background"].as_string("mirror");
         e.wide_background = wide == "fill" ? skyroads::WideBackground::Fill
             : wide == "stretch" ? skyroads::WideBackground::Stretch
@@ -118,6 +126,7 @@ void save_extended_settings(const std::filesystem::path& file, const ExtendedSet
     skyroads::Json j = skyroads::Json::object();
     j["format"] = "skyroads-definitive-settings/1";
     j["crt"] = e.crt;
+    j["fullscreen"] = e.fullscreen;
     static const char* const kWide[] = {"mirror", "fill", "stretch", "black"};
     j["wide_background"] = kWide[static_cast<int>(e.wide_background)];
     std::ofstream(file, std::ios::binary | std::ios::trunc) << j.dump() << '\n';

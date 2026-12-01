@@ -55,7 +55,9 @@ intro" runs the original menus. Each road shows the original SKYROADS.CFG
 finish counter plus Definitive's own attempts and best time (36.0043 Hz
 physics ticks, stored as `stats.json` per installation; Esc-aborted runs count
 as attempts). Roads played from the original menus count and keep their
-replays the same way. **S** (or F1) opens the settings page; F1 in game opens the same
+replays the same way. Alt+Enter (or F11) switches between a window and borderless
+fullscreen anywhere; the choice is remembered (Settings → Window too).
+**S** (or F1) opens the settings page; F1 in game opens the same
 settings as a panel over the live picture, in whichever mode is active.
 Presentation settings never change gameplay. New settings (CRT filter,
 frame timing) live in `settings.json` in the user data folder.
