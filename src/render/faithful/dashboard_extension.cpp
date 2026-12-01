@@ -11,26 +11,20 @@ namespace skyroads {
 namespace {
 
 using Rgb = std::array<float, 3>;
-constexpr int kBand = 16;        // outer columns read on each side
-constexpr int kProbe = 10;       // inward distance used to measure seam slopes
+constexpr int kBand = 16;          // outer columns whose colours the sides may use
 constexpr float kSeamStep = 9.0f;  // colour change (0..63 scale, summed) that marks a seam
-constexpr float kSeamEase = 10.0f; // columns over which seams level out
-constexpr int kMaxJoints = 8;
-constexpr float kPanelStep = 0.93f;   // each panel further out is a shade darker
-constexpr float kBevelLight = 1.16f;  // the lit edge of a joint
-constexpr float kBevelDark = 0.80f;   // and its shadow
-
-// Where panel joint j crosses row y, in columns outward from the edge. Joints
-// lean toward the centre at the bottom like the original's seams; spacing
-// varies a little so the panels don't read as a repeating pattern.
-float joint_at(int j, int y) {
-    const float base = 52.0f + 78.0f * float(j) + float((j * 23) % 17);
-    return base - (float(y) - 35.0f) * 0.42f;
-}
+// Inward distances at which a seam is looked for again to measure its slope
+// (the original's seams are long straight lines).
+constexpr std::array<int, 4> kProbes{{6, 12, 20, 28}};
+constexpr int kMaxJoints = 10;
+constexpr float kBevelLight = 1.10f;  // the lit edge of a joint
+constexpr float kBevelDark = 0.86f;   // and its shadow
 
 float distance(const Rgb& a, const Rgb& b) {
     return std::fabs(a[0] - b[0]) + std::fabs(a[1] - b[1]) + std::fabs(a[2] - b[2]);
 }
+
+float luminance(const Rgb& c) { return 0.3f * c[0] + 0.59f * c[1] + 0.11f * c[2]; }
 
 // One side of the dashboard, read with x measured inward from its outer edge.
 class Side {
@@ -73,100 +67,174 @@ private:
     bool left_;
 };
 
-// A run of rows at the edge with one surface (or the sky), and the seam
-// below it continued outward along its slope.
+// A plane met at the edge (or the open sky above the rim), with the seam
+// below it continued outward as a straight line.
 struct Facet {
     int top = 0;            // first row at the edge
+    int bottom = 0;         // last row at the edge
     bool sky = false;
-    Rgb colour{0, 0, 0};
-    Rgb trend{0, 0, 0};     // change per column going outward (damped)
-    float seam_row = 0;     // the seam under this facet, at the edge
+    Rgb colour{0, 0, 0};    // at the edge, at the plane's middle row
+    Rgb vertical{0, 0, 0};  // change per row (the plane's gradient)
+    Rgb trend{0, 0, 0};     // change per column going outward
+    float seam_row = 0;     // the seam under this plane, at the edge
     float seam_slope = 0;   // rows per column going outward
+    float mid() const { return 0.5f * float(top + bottom); }
 };
 
-// Reads the facets met at one edge.
-std::vector<Facet> read_edge(const Side& side) {
-    // Edge profile: averaged colours of the outer two columns.
-    struct Row {
-        bool sky;
-        Rgb c;
-    };
-    auto profile = [&](int inward) {
-        std::vector<Row> rows(kDashboardRows);
-        for (int y = 0; y < kDashboardRows; ++y) {
-            Rgb c{0, 0, 0};
-            rows[std::size_t(y)].sky = !side.colour(inward, y, c);
-            rows[std::size_t(y)].c = c;
-        }
-        return rows;
-    };
-    const auto edge = profile(0);
-    auto differs = [](const Row& a, const Row& b) {
-        return a.sky != b.sky || (!a.sky && distance(a.c, b.c) > kSeamStep);
-    };
-    // Seams at the edge: rows where the surface changes.
+struct EdgeReading {
+    std::vector<Facet> facets;
+    float diagonal = -1.2f;  // the slope of the edge's diagonal seams (rows per column outward)
+    float contrast = 0.9f;   // darker / lighter plane across its strongest seam
+};
+
+struct Row {
+    bool sky = false;
+    Rgb c{0, 0, 0};
+};
+
+std::vector<Row> profile(const Side& side, int inward) {
+    std::vector<Row> rows(kDashboardRows);
+    for (int y = 0; y < kDashboardRows; ++y) {
+        Rgb c{0, 0, 0};
+        rows[std::size_t(y)].sky = !side.colour(inward, y, c);
+        rows[std::size_t(y)].c = c;
+    }
+    return rows;
+}
+
+bool differs(const Row& a, const Row& b) {
+    return a.sky != b.sky || (!a.sky && distance(a.c, b.c) > kSeamStep);
+}
+
+// Reads the planes met at one edge, their gradients and the seams between
+// them with their slopes.
+EdgeReading read_edge(const Side& side) {
+    EdgeReading reading;
+    const auto edge = profile(side, 0);
     std::vector<int> seams;
     for (int y = 1; y < kDashboardRows; ++y) {
         if (differs(edge[std::size_t(y - 1)], edge[std::size_t(y)])) seams.push_back(y);
     }
-    // Facets between seams.
-    std::vector<Facet> facets;
+    std::vector<Facet>& facets = reading.facets;
     int start = 0;
     for (std::size_t k = 0; k <= seams.size(); ++k) {
         const int end = k < seams.size() ? seams[k] : kDashboardRows;
         Facet f;
         f.top = start;
+        f.bottom = end - 1;
         f.sky = edge[std::size_t(start)].sky;
         if (!f.sky) {
-            Rgb sum{0, 0, 0}, inner{0, 0, 0};
-            int n = 0, m = 0;
+            // Least-squares gradient over the plane's rows at the edge, and
+            // its trend a few columns in.
+            float sy = 0, syy = 0, n = 0;
+            Rgb sc{0, 0, 0}, syc{0, 0, 0}, inner{0, 0, 0};
+            int m = 0;
             for (int y = start; y < end; ++y) {
                 Rgb c;
-                if (side.colour(0, y, c)) {
-                    for (int i = 0; i < 3; ++i) sum[std::size_t(i)] += c[std::size_t(i)];
-                    ++n;
+                if (!side.colour(0, y, c)) continue;
+                const float t = float(y);
+                sy += t;
+                syy += t * t;
+                n += 1;
+                for (std::size_t i = 0; i < 3; ++i) {
+                    sc[i] += c[i];
+                    syc[i] += t * c[i];
                 }
-                if (side.colour(kProbe, y, c)) {
-                    for (int i = 0; i < 3; ++i) inner[std::size_t(i)] += c[std::size_t(i)];
+                if (side.colour(8, y, c)) {
+                    for (std::size_t i = 0; i < 3; ++i) inner[i] += c[i];
                     ++m;
                 }
             }
-            for (int i = 0; i < 3; ++i) {
-                f.colour[std::size_t(i)] = sum[std::size_t(i)] / float(std::max(1, n));
-                const float in = m ? inner[std::size_t(i)] / float(m) : f.colour[std::size_t(i)];
-                // Shading keeps its direction a little way outward.
-                f.trend[std::size_t(i)] = std::clamp((f.colour[std::size_t(i)] - in) / float(kProbe), -0.25f, 0.25f);
+            const float mean_y = n > 0 ? sy / n : f.mid();
+            const float var = n > 0 ? syy / n - mean_y * mean_y : 0.0f;
+            for (std::size_t i = 0; i < 3; ++i) {
+                const float mean_c = n > 0 ? sc[i] / n : 0.0f;
+                const float slope = var > 0.5f ? (syc[i] / n - mean_y * mean_c) / var : 0.0f;
+                f.vertical[i] = std::clamp(slope, -0.6f, 0.6f);
+                f.colour[i] = mean_c + f.vertical[i] * (f.mid() - mean_y);
+                const float in = m ? inner[i] / float(m) : mean_c;
+                f.trend[i] = std::clamp((mean_c - in) / 8.0f, -0.15f, 0.15f);
             }
         }
         f.seam_row = float(end);
         facets.push_back(f);
         start = end;
     }
-    // Seam slopes: find each seam again kProbe columns inward.
+
+    // Slopes: each seam found again at several inward distances, fitted
+    // as a straight line.
+    std::vector<std::vector<Row>> inner;
+    for (const int p : kProbes) inner.push_back(profile(side, p));
+    std::vector<float> diagonals;
+    float best_step = 0;
     for (std::size_t k = 0; k + 1 < facets.size(); ++k) {
-        const int row = int(facets[k].seam_row);
-        const auto inner = profile(kProbe);
-        int best = -1, best_dist = 99;
-        for (int y = std::max(1, row - 12); y <= std::min(kDashboardRows - 1, row + 12); ++y) {
-            if (!differs(inner[std::size_t(y - 1)], inner[std::size_t(y)])) continue;
-            // The same seam separates similar surfaces on both sides.
-            const bool same_upper = inner[std::size_t(y - 1)].sky == facets[k].sky &&
-                                    (facets[k].sky || distance(inner[std::size_t(y - 1)].c, facets[k].colour) < 2 * kSeamStep);
-            if (!same_upper) continue;
-            if (std::abs(y - row) < best_dist) {
-                best_dist = std::abs(y - row);
-                best = y;
+        float row = facets[k].seam_row;
+        std::vector<std::pair<float, float>> points{{0.0f, row}};
+        for (std::size_t p = 0; p < kProbes.size(); ++p) {
+            // Follow the seam from where it was last seen.
+            const float expect = points.size() >= 2
+                ? points.back().second + (points.back().second - points[points.size() - 2].second) /
+                      std::max(1.0f, points.back().first - points[points.size() - 2].first) *
+                      (float(kProbes[p]) - points.back().first)
+                : row;
+            int best = -1, best_dist = 99;
+            for (int y = std::max(1, int(expect) - 10); y <= std::min(kDashboardRows - 1, int(expect) + 10); ++y) {
+                const auto& col = inner[p];
+                if (!differs(col[std::size_t(y - 1)], col[std::size_t(y)])) continue;
+                const bool same_upper = col[std::size_t(y - 1)].sky == facets[k].sky &&
+                                        (facets[k].sky || distance(col[std::size_t(y - 1)].c, facets[k].colour) <
+                                                              2.5f * kSeamStep);
+                if (!same_upper) continue;
+                const int dist = std::abs(y - int(std::lround(expect)));
+                if (dist < best_dist) {
+                    best_dist = dist;
+                    best = y;
+                }
+            }
+            if (best < 0) break;
+            points.push_back({float(kProbes[p]), float(best)});
+        }
+        float slope = 0.0f;
+        if (points.size() >= 2) {
+            float mx = 0, my = 0;
+            for (const auto& pt : points) {
+                mx += pt.first;
+                my += pt.second;
+            }
+            mx /= float(points.size());
+            my /= float(points.size());
+            float sxx = 0, sxy = 0;
+            for (const auto& pt : points) {
+                sxx += (pt.first - mx) * (pt.first - mx);
+                sxy += (pt.first - mx) * (pt.second - my);
+            }
+            // Inward slope; outward the line keeps going the other way.
+            slope = sxx > 0 ? -(sxy / sxx) : 0.0f;
+        }
+        facets[k].seam_slope = std::clamp(slope, -2.5f, 2.5f);
+        const Facet& upper = facets[k];
+        const Facet& lower = facets[k + 1];
+        if (!upper.sky && !lower.sky) {
+            if (std::fabs(slope) >= 0.4f) diagonals.push_back(slope);
+            // The strongest seam between two planes sets the light/dark
+            // contrast the extension's panels alternate with.
+            const float a = luminance(upper.colour), b = luminance(lower.colour);
+            const float step = std::fabs(a - b);
+            if (step > best_step && std::max(a, b) > 0.0f) {
+                best_step = step;
+                reading.contrast = std::clamp(std::min(a, b) / std::max(a, b), 0.78f, 0.95f);
             }
         }
-        // Inward the seam is at `best`; outward it keeps going the other way.
-        const float slope = best < 0 ? 0.0f : float(row - best) / float(kProbe);
-        facets[k].seam_slope = std::clamp(slope, -1.5f, 1.5f);
     }
-    return facets;
+    if (!diagonals.empty()) {
+        std::sort(diagonals.begin(), diagonals.end());
+        reading.diagonal = diagonals[diagonals.size() / 2];
+    }
+    return reading;
 }
 
-// Picks how to draw a colour: a solid colour or a 50% checkerboard of two,
-// from the colours the dashboard's surfaces use.
+// Picks how to draw a colour: a solid colour or a 50% checkerboard of two
+// neighbouring shades, from the colours the dashboard's outer surfaces use.
 struct Shade {
     std::uint8_t a = 0, b = 0;  // equal: solid
 };
@@ -204,6 +272,15 @@ private:
     std::vector<std::pair<std::uint8_t, Rgb>> list_;
 };
 
+// Where panel joint j crosses row y, in columns outward from the edge. The
+// joints are seams of the original's own diagonal slope; spacing varies a
+// little so the panels don't read as a stamped pattern.
+float joint_at(int j, int y, float slope) {
+    const float run = std::fabs(slope) < 0.3f ? 0.0f : 1.0f / slope;  // columns per row
+    const float base = 44.0f + 72.0f * float(j) + float((j * 23) % 19);
+    return base + (float(y) - 35.0f) * run;
+}
+
 } // namespace
 
 WideDashboard extend_dashboard(const IndexedPicture& dashboard, const std::vector<PicturePaletteColor>& palette,
@@ -223,7 +300,8 @@ WideDashboard extend_dashboard(const IndexedPicture& dashboard, const std::vecto
     }
     for (const bool left : {true, false}) {
         const Side side(dashboard, palette, left);
-        const std::vector<Facet> facets = read_edge(side);
+        const EdgeReading reading = read_edge(side);
+        const std::vector<Facet>& facets = reading.facets;
         // The colours the outer surfaces are drawn with.
         std::set<std::uint8_t> colours;
         for (int x = 0; x < kBand; ++x) {
@@ -235,47 +313,69 @@ WideDashboard extend_dashboard(const IndexedPicture& dashboard, const std::vecto
         for (int d = 1; d <= out.extension; ++d) {
             // Global column, for the checkerboard phase.
             const int x = left ? out.extension - d : out.extension + kDashboardWidth - 1 + d;
-            // Where each seam is at this distance; a point lies in the facet
-            // whose seams enclose it (seams that cross keep their order).
-            // Seams keep their slope at the edge and ease to horizontal
-            // outward, as the cockpit wall curves round toward the player;
-            // every facet met at the edge carries on as a panel.
+            // The seams carry on as straight lines and fold at each panel
+            // joint (the wall turns there, so a seam bends back): a point
+            // lies in the plane whose seams enclose it.
+            float run = 0.0f;
+            {
+                float last = 0.0f;
+                float direction = 1.0f;
+                for (int j = 0; j < kMaxJoints; ++j) {
+                    const float joint = joint_at(j, 35, reading.diagonal);
+                    if (float(d) <= joint) break;
+                    run += direction * (joint - last);
+                    last = joint;
+                    direction = -direction;
+                }
+                run += direction * (float(d) - last);
+            }
+            // The rim against the open sky doesn't fold: it eases to a clean
+            // line like the original's top edge.
+            const float rim_run = 10.0f * (1.0f - std::exp(-float(d) / 10.0f));
             std::vector<float> rows;
             rows.reserve(facets.size());
-            const float run = kSeamEase * (1.0f - std::exp(-float(d) / kSeamEase));
-            for (const Facet& f : facets) rows.push_back(f.seam_row + f.seam_slope * run);
+            for (std::size_t k = 0; k < facets.size(); ++k) {
+                const bool rim = facets[k].sky || (k + 1 < facets.size() && facets[k + 1].sky);
+                rows.push_back(facets[k].seam_row + facets[k].seam_slope * (rim ? rim_run : run));
+            }
             for (int y = 0; y < kDashboardRows; ++y) {
                 std::size_t k = 0;
                 while (k + 1 < facets.size() && float(y) >= rows[k]) ++k;
-                const Facet& f = facets[k];
-                std::uint8_t value = 0;
-                if (!f.sky || y >= 9) {
-                    const Facet* surface = &f;
-                    // Below the open top rows the cockpit is solid: a sky
-                    // facet there takes the nearest surface below it.
-                    for (std::size_t j = k; surface->sky && j < facets.size(); ++j) surface = &facets[j];
-                    const float fade = 12.0f * (1.0f - std::exp(-float(d) / 12.0f));
-                    Rgb c = surface->colour;
-                    for (int i = 0; i < 3; ++i) {
-                        c[std::size_t(i)] = std::clamp(c[std::size_t(i)] + surface->trend[std::size_t(i)] * fade, 0.0f, 63.0f);
-                    }
-                    // Panel joints: the wall is built of angled panels like
-                    // the original's, each one shade darker as it turns away
-                    // from the light, with a one-pixel bevel at each joint.
-                    float gain = 1.0f;
-                    for (int j = 0; j < kMaxJoints; ++j) {
-                        const float joint = joint_at(j, y);
-                        if (float(d) < joint) break;
-                        const float into = float(d) - joint;
-                        if (into < 1.0f) gain *= kBevelLight;
-                        else if (into < 2.0f) gain *= kBevelDark;
-                        else gain *= kPanelStep;
-                    }
-                    for (auto& v : c) v = std::clamp(v * gain, 0.0f, 63.0f);
-                    const Shade s = shader.shade(c);
-                    value = ((x + y) & 1) ? s.b : s.a;
+                const Facet* surface = &facets[k];
+                // Below the open top rows the cockpit is solid: the sky there
+                // takes the nearest plane below it.
+                if (surface->sky && y < 9) continue;  // stays open (index 0)
+                for (std::size_t j = k; surface->sky && j < facets.size(); ++j) surface = &facets[j];
+                if (surface->sky) {
+                    for (std::size_t j = k; surface->sky && j > 0; --j) surface = &facets[j - 1];
                 }
-                out.pixels[std::size_t(y) * std::size_t(width) + std::size_t(x)] = value;
+                if (surface->sky) continue;
+                // The plane's own gradient, kept within the range it shows at
+                // the edge, and its outward trend, levelling off.
+                const float t = std::clamp(float(y), float(surface->top) - 6.0f, float(surface->bottom) + 6.0f) -
+                                surface->mid();
+                const float fade = 10.0f * (1.0f - std::exp(-float(d) / 10.0f));
+                Rgb c{0, 0, 0};
+                for (std::size_t i = 0; i < 3; ++i) {
+                    c[i] = surface->colour[i] + surface->vertical[i] * t + surface->trend[i] * fade;
+                }
+                // Panels: beyond each joint the wall turns, alternating light
+                // and dark with the original's own contrast, with a one-pixel
+                // bevel along the joint.
+                float gain = 1.0f;
+                int panels = 0;
+                for (int j = 0; j < kMaxJoints; ++j) {
+                    const float joint = joint_at(j, y, reading.diagonal);
+                    if (float(d) < joint) break;
+                    const float into = float(d) - joint;
+                    ++panels;
+                    if (into < 1.0f) gain = kBevelLight;
+                    else if (into < 2.0f) gain = kBevelDark;
+                    else gain = (panels % 2) ? reading.contrast : 1.0f;
+                }
+                for (auto& v : c) v = std::clamp(v * gain * std::pow(0.985f, float(panels)), 0.0f, 63.0f);
+                const Shade s = shader.shade(c);
+                out.pixels[std::size_t(y) * std::size_t(width) + std::size_t(x)] = ((x + y) & 1) ? s.b : s.a;
             }
         }
     }

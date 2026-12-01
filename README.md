@@ -62,10 +62,13 @@ frame timing) live in `settings.json` in the user data folder.
 On widescreen and ultrawide displays the enhanced view widens the cockpit:
 the original dashboard stays in the middle pixel for pixel (with its live
 gauges), and the sides are generated at run time from the installed game's own
-dashboard. They continue the facets met at its outer edges, the seams between
-them and their shading, add angled panel joints with one-pixel bevels further
-out, and use the dashboard's own colours in its 50% checkerboard dither. No
-instruments or decoration are added and no artwork is stored
+dashboard. They continue the planes met at its outer edges with their own
+vertical gradients, extend its seams as straight lines with their measured
+slopes, and further out fold the wall into panels along joints of the
+original's own diagonal slope, alternating light and dark with its own
+contrast, with one-pixel bevels; seams bend at each fold and the rim stays a
+clean line. Only the dashboard's own colours are used, in its 50% checkerboard
+dither. No instruments or decoration are added and no artwork is stored
 (`src/render/faithful/dashboard_extension.hpp`). `--window-size WxH` opens the
 window at a given size, for example `--window-size 3840x1080`.
 
