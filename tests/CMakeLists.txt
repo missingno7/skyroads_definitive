@@ -363,6 +363,15 @@ if(TARGET skyroads-verify)
         ARGS ghost-check --game "{GAME}" --seeds 2 --frames 600
         REQUIRED_FILES ROADS.LZS
         EXPECT_PREFIX "PASS verify-ghost ")
+    # Native RoadRun state machine vs the session through run_product_level:
+    # identical frames, control reads, SFX, exit and final state on every
+    # road (patterns + random scripts), both cadences, forged30 timer
+    # phases, and DEMO.REC to the road end.
+    skyroads_test(verification_roadrun_test LABEL assets
+        EXECUTABLE skyroads-verify
+        ARGS roadrun-check --game "{GAME}" --seeds 2 --frames 700
+        REQUIRED_FILES ROADS.LZS
+        EXPECT_PREFIX "PASS verify-roadrun ")
     # DEMO.REC to completion through DemoController, both cadences.
     skyroads_test(verification_demo_playback_test LABEL assets
         EXECUTABLE skyroads-verify

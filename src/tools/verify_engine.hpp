@@ -1193,6 +1193,14 @@ private:
             out_.read_masks.push_back(mask);
             return a;
         }
+        InputActions read_actions(std::uint64_t ordinal, const GameplayState& live) override {
+            if (c_.demo && c_.demo_indexing == DemoIndexing::Live) {
+                const InputActions a = c_.demo_controller->sample(live.position.x);
+                out_.read_masks.push_back(mask_from_actions(a));
+                return a;
+            }
+            return read_actions(ordinal);
+        }
     private:
         const RunConfig& c_;
         VideoTap& tap_;

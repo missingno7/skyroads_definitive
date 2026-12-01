@@ -2,6 +2,7 @@
 // See docs/accuracy/README.md for formats and src/tools/verify_engine.hpp
 // for the drivers.
 #include "ghost.hpp"
+#include "road_run.hpp"
 #include "verify_engine.hpp"
 
 #include <chrono>
@@ -295,6 +296,162 @@ bool same_persistent(const GameplayPersistent& a, const GameplayPersistent& b) {
            a.jump_start_height == b.jump_start_height && a.on_ground == b.on_ground &&
            a.slippery == b.slippery && a.sticky == b.sticky && a.sink_distance == b.sink_distance &&
            a.previous_target_height == b.previous_target_height;
+}
+
+// RoadRun (native, caller-driven) against run_product_level (the session
+// with ProductHost): identical displayed frames, control reads, SFX, exit
+// and final session state.
+class ScriptControls final : public RoadRunControls {
+public:
+    ScriptControls(const RunConfig& c, std::vector<uint8_t>& masks) : c_(c), masks_(masks) {}
+    const RoadRun* run = nullptr;
+    InputActions read(const GameplayState& live) override {
+        InputActions a;
+        if (c_.demo) {
+            a = c_.demo_controller->sample(live.position.x);
+        } else {
+            const uint64_t index = c_.script && c_.script->unit == ScriptUnit::Tick
+                ? run->ticks_before_frame() : ordinal_;
+            const uint8_t mask = c_.script ? c_.script->at(index) : 0;
+            a = actions_from_mask(mask);
+            ++ordinal_;
+            masks_.push_back(mask);  // the raw script mask, as the product records it
+            return a;
+        }
+        ++ordinal_;
+        masks_.push_back(mask_from_actions(a));
+        return a;
+    }
+
+private:
+    const RunConfig& c_;
+    std::vector<uint8_t>& masks_;
+    uint64_t ordinal_ = 0;
+};
+
+struct RoadRunOutcome {
+    std::vector<uint64_t> frame_hashes;
+    std::vector<uint8_t> masks;
+    uint64_t sfx_digest = 0;
+    uint64_t sfx = 0;
+    uint64_t session_hash = 0;
+    std::string exit;
+    uint64_t frames = 0;
+};
+
+RoadRunOutcome run_roadrun(const Engine& engine, const RunConfig& c) {
+    RoadRunOutcome o;
+    const std::size_t archive = c.attract ? 0u : road_archive_index_for_playable(c.playable_level);
+    RoadRunConfig rc;
+    rc.adjust_jumps = c.adjust_jumps;
+    rc.device = c.demo ? GameplayControlDevice::Demo : GameplayControlDevice::Keyboard;
+    rc.cadence = c.cadence;
+    rc.timer_phase = c.timer_phase;
+    rc.initial_intervals = c.initial_intervals;
+    RoadRun run(engine.resources().roads().decode(archive), rc);
+    ScriptControls controls(c, o.masks);
+    controls.run = &run;
+    TraceAudio audio;
+    RoadRunFrame f;
+    while (run.frame(controls, run.displayed_frames() >= c.max_frames, f)) {
+        if (f.displayed) o.frame_hashes.push_back(gameplay_state_hash(f.state));
+        audio.advance_by(f.clock_ticks);
+        for (const auto& e : f.sfx) audio.emit_sfx(e);
+    }
+    o.sfx_digest = audio.digest();
+    o.sfx = audio.events;
+    o.session_hash = session_state_hash(run.session());
+    o.exit = exit_name(run.result().exit);
+    o.frames = run.displayed_frames();
+    return o;
+}
+
+int cmd_roadrun_check(const Args& a) {
+    Common g = open_game(a);
+    const uint64_t seeds = a.number("--seeds", 2);
+    const uint64_t frames = a.number("--frames", 700);
+    uint64_t runs = 0, compared_frames = 0;
+    int failures = 0;
+    std::map<std::string, uint64_t> exits;
+    auto compare = [&](const RunConfig& c, const std::string& label) {
+        const RunSummary product = g.engine->product(c);
+        const RoadRunOutcome native = run_roadrun(*g.engine, c);
+        std::string why;
+        if (product.frame_hashes != native.frame_hashes) why = "displayed frames";
+        else if (product.read_masks != native.masks) why = "control reads";
+        else if (product.sfx_digest != native.sfx_digest) why = "sfx";
+        else if (product.final_session_hash != native.session_hash) why = "final session";
+        else if (product.exit != native.exit) why = "exit";
+        if (!why.empty()) {
+            ++failures;
+            std::size_t at = 0;
+            while (at < product.frame_hashes.size() && at < native.frame_hashes.size() &&
+                   product.frame_hashes[at] == native.frame_hashes[at]) ++at;
+            std::size_t m = 0;
+            while (m < product.read_masks.size() && m < native.masks.size() &&
+                   product.read_masks[m] == native.masks[m]) ++m;
+            std::cout << "  masks: product=" << product.read_masks.size() << " native=" << native.masks.size()
+                      << " first-diff=" << m;
+            if (m < product.read_masks.size() && m < native.masks.size())
+                std::cout << " product_mask=" << int(product.read_masks[m])
+                          << " native_mask=" << int(native.masks[m]) << " unit="
+                          << (c.script && c.script->unit == ScriptUnit::Tick ? "tick" : "frame");
+            std::cout << '\n';
+            std::cout << "FAIL roadrun differs (" << why << ") " << label << " cadence="
+                      << to_string(c.cadence) << " phase=" << c.timer_phase
+                      << " first-frame-diff=" << at << " product_frames=" << product.frame_hashes.size()
+                      << " native_frames=" << native.frame_hashes.size() << " product_exit=" << product.exit
+                      << " native_exit=" << native.exit << '\n';
+        }
+        ++runs;
+        ++exits[native.exit];
+        compared_frames += native.frame_hashes.size();
+    };
+    for (ProductFrameCadence cadence : cadences_from(a, "all")) {
+        const std::vector<int> phases = cadence == ProductFrameCadence::Forged30
+            ? std::vector<int>{0, 3, 7} : std::vector<int>{0};
+        for (int phase : phases) {
+            for (std::size_t road = 0; road < kPlayableLevelCount; ++road) {
+                if (!g.engine->road_present(road_archive_index_for_playable(road))) continue;
+                std::vector<InputScript> scripts;
+                for (const char* p : {"cruise", "slalom", "jump"}) scripts.push_back(InputScript::pattern(p, frames * 2 + 16));
+                for (uint64_t seed = 1; seed <= seeds; ++seed) {
+                    scripts.push_back(InputScript::random(seed * 104729 + road, frames * 2 + 16));
+                }
+                for (const InputScript& script : scripts) {
+                    RunConfig c;
+                    c.playable_level = road;
+                    c.cadence = cadence;
+                    c.timer_phase = phase;
+                    c.initial_intervals = cadence == ProductFrameCadence::Forged30 ? 2 : 1;
+                    c.max_frames = frames;
+                    c.script = &script;
+                    c.video = VideoKind::Null;
+                    compare(c, "road=" + std::to_string(road + 1) + " script=" + script.name);
+                }
+            }
+            if (g.engine->demo() != nullptr) {
+                RunConfig c;
+                c.attract = true;
+                c.demo = true;
+                c.demo_controller = g.engine->demo();
+                c.demo_indexing = DemoIndexing::Live;
+                c.cadence = cadence;
+                c.timer_phase = phase;
+                c.initial_intervals = cadence == ProductFrameCadence::Forged30 ? 2 : 1;
+                c.max_frames = 4000;
+                c.video = VideoKind::Null;
+                compare(c, "DEMO.REC");
+            }
+        }
+    }
+    if (failures == 0) {
+        std::cout << "PASS verify-roadrun runs=" << runs << " frames=" << compared_frames;
+        for (const auto& [exit, n] : exits) std::cout << ' ' << exit << '=' << n;
+        std::cout << '\n';
+        return 0;
+    }
+    return 1;
 }
 
 int cmd_ghost_check(const Args& a) {
@@ -739,6 +896,7 @@ int main(int argc, char** argv) {
         if (command == "cross-check") return cmd_cross_check(args);
         if (command == "fuzz") return cmd_fuzz(args);
         if (command == "ghost-check") return cmd_ghost_check(args);
+        if (command == "roadrun-check") return cmd_roadrun_check(args);
         if (command == "golden") return cmd_golden(args);
         if (command == "demo") return cmd_demo(args);
         if (command == "oracle") return cmd_oracle(args);
