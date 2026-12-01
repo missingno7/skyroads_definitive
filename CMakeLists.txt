@@ -71,6 +71,7 @@ set(SKYROADS_ENGINE_EXTRA_SOURCES
     src/game/replay.cpp
     src/game/replay_playback.cpp
     src/render/faithful/world_picture.cpp
+    src/render/faithful/dashboard_extension.cpp
     src/game/run_library.cpp
     src/game/road_run.cpp
 )

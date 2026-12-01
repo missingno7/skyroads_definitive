@@ -30,20 +30,24 @@ uniform highp sampler2D u_palette;
 uniform int u_use_mask;
 uniform int u_mirror_horizontal;
 uniform float u_horizontal_scale;
+uniform float u_source_width;
 uniform float u_source_offset_x;
 uniform float u_source_offset_y;
 uniform float u_crt;
 in vec2 v_uv;
 layout(location = 0) out vec4 out_color;
 void main() {
+    // u_horizontal_scale is relative to the original 320 columns; a wider
+    // source (the widescreen cockpit) keeps them in its centre.
     float source_x =
-        0.5 + (v_uv.x - 0.5) * u_horizontal_scale;
+        0.5 + (v_uv.x - 0.5) * u_horizontal_scale * (320.0 / u_source_width);
     if (u_mirror_horizontal != 0) {
         source_x =
             1.0 - abs(mod(source_x, 2.0) - 1.0);
     }
+    int last_column = int(u_source_width) - 1;
     ivec2 p = ivec2(
-        clamp(int(floor(source_x * 320.0 - u_source_offset_x)), 0, 319),
+        clamp(int(floor(source_x * u_source_width - u_source_offset_x)), 0, last_column),
         clamp(199 - int(floor(v_uv.y * 200.0)) -
               int(round(u_source_offset_y)), 0, 199));
     if (u_use_mask != 0 &&
@@ -671,6 +675,9 @@ void Gles3Renderer::draw_indexed_layer(
             faithful_program_, "u_horizontal_scale"),
         horizontal_scale);
     api.uniform_1f(
+        api.uniform_location(faithful_program_, "u_source_width"),
+        static_cast<float>(kFaithfulWidth));
+    api.uniform_1f(
         api.uniform_location(
             faithful_program_, "u_source_offset_x"),
         source_offset_x);
@@ -685,6 +692,47 @@ void Gles3Renderer::draw_indexed_layer(
     api.uniform_1f(
         api.uniform_location(faithful_program_, "u_crt"),
         mask == nullptr ? crt_strength_ : 0.0f);
+    api.draw_arrays(gles3::kTriangles, 0, 3);
+}
+
+void Gles3Renderer::draw_wide_cockpit(
+    Gles3Api& api,
+    const WideCockpit& cockpit,
+    const ProductViewportRect& viewport_rect,
+    float horizontal_scale) {
+    if (cockpit.width <= 0 ||
+        cockpit.indices.size() != static_cast<std::size_t>(cockpit.width) * kFaithfulHeight ||
+        cockpit.mask.size() != cockpit.indices.size()) {
+        throw std::invalid_argument("wide cockpit layer geometry differs");
+    }
+    api.pixel_store_i(gles3::kUnpackAlignment, 1);
+    api.active_texture(gles3::kTexture0);
+    api.bind_texture(gles3::kTexture2d, index_texture_);
+    api.texture_image_2d(
+        gles3::kTexture2d, gles3::kR8ui, cockpit.width,
+        static_cast<int>(kFaithfulHeight), gles3::kRedInteger,
+        gles3::kUnsignedByte, cockpit.indices.data());
+    api.active_texture(gles3::kTexture0 + 2u);
+    api.bind_texture(gles3::kTexture2d, mask_texture_);
+    api.texture_image_2d(
+        gles3::kTexture2d, gles3::kR8ui, cockpit.width,
+        static_cast<int>(kFaithfulHeight), gles3::kRedInteger,
+        gles3::kUnsignedByte, cockpit.mask.data());
+    api.viewport(viewport_rect.x, viewport_rect.y, viewport_rect.width, viewport_rect.height);
+    api.disable(gles3::kDepthTest);
+    api.use_program(faithful_program_);
+    api.bind_vertex_array(scene_vao_);
+    api.uniform_1i(api.uniform_location(faithful_program_, "u_indices"), 0);
+    api.uniform_1i(api.uniform_location(faithful_program_, "u_palette"), 1);
+    api.uniform_1i(api.uniform_location(faithful_program_, "u_mask"), 2);
+    api.uniform_1i(api.uniform_location(faithful_program_, "u_use_mask"), 1);
+    api.uniform_1i(api.uniform_location(faithful_program_, "u_mirror_horizontal"), 0);
+    api.uniform_1f(api.uniform_location(faithful_program_, "u_horizontal_scale"), horizontal_scale);
+    api.uniform_1f(api.uniform_location(faithful_program_, "u_source_width"), static_cast<float>(cockpit.width));
+    api.uniform_1f(api.uniform_location(faithful_program_, "u_source_offset_x"), 0.0f);
+    api.uniform_1f(api.uniform_location(faithful_program_, "u_source_offset_y"), 0.0f);
+    api.uniform_1f(api.uniform_location(faithful_program_, "u_clip_depth"), 0.0f);
+    api.uniform_1f(api.uniform_location(faithful_program_, "u_crt"), 0.0f);
     api.draw_arrays(gles3::kTriangles, 0, 3);
 }
 
@@ -889,10 +937,19 @@ void Gles3Renderer::draw_enhanced(
             packet.viewport.central_logical,
             ship_x, ship_y, clip_depth(0.0f));
     }
-    draw_indexed_layer(
-        api, layers.foreground, &layers.cockpit_mask,
-        viewport_rect, background_scale,
-        packet.viewport.uses_extended_sides);
+    if (layers.wide_cockpit && packet.viewport.uses_extended_sides) {
+        // Widescreen: the extended cockpit across the whole width, then
+        // the live original centre (gauges, counters) over it.
+        draw_wide_cockpit(api, *layers.wide_cockpit, viewport_rect, background_scale);
+        draw_indexed_layer(
+            api, layers.foreground, &layers.cockpit_mask,
+            packet.viewport.central_logical, 1.0f, false);
+    } else {
+        draw_indexed_layer(
+            api, layers.foreground, &layers.cockpit_mask,
+            viewport_rect, background_scale,
+            packet.viewport.uses_extended_sides);
+    }
     if (layers.overlay_visible) {
         draw_indexed_layer(
             api, layers.foreground, &layers.overlay_mask,

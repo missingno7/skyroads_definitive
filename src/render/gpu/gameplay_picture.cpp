@@ -5,6 +5,8 @@
 
 #include "app_product.hpp"
 #include "car_inside_tunnel.hpp"
+#include "dashboard_extension.hpp"
+#include "hash.hpp"
 #include "tunnel_profile.hpp"
 
 namespace skyroads {
@@ -32,6 +34,32 @@ void set_native_billboard_positions(FaithfulFrameResult& result, int screen_x, s
         static_cast<float>(kFaithfulCarHeight - kFaithfulShadowZDifference + shadow_height);
 }
 
+// Columns generated on each side of the widescreen cockpit: enough for a
+// 32:9 display (and a little more; wider views repeat the outer column).
+constexpr int kCockpitExtension = 400;
+
+std::shared_ptr<const WideCockpit> make_wide_cockpit(const GameplayVisualAssets& visuals) {
+    const PictureArchive& dash = visuals.dashboard();
+    const WideDashboard wide = extend_dashboard(dash.pictures.front(), dash.palette, kCockpitExtension);
+    auto cockpit = std::make_shared<WideCockpit>();
+    cockpit->width = wide.width();
+    cockpit->indices.assign(std::size_t(cockpit->width) * kFaithfulHeight, 0);
+    cockpit->mask.assign(cockpit->indices.size(), 0);
+    const int first_row = int(kFaithfulHeight) - kDashboardRows;  // 129
+    for (int y = 0; y < kDashboardRows; ++y) {
+        for (int x = 0; x < cockpit->width; ++x) {
+            const std::uint8_t local = wide.at(x, y);
+            const std::size_t at = std::size_t(first_row + y) * std::size_t(cockpit->width) + std::size_t(x);
+            // As the original: the top rows are open where the picture has
+            // index zero; from row 138 down the cockpit is solid.
+            const bool solid = first_row + y >= int(kFaithfulDashboardY);
+            if (local != 0) cockpit->indices[at] = std::uint8_t(local + kDashboardPaletteBase);
+            cockpit->mask[at] = (local != 0 || solid) ? 1 : 0;
+        }
+    }
+    return cockpit;
+}
+
 } // namespace
 
 void GameplayPicture::begin_level(std::size_t playable_level, std::size_t world,
@@ -49,6 +77,17 @@ void GameplayPicture::begin_level(std::size_t playable_level, std::size_t world,
     mesh_ = build_product_scene_mesh(geometry_);
     scene_builder_ = std::make_unique<GameplaySceneBuilder>(geometry_, palette, config_);
     layers_.reset();
+    // The widescreen cockpit depends only on the dashboard: built once per game.
+    const PictureArchive& dash = visuals.dashboard();
+    std::uint32_t key = crc32(dash.pictures.front().pixels);
+    for (const auto& c : dash.palette) {
+        const std::uint8_t rgb[3] = {c.red, c.green, c.blue};
+        key = crc32(rgb, 3, key);
+    }
+    if (!wide_cockpit_ || key != wide_cockpit_key_) {
+        wide_cockpit_ = make_wide_cockpit(visuals);
+        wide_cockpit_key_ = key;
+    }
     previous_scene_.reset();
     current_scene_.reset();
     has_ship_position_ = false;
@@ -196,6 +235,7 @@ void GameplayPicture::make_layers(const FaithfulFrameResult& frame, ProductEnhan
     layers = {};
     layers.background = visuals_->world_frame(world_);
     layers.foreground = frame.pixels;
+    layers.wide_cockpit = wide_cockpit_;
 
     // DASHBRD starts at row 129. Its first nine rows use the asset's local
     // index zero as a colour key over the world; below row 138 the cockpit

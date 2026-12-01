@@ -156,6 +156,9 @@ skyroads_test(run_library_test
 skyroads_test(replay_playback_test
     EXPECT_PREFIX "PASS replay-playback")
 
+skyroads_test(dashboard_extension_test
+    EXPECT_PREFIX "PASS dashboard-extension")
+
 skyroads_test(png_test
     ARGS "${CMAKE_CURRENT_SOURCE_DIR}/data"
     EXPECT_PREFIX "PASS png world_error=")

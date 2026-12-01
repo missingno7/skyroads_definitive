@@ -59,6 +59,16 @@ settings as a panel over the live picture, in whichever mode is active.
 Presentation settings never change gameplay. New settings (CRT filter,
 frame timing) live in `settings.json` in the user data folder.
 
+On widescreen and ultrawide displays the enhanced view widens the cockpit:
+the original dashboard stays in the middle pixel for pixel (with its live
+gauges), and the sides are generated at run time from the installed game's own
+dashboard. They continue the facets met at its outer edges, the seams between
+them and their shading, add angled panel joints with one-pixel bevels further
+out, and use the dashboard's own colours in its 50% checkerboard dither. No
+instruments or decoration are added and no artwork is stored
+(`src/render/faithful/dashboard_extension.hpp`). `--window-size WxH` opens the
+window at a given size, for example `--window-size 3840x1080`.
+
 ## Track editor
 
 Maps live in **packs**: your own collections of maps, of any length, with a

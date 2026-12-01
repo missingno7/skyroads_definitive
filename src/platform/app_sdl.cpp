@@ -133,6 +133,8 @@ struct ProductOptions {
     bool force_vga_aspect = false;
     std::string capture_frame;
     std::uint64_t capture_after = 0;  // presents to skip before capturing
+    int window_width = 0;             // --window-size: initial window size
+    int window_height = 0;
     bool playtest = false;            // editor playtest: no stats
     std::string replay_file;          // --replay: watch a .srrun
     std::shared_ptr<const skyroads::RunRecord> replay;  // launcher: watch this run
@@ -162,7 +164,8 @@ void print_usage(const char* executable) {
            "  --replay FILE         watch a recorded run (.srrun)\n"
            "  --assets <dir|zip>    play one distribution directly\n"
            "  --edit <id|profile|path>  open the track editor on that game\n"
-           "  --crt                 optional CRT scanline filter (presentation only)\n";
+           "  --crt                 optional CRT scanline filter (presentation only)\n"
+           "  --window-size WxH     initial window size\n";
 }
 
 ProductOptions parse_options(int argc, char** argv) {
@@ -179,6 +182,17 @@ ProductOptions parse_options(int argc, char** argv) {
         }
         if (option == "--crt") {
             result.crt = 0.7f;
+            continue;
+        }
+        if (option == "--window-size" && index + 1 < argc) {
+            const std::string size = argv[++index];
+            const auto x = size.find('x');
+            if (x == std::string::npos) throw std::invalid_argument("--window-size takes WIDTHxHEIGHT");
+            result.window_width = std::stoi(size.substr(0, x));
+            result.window_height = std::stoi(size.substr(x + 1));
+            if (result.window_width < 320 || result.window_height < 200) {
+                throw std::out_of_range("--window-size must be at least 320x200");
+            }
             continue;
         }
         if (option == "--capture-after" && index + 1 < argc) {
@@ -2582,6 +2596,7 @@ private:
     int panel_y_ = 0;
 public:
     void set_capture_after(std::uint64_t presents) { capture_skip_ = presents; }
+    void set_window_size(int width, int height) { SDL_SetWindowSize(window_, width, height); }
 
     // Native open/save dialogs. They answer later (SDL calls back, possibly
     // from another thread); take_file_choice() hands the answers to the
@@ -5038,6 +5053,7 @@ private:
         skyroads::ProductEnhancedRasterLayers& layers = picture_.layers();
         layers.foreground.fill(0);
         layers.cockpit_mask.fill(0);
+        layers.wide_cockpit = nullptr;
         layers.background_fill = true;
     }
 
@@ -6341,6 +6357,7 @@ int main(int argc, char** argv) {
             });
 
         platform.set_capture_after(options.capture_after);
+        if (options.window_width > 0) platform.set_window_size(options.window_width, options.window_height);
         {
             ExtendedSettings extended = load_extended_settings(store.root() / "settings.json");
             if (options.crt > 0.0f) extended.crt = 2;

@@ -63,6 +63,8 @@ private:
     std::vector<std::uint8_t> road_bytes_;
     FaithfulVgaPresentationState presentation_{};
     std::unique_ptr<ProductEnhancedRasterLayers> layers_;
+    std::shared_ptr<const WideCockpit> wide_cockpit_;
+    std::uint32_t wide_cockpit_key_ = 0;
     std::shared_ptr<const DecodedLevelGeometry> geometry_;
     std::shared_ptr<const ProductSceneMesh> mesh_;
     std::unique_ptr<GameplaySceneBuilder> scene_builder_;

@@ -9,6 +9,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <utility>
 #include <string>
 #include <vector>
@@ -139,6 +140,15 @@ enum class WideBackground : uint8_t {
     Black = 3,    // the original picture centred, black bars at the sides
 };
 
+// The cockpit for widescreen: the original dashboard centred in a wider
+// layer whose sides are generated extensions (dashboard_extension.hpp).
+// width x 200 like the faithful frame; only rows 129..199 are used.
+struct WideCockpit {
+    int width = 0;
+    std::vector<uint8_t> indices;  // global palette indices
+    std::vector<uint8_t> mask;     // 1 where the cockpit is drawn
+};
+
 struct ProductEnhancedRasterLayers {
     IndexedFrame background{};
     // When set, the 320x138 world picture is scaled uniformly to cover the
@@ -147,6 +157,9 @@ struct ProductEnhancedRasterLayers {
     bool background_fill = false;
     IndexedFrame foreground{};
     IndexedFrame cockpit_mask{};
+    // When set, wide views show this cockpit at the sides instead of a
+    // mirrored copy of the original; the live centre comes from foreground.
+    std::shared_ptr<const WideCockpit> wide_cockpit;
     // Optional host diagnostics are kept out of the mirrored widescreen HUD
     // pass and drawn once in the stable central logical viewport.
     IndexedFrame overlay_mask{};
@@ -285,6 +298,11 @@ private:
         float source_offset_y = 0.0f,
         bool depth_test = false,
         float clip_depth = 0.0f);
+    void draw_wide_cockpit(
+        Gles3Api& api,
+        const WideCockpit& cockpit,
+        const ProductViewportRect& viewport,
+        float horizontal_scale);
     void draw_ship_billboard(
         Gles3Api& api,
         const std::array<uint8_t, kFaithfulCarBytes>& indices,
