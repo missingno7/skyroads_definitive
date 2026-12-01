@@ -132,6 +132,7 @@ struct ProductOptions {
     bool force_no_widescreen = false;
     bool force_vga_aspect = false;
     std::string capture_frame;
+    std::uint64_t capture_after = 0;  // presents to skip before capturing
 };
 
 void print_usage(const char* executable) {
@@ -188,6 +189,10 @@ ProductOptions parse_options(int argc, char** argv) {
             } else {
                 throw std::invalid_argument("--timing must be original36 or forged30");
             }
+            continue;
+        }
+        if (option == "--capture-after" && index + 1 < argc) {
+            result.capture_after = parse_unsigned(argv[++index], "--capture-after");
             continue;
         }
         if (option == "--list-games") {
@@ -2596,7 +2601,10 @@ private:
                 "OpenGL ES presentation failed with error " +
                 std::to_string(static_cast<unsigned>(error)));
         }
-        if (!capture_frame_.empty() && !capture_written_) {
+        if (!capture_frame_.empty() && !capture_written_ &&
+            capture_skip_ > 0) {
+            --capture_skip_;
+        } else if (!capture_frame_.empty() && !capture_written_) {
             int width = 0;
             int height = 0;
             if (!SDL_GetWindowSizeInPixels(
@@ -3001,6 +3009,10 @@ private:
     bool replay_realtime_ = false;
 #endif
     std::string capture_frame_;
+public:
+    void set_capture_after(std::uint64_t presents) { capture_skip_ = presents; }
+private:
+    std::uint64_t capture_skip_ = 0;
     bool capture_written_ = false;
     bool quitting_ = false;
     bool suspended_ = false;
@@ -6197,6 +6209,7 @@ int main(int argc, char** argv) {
                 if (hooks.suspension_changed) hooks.suspension_changed(suspended);
             });
 
+        platform.set_capture_after(options.capture_after);
         // Direct launch: --assets (one distribution), --game (library
         // lookup), or any non-interactive verification mode.
         std::optional<LaunchTarget> direct;
