@@ -1540,7 +1540,7 @@ public:
             auto packet = skyroads::make_product_presentation_packet(
                 mesh, scene, scene, 1.0,
                 {pw, ph, skyroads::ProductPresentationMode::EnhancedGeometry,
-                 settings_->pixel_aspect, false});
+                 settings_->pixel_aspect, true});
             for (auto* rect : {&packet.viewport.output, &packet.viewport.content,
                                &packet.viewport.central_logical}) {
                 rect->x += px;
@@ -6261,7 +6261,9 @@ private:
             builder_ = std::make_unique<skyroads::GameplaySceneBuilder>(
                 geometry_, palette_, skyroads::product_gameplay_config(level, true));
             layers_ = std::make_unique<skyroads::ProductEnhancedRasterLayers>();
-            layers_->background = resources_->visuals().base_frame(world_);
+            // World picture only (no dashboard), filled to the preview.
+            layers_->background = resources_->visuals().world_frame(world_);
+            layers_->background_fill = true;
             mesh_revision_ = document.revision();
         }
     }

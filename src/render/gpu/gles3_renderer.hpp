@@ -132,6 +132,10 @@ bool validate_gles3_shader_source(
 // Target-derived indexed assets composited around the continuous native mesh.
 struct ProductEnhancedRasterLayers {
     IndexedFrame background{};
+    // When set, the 320x138 world picture is scaled uniformly to cover the
+    // whole viewport (top aligned, cropped) instead of the original
+    // central placement with mirrored widescreen extensions. Editor preview.
+    bool background_fill = false;
     IndexedFrame foreground{};
     IndexedFrame cockpit_mask{};
     // Optional host diagnostics are kept out of the mirrored widescreen HUD

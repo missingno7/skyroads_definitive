@@ -741,10 +741,31 @@ void Gles3Renderer::draw_enhanced(
             static_cast<float>(
                 packet.viewport.central_logical.width)
         : 1.0f;
-    draw_indexed_layer(
-        api, layers.background, nullptr, viewport_rect,
-        background_scale,
-        packet.viewport.uses_extended_sides);
+    if (layers.background_fill) {
+        // Cover: the world occupies rows 0..137 of the 320x200 layer and is
+        // shown with the VGA 4:3 pixel aspect (x1.2 vertically).
+        constexpr double world_rows = 138.0;
+        const ProductViewportRect& out = packet.viewport.output;
+        double world_w = out.width;
+        double world_h = world_w * world_rows * 1.2 / 320.0;
+        if (world_h < out.height) {
+            world_h = out.height;
+            world_w = world_h * 320.0 / (world_rows * 1.2);
+        }
+        const double full_h = world_h * 200.0 / world_rows;
+        ProductViewportRect fill{
+            out.x + static_cast<int>((out.width - world_w) / 2.0),
+            out.y + out.height - static_cast<int>(full_h),
+            static_cast<int>(world_w),
+            static_cast<int>(full_h)};
+        draw_indexed_layer(api, layers.background, nullptr, fill, 1.0f, false);
+        api.viewport(out.x, out.y, out.width, out.height);
+    } else {
+        draw_indexed_layer(
+            api, layers.background, nullptr, viewport_rect,
+            background_scale,
+            packet.viewport.uses_extended_sides);
+    }
     // The enhanced view is one stable whole-level mesh through the recovered
     // continuous lens. TREKDAT spans are verification evidence only; they
     // are never joined or upscaled to produce this image.
