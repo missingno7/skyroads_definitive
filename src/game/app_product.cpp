@@ -25,6 +25,7 @@ public:
           input_(input),
           video_(video),
           audio_(audio) {
+        cadence_.set_mode(request_.frame_cadence);
 #if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
         if (request_.import_state != nullptr) {
             now_ = request_.import_state->session.gameplay.clock;
@@ -182,7 +183,9 @@ public:
             cadence_.set_timer_count(
                 video_.gameplay_timer_count_phase());
             timer_intervals =
-                video_.initial_gameplay_timer_intervals();
+                request_.frame_cadence == ProductFrameCadence::Forged30
+                ? video_.initial_gameplay_timer_intervals()
+                : 1u;
             cadence_phase_initialized_ = true;
         }
         video_.draw_gameplay_controls(state);

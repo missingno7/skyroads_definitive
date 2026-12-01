@@ -20,6 +20,31 @@ inline constexpr uint32_t kProductLogicalTicksPerSecond = 36;
 inline constexpr uint32_t kProductOuterFramesPerSecond = 30;
 inline constexpr uint32_t kProductTimerIrqsPerSecond = 180;
 inline constexpr uint32_t kProductTimerIrqsPerOuterFrame = 6;
+
+// Timing model (docs/TIMING.md). miscasm.asm programs PIT channel 0 with
+// divisor 0x19E4: 1193182 / 6628 = 180.0215 Hz. The handler advances the
+// 36.0043 Hz game clock `Time` on 2 of every 10 interrupts. game.c draws a
+// frame, waits until Time changes, samples the player controls once, then
+// runs one fixed physics step per elapsed tick.
+//
+//  * Original36: the behaviour on hardware fast enough to render within one
+//    tick -- exactly one tick per displayed frame, ~36 fps. Default.
+//  * Forged30: the Forged/PortForge oracle cadence of six interrupts per
+//    displayed frame (2,1,1,1,1 ticks), kept for compatibility with that
+//    project's recorded evidence.
+// Physics is identical in both; only the input sampling granularity and
+// the frame grouping of ticks differ.
+inline constexpr uint64_t kPitInputHz = 1193182;
+inline constexpr uint64_t kPitDivisor = 6628;
+
+enum class ProductFrameCadence : uint8_t {
+    Original36 = 0,
+    Forged30 = 1,
+};
+
+inline const char* to_string(ProductFrameCadence cadence) {
+    return cadence == ProductFrameCadence::Forged30 ? "forged30" : "original36";
+}
 inline constexpr std::size_t kDemoRoadMusicCount = 9;
 inline constexpr std::size_t kRoadMusicCount = kDemoRoadMusicCount;
 // All target editions select song 0 for the intro.  The complete game
@@ -152,21 +177,37 @@ public:
         timer_count_ = timer_count;
     }
 
+    void set_mode(ProductFrameCadence mode) { mode_ = mode; }
+    ProductFrameCadence mode() const { return mode_; }
+
     uint32_t advance_outer_frame() {
         uint32_t ticks = 0;
-        for (uint32_t irq = 0;
-             irq < kProductTimerIrqsPerOuterFrame; ++irq) {
+        uint32_t irqs = 0;
+        auto deliver_irq = [&]() {
             if (timer_count_ == 0 || timer_count_ == 5) {
                 ++ticks;
             }
             --timer_count_;
             if (timer_count_ < 0) timer_count_ = 9;
+            ++irqs;
+        };
+        if (mode_ == ProductFrameCadence::Forged30) {
+            for (uint32_t irq = 0;
+                 irq < kProductTimerIrqsPerOuterFrame; ++irq) {
+                deliver_irq();
+            }
+        } else {
+            // while(Time==frame_time); -- wait for exactly one tick edge.
+            while (ticks == 0) deliver_irq();
         }
-        timer_irqs_ += kProductTimerIrqsPerOuterFrame;
+        last_frame_irqs_ = irqs;
+        timer_irqs_ += irqs;
         logical_ticks_ += ticks;
         ++outer_frames_;
         return ticks;
     }
+
+    uint32_t last_frame_irqs() const { return last_frame_irqs_; }
 
     uint64_t outer_frames() const { return outer_frames_; }
     uint64_t timer_irqs() const { return timer_irqs_; }
@@ -174,6 +215,8 @@ public:
     int timer_count() const { return timer_count_; }
 
 private:
+    ProductFrameCadence mode_ = ProductFrameCadence::Forged30;
+    uint32_t last_frame_irqs_ = 0;
     int timer_count_ = 0;
     uint64_t outer_frames_ = 0;
     uint64_t timer_irqs_ = 0;

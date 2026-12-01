@@ -15,6 +15,7 @@
 #include <utility>
 
 #include "gameplay_game.hpp"
+#include "product_flow.hpp"
 #include "gameplay_visual_assets.hpp"
 #include "product_asset_reader.hpp"
 #if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
@@ -187,6 +188,10 @@ struct ProductRunRequest {
     GameplaySessionEntryWords entry_words{};
     // DEMO_VERSION show_level_only preview (German shareware demo).
     bool show_level_only = false;
+    // How timer ticks group into displayed frames (see product_flow.hpp).
+    // Library default stays Forged30 so historical fixtures reproduce; the
+    // shipping shell selects Original36.
+    ProductFrameCadence frame_cadence = ProductFrameCadence::Forged30;
 #if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
     // Development-only, one-way import. The shipping build does not expose
     // an importer or checkpoint/replay format.

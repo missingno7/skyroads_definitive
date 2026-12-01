@@ -107,6 +107,8 @@ std::uint64_t parse_unsigned(
 
 struct ProductOptions {
     std::string asset_directory;
+    skyroads::ProductFrameCadence frame_cadence =
+        skyroads::ProductFrameCadence::Original36;
     std::string game;                    // library id, profile id or path
     std::vector<std::string> library_dirs;
     std::size_t start_road = 0;          // 1..30, 0 = normal intro flow
@@ -157,7 +159,15 @@ void print_usage(const char* executable) {
 #endif
     std::cout
         << "\nWithout smoke options, boots the product-owned intro and menus.\n"
-           "F1/Start opens the central presentation/audio settings overlay.\n";
+           "F1/Start opens the central presentation/audio settings overlay.\n"
+           "\nLibrary and timing options:\n"
+           "  --library <dir|zip>   add a game library location (repeatable)\n"
+           "  --list-games          print the discovered library and exit\n"
+           "  --game <id|profile|path>  bypass the launcher and start that game\n"
+           "  --road N              start at road N's road-select cursor\n"
+           "  --assets <dir|zip>    play one distribution directly\n"
+           "  --timing original36|forged30  frame cadence (default original36:\n"
+           "                        one 36 Hz tick per frame, as on fast DOS PCs)\n";
 }
 
 ProductOptions parse_options(int argc, char** argv) {
@@ -167,6 +177,17 @@ ProductOptions parse_options(int argc, char** argv) {
         if (option == "--help" || option == "-h") {
             print_usage(argv[0]);
             std::exit(0);
+        }
+        if (option == "--timing" && index + 1 < argc) {
+            const std::string value = argv[++index];
+            if (value == "original36") {
+                result.frame_cadence = skyroads::ProductFrameCadence::Original36;
+            } else if (value == "forged30") {
+                result.frame_cadence = skyroads::ProductFrameCadence::Forged30;
+            } else {
+                throw std::invalid_argument("--timing must be original36 or forged30");
+            }
+            continue;
         }
         if (option == "--list-games") {
             result.list_games = true;
@@ -1450,6 +1471,10 @@ public:
         else SDL_StopTextInput(window_);
     }
 
+    void set_frame_cadence(skyroads::ProductFrameCadence cadence) {
+        frame_cadence_ = cadence;
+    }
+
     void set_window_title(const std::string& title) {
         SDL_SetWindowTitle(window_, title.c_str());
     }
@@ -1835,18 +1860,25 @@ public:
         note_gameplay_tick();
         constexpr std::uint64_t second =
             UINT64_C(1000000000);
-        constexpr std::uint64_t frame_floor =
-            second / skyroads::kProductOuterFramesPerSecond;
-        constexpr std::uint64_t frame_remainder =
-            second % skyroads::kProductOuterFramesPerSecond;
+        // Frame period as a rational number of nanoseconds: Forged30 keeps
+        // its calibrated 1/30 s; Original36 is five PIT interrupts
+        // (5 * 6628 / 1193182 s), the exact spacing of Time edges.
+        const bool forged = frame_cadence_ ==
+            skyroads::ProductFrameCadence::Forged30;
+        const std::uint64_t numerator = forged
+            ? second
+            : second * 5u * skyroads::kPitDivisor;
+        const std::uint64_t denominator = forged
+            ? skyroads::kProductOuterFramesPerSecond
+            : skyroads::kPitInputHz;
+        const std::uint64_t frame_floor = numerator / denominator;
+        const std::uint64_t frame_remainder = numerator % denominator;
         std::uint64_t start = next_tick_ns_;
         next_tick_ns_ += frame_floor;
         tick_remainder_ += frame_remainder;
-        if (tick_remainder_ >=
-            skyroads::kProductOuterFramesPerSecond) {
+        if (tick_remainder_ >= denominator) {
             ++next_tick_ns_;
-            tick_remainder_ -=
-                skyroads::kProductOuterFramesPerSecond;
+            tick_remainder_ -= denominator;
         }
         while (!quitting_) {
             pump_events();
@@ -1948,6 +1980,9 @@ public:
     }
 
 private:
+    skyroads::ProductFrameCadence frame_cadence_ =
+        skyroads::ProductFrameCadence::Original36;
+
     void push_ui_event(UiEvent event) {
         if (ui_capture_) ui_events_.push_back(std::move(event));
     }
@@ -5437,6 +5472,11 @@ private:
         request.playable_level = playable_level;
         request.attract = attract;
         request.show_level_only = show_level_only;
+        request.frame_cadence =
+            platform_.cold_replay_active()
+            ? skyroads::ProductFrameCadence::Forged30
+            : options_.frame_cadence;
+        platform_.set_frame_cadence(request.frame_cadence);
         request.maximum_displayed_frames = maximum_frames;
         // sky2.c enables the original mid-air jump correction globally
         // before entering the product loop.  Leaving ProductRunRequest's
@@ -5547,6 +5587,7 @@ private:
         trace("smoke-draws-two");
 
         skyroads::ProductOuterFrameCadence smoke_cadence;
+        smoke_cadence.set_mode(options_.frame_cadence);
         std::uint64_t expected_attract_ticks = 0;
         for (std::uint64_t frame = 0;
              frame < attract_frames; ++frame) {
