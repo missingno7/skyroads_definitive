@@ -97,6 +97,7 @@ endif()
 # ------------------------------------------------------------------- gpu
 add_library(skyroads-gpu STATIC
     src/render/gpu/gles3_renderer.cpp
+    src/render/gpu/gameplay_picture.cpp
     src/render/gpu/product_presentation.cpp
     src/render/gpu/product_scene_mesh.cpp
 )

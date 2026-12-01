@@ -1,5 +1,6 @@
-// .srrun encoding and the per-installation run library (no game data
-// needed; re-simulation is covered by skyroads-verify ghost-check).
+// .srrun encoding and the per-installation run library. No game data is
+// needed: the showcase checks run on a synthetic flat road; re-simulation
+// against real roads is covered by skyroads-verify ghost-check.
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
@@ -9,6 +10,7 @@
 
 #include "hash.hpp"
 #include "run_library.hpp"
+#include "state_hash.hpp"
 
 using namespace skyroads;
 
@@ -53,6 +55,44 @@ bool same(const RunRecord& a, const RunRecord& b) {
            a.checkpoints == b.checkpoints && a.exit == b.exit && a.crash == b.crash &&
            a.finish_ticks == b.finish_ticks && a.fuel == b.fuel && a.oxygen == b.oxygen &&
            a.final_hash == b.final_hash;
+}
+
+// A plain road that can be driven to its end at full throttle.
+DecodedRoadLevel flat_road(std::size_t rows) {
+    DecodedRoadLevel level;
+    level.archive_index = 1;
+    level.config.gravity = 8;          // typical original values
+    level.config.fuel_distance = 200;
+    level.config.oxygen_time = 42;
+    RoadRow row{};
+    row.fill(0x0101);
+    level.rows.assign(rows, row);
+    return level;
+}
+
+// A run simulated the way RunRecorder records it.
+RunRecord simulate(const DecodedRoadLevel& level, std::uint32_t max_ticks, std::uint8_t controls,
+                   std::int64_t when) {
+    GameplayStepper stepper(level, true);
+    RunRecord r;
+    r.road = 1;
+    r.road_digest = road_digest(level);
+    r.recorded_at = when;
+    r.state_hash_version = kStateHashVersion;
+    for (std::uint32_t i = 0; i < max_ticks && !stepper.finished(); ++i) {
+        const std::uint16_t clock = std::uint16_t(i + 1);
+        stepper.step(unpack_controls(controls), clock);
+        r.ticks.push_back({controls, clock});
+        if (r.ticks.size() % kRunCheckpointInterval == 0) {
+            r.checkpoints.push_back(run_state_hash(stepper.state(), stepper.persistent()));
+        }
+    }
+    r.finish_ticks = stepper.finished() ? stepper.ticks() : 0;
+    r.exit = stepper.finished() ? RunExit::Completed : RunExit::Crashed;
+    r.fuel = stepper.state().fuel;
+    r.oxygen = stepper.state().oxygen;
+    r.final_hash = run_state_hash(stepper.state(), stepper.persistent());
+    return r;
 }
 
 bool refused(const std::vector<std::uint8_t>& bytes) {
@@ -150,6 +190,39 @@ int main(int argc, char** argv) {
             check(e.path().extension() != ".tmp", "no temporary files left");
         }
         std::filesystem::remove_all(dir);
+
+        // Which run the road preview shows.
+        {
+            const DecodedRoadLevel road = flat_road(60);
+            const RunRecord finished = simulate(road, 3000, 0x01, 100);
+            check(finished.completed(), "flat road completes at full throttle");
+            check(check_run(finished, road).ok, "simulated run reproduces");
+            RunRecord tampered = finished;
+            tampered.ticks[50].controls ^= 0x10;
+            check(!check_run(tampered, road).ok, "changed input is detected");
+
+            const std::filesystem::path showroom =
+                (argc > 1 ? std::filesystem::path(argv[1]) : std::filesystem::temp_directory_path()) /
+                "run_library_showcase";
+            std::filesystem::remove_all(showroom);
+            RunLibrary runs(showroom);
+            check(!runs.showcase(1, road), "nothing to show");
+            runs.add_recent(simulate(road, 90, 0x00, 200));
+            runs.add_recent(simulate(road, 120, 0x09, 300));
+            check(runs.showcase(1, road)->recorded_at == 300, "newest recent run");
+            runs.save(simulate(road, 80, 0x05, 400));
+            check(runs.showcase(1, road)->recorded_at == 400, "newer saved run");
+            tampered.recorded_at = 500;
+            tampered.exit = RunExit::Crashed;
+            tampered.finish_ticks = 0;
+            runs.add_recent(tampered);
+            check(runs.showcase(1, road)->recorded_at == 400, "run that does not reproduce is skipped");
+            check(!runs.showcase(1, flat_road(61)), "runs of another road version are not shown");
+            check(runs.offer_best(finished), "finish becomes best");
+            check(runs.showcase(1, road)->recorded_at == 100, "best wins over newer runs");
+            check(!runs.showcase(2, road), "other road");
+            std::filesystem::remove_all(showroom);
+        }
         std::cout << "PASS run-library bytes=" << file.size() << " ticks=" << run.ticks.size() << '\n';
         return 0;
     } catch (const std::exception& error) {

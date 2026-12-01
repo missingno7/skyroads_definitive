@@ -826,6 +826,37 @@ int cmd_oracle(const Args& a) {
     return ok ? 0 : 1;
 }
 
+// Records one scripted product run of a road to a .srrun file.
+int cmd_record(const Args& a) {
+    Common g = open_game(a);
+    const uint64_t road = a.number("--road", 1);
+    if (road < 1 || road > kPlayableLevelCount) throw std::invalid_argument("--road must be 1..30");
+    const std::string out = a.get("--out");
+    if (out.empty()) throw std::invalid_argument("--out <file.srrun> is required");
+    const uint64_t frames = a.number("--frames", 4000);
+    const InputScript script = a.has("--random")
+        ? InputScript::random(a.number("--random", 1), frames * 2 + 16)
+        : InputScript::pattern(a.get("--pattern", "cruise"), frames * 2 + 16);
+    const std::size_t archive = road_archive_index_for_playable(std::size_t(road - 1));
+    if (!g.engine->road_present(archive)) throw std::invalid_argument("road not in this game");
+    const DecodedRoadLevel level = g.engine->resources().roads().decode(archive);
+    RunConfig c;
+    c.playable_level = std::size_t(road - 1);
+    c.max_frames = frames;
+    c.script = &script;
+    c.video = VideoKind::Null;
+    RunRecorder recorder(uint32_t(road), level, c.adjust_jumps, g.edition.id);
+    c.observer = &recorder;
+    const RunSummary summary = g.engine->product(c);
+    recorder.finish(summary.session_result);
+    save_run(out, recorder.record());
+    const RunRecord& r = recorder.record();
+    std::cout << "PASS record road=" << road << " ticks=" << r.ticks.size() << " exit="
+              << (r.completed() ? "completed" : r.exit == RunExit::Crashed ? "crashed" : "aborted")
+              << " bytes=" << encode_run(r).size() << '\n';
+    return 0;
+}
+
 // Checks recorded .srrun files against a game: each must re-simulate to
 // its checkpoints, result and final state on the road it names.
 int cmd_run_check(const Args& a) {
@@ -891,6 +922,7 @@ void usage() {
         "  demo         DEMO.REC playback to the road end\n"
         "  ghost-check  recorded runs: .srrun round trip and exact re-simulation\n"
         "  roadrun-check  native RoadRun and the shell driver vs the session\n"
+        "  record       --road N --out FILE [--pattern P | --random SEED] [--frames N]\n"
         "  run-check    --run FILE|DIR: check saved .srrun replays against the game\n"
         "  oracle       compare with the original executable\n";
 }
@@ -914,6 +946,7 @@ int main(int argc, char** argv) {
         if (command == "fuzz") return cmd_fuzz(args);
         if (command == "ghost-check") return cmd_ghost_check(args);
         if (command == "run-check") return cmd_run_check(args);
+        if (command == "record") return cmd_record(args);
         if (command == "roadrun-check") return cmd_roadrun_check(args);
         if (command == "golden") return cmd_golden(args);
         if (command == "demo") return cmd_demo(args);

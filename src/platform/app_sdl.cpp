@@ -47,6 +47,7 @@
 #include "faithful_frame.hpp"
 #include "gameplay_audio.hpp"
 #include "gameplay_completion_raster.hpp"
+#include "gameplay_picture.hpp"
 #include "gameplay_scene.hpp"
 #include "intro_animation.hpp"
 #include "music_archive.hpp"
@@ -1393,7 +1394,9 @@ public:
         const std::vector<uint8_t>& rgba, int width, int height,
         int px, int py, int pw, int ph,
         const std::shared_ptr<const skyroads::ProductSceneMesh>& mesh,
-        const skyroads::GameplayScene& scene,
+        const skyroads::GameplayScene& previous,
+        const skyroads::GameplayScene& current,
+        double alpha,
         const skyroads::ProductEnhancedRasterLayers& layers) {
         if (suspended_) return;
         make_current();
@@ -1403,7 +1406,7 @@ public:
         renderer_.draw_rgba_canvas(api_, rgba.data(), width, height, out_w, out_h);
         if (pw > 8 && ph > 8) {
             auto packet = skyroads::make_product_presentation_packet(
-                mesh, scene, scene, 1.0,
+                mesh, previous, current, alpha,
                 {pw, ph, skyroads::ProductPresentationMode::EnhancedGeometry,
                  settings_->pixel_aspect, true});
             for (auto* rect : {&packet.viewport.output, &packet.viewport.content,
@@ -2507,6 +2510,7 @@ private:
     std::string capture_frame_;
 public:
     void set_capture_after(std::uint64_t presents) { capture_skip_ = presents; }
+    bool capture_written() const { return capture_written_; }
     void set_crt_strength(float strength) { renderer_.set_crt_strength(strength); }
 private:
     std::uint64_t capture_skip_ = 0;
@@ -2701,19 +2705,6 @@ private:
     const skyroads::ProductRuntimeSettings* settings_;
 };
 
-std::vector<uint8_t> serialize_road(
-    const skyroads::DecodedRoadLevel& level) {
-    std::vector<uint8_t> bytes;
-    bytes.reserve(level.decoded_byte_count());
-    for (const skyroads::RoadRow& row : level.rows) {
-        for (uint16_t word : row) {
-            bytes.push_back(static_cast<uint8_t>(word));
-            bytes.push_back(static_cast<uint8_t>(word >> 8));
-        }
-    }
-    return bytes;
-}
-
 class SdlGameplayVideo final
     : public skyroads::AppVideoAdapter {
 public:
@@ -2736,32 +2727,15 @@ public:
         playable_level_ = playable_level;
         archive_index_ = archive_index;
         world_ = world;
-        level_ = level;
-        trek_ = &trek;
         visuals_ = &visuals;
         frame_ = bootstrap;
-        presentation_ = {};
         palette_ = palette;
         game_palette_ = palette;
-        road_bytes_ = serialize_road(level_);
-        config_ = skyroads::product_gameplay_config(
-            level_, true);
-        geometry_ =
-            skyroads::DecodedLevelGeometry::decode(
-                level_, playable_level_);
-        mesh_ =
-            skyroads::build_product_scene_mesh(geometry_);
-        scene_builder_ =
-            std::make_unique<skyroads::GameplaySceneBuilder>(
-                geometry_, palette_, config_);
-        previous_scene_.reset();
-        current_scene_.reset();
-        has_ship_position_ = false;
+        picture_.begin_level(playable_level, world, level, trek, visuals, palette);
         // Road-end page pacing belongs only to the completed level.  Leaving
         // this set makes every normal page flip in the next level render an
         // extra frame and wait at the 36 Hz road-end cadence.
         road_end_active_ = false;
-        scene_tick_ = 0;
         platform_->set_gameplay_active(true);
         platform_->set_overlay_base(frame_, palette_);
     }
@@ -2791,71 +2765,21 @@ public:
     uint16_t select_jump_pose(
         int16_t vertical_velocity,
         uint16_t height) override {
-        return jump_pose(vertical_velocity, height);
+        return skyroads::GameplayPicture::jump_pose(vertical_velocity, height);
     }
 
     uint16_t select_turn_pose(
         uint16_t cross_road_coordinate) override {
-        return turn_pose(cross_road_coordinate);
+        return skyroads::GameplayPicture::turn_pose(cross_road_coordinate);
     }
 
     void draw_opening_ship(
         const skyroads::GameplayOpeningShip& opening) override {
-        frame_ = visuals_->base_frame(world_);
-        palette_ =
-            visuals_->palette(level_.palette, world_);
-        const skyroads::IndexedShipFrame ship =
-            visuals_->ship_frame(opening.sprite_index);
-        const skyroads::FaithfulVideoInput video{
-            opening.screen_x,
-            opening.screen_y,
-            opening.screen_z,
-            0,
-            true,
-            frame_.data(),
-            skyroads::kFaithfulVideoBytes,
-            {
-                road_bytes_.data(),
-                road_bytes_.size(),
-                0,
-            },
-            ship.pixels.data(),
-            ship.pixels.size(),
-        };
-        const skyroads::FaithfulVideoResult playfield =
-            skyroads::render_faithful_video_presented(
-                *trek_, video, presentation_);
-        std::copy(
-            playfield.pixels.begin(),
-            playfield.pixels.end(),
-            frame_.begin());
-        skyroads::faithful_frame_detail::draw_number(
-            frame_, 96, 156,
-            static_cast<uint16_t>(
-                static_cast<uint16_t>(
-                    level_.config.gravity - uint16_t{3}) *
-                uint16_t{100}),
-            4);
-        skyroads::FaithfulFrameResult result;
-        result.pixels = frame_;
-        result.palette = palette_;
-        result.playfield = playfield;
-        result.ship_frame = opening.sprite_index;
-        set_native_billboard_positions(
-            result,
-            static_cast<int>(opening.screen_x),
-            opening.screen_z,
-            0);
-        skyroads::commit_faithful_presented_frame(
-            presentation_, result.pixels);
-        const skyroads::GameplayState opening_state =
-            skyroads::initial_gameplay_state(config_);
+        const skyroads::FaithfulFrameResult result = picture_.render_opening(opening);
         update_enhanced_presentation(
-            opening_state, result, false);
-        {
-            if (!platform_->enhanced_presentation()) {
-                platform_->present_indexed(frame_, palette_);
-            }
+            skyroads::initial_gameplay_state(picture_.config()), result, false);
+        if (!platform_->enhanced_presentation()) {
+            platform_->present_indexed(frame_, palette_);
         }
     }
 
@@ -2865,9 +2789,7 @@ public:
         skyroads::ProductUiSurface screen{
             frame_, palette_,
         };
-        if (platform_->enhanced_presentation() &&
-            previous_scene_ &&
-            current_scene_) {
+        if (platform_->enhanced_presentation() && picture_.has_scenes()) {
             const std::size_t steps =
                 std::max<std::size_t>(1u, ticks);
             std::uint64_t next_step_ns = SDL_GetTicksNS();
@@ -2894,9 +2816,9 @@ public:
                         gain / 100);
                 }
                 platform_->present_gameplay(
-                    frame_, faded, mesh_,
-                    *previous_scene_, *current_scene_,
-                    *enhanced_raster_layers_, 1.0);
+                    frame_, faded, picture_.mesh(),
+                    picture_.previous_scene(), picture_.current_scene(),
+                    picture_.layers(), 1.0);
                 platform_->pump_events();
                 if (step != steps) {
                     next_step_ns +=
@@ -2925,7 +2847,7 @@ public:
         bridge_->state = state;
         bridge_->has_state = true;
         const skyroads::FaithfulFrameResult result =
-            render_state(state, sticky);
+            picture_.render_state(state, sticky);
         update_enhanced_presentation(state, result, sticky);
     }
 
@@ -3001,14 +2923,14 @@ public:
     }
 
     void smoke_draw_both_paths() {
-        if (!current_scene_ || !previous_scene_) {
+        if (!picture_.has_scenes()) {
             throw std::logic_error(
                 "SDL smoke has no gameplay scene");
         }
         platform_->present_indexed(frame_, palette_);
         platform_->present_enhanced_for_smoke(
-            mesh_, *previous_scene_, *current_scene_,
-            *enhanced_raster_layers_);
+            picture_.mesh(), picture_.previous_scene(), picture_.current_scene(),
+            picture_.layers());
     }
 
 private:
@@ -3018,127 +2940,13 @@ private:
         bool sticky) {
         frame_ = result.pixels;
         palette_ = result.palette;
-        if (!enhanced_raster_layers_) {
-            enhanced_raster_layers_ =
-                std::make_unique<skyroads::ProductEnhancedRasterLayers>();
-        }
-        make_enhanced_raster_layers(
-            result, *enhanced_raster_layers_);
-        const float ship_x = result.native_ship_x;
-        const float ship_y = result.native_ship_y;
-        const float shadow_x = result.native_shadow_x;
-        const float shadow_y = result.native_shadow_y;
-        if (!has_ship_position_) {
-            previous_ship_x_ = ship_x;
-            previous_ship_y_ = ship_y;
-            previous_shadow_x_ = shadow_x;
-            previous_shadow_y_ = shadow_y;
-            has_ship_position_ = true;
-        } else {
-            previous_ship_x_ = current_ship_x_;
-            previous_ship_y_ = current_ship_y_;
-            previous_shadow_x_ = current_shadow_x_;
-            previous_shadow_y_ = current_shadow_y_;
-        }
-        current_ship_x_ = ship_x;
-        current_ship_y_ = ship_y;
-        current_shadow_x_ = shadow_x;
-        current_shadow_y_ = shadow_y;
-        enhanced_raster_layers_->previous_ship_x =
-            previous_ship_x_;
-        enhanced_raster_layers_->previous_ship_y =
-            previous_ship_y_;
-        enhanced_raster_layers_->current_ship_x =
-            current_ship_x_;
-        enhanced_raster_layers_->current_ship_y =
-            current_ship_y_;
-        enhanced_raster_layers_->previous_shadow_x =
-            previous_shadow_x_;
-        enhanced_raster_layers_->previous_shadow_y =
-            previous_shadow_y_;
-        enhanced_raster_layers_->current_shadow_x =
-            current_shadow_x_;
-        enhanced_raster_layers_->current_shadow_y =
-            current_shadow_y_;
-
-        skyroads::GameplayPersistent presentation_persistent{};
-        presentation_persistent.on_ground =
-            state.position.z <= skyroads::kGameplayGround ? 1u : 0u;
-        presentation_persistent.sticky = sticky ? 1u : 0u;
-        skyroads::SceneTransition transition;
-        transition.visible_page = visible_page_;
-        const skyroads::GameplayScene next =
-            scene_builder_->build(
-                state, presentation_persistent,
-                scene_tick_++, transition);
-        if (current_scene_) {
-            previous_scene_ = *current_scene_;
-        } else {
-            previous_scene_ = next;
-        }
-        current_scene_ = next;
+        picture_.update_enhanced(state, result, sticky, visible_page_);
+        add_android_menu_button(picture_.layers());
         platform_->set_overlay_base(frame_, palette_);
     }
-    void make_enhanced_raster_layers(
-        const skyroads::FaithfulFrameResult& frame,
-        skyroads::ProductEnhancedRasterLayers& layers) const {
-        layers = {};
-        layers.background = visuals_->world_frame(world_);
-        layers.foreground = frame.pixels;
 
-        // DASHBRD starts at row 129. Its first nine rows use the asset's
-        // local index zero as a colour key over the world; below row 138 the
-        // cockpit has an opaque black backing. Never infer this alpha from
-        // the already-composited WORLD or VGA frame.
-        const skyroads::IndexedPicture& dashboard =
-            visuals_->dashboard().pictures.front();
-        for (std::size_t y = 129; y < skyroads::kFaithfulHeight; ++y) {
-            for (std::size_t x = 0;
-                 x < skyroads::kFaithfulWidth; ++x) {
-                const std::size_t at =
-                    y * skyroads::kFaithfulWidth + x;
-                const std::size_t source =
-                    (y - 129u) * skyroads::kFaithfulWidth + x;
-                if (y >= skyroads::kFaithfulDashboardY ||
-                    dashboard.pixels[source] != 0) {
-                    layers.cockpit_mask[at] = 1;
-                }
-            }
-        }
-
-        // Keep the enhanced ship as the compact, native CARS.LZS sprite.
-        // Its original frame remains discrete, while the renderer places the
-        // billboard at an independently interpolated position and lets the
-        // native terrain depth buffer handle tunnel occlusion.
-        layers.ship_pixels =
-            visuals_->ship_raster(frame.ship_frame);
-        layers.ship_visible = std::any_of(
-            layers.ship_pixels.begin(), layers.ship_pixels.end(),
-            [](uint8_t pixel) { return pixel != 0; });
-
-        // 33FD is the exact 29x9 shadow admission stencil. Preserve that
-        // compact shape and let the GPU darken the native road below it.
-        // Sampling frame.pixels here would leak ship colours whenever the
-        // shadow and ship rectangles overlap.
-        for (std::size_t row = 0;
-             row < skyroads::kFaithfulShadowHeight; ++row) {
-            for (std::size_t column = 0;
-                 column < skyroads::kFaithfulCarWidth; ++column) {
-                const std::size_t mask_at =
-                    (skyroads::kFaithfulCarHeight + row) *
-                        skyroads::kFaithfulCarWidth +
-                    column;
-                if (frame.playfield.car_mask[mask_at] == 2) {
-                    layers.shadow_pixels[
-                        row * skyroads::kFaithfulCarWidth +
-                        column] = 1;
-                }
-            }
-        }
-        layers.shadow_visible = std::any_of(
-            layers.shadow_pixels.begin(),
-            layers.shadow_pixels.end(),
-            [](uint8_t pixel) { return pixel != 0; });
+    static void add_android_menu_button(skyroads::ProductEnhancedRasterLayers& layers) {
+        (void)layers;
 #if defined(SKYROADS_PRODUCT_DEFAULT_ENHANCED)
         // A discoverable Android-only replacement for the former invisible
         // top-screen F1 zone.  It is a 40 logical-pixel (>48 dp on the
@@ -3164,208 +2972,12 @@ private:
 #endif
     }
 
-    static uint16_t jump_pose(
-        int16_t vertical_velocity, uint16_t height) {
-        constexpr int16_t threshold = 355;
-        if (vertical_velocity <= -threshold ||
-            height < skyroads::kGameplayGround) {
-            return 2;
-        }
-        if (vertical_velocity >= threshold) return 1;
-        return 0;
-    }
-
-    static void set_native_billboard_positions(
-        skyroads::FaithfulFrameResult& result,
-        int screen_x, uint16_t screen_z,
-        uint16_t shadow_height) {
-        result.native_ship_x = static_cast<float>(
-            screen_x - skyroads::kFaithfulMinX);
-        result.native_ship_y = static_cast<float>(
-            skyroads::kFaithfulMaxZ -
-            static_cast<int>(screen_z));
-        result.native_shadow_x = result.native_ship_x;
-        result.native_shadow_y = result.native_ship_y +
-            static_cast<float>(
-                skyroads::kFaithfulCarHeight -
-                skyroads::kFaithfulShadowZDifference +
-                shadow_height);
-    }
-
-    static uint16_t turn_pose(uint16_t cross) {
-        const int pixel =
-            static_cast<int>(cross / 128u);
-        const int raw = (pixel - 95) / 46;
-        return static_cast<uint16_t>(
-            std::clamp(raw, 0, 6));
-    }
-
-    bool inside_tunnel(
-        const skyroads::GameplayState& state) const {
-        const skyroads::CarInsideTunnelInput input{
-            static_cast<uint16_t>(state.position.x),
-            static_cast<uint16_t>(state.position.x >> 16),
-            state.position.y,
-            state.position.z,
-        };
-        return skyroads::car_inside_tunnel(
-            input,
-            [&](const skyroads::RoadCellResult& cell) {
-                return skyroads::product_road_word(level_, cell);
-            },
-            [](uint16_t segment) {
-                return skyroads::CarInsideTunnelClipBounds{
-                    skyroads::kTargetTunnelProfile.minimum(segment),
-                    skyroads::kTargetTunnelProfile.maximum(segment),
-                };
-            }).inside_tunnel;
-    }
-
-    uint16_t surface_height(
-        const skyroads::GameplayState& state,
-        uint16_t cross,
-        bool car_is_inside) const {
-        const skyroads::RoadCellResult cell =
-            skyroads::road_cell_offset(
-                static_cast<uint16_t>(state.position.x),
-                static_cast<uint16_t>(state.position.x >> 16),
-                cross);
-        const uint16_t word =
-            skyroads::product_road_word(level_, cell);
-        const uint16_t kind =
-            static_cast<uint16_t>((word >> 8) & 0x0Fu);
-        if (kind != 0 && !car_is_inside) {
-            if (kind == 1) return 0;
-            return kind >= 4
-                ? skyroads::kGameplayDoubleRoof
-                : skyroads::kGameplayRoof;
-        }
-        return (word & 0x000Fu) != 0
-            ? skyroads::kGameplayGround
-            : 0;
-    }
-
-    std::size_t ship_frame(
-        const skyroads::GameplayState& state,
-        bool car_is_inside,
-        uint16_t& screen_height) const {
-        if (state.burning_time != 0) {
-            const uint16_t explosion =
-                static_cast<uint16_t>(
-                    state.burning_time / 3u);
-            if (explosion >= 14) {
-                screen_height = 0;
-                return 0;
-            }
-            return explosion;
-        }
-        constexpr std::array<uint16_t, 4> animation{{
-            0, 1, 2, 1,
-        }};
-        const uint16_t turn = turn_pose(state.position.y);
-        const uint16_t jump =
-            car_is_inside
-            ? 0
-            : jump_pose(
-                  state.vertical_velocity,
-                  state.position.z);
-        const uint16_t phase =
-            state.crash == skyroads::CrashType::FuelOut
-            ? 0
-            : animation[
-                  (state.clock / 2u) % animation.size()];
-        return static_cast<std::size_t>(
-            14u + 3u * (turn * 3u + jump) + phase);
-    }
-
-    void apply_snapshot_hud(
-        skyroads::FaithfulFrameResult& result) {
-        (void)result;
-    }
-
-    skyroads::FaithfulFrameResult render_state(
-        const skyroads::GameplayState& state,
-        bool sticky) {
-        const bool car_is_inside = inside_tunnel(state);
-        uint16_t display_height =
-            static_cast<uint16_t>(
-                state.position.z -
-                (sticky ? uint16_t{128} : uint16_t{0}));
-        uint16_t screen_height =
-            static_cast<uint16_t>(display_height / 128u);
-        const std::size_t car =
-            ship_frame(state, car_is_inside, screen_height);
-        constexpr std::array<int, 7> hotspots{{
-            -1, -1, -1, 0, 1, 2, 4,
-        }};
-        const uint16_t turn = turn_pose(state.position.y);
-        const int screen_x =
-            static_cast<int>(state.position.y / 128u) +
-            hotspots[turn];
-        const uint16_t left =
-            static_cast<uint16_t>(
-                state.position.y - 7u * 128u);
-        const uint16_t right =
-            static_cast<uint16_t>(
-                state.position.y + 7u * 128u);
-        const uint16_t surface = std::max(
-            surface_height(
-                state, left, car_is_inside),
-            surface_height(
-                state, right, car_is_inside));
-        const uint16_t shadow =
-            state.burning_time != 0
-            ? UINT16_C(0x7FFF)
-            : static_cast<uint16_t>(
-                  static_cast<uint16_t>(
-                      state.position.z - surface) /
-                  128u);
-
-        skyroads::FaithfulFrameInput input;
-        input.world = world_;
-        input.road_palette = level_.palette;
-        input.screen_x = static_cast<uint16_t>(
-            std::clamp(screen_x, 0, 65535));
-        input.road_phase = static_cast<uint16_t>(
-            state.position.x / UINT32_C(0x2000));
-        input.screen_z = screen_height;
-        input.shadow_height = shadow;
-        input.all_screen = false;
-        input.road = {
-            road_bytes_.data(), road_bytes_.size(), 0,
-        };
-        input.ship_frame = car;
-        input.hud.forward_velocity =
-            state.forward_velocity;
-        input.hud.jump_velocity_adjustment =
-            state.jump_velocity_adjustment;
-        input.hud.oxygen = state.oxygen;
-        input.hud.fuel = state.fuel;
-        input.hud.track_position = state.position.x;
-        input.hud.road_length =
-            static_cast<uint16_t>(level_.rows.size());
-        input.hud.gravity = level_.config.gravity;
-        input.hud.current_jump_adjusted =
-            state.current_jump_adjusted;
-        input.hud.crash = state.crash;
-        input.hud.clock = state.clock;
-        skyroads::FaithfulFrameResult result =
-            skyroads::render_faithful_frame_presented(
-                *trek_, *visuals_, input, presentation_);
-        set_native_billboard_positions(
-            result, screen_x, screen_height, shadow);
-        apply_snapshot_hud(result);
-        skyroads::commit_faithful_presented_frame(
-            presentation_, result.pixels);
-        return result;
-    }
-
     bool present(double alpha) {
-        if (current_scene_ && previous_scene_) {
+        if (picture_.has_scenes()) {
             return platform_->present_gameplay(
-                frame_, palette_, mesh_,
-                *previous_scene_, *current_scene_,
-                *enhanced_raster_layers_, alpha);
+                frame_, palette_, picture_.mesh(),
+                picture_.previous_scene(), picture_.current_scene(),
+                picture_.layers(), alpha);
         }
         platform_->present_indexed(frame_, palette_);
         return false;
@@ -3376,36 +2988,15 @@ private:
     std::size_t playable_level_ = 0;
     std::size_t archive_index_ = 0;
     std::size_t world_ = 0;
-    skyroads::DecodedRoadLevel level_{};
-    const skyroads::TrekArchive* trek_ = nullptr;
     const skyroads::GameplayVisualAssets* visuals_ = nullptr;
-    skyroads::GameplayConfig config_{};
-    std::vector<uint8_t> road_bytes_;
     skyroads::IndexedFrame frame_{};
     skyroads::GameplayPalette palette_{};
     skyroads::GameplayPalette game_palette_{};
-    skyroads::FaithfulVgaPresentationState presentation_{};
-    std::unique_ptr<skyroads::ProductEnhancedRasterLayers>
-        enhanced_raster_layers_;
-    std::shared_ptr<const skyroads::DecodedLevelGeometry> geometry_;
-    std::shared_ptr<const skyroads::ProductSceneMesh> mesh_;
-    std::unique_ptr<skyroads::GameplaySceneBuilder> scene_builder_;
-    std::optional<skyroads::GameplayScene> previous_scene_;
-    std::optional<skyroads::GameplayScene> current_scene_;
+    skyroads::GameplayPicture picture_;
     bool road_end_active_ = false;
     std::uint64_t completion_enhanced_presentations_ = 0;
-    std::uint64_t scene_tick_ = 0;
     uint16_t visible_page_ = 0;
     bool sticky_ = false;
-    bool has_ship_position_ = false;
-    float previous_ship_x_ = 0.0f;
-    float previous_ship_y_ = 0.0f;
-    float current_ship_x_ = 0.0f;
-    float current_ship_y_ = 0.0f;
-    float previous_shadow_x_ = 0.0f;
-    float previous_shadow_y_ = 0.0f;
-    float current_shadow_x_ = 0.0f;
-    float current_shadow_y_ = 0.0f;
 };
 
 // intro.c loads INTRO.LZS as: background (1 palette), flash (2 palettes),
@@ -4904,6 +4495,8 @@ int run_game_session(
 // Live enhanced 3D view of a road in a canvas rectangle: the editor preview
 // and the launcher road preview. World picture without the dashboard,
 // filled to the frame; widescreen projection through the recovered lens.
+// Without a run it is a slow fly-through; with one (set_replay) it plays
+// the run back tick by tick, ship included, and loops.
 class RoadPreview {
 public:
     void set_level(const skyroads::ProductResources& resources,
@@ -4919,17 +4512,27 @@ public:
         layers_->background = resources.visuals().world_frame(world);
         layers_->background_fill = true;
         rows_ = level.rows.size();
+        resources_ = &resources;
+        playable_level_ = playable_level;
+        level_ = level;
+        replay_.reset();
+    }
+
+    // Plays `run` instead of the fly-through (it must reproduce on this
+    // road: RunLibrary::showcase checks that).
+    void set_replay(std::optional<skyroads::RunRecord> run) {
+        replay_ = std::move(run);
+        stepper_.reset();
     }
 
     bool ready() const { return mesh_ != nullptr; }
+    bool replaying() const { return replay_.has_value(); }
     std::size_t rows() const { return rows_; }
 
-    // `row` in road rows (fractional), `lane` in 0..7 lanes (3.5 = centre).
+    // Fly-through: `row` in road rows (fractional), `lane` in 0..7 lanes
+    // (3.5 = centre).
     void present(ProductPlatform& platform, const skyroads::UiCanvas& canvas,
                  skyroads::UiRect r, double row, double lane) const {
-        int w = 0;
-        int h = 0;
-        platform.window_pixel_size(w, h);
         skyroads::GameplayState state;
         state.position.x = static_cast<std::uint32_t>(std::max(0.0, row) * 65536.0);
         state.position.y = static_cast<std::uint16_t>(
@@ -4938,21 +4541,79 @@ public:
         state.position.z = skyroads::kGameplayGround;
         const skyroads::GameplayScene scene =
             builder_->build(state, skyroads::GameplayPersistent{}, 0);
+        present_scenes(platform, canvas, r, mesh_, scene, scene, 1.0, *layers_);
+    }
+
+    // Replay: `seconds` since the preview started. One game tick per
+    // 1/36 s as in the game, the last frame held briefly, then it loops.
+    void present_replay(ProductPlatform& platform, const skyroads::UiCanvas& canvas,
+                        skyroads::UiRect r, double seconds) {
+        const std::uint64_t ticks = replay_->ticks.size();
+        const std::uint64_t hold = std::uint64_t(1.5 * skyroads::kGameTicksPerSecond);
+        const double at = std::max(0.0, seconds) * skyroads::kGameTicksPerSecond;
+        const std::uint64_t cycle = std::uint64_t(at) % (ticks + hold);
+        if (!stepper_ || cycle < shown_) restart_replay();
+        while (shown_ < std::min(cycle, ticks)) {
+            const skyroads::RunTick& tick = replay_->ticks[shown_++];
+            stepper_->step(skyroads::unpack_controls(tick.controls), tick.clock);
+            show_state();
+        }
+        const double alpha = cycle < ticks ? at - std::floor(at) : 1.0;
+        present_scenes(platform, canvas, r, picture_.mesh(), picture_.previous_scene(),
+                       picture_.current_scene(), alpha, picture_.layers());
+    }
+
+private:
+    void restart_replay() {
+        const std::size_t world = playable_level_ / 3u;
+        picture_.begin_level(playable_level_, world, level_, resources_->trek(),
+                             resources_->visuals(), palette_);
+        stepper_.emplace(level_, replay_->adjust_jumps);
+        shown_ = 0;
+        show_state();
+    }
+
+    void show_state() {
+        const bool sticky = stepper_->persistent().sticky != 0;
+        const skyroads::FaithfulFrameResult frame = picture_.render_state(stepper_->state(), sticky);
+        picture_.update_enhanced(stepper_->state(), frame, sticky, 0);
+        // World and ship only: no dashboard over the preview.
+        skyroads::ProductEnhancedRasterLayers& layers = picture_.layers();
+        layers.foreground.fill(0);
+        layers.cockpit_mask.fill(0);
+        layers.background_fill = true;
+    }
+
+    void present_scenes(ProductPlatform& platform, const skyroads::UiCanvas& canvas,
+                        skyroads::UiRect r,
+                        const std::shared_ptr<const skyroads::ProductSceneMesh>& mesh,
+                        const skyroads::GameplayScene& previous,
+                        const skyroads::GameplayScene& current, double alpha,
+                        const skyroads::ProductEnhancedRasterLayers& layers) const {
+        int w = 0;
+        int h = 0;
+        platform.window_pixel_size(w, h);
         const float sx = float(w) / float(canvas.width());
         const float sy = float(h) / float(canvas.height());
         platform.present_canvas_with_preview(
             canvas.pixels(), canvas.width(), canvas.height(),
             int(r.x * sx), int(h - (r.y + r.h) * sy), int(r.w * sx), int(r.h * sy),
-            mesh_, scene, *layers_);
+            mesh, previous, current, alpha, layers);
     }
 
-private:
     std::shared_ptr<const skyroads::DecodedLevelGeometry> geometry_;
     std::shared_ptr<const skyroads::ProductSceneMesh> mesh_;
     std::unique_ptr<skyroads::GameplaySceneBuilder> builder_;
     std::unique_ptr<skyroads::ProductEnhancedRasterLayers> layers_;
     skyroads::GameplayPalette palette_{};
     std::size_t rows_ = 0;
+    const skyroads::ProductResources* resources_ = nullptr;
+    std::size_t playable_level_ = 0;
+    skyroads::DecodedRoadLevel level_{};
+    std::optional<skyroads::RunRecord> replay_;
+    std::optional<skyroads::GameplayStepper> stepper_;
+    skyroads::GameplayPicture picture_;
+    std::uint64_t shown_ = 0;  // ticks stepped
 };
 
 // Integrated track editor session: edits the roads of one library entry
@@ -5397,9 +5058,9 @@ public:
             }
             (void)platform_.input().consume_pressed(A::Overlay);
             draw((SDL_GetTicksNS() - start) / 1e9);
-            if (!options_.capture_frame.empty()) {
+            if (!options_.capture_frame.empty() && platform_.capture_written()) {
                 // The platform has captured the presented framebuffer
-                // (canvas plus any GPU preview); one frame is enough.
+                // (canvas plus any GPU preview), after --capture-after.
                 return 0;
             }
             SDL_Delay(16);
@@ -5536,6 +5197,7 @@ private:
             options.start_road = road;
             run_game_session(options, platform_, settings_, hooks_,
                              store_.root(), target);
+            preview_key_.clear();
             view_.set_status({});
         } catch (const std::exception& error) {
             SDL_Log("game failed to start: %s", error.what());
@@ -5693,8 +5355,10 @@ private:
             settings_area_ = {(canvas_.width() - pw) / 2, (canvas_.height() - ph) / 2, pw, ph};
             settings_view_.draw(canvas_, settings_area_, t, false);
         }
-        if (preview) {
-            // Slow fly-through from the start of the road, looping.
+        if (preview && preview_.replaying()) {
+            preview_.present_replay(platform_, canvas_, preview_rect, t - preview_started_);
+        } else if (preview) {
+            // No run yet: slow fly-through from the start of the road, looping.
             const double row = std::fmod((t - preview_started_) * 4.0,
                                          std::max<double>(1.0, double(preview_.rows())));
             preview_.present(platform_, canvas_, preview_rect, row, 3.5);
@@ -5721,6 +5385,9 @@ private:
             }
             const auto level = resources->roads().decode(road);
             preview_.set_level(*resources, road - 1, level);
+            // The best run of this road, else the newest one.
+            preview_.set_replay(skyroads::RunLibrary(store_.installation_dir(*entry))
+                                    .showcase(static_cast<std::uint32_t>(road), level));
             return true;
         } catch (const std::exception& error) {
             SDL_Log("road preview unavailable: %s", error.what());

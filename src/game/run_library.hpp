@@ -34,6 +34,11 @@ public:
     // the oldest beyond kRecentPerRoad.
     void add_recent(const RunRecord& run);
 
+    // The run to show for a road: its best, else the newest recent or
+    // saved run of this road version. Only runs that reproduce on `level`
+    // (check_run) are returned.
+    std::optional<RunRecord> showcase(std::uint32_t road, const DecodedRoadLevel& level) const;
+
     // Keeps a run in saved/; returns its file.
     std::filesystem::path save(const RunRecord& run);
 

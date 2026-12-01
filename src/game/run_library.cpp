@@ -89,6 +89,26 @@ void RunLibrary::add_recent(const RunRecord& run) {
     }
 }
 
+std::optional<RunRecord> RunLibrary::showcase(std::uint32_t road, const DecodedRoadLevel& level) const {
+    const std::uint64_t digest = road_digest(level);
+    if (auto run = best(road, digest)) {
+        if (check_run(*run, level).ok) return run;
+    }
+    std::optional<RunRecord> newest;
+    std::error_code ec;
+    for (const char* folder : {"recent", "saved"}) {
+        for (const auto& e : std::filesystem::directory_iterator(dir_ / folder, ec)) {
+            if (e.path().extension() != ".srrun") continue;
+            auto run = load_run(e.path());
+            if (!run || run->road != road || run->road_digest != digest || run->ticks.empty()) continue;
+            if (newest && run->recorded_at <= newest->recorded_at) continue;
+            if (!check_run(*run, level).ok) continue;
+            newest = std::move(run);
+        }
+    }
+    return newest;
+}
+
 std::filesystem::path RunLibrary::save(const RunRecord& run) {
     char road[16];
     std::snprintf(road, sizeof road, "Road %02u", static_cast<unsigned>(run.road));

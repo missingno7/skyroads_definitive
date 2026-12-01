@@ -1,8 +1,9 @@
 # Design proposal: native runs, replays, ghosts and the post-race flow
 
 Status: **in progress** (2026-12-01). Implemented: `RoadRun` (§2), launcher
-play with the pause menu and results card (§4), and the `.srrun` format with
-automatic best and recent runs (§3, §6). The rest is still a proposal.
+play with the pause menu and results card (§4), the `.srrun` format with
+automatic best and recent runs (§3, §6), and the road preview playing a run
+(§4). The rest is still a proposal.
 
 ## 1. Where the engine stands
 
@@ -93,10 +94,19 @@ a format version, then `id + length + payload` chunks.
   runs `check_run` and compares every tick with the product. It also checks
   that damaged files and runs from another road are refused.
   `skyroads-verify run-check --run FILE|DIR` checks saved replays against
-  a game.
+  a game, and `skyroads-verify record --road N --out FILE` writes a
+  scripted run (for fixtures and testing the preview).
 
 ## 4. Player-facing flow (launcher mode)
 
+0. **Road page preview**
+   * The preview plays the road's best run, else its newest recent or
+     saved run, tick by tick with the ship, looping. Without a run it is the
+     slow fly-through. Only runs that pass `check_run` on the installed road
+     are shown (`RunLibrary::showcase`).
+   * The preview and gameplay draw a state through the same
+     `GameplayPicture` (faithful frame, ship billboard and shadow, enhanced
+     scene); the preview leaves out the dashboard.
 1. **Road page → Enter**
    * A short "ready" overlay shows best time, ghost on/off and the ghost
      source.
@@ -179,7 +189,9 @@ Per installation, keyed by content id. Campaigns are separate.
 3. `.srrun` writer and reader, with auto-save of best and recent runs.
    Gate: `ghost-check` (file round trip and exact re-simulation) and
    `run_library_test`. *Done.*
-4. Replay player.
-5. Ghost (enhanced), then the timer and delta HUD.
-6. Move the intro/menus path onto `RoadRun` and retire the inverted
+4. Road preview plays the best or newest run. Gate: `run_library_test`
+   (showcase choice, including runs that don't reproduce). *Done.*
+5. Replay player.
+6. Ghost (enhanced), then the timer and delta HUD.
+7. Move the intro/menus path onto `RoadRun` and retire the inverted
    session from the product.
