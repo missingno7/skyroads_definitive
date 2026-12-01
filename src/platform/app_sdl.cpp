@@ -34,7 +34,11 @@
 
 #include "asset_provider.hpp"
 #include "car_inside_tunnel.hpp"
+#include "campaign_builder.hpp"
 #include "edition.hpp"
+#include "editor_document.hpp"
+#include "editor_view.hpp"
+#include "road_format.hpp"
 #include "library.hpp"
 #include "library_view.hpp"
 #include "ui_canvas.hpp"
@@ -133,6 +137,8 @@ struct ProductOptions {
     bool force_vga_aspect = false;
     std::string capture_frame;
     std::uint64_t capture_after = 0;  // presents to skip before capturing
+    bool exit_after_game = false;     // editor playtest: return after the road
+    std::string edit_game;            // --edit: open the track editor directly
     float crt = 0.0f;                  // optional CRT filter strength
 };
 
@@ -169,6 +175,7 @@ void print_usage(const char* executable) {
            "  --game <id|profile|path>  bypass the launcher and start that game\n"
            "  --road N              start road N directly (1..30)\n"
            "  --assets <dir|zip>    play one distribution directly\n"
+           "  --edit <id|profile|path>  open the track editor on that game\n"
            "  --crt                 optional CRT scanline filter (presentation only)\n"
            "  --timing original36|forged30  frame cadence (default original36:\n"
            "                        one 36 Hz tick per frame, as on fast DOS PCs)\n";
@@ -191,6 +198,10 @@ ProductOptions parse_options(int argc, char** argv) {
             } else {
                 throw std::invalid_argument("--timing must be original36 or forged30");
             }
+            continue;
+        }
+        if (option == "--edit" && index + 1 < argc) {
+            result.edit_game = argv[++index];
             continue;
         }
         if (option == "--crt") {
@@ -986,7 +997,7 @@ private:
 };
 
 struct UiEvent {
-    enum class Kind { Key, Click, Motion, Wheel, Text, DropFile } kind;
+    enum class Kind { Key, Click, Release, Motion, Wheel, Text, DropFile } kind;
     int code = 0;      // scancode or mouse button
     float x = 0;       // pointer position (window points) or wheel delta
     float y = 0;
@@ -1376,9 +1387,17 @@ public:
                     {UiEvent::Kind::Click, int(event.button.button),
                      event.button.x, event.button.y, {}});
                 break;
+            case SDL_EVENT_MOUSE_BUTTON_UP:
+                push_ui_event(
+                    {UiEvent::Kind::Release, int(event.button.button),
+                     event.button.x, event.button.y, {}});
+                break;
             case SDL_EVENT_MOUSE_MOTION:
                 push_ui_event(
-                    {UiEvent::Kind::Motion, 0,
+                    {UiEvent::Kind::Motion,
+                     (event.motion.state & SDL_BUTTON_LMASK) ? 1
+                     : (event.motion.state & SDL_BUTTON_RMASK) ? 3
+                     : (event.motion.state & SDL_BUTTON_MMASK) ? 2 : 0,
                      event.motion.x, event.motion.y, {}});
                 break;
             case SDL_EVENT_MOUSE_WHEEL:
@@ -1500,6 +1519,38 @@ public:
         window_pixel_size(out_w, out_h);
         renderer_.draw_rgba_canvas(
             api_, rgba.data(), width, height, out_w, out_h);
+        finish_present();
+    }
+
+    // Editor: full-window canvas plus a live enhanced 3D view confined to
+    // `px,py,pw,ph` (window pixels, GL origin bottom-left).
+    void present_canvas_with_preview(
+        const std::vector<uint8_t>& rgba, int width, int height,
+        int px, int py, int pw, int ph,
+        const std::shared_ptr<const skyroads::ProductSceneMesh>& mesh,
+        const skyroads::GameplayScene& scene,
+        const skyroads::ProductEnhancedRasterLayers& layers) {
+        if (suspended_) return;
+        make_current();
+        int out_w = 0;
+        int out_h = 0;
+        window_pixel_size(out_w, out_h);
+        renderer_.draw_rgba_canvas(api_, rgba.data(), width, height, out_w, out_h);
+        if (pw > 8 && ph > 8) {
+            auto packet = skyroads::make_product_presentation_packet(
+                mesh, scene, scene, 1.0,
+                {pw, ph, skyroads::ProductPresentationMode::EnhancedGeometry,
+                 settings_->pixel_aspect, false});
+            for (auto* rect : {&packet.viewport.output, &packet.viewport.content,
+                               &packet.viewport.central_logical}) {
+                rect->x += px;
+                rect->y += py;
+            }
+            api_.enable(skyroads::gles3::kScissorTest);
+            api_.scissor(px, py, pw, ph);
+            renderer_.draw_enhanced(api_, packet, layers);
+            api_.disable(skyroads::gles3::kScissorTest);
+        }
         finish_present();
     }
 
@@ -4816,6 +4867,13 @@ public:
                     false, flow_.selected_level(),
                     std::numeric_limits<std::uint64_t>::max(),
                     preview);
+                if (options_.exit_after_game &&
+                    product_game_result(result) ==
+                        skyroads::ProductGameResult::Abort) {
+                    // Editor playtest: Esc returns to the editor; crashes
+                    // retry the road as in the original game.
+                    return 0;
+                }
                 if (preview) {
                     // sky2.c: a show_level_only preview always ends with
                     // the order-information screen of the edition.
@@ -5897,6 +5955,392 @@ int run_game_session(
     return application.run();
 }
 
+// Integrated track editor session: edits the roads of one library entry
+// (an original distribution or a campaign) without touching its files.
+class EditorSession {
+public:
+    EditorSession(const ProductOptions& options,
+                  ProductPlatform& platform,
+                  skyroads::ProductRuntimeSettings& settings,
+                  SessionHooks& hooks,
+                  skyroads::UserDataStore& store,
+                  skyroads::GameLibrary& library,
+                  const skyroads::LibraryEntry& entry)
+        : options_(options), platform_(platform), settings_(settings),
+          hooks_(hooks), store_(store), library_(library),
+          entry_(entry) {
+        base_provider_ = entry.provider;
+        base_roads_ = base_provider_->read_required("ROADS.LZS");
+        skyroads::ProviderAssetReader reader(base_provider_);
+        resources_ = std::make_unique<skyroads::ProductResources>(
+            skyroads::ProductResources::load(reader));
+        roads_ = skyroads::decode_roads_archive(base_roads_);
+        project_.manifest.name = entry.title + " (edited)";
+        project_.manifest.base_edition =
+            entry.report.profile ? entry.report.profile->id : "classic-en";
+        project_.manifest.base_content_id =
+            entry.campaign ? std::string() : entry.report.content_id;
+        if (entry.campaign) {
+            project_ = skyroads::CampaignProject::load(entry.source);
+        }
+        work_dir_ = store_.root() / "editor";
+        std::filesystem::create_directories(work_dir_);
+        open_road(1);
+    }
+
+    // Returns false if the application should quit.
+    bool run() {
+        platform_.set_ui_capture(true);
+        platform_.set_window_title("Track editor - " + entry_.title);
+        const std::uint64_t start = SDL_GetTicksNS();
+        while (true) {
+            platform_.pump_events();
+            if (platform_.quitting()) return false;
+            for (const auto& event : platform_.take_ui_events()) {
+                if (!dispatch(event)) {
+                    platform_.set_text_input(false);
+                    return !platform_.quitting();
+                }
+            }
+            for (std::size_t a = 0;
+                 a < static_cast<std::size_t>(skyroads::ProductAction::Count); ++a) {
+                (void)platform_.input().consume_pressed(
+                    static_cast<skyroads::ProductAction>(a));
+            }
+            draw((SDL_GetTicksNS() - start) / 1e9);
+            if (!options_.capture_frame.empty()) return false;
+            SDL_Delay(16);
+        }
+    }
+
+private:
+    void open_road(std::size_t index) {
+        if (view_) stash_current();
+        index_ = std::clamp<std::size_t>(index, 1, roads_.size() - 1);
+        const skyroads::RoadDocument& road = edited_.count(index_)
+            ? edited_.at(index_) : roads_[index_];
+        if (!road.present) {
+            road_missing_ = true;
+        }
+        skyroads::EditorDocument document =
+            skyroads::EditorDocument::from_archive_bytes(
+                base_roads_, road.present ? index_ : 1, entry_.source);
+        if (edited_.count(index_)) {
+            document = skyroads::EditorDocument(edited_.at(index_));
+        }
+        document.protect_path(entry_.source);
+        for (const auto& e : library_.entries()) {
+            if (!e.source.empty()) document.protect_path(e.source);
+        }
+        if (!view_) {
+            view_ = std::make_unique<skyroads::EditorView>(std::move(document));
+            view_->set_preview_active(true);
+        } else {
+            view_->set_document(std::move(document));
+        }
+        view_->set_title(entry_.title + "  road " + std::to_string(index_) +
+                         " of " + std::to_string(roads_.size() - 1));
+        mesh_revision_ = ~std::uint64_t(0);
+    }
+
+    void stash_current() {
+        if (view_ && view_->document().revision() != 0) {
+            edited_[index_] = view_->document().road();
+        }
+    }
+
+    std::vector<std::uint8_t> edited_archive(
+        const skyroads::RoadDocument* override_road = nullptr) {
+        stash_current();
+        std::vector<skyroads::RoadDocument> roads = roads_;
+        for (const auto& [i, road] : edited_) roads[i] = road;
+        if (override_road != nullptr) roads[index_] = *override_road;
+        return skyroads::build_roads_archive(roads);
+    }
+
+    static skyroads::EditorInput::Key map_key(int scancode, char& ch) {
+        using K = skyroads::EditorInput::Key;
+        ch = 0;
+        switch (scancode) {
+        case SDL_SCANCODE_UP: return K::Up;
+        case SDL_SCANCODE_DOWN: return K::Down;
+        case SDL_SCANCODE_LEFT: return K::Left;
+        case SDL_SCANCODE_RIGHT: return K::Right;
+        case SDL_SCANCODE_PAGEUP: return K::PageUp;
+        case SDL_SCANCODE_PAGEDOWN: return K::PageDown;
+        case SDL_SCANCODE_HOME: return K::Home;
+        case SDL_SCANCODE_END: return K::End;
+        case SDL_SCANCODE_INSERT: return K::Insert;
+        case SDL_SCANCODE_DELETE: return K::Delete;
+        case SDL_SCANCODE_BACKSPACE: return K::Backspace;
+        case SDL_SCANCODE_RETURN:
+        case SDL_SCANCODE_KP_ENTER: return K::Enter;
+        case SDL_SCANCODE_ESCAPE: return K::Escape;
+        case SDL_SCANCODE_TAB: return K::Tab;
+        default: break;
+        }
+        if (scancode >= SDL_SCANCODE_F1 && scancode <= SDL_SCANCODE_F12) {
+            return static_cast<K>(static_cast<int>(K::F1) + (scancode - SDL_SCANCODE_F1));
+        }
+        const SDL_Keycode key = SDL_GetKeyFromScancode(
+            static_cast<SDL_Scancode>(scancode), SDL_KMOD_NONE, false);
+        if (key >= 32 && key < 127) {
+            ch = static_cast<char>(key);
+            return K::Char;
+        }
+        return K::None;
+    }
+
+    float to_canvas(float points) const { return points * density_ / canvas_scale_; }
+
+    bool dispatch(const UiEvent& e) {
+        skyroads::EditorInput in;
+        const SDL_Keymod mods = SDL_GetModState();
+        in.shift = (mods & SDL_KMOD_SHIFT) != 0;
+        in.ctrl = (mods & SDL_KMOD_CTRL) != 0;
+        in.alt = (mods & SDL_KMOD_ALT) != 0;
+        switch (e.kind) {
+        case UiEvent::Kind::Key: {
+            // Shell-level road switching: Alt+PageUp/PageDown.
+            if (in.alt && (e.code == SDL_SCANCODE_PAGEUP || e.code == SDL_SCANCODE_PAGEDOWN)) {
+                open_road(index_ + (e.code == SDL_SCANCODE_PAGEDOWN ? 1 : std::size_t(-1)));
+                return true;
+            }
+            char ch = 0;
+            in.kind = skyroads::EditorInput::Kind::Key;
+            in.key = map_key(e.code, ch);
+            in.ch = ch;
+            if (in.key == skyroads::EditorInput::Key::None) return true;
+            break;
+        }
+        case UiEvent::Kind::Text:
+            in.kind = skyroads::EditorInput::Kind::Text;
+            in.text = e.text;
+            break;
+        case UiEvent::Kind::Click:
+            in = skyroads::EditorInput::pointer(skyroads::EditorInput::Kind::PointerDown,
+                                                to_canvas(e.x), to_canvas(e.y), e.code);
+            break;
+        case UiEvent::Kind::Release:
+            in = skyroads::EditorInput::pointer(skyroads::EditorInput::Kind::PointerUp,
+                                                to_canvas(e.x), to_canvas(e.y), e.code);
+            break;
+        case UiEvent::Kind::Motion:
+            in = skyroads::EditorInput::pointer(skyroads::EditorInput::Kind::PointerMotion,
+                                                to_canvas(e.x), to_canvas(e.y), e.code);
+            break;
+        case UiEvent::Kind::Wheel:
+            in.kind = skyroads::EditorInput::Kind::Wheel;
+            in.wheel_x = e.x;
+            in.wheel_y = e.y;
+            in.x = last_pointer_x_;
+            in.y = last_pointer_y_;
+            break;
+        case UiEvent::Kind::DropFile:
+            return true;
+        }
+        if (in.kind == skyroads::EditorInput::Kind::PointerMotion) {
+            last_pointer_x_ = in.x;
+            last_pointer_y_ = in.y;
+        }
+        const skyroads::EditorCommand command = view_->handle(in);
+        return perform(command);
+    }
+
+    bool perform(const skyroads::EditorCommand& command) {
+        using C = skyroads::EditorCommand::Kind;
+        try {
+            switch (command.kind) {
+            case C::None: return true;
+            case C::Quit:
+                if (dirty() && !quit_armed_) {
+                    quit_armed_ = true;
+                    view_->set_status("Unsaved changes - publish or save first, or quit again to discard", true);
+                    return true;
+                }
+                return false;
+            case C::Preview3D:
+                view_->set_preview_active(!view_->preview_active());
+                return true;
+            case C::Save:
+            case C::SaveAs: {
+                if (command.kind == C::Save && !view_->document().save_path().empty() &&
+                    !view_->document().is_protected(view_->document().save_path())) {
+                    view_->document().save();
+                } else {
+                    char name[48];
+                    std::snprintf(name, sizeof name, "ROAD%02zu.RO", index_);
+                    view_->document().save_ro(work_dir_ / name);
+                }
+                view_->set_status("Saved " + view_->document().save_path().string());
+                return true;
+            }
+            case C::ExportRoads: {
+                const auto out = work_dir_ / "ROADS.LZS";
+                const auto bytes = edited_archive();
+                std::ofstream(out, std::ios::binary | std::ios::trunc)
+                    .write(reinterpret_cast<const char*>(bytes.data()),
+                           std::streamsize(bytes.size()));
+                view_->set_status("Exported " + out.string() + " (" +
+                                  std::to_string(bytes.size()) + " bytes)");
+                return true;
+            }
+            case C::PublishCampaign: {
+                stash_current();
+                project_.roads.clear();
+                for (std::size_t i = 1; i < roads_.size(); ++i) {
+                    project_.add_road(edited_.count(i) ? edited_.at(i) : roads_[i]);
+                }
+                project_.renumber_files();
+                project_.pack_roads_archive = true;
+                if (library_.roots().empty()) throw std::runtime_error("no library folder");
+                const auto root = store_.root() / "games";
+                const auto path = project_.publish(
+                    root, skyroads::CampaignProject::PackageKind::Directory,
+                    base_roads_, true);
+                published_ = true;
+                view_->set_status("Published campaign to " + path.string());
+                return true;
+            }
+            case C::Playtest:
+                playtest(command.row);
+                return !platform_.quitting();
+            }
+        } catch (const std::exception& error) {
+            view_->set_status(error.what(), true);
+        }
+        return true;
+    }
+
+    bool dirty() const {
+        return !published_ && (view_->document().dirty() || !edited_.empty());
+    }
+
+    void playtest(std::size_t from_row) {
+        // The ship starts on row 3; a playtest from row R plays the road
+        // from R-3 on, so the first controllable row is R.
+        skyroads::RoadDocument road = view_->document().road();
+        const std::size_t first = from_row > 3 ? from_row - 3 : 0;
+        if (first > 0 && first < road.rows.size()) {
+            road.rows.erase(road.rows.begin(), road.rows.begin() + std::ptrdiff_t(first));
+        }
+        auto memory = std::make_shared<skyroads::MemoryAssetProvider>("editor-playtest");
+        memory->put("ROADS.LZS", edited_archive(&road));
+        LaunchTarget target{
+            std::make_shared<skyroads::OverlayAssetProvider>(base_provider_, memory),
+            store_.root() / "editor" / "playtest",
+            "Playtest",
+            nullptr};
+        std::filesystem::create_directories(target.data_dir);
+        ProductOptions options = options_;
+        options.start_road = index_;
+        options.exit_after_game = true;
+        options.capture_frame.clear();
+        platform_.set_ui_capture(false);
+        run_game_session(options, platform_, settings_, hooks_, store_.root(), target);
+        platform_.set_ui_capture(true);
+        platform_.set_window_title("Track editor - " + entry_.title);
+        view_->set_status("Playtest finished (from row " + std::to_string(from_row) + ")");
+    }
+
+    void update_preview() {
+        if (!view_->preview_active()) return;
+        const auto& document = view_->document();
+        if (mesh_revision_ != document.revision() || !geometry_) {
+            const skyroads::RoadDocument& road = document.road();
+            skyroads::DecodedRoadLevel level;
+            level.archive_index = index_;
+            level.config = road.config;
+            level.palette = road.palette;
+            level.rows = road.rows;
+            const std::size_t playable = index_ - 1;
+            geometry_ = skyroads::DecodedLevelGeometry::decode(level, playable);
+            mesh_ = skyroads::build_product_scene_mesh(geometry_);
+            world_ = playable / 3u;
+            palette_ = resources_->visuals().palette(road.palette, world_);
+            builder_ = std::make_unique<skyroads::GameplaySceneBuilder>(
+                geometry_, palette_, skyroads::product_gameplay_config(level, true));
+            layers_ = std::make_unique<skyroads::ProductEnhancedRasterLayers>();
+            layers_->background = resources_->visuals().base_frame(world_);
+            mesh_revision_ = document.revision();
+        }
+    }
+
+    void draw(double t) {
+        int w = 0;
+        int h = 0;
+        platform_.window_pixel_size(w, h);
+        density_ = platform_.window_pixel_density();
+        canvas_scale_ = w > 2400 ? 2.0f : 1.0f;
+        const int cw = std::max(640, int(w / canvas_scale_));
+        const int ch = std::max(400, int(h / canvas_scale_));
+        if (canvas_.width() != cw || canvas_.height() != ch) {
+            canvas_.resize(cw, ch);
+            view_->layout(cw, ch);
+        }
+        view_->draw(canvas_, t);
+        update_preview();
+        if (view_->preview_active() && mesh_) {
+            skyroads::GameplayState state;
+            const double lane = view_->focus_lane();
+            state.position.x = std::uint32_t(view_->focus_row()) << 16;
+            state.position.y = std::uint16_t(std::clamp(lane, 0.0, 1.0) * 0xFFFF);
+            const skyroads::GameplayScene scene =
+                builder_->build(state, skyroads::GameplayPersistent{}, 0);
+            const skyroads::UiRect r = view_->preview_rect();
+            const float sx = float(w) / float(cw);
+            const float sy = float(h) / float(ch);
+            platform_.present_canvas_with_preview(
+                canvas_.pixels(), cw, ch,
+                int(r.x * sx), int(h - (r.y + r.h) * sy), int(r.w * sx), int(r.h * sy),
+                mesh_, scene, *layers_);
+        } else {
+            platform_.present_canvas(canvas_.pixels(), cw, ch);
+        }
+    }
+
+    void write_canvas_ppm(const std::string& path) const {
+        std::ofstream out(path, std::ios::binary);
+        out << "P6\n" << canvas_.width() << ' ' << canvas_.height() << "\n255\n";
+        const auto& px = canvas_.pixels();
+        for (std::size_t i = 0; i < px.size(); i += 4) {
+            out.put(char(px[i])).put(char(px[i + 1])).put(char(px[i + 2]));
+        }
+    }
+
+    const ProductOptions& options_;
+    ProductPlatform& platform_;
+    skyroads::ProductRuntimeSettings& settings_;
+    SessionHooks& hooks_;
+    skyroads::UserDataStore& store_;
+    skyroads::GameLibrary& library_;
+    const skyroads::LibraryEntry& entry_;
+    std::shared_ptr<const skyroads::AssetProvider> base_provider_;
+    std::vector<std::uint8_t> base_roads_;
+    std::unique_ptr<skyroads::ProductResources> resources_;
+    std::vector<skyroads::RoadDocument> roads_;
+    std::map<std::size_t, skyroads::RoadDocument> edited_;
+    skyroads::CampaignProject project_;
+    std::filesystem::path work_dir_;
+    std::unique_ptr<skyroads::EditorView> view_;
+    std::size_t index_ = 1;
+    bool road_missing_ = false;
+    bool quit_armed_ = false;
+    bool published_ = false;
+    skyroads::UiCanvas canvas_;
+    float density_ = 1.0f;
+    float canvas_scale_ = 1.0f;
+    float last_pointer_x_ = 0;
+    float last_pointer_y_ = 0;
+    std::uint64_t mesh_revision_ = ~std::uint64_t(0);
+    std::shared_ptr<const skyroads::DecodedLevelGeometry> geometry_;
+    std::shared_ptr<const skyroads::ProductSceneMesh> mesh_;
+    std::unique_ptr<skyroads::GameplaySceneBuilder> builder_;
+    std::unique_ptr<skyroads::ProductEnhancedRasterLayers> layers_;
+    skyroads::GameplayPalette palette_{};
+    std::size_t world_ = 0;
+};
+
 std::vector<std::filesystem::path> default_library_roots(
     const ProductOptions& options,
     const std::filesystem::path& user_root) {
@@ -5992,6 +6436,7 @@ private:
         case UiEvent::Kind::Click:
             return {e.code == SDL_BUTTON_RIGHT ? K::Editor : K::Click,
                     e.x * density_ / d, e.y * density_ / d, {}};
+        case UiEvent::Kind::Release:
         case UiEvent::Kind::Motion:
             return {K::Motion, e.x * density_ / d, e.y * density_ / d, {}};
         case UiEvent::Kind::Wheel:
@@ -6046,7 +6491,20 @@ private:
             }
             return true;
         case C::Edit:
-            view_.set_status("editor: run skyroads-editor (integration in progress)");
+            if (const skyroads::LibraryEntry* entry = library_.find(command.id);
+                entry != nullptr && entry->report.playable()) {
+                platform_.set_text_input(false);
+                try {
+                    EditorSession editor(options_, platform_, settings_, hooks_,
+                                         store_, library_, *entry);
+                    if (!editor.run()) return false;
+                } catch (const std::exception& error) {
+                    view_.set_status(std::string("editor: ") + error.what());
+                }
+                platform_.set_window_title("SkyRoads Definitive");
+                platform_.set_ui_capture(true);
+                refresh();
+            }
             return true;
         case C::Launch:
             launch(command.id);
@@ -6288,6 +6746,16 @@ int main(int argc, char** argv) {
                                       store.installation_dir(*entry),
                                       entry->title, entry->report.profile};
             }
+        }
+        if (!options.edit_game.empty()) {
+            library.scan();
+            const skyroads::LibraryEntry* entry = library.find(options.edit_game);
+            if (entry == nullptr || !entry->report.playable()) {
+                throw std::runtime_error("no playable game matches --edit " + options.edit_game);
+            }
+            EditorSession editor(options, platform, settings, hooks, store, library, *entry);
+            editor.run();
+            return 0;
         }
         if (direct) {
             return run_game_session(options, platform, settings, hooks,

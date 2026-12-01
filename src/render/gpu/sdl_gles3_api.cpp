@@ -214,6 +214,10 @@ void SdlGles3Api::viewport(
     glViewport(x, y, width, height);
 }
 
+void SdlGles3Api::scissor(int x, int y, int width, int height) {
+    glScissor(x, y, width, height);
+}
+
 void SdlGles3Api::clear_color(
     float red, float green, float blue, float alpha) {
     glClearColor(red, green, blue, alpha);

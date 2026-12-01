@@ -48,6 +48,7 @@ inline constexpr uint32_t kUnpackAlignment = 0x0CF5;
 inline constexpr uint32_t kColorBufferBit = 0x00004000;
 inline constexpr uint32_t kDepthBufferBit = 0x00000100;
 inline constexpr uint32_t kDepthTest = 0x0B71;
+inline constexpr uint32_t kScissorTest = 0x0C11;
 } // namespace gles3
 
 class Gles3Api {
@@ -109,6 +110,10 @@ public:
 
     virtual void viewport(
         int x, int y, int width, int height) = 0;
+    // Optional; used to confine an enhanced draw to an editor preview.
+    virtual void scissor(int x, int y, int width, int height) {
+        (void)x; (void)y; (void)width; (void)height;
+    }
     virtual void clear_color(
         float red, float green, float blue, float alpha) = 0;
     virtual void clear(uint32_t mask) = 0;
