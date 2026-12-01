@@ -12,7 +12,6 @@ RoadRun::RoadRun(DecodedRoadLevel level, RoadRunConfig config, ProductTickObserv
     session_.show_level_only = run_.show_level_only;
     session_.show_level_timer = 0;
     session_.physics_ticks = 0;
-    cadence_.set_mode(run_.cadence);
 }
 
 void RoadRun::finish(GameplaySessionResult result) {
@@ -63,22 +62,11 @@ void RoadRun::racing_frame(RoadRunControls& controls, bool escape, RoadRunFrame&
     out.sticky = s.persistent.sticky != 0;
     ++displayed_frames_;
 
-    // display_controls: the host advances its clock by the ticks of the
-    // captured outer interval(s).
-    std::uint32_t intervals = 1;
-    if (first_frame_) {
-        if (run_.cadence == ProductFrameCadence::Forged30) {
-            cadence_.set_timer_count(run_.timer_phase);
-            intervals = run_.initial_intervals;
-        }
-        first_frame_ = false;
-    }
-    std::uint32_t ticks = 0;
-    for (std::uint32_t i = 0; i < intervals; ++i) ticks += cadence_.advance_outer_frame();
+    // display_controls, then wait until Time changes: one tick.
     ticks_before_frame_ = ticks_total_;
-    ticks_total_ += ticks;
-    now_ = static_cast<std::uint16_t>(now_ + ticks);
-    out.clock_ticks += ticks;
+    ticks_total_ += 1;
+    now_ = static_cast<std::uint16_t>(now_ + 1u);
+    out.clock_ticks += 1;
 
     // synchronize_clock; update_gameplay_warning.
     s.gameplay.clock = now_;
@@ -97,8 +85,7 @@ void RoadRun::racing_frame(RoadRunControls& controls, bool escape, RoadRunFrame&
         }
         s.previous_warning_blink = blink;
     }
-    // wait_while_clock_equals(frame_time) has already been satisfied: the
-    // interval always contains at least one tick edge.
+    // wait_while_clock_equals(frame_time) is satisfied by that tick.
 
     if (run_.device != GameplayControlDevice::Demo) {
         controls_ = read(controls);
@@ -169,7 +156,7 @@ void RoadRun::road_end_frame(bool escape, RoadRunFrame& out) {
     out.state = s.gameplay;
     out.sticky = false;
     ++displayed_frames_;
-    // Wait for one timer change (the road-end cadence is one tick).
+    // Wait for one timer change: one tick.
     now_ = static_cast<std::uint16_t>(now_ + 1u);
     out.clock_ticks += 1;
     ticks_before_frame_ = ticks_total_;

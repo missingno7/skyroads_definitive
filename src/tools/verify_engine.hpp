@@ -4,8 +4,7 @@
 //
 //  * ProductDriver calls the real skyroads::run_product_level (the shipping
 //    ProductHost in app_product.cpp).  Adapters observe every displayed frame
-//    and every control read, but a frame that runs two ticks (forged30) hides
-//    the intermediate state from them.
+//    and every control read.
 //  * TraceDriver runs the same pure game()/game_body templates with a
 //    TraceHost that mirrors ProductHost and additionally observes the
 //    session after every physics tick and at every control read.  This is
@@ -116,7 +115,7 @@ enum class ScriptUnit : uint8_t {
     // for keyboard; the original game.c sampling point).
     Frame,
     // Entry i is used by the control read that precedes physics tick i
-    // (ticks completed so far).  Cadence-independent semantics.
+    // (ticks completed so far).
     Tick,
 };
 
@@ -224,7 +223,7 @@ public:
     }
 
     // Seeded random run-length input for fuzzing (tick-indexed so the same
-    // script means the same thing under every cadence).
+    // script).
     static InputScript random(uint64_t seed, std::size_t length) {
         InputScript s;
         s.name = "random-" + std::to_string(seed);
@@ -316,11 +315,7 @@ public:
     std::vector<uint64_t> frame_hashes;
     GameplayState last_displayed{};
     bool has_displayed = false;
-    int timer_phase = 0;
-    uint32_t initial_intervals = 1;
 
-    int gameplay_timer_count_phase() const override { return timer_phase; }
-    uint32_t initial_gameplay_timer_intervals() const override { return initial_intervals; }
 
     void begin_level(std::size_t a, std::size_t b, std::size_t c,
                      const DecodedRoadLevel& level, const TrekArchive& trek,
@@ -345,7 +340,6 @@ public:
     }
     void draw_gameplay_controls(const GameplayState& state) override { inner_.draw_gameplay_controls(state); }
     void begin_road_end() override { inner_.begin_road_end(); }
-    uint16_t road_end_clock_advance(uint16_t current) const override { return inner_.road_end_clock_advance(current); }
     void switch_pages(uint16_t page) override { inner_.switch_pages(page); }
     void initialize_completion_screen() override { inner_.initialize_completion_screen(); }
     void draw_completion_message(const GameplayCompletionDisplay& d, const char* t) override { inner_.draw_completion_message(d, t); }
@@ -728,15 +722,6 @@ private:
 
 // ------------------------------------------------------------- run config
 
-enum class DemoIndexing : uint8_t {
-    // DemoController::sample(current session x) at each per-tick read: the
-    // game.c behaviour (demo_controls[x/(65536/40)] inside the tick loop).
-    Live,
-    // The SDL shell's behaviour: x of the last *displayed* frame
-    // (GameplayBridgeState filled by the video adapter).
-    DisplayBridge,
-};
-
 enum class VideoKind : uint8_t { Null, Digest, Faithful, Scene, SceneWide, SceneNoInterp, All };
 
 inline const char* video_kind_name(VideoKind k) {
@@ -759,24 +744,14 @@ inline VideoKind parse_video_kind(const std::string& s) {
     throw std::invalid_argument("unknown video adapter: " + s);
 }
 
-inline ProductFrameCadence parse_cadence(const std::string& s) {
-    if (s == "original36") return ProductFrameCadence::Original36;
-    if (s == "forged30") return ProductFrameCadence::Forged30;
-    throw std::invalid_argument("unknown cadence: " + s);
-}
-
 struct RunConfig {
     bool attract = false;
     std::size_t playable_level = 0;
-    ProductFrameCadence cadence = ProductFrameCadence::Original36;
     bool adjust_jumps = true;  // sky2.c enables it globally
     uint64_t max_frames = 900;
     bool demo = false;  // GameplayControlDevice::Demo with DEMO.REC
-    DemoIndexing demo_indexing = DemoIndexing::Live;
     const InputScript* script = nullptr;
     const DemoController* demo_controller = nullptr;
-    int timer_phase = 0;
-    uint32_t initial_intervals = 1;
     VideoKind video = VideoKind::Digest;
     bool keep_events = true;
     ProductTickObserver* observer = nullptr;  // product driver only
@@ -833,9 +808,7 @@ class TraceHost {
 public:
     TraceHost(const RunConfig& config, AppVideoAdapter& video, TraceAudio& audio,
               RunSummary& out)
-        : config_(config), video_(video), audio_(audio), out_(out) {
-        cadence_.set_mode(config.cadence);
-    }
+        : config_(config), video_(video), audio_(audio), out_(out) {}
 
     void attach(GameplaySession* session) {
         session_ = session;
@@ -873,9 +846,8 @@ public:
         observe_tick(false);
         if (road_end_reads_ >= 0) {
             if (road_end_reads_ == 0) {
-                const uint16_t ticks = video_.road_end_clock_advance(now_);
-                now_ = static_cast<uint16_t>(now_ + ticks);
-                audio_.advance_by(ticks);
+                now_ = static_cast<uint16_t>(now_ + 1u);
+                audio_.advance_by(1);
                 road_end_reads_ = -1;
             } else {
                 --road_end_reads_;
@@ -907,28 +879,17 @@ public:
     }
 
     void display_controls(const GameplayState& state) {
-        uint32_t intervals = 1;
-        if (!phase_initialized_) {
-            cadence_.set_timer_count(video_.gameplay_timer_count_phase());
-            intervals = config_.cadence == ProductFrameCadence::Forged30
-                ? video_.initial_gameplay_timer_intervals() : 1u;
-            phase_initialized_ = true;
-        }
         video_.draw_gameplay_controls(state);
-        uint32_t ticks = 0;
-        for (uint32_t i = 0; i < intervals; ++i) ticks += cadence_.advance_outer_frame();
-        now_ = static_cast<uint16_t>(now_ + ticks);
-        audio_.advance_by(ticks);
+        now_ = static_cast<uint16_t>(now_ + 1u);
+        audio_.advance_by(1);
     }
 
     InputActions read_controls() {
         InputActions actions;
         uint8_t mask = 0;
         if (config_.demo) {
-            const uint32_t x = config_.demo_indexing == DemoIndexing::Live
-                ? session_->gameplay.position.x
-                : (has_displayed_ ? last_displayed_x_ : kGameplayStart);
-            actions = config_.demo_controller->sample(x);
+            // game.c indexes the demo by the live road position.
+            actions = config_.demo_controller->sample(session_->gameplay.position.x);
             mask = mask_from_actions(actions);
         } else {
             const uint64_t index = config_.script && config_.script->unit == ScriptUnit::Tick
@@ -951,12 +912,6 @@ public:
     bool sound_busy(const GameplayState& state) { return audio_.sound_busy(state); }
     void emit_sfx(const GameplaySfxEmission& e) { audio_.emit_sfx(e); ++sfx_; }
 
-    // Called by the driver from draw_gameplay_frame bookkeeping.
-    void note_displayed(const GameplayState& s) {
-        last_displayed_x_ = s.position.x;
-        has_displayed_ = true;
-    }
-
     uint64_t frames() const { return frames_; }
     uint64_t reads() const { return reads_; }
     uint64_t ticks() const { return ticks_; }
@@ -967,8 +922,6 @@ private:
     uint64_t authoritative_hash() const {
         StateHashHostTiming t;
         t.clock = now_;
-        t.timer_count = static_cast<uint8_t>(cadence_.timer_count());
-        t.cadence = static_cast<uint8_t>(config_.cadence);
         t.road_end = road_end_mode_;
         return authoritative_state_hash(*session_, t);
     }
@@ -1014,8 +967,6 @@ private:
     RunSummary& out_;
     GameplaySession* session_ = nullptr;
     uint16_t now_ = 0;
-    ProductOuterFrameCadence cadence_{};
-    bool phase_initialized_ = false;
     uint16_t page_ = 0;
     bool road_end_mode_ = false;
     int road_end_reads_ = -1;
@@ -1025,8 +976,6 @@ private:
     uint64_t sfx_ = 0;
     uint16_t last_ct_ = 0;
     uint8_t current_mask_ = 0;
-    uint32_t last_displayed_x_ = kGameplayStart;
-    bool has_displayed_ = false;
     StateHasher trace_;
 };
 
@@ -1057,8 +1006,6 @@ public:
             TraceHostVideo tapped(presentation);
             TraceHost host(config, tapped, audio, out);
             tapped.host = &host;
-            tapped.timer_phase = config.timer_phase;
-            tapped.initial_intervals = config.initial_intervals;
 
             const std::size_t archive = config.attract
                 ? 0u : road_archive_index_for_playable(config.playable_level);
@@ -1106,8 +1053,6 @@ public:
         with_video(config, out, [&](AppVideoAdapter& presentation) {
             TraceAudio audio;
             VideoTap tap(presentation);
-            tap.timer_phase = config.timer_phase;
-            tap.initial_intervals = config.initial_intervals;
             ProductInput input(config, tap, audio, out);
             ProductRunRequest request;
             request.attract = config.attract;
@@ -1116,7 +1061,6 @@ public:
             request.adjust_jumps = config.adjust_jumps;
             request.control_device = config.demo ? GameplayControlDevice::Demo
                                                  : GameplayControlDevice::Keyboard;
-            request.frame_cadence = config.cadence;
             request.tick_observer = config.observer;
             const ProductRunResult result = run_product_level(resources_, request, input, tap, audio);
             out.exit = exit_name(result.game.result.exit);
@@ -1142,10 +1086,6 @@ private:
         TraceHost* host = nullptr;
         VideoTap tap;
         std::vector<uint64_t>& frame_hashes = tap.frame_hashes;
-        int timer_phase = 0;
-        uint32_t initial_intervals = 1;
-        int gameplay_timer_count_phase() const override { return timer_phase; }
-        uint32_t initial_gameplay_timer_intervals() const override { return initial_intervals; }
         void begin_level(std::size_t a, std::size_t b, std::size_t c, const DecodedRoadLevel& l,
                          const TrekArchive& t, const GameplayVisualAssets& v, const IndexedFrame& f,
                          const GameplayPalette& p) override { tap.begin_level(a, b, c, l, t, v, f, p); }
@@ -1159,12 +1099,10 @@ private:
         void draw_opening_ship(const GameplayOpeningShip& o) override { tap.draw_opening_ship(o); }
         void palette_transition(GameplayPaletteTransition t, uint16_t k) override { tap.palette_transition(t, k); }
         void draw_gameplay_frame(const GameplayState& s, bool st) override {
-            host->note_displayed(s);
             tap.draw_gameplay_frame(s, st);
         }
         void draw_gameplay_controls(const GameplayState& s) override { tap.draw_gameplay_controls(s); }
         void begin_road_end() override { tap.begin_road_end(); }
-        uint16_t road_end_clock_advance(uint16_t c) const override { return tap.road_end_clock_advance(c); }
         void switch_pages(uint16_t p) override { tap.switch_pages(p); }
         void initialize_completion_screen() override { tap.initialize_completion_screen(); }
         void draw_completion_message(const GameplayCompletionDisplay& d, const char* t) override { tap.draw_completion_message(d, t); }
@@ -1179,22 +1117,18 @@ private:
             uint8_t mask = 0;
             InputActions a;
             if (c_.demo) {
-                // The product input seam carries no state: the only position
-                // available is the last displayed one (as in app_sdl.cpp).
-                a = c_.demo_controller->sample(tap_.has_displayed ? tap_.last_displayed.position.x
-                                                                  : kGameplayStart);
-                mask = mask_from_actions(a);
-            } else {
-                const uint64_t index = c_.script && c_.script->unit == ScriptUnit::Tick
-                    ? audio_.advanced - audio_.last_advance : ordinal;
-                mask = c_.script ? c_.script->at(index) : 0;
-                a = actions_from_mask(mask);
+                throw std::logic_error("the demo is read through the live-state seam");
             }
+            const uint64_t index = c_.script && c_.script->unit == ScriptUnit::Tick
+                ? audio_.advanced - audio_.last_advance : ordinal;
+            mask = c_.script ? c_.script->at(index) : 0;
+            a = actions_from_mask(mask);
             out_.read_masks.push_back(mask);
             return a;
         }
         InputActions read_actions(std::uint64_t ordinal, const GameplayState& live) override {
-            if (c_.demo && c_.demo_indexing == DemoIndexing::Live) {
+            if (c_.demo) {
+                // game.c indexes the demo by the live road position.
                 const InputActions a = c_.demo_controller->sample(live.position.x);
                 out_.read_masks.push_back(mask_from_actions(a));
                 return a;

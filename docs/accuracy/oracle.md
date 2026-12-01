@@ -140,13 +140,12 @@ Break codes are the scancode plus 0x80.
   Two more fields are read from the stack: `computed_time` at SS:[BP-2] and `on_ground` at
   SS:[BP-12]. The sources for these addresses are Forged's `tools/gameplay_tick_oracle.cpp`
   and `tools/port_snapshot_bridge.cpp`.
-- **Cadence on the emulated machine.** It renders within one tick: frame == tick on every
-  tick, IRQ0 advances by 5 per tick, and Time = computed_time + 1. This is the `original36`
-  cadence.
+- **Timing on the emulated machine.** It renders within one tick: one frame per tick, IRQ0
+  advances by 5 per tick, and Time = computed_time + 1, exactly as SkyRoads Definitive runs.
 
 ## Results
 
-All four comparisons use English 1993 data, `adjust_jumps` on, and `original36` unless noted.
+All four comparisons use English 1993 data with `adjust_jumps` on.
 The comparison covers 12 fields per tick: x, y, z, vx, fuel, oxygen, steering_angle,
 vertical_velocity, crash, burning_time, clock and on_ground.
 
@@ -155,9 +154,7 @@ vertical_velocity, crash, burning_time, clock and on_ground.
 | `road01_cruise` | Up held from frame 0 | 283 | 283 | 0 | `verification_oracle_road01_cruise_test` |
 | `road01_slalom` | Up held; Left on frames where (f/24)%2==0, Right otherwise | 290 | 290 | 0 | `verification_oracle_road01_slalom_test` |
 | `road01_jump` | Up held; Space on frames where f%72==8 | 289 | 289 | 0 | `verification_oracle_road01_jump_test` |
-| `demo_road00` | DEMO.REC (attract, road 0) to road end, 51 SFX | 1703 | 1703 | 0 | `verification_oracle_demo_original36_test` |
-| `demo_road00` under `forged30` | same | 1703 | 1703 | 0 (clock excluded) | `verification_oracle_demo_forged30_test` |
-| `demo_road00` under `forged30` with SDL-shell indexing | same | 1703 | 1703 | 1484, starting at tick 559 | known discrepancy, see below |
+| `demo_road00` | DEMO.REC (attract, road 0) to road end, 51 SFX | 1703 | 1703 | 0 | `verification_oracle_demo_test` |
 
 What the oracle traces show:
 - **Cruise:** acceleration of 75 per tick up to 10922 (MAX_SPEED) and oxygen −4 per tick.
@@ -169,30 +166,6 @@ What the oracle traces show:
 On the road-end tick, z and clock are not compared. The native trace records that tick after
 `display_road_end` has zeroed both.
 
-**Two-tick frames.** Under `forged30` the native `clock` during a two-tick frame is one ahead.
-This is host Time, which by design advances once per displayed frame. All physics fields still
-match. This shows that physics does not depend on cadence when input is sampled per tick.
-
-**Known discrepancy (SDL shell, `--timing forged30`).** The product input seam
-`AppInputAdapter::read_actions(ordinal)` receives no gameplay state. The SDL shell therefore
-indexes DEMO.REC by the last *displayed* position (`GameplayBridgeState`, `app_sdl.cpp`). On
-a two-tick frame, the second tick reads a stale record.
-
-- On the English demo this diverges from the original at tick 559, although the demo still
-  completes.
-- On the Xmas editions' DEMO.REC the attract demo **wall-crashes at tick 734** instead of
-  completing.
-
-Repro:
-
-```sh
-skyroads-verify oracle --game games/skyroads-english --demo --cadence forged30 \
-    --demo-indexing bridge --oracle tests/expected/oracle/demo_road00.oracle.jsonl
-skyroads-verify demo --game games/skyroads-engxmas --cadence forged30
-```
-
-Under `original36`, the shipping default, live and bridge indexing are identical, because a
-frame holds exactly one tick.
 
 ## Limits and next steps
 
@@ -205,9 +178,6 @@ frame holds exactly one tick.
   Forged. It could only affect the bounce SFX-busy gate. The native busy rule is the
   timer-based `timer_sound_playing`. The demo's per-tick state, including its bounces,
   matched, but SFX events themselves were not read from the guest.
-- **Slower-machine cadence.** Two or more ticks per frame are not observed in the oracle,
-  because the emulated machine is fast. Emulating a slow machine (a CPU work profile) would
-  let the `forged30` keyboard sampling be checked too.
 - **Pixels.** `--shots` dumps the guest framebuffer, so **pixel-exact** evidence for the
   faithful renderer is within reach. Dump the VGA page at each 2304 and compare it with
   `FaithfulVideo` frames from `skyroads-verify`. This has not been done yet.

@@ -155,23 +155,6 @@ void test_config(const std::vector<uint8_t>& shipped) {
         "completion outside 30 levels must fail");
 }
 
-void test_outer_frame_cadence() {
-    skyroads::ProductOuterFrameCadence cadence;
-    constexpr std::array<uint32_t, 10> expected{{
-        2, 1, 1, 1, 1, 2, 1, 1, 1, 1,
-    }};
-    for (const uint32_t ticks : expected) {
-        check(
-            cadence.advance_outer_frame() == ticks,
-            "timer-divider outer-frame phase differs");
-    }
-    check(
-        cadence.outer_frames() == 10 &&
-            cadence.timer_irqs() == 60 &&
-            cadence.logical_ticks() == 12,
-        "30 Hz frames must drive exact 180/36 Hz target totals");
-}
-
 void test_manifest() {
     std::set<std::string> names;
     std::size_t worlds = 0;
@@ -475,7 +458,6 @@ int main(int argc, char** argv) {
     }
     try {
         test_config(read_file(argv[1]));
-        test_outer_frame_cadence();
         test_manifest();
         test_clock_and_music_selection();
         test_intro_and_menus();

@@ -32,10 +32,8 @@
 //   tag 0x04: road_length, gravity, oxygen_time, fuel_distance (u16),
 //     adjust_jumps (u8)
 //
-//   StateHashHostTiming (host-owned clock state that decides how many ticks
-//   the next frame runs; optional), tag 0x05: clock (u16 host Time),
-//     timer_count (u8, IRQ divider TimCnt 0..9), cadence (u8),
-//     road_end (u8)
+//   StateHashHostTiming (host-owned clock state; optional), tag 0x05:
+//     clock (u16 host Time), road_end (u8)
 //
 // Excluded on purpose: SFX tapes (outputs, digested separately), adapter
 // and presentation state (must not influence simulation), and the
@@ -55,7 +53,7 @@
 
 namespace skyroads {
 
-inline constexpr uint16_t kStateHashVersion = 1;
+inline constexpr uint16_t kStateHashVersion = 2;
 
 class StateHasher {
 public:
@@ -99,8 +97,6 @@ inline std::string state_hash_hex(uint64_t value) {
 
 struct StateHashHostTiming {
     uint16_t clock = 0;
-    uint8_t timer_count = 0;
-    uint8_t cadence = 0;
     bool road_end = false;
 };
 
@@ -161,8 +157,6 @@ inline void hash_into(StateHasher& h, const GameplayConfig& c) {
 inline void hash_into(StateHasher& h, const StateHashHostTiming& t) {
     h.tag(0x05);
     h.u16(t.clock);
-    h.u8(t.timer_count);
-    h.u8(t.cadence);
     h.u8(t.road_end ? 1 : 0);
 }
 

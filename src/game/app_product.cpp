@@ -25,16 +25,6 @@ public:
           input_(input),
           video_(video),
           audio_(audio) {
-        cadence_.set_mode(request_.frame_cadence);
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-        if (request_.import_state != nullptr) {
-            now_ = request_.import_state->session.gameplay.clock;
-            cadence_.set_timer_count(
-                request_.import_state->timer_count);
-            cadence_phase_initialized_ = true;
-            page_ = request_.import_state->visible_page;
-        }
-#endif
     }
 
     void begin_game_scratch() {
@@ -125,10 +115,9 @@ public:
     uint16_t clock() {
         if (road_end_clock_reads_before_increment_ >= 0) {
             if (road_end_clock_reads_before_increment_ == 0) {
-                const uint16_t ticks =
-                    video_.road_end_clock_advance(now_);
-                now_ = static_cast<uint16_t>(now_ + ticks);
-                audio_.advance_by(ticks);
+                // run_gameplay_road_end waits for one timer change.
+                now_ = static_cast<uint16_t>(now_ + 1u);
+                audio_.advance_by(1);
                 road_end_clock_reads_before_increment_ = -1;
             } else {
                 --road_end_clock_reads_before_increment_;
@@ -178,24 +167,11 @@ public:
 
     void display_controls(
         const GameplayState& state) {
-        uint32_t timer_intervals = 1;
-        if (!cadence_phase_initialized_) {
-            cadence_.set_timer_count(
-                video_.gameplay_timer_count_phase());
-            timer_intervals =
-                request_.frame_cadence == ProductFrameCadence::Forged30
-                ? video_.initial_gameplay_timer_intervals()
-                : 1u;
-            cadence_phase_initialized_ = true;
-        }
         video_.draw_gameplay_controls(state);
-        uint32_t logical_ticks = 0;
-        for (uint32_t interval = 0;
-             interval < timer_intervals; ++interval) {
-            logical_ticks += cadence_.advance_outer_frame();
-        }
-        now_ = static_cast<uint16_t>(now_ + logical_ticks);
-        audio_.advance_by(logical_ticks);
+        // game.c: after drawing, wait until Time changes. On hardware that
+        // renders within one tick that is exactly one 36 Hz tick.
+        now_ = static_cast<uint16_t>(now_ + 1u);
+        audio_.advance_by(1);
     }
 
     InputActions read_controls() {
@@ -247,8 +223,6 @@ private:
     AppVideoAdapter& video_;
     AppAudioAdapter& audio_;
     uint16_t now_ = 0;
-    ProductOuterFrameCadence cadence_{};
-    bool cadence_phase_initialized_ = false;
     uint16_t page_ = 0;
     bool input_installed_ = false;
     bool road_end_mode_ = false;
@@ -452,71 +426,6 @@ ProductRunResult run_product_level(
         [](uint16_t segment) {
             return kTargetTunnelProfile.minimum(segment);
         };
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-    if (request.import_state != nullptr) {
-        const NativeImportState& state_import =
-            *request.import_state;
-        if (request.attract ||
-            state_import.version != kNativeImportStateVersion ||
-            state_import.playable_level != request.playable_level ||
-            state_import.config.road_length != config.road_length ||
-            state_import.config.gravity != config.gravity ||
-            state_import.config.oxygen_time != config.oxygen_time ||
-            state_import.config.fuel_distance != config.fuel_distance ||
-            state_import.config.adjust_jumps != config.adjust_jumps) {
-            throw std::runtime_error(
-                "native import state does not match the selected product "
-                "level or contract version");
-        }
-        if (state_import.phase !=
-            NativeImportPhase::AfterDisplayControls) {
-            throw std::runtime_error(
-                "native import phase is unsupported");
-        }
-
-        result.game.session = state_import.session;
-        host.install_game_input();
-
-        // Publish the exact captured moment first. display_controls owns both
-        // the real-time presentation interval and the 180->36 Hz divider, so
-        // this also advances the wait that follows 1010:22F8 without
-        // redrawing the session from its outer head.
-        host.display_frame(
-            result.game.session.gameplay,
-            result.game.session.persistent.sticky != 0);
-        host.display_controls(result.game.session.gameplay);
-        result.game.result =
-            run_gameplay_session_after_display_controls(
-                result.game.session,
-                config,
-                state_import.control_device,
-                host,
-                read_road_word,
-                read_max_tunnel_height,
-                read_min_tunnel_height);
-
-        // Continue the original game() wrapper from the point immediately
-        // following game_body, retaining its page normalization, completion
-        // message, fade, and input teardown.
-        if (host.current_gameplay_video_page() != 0) {
-            host.set_gameplay_video_page(0);
-            host.switch_pages();
-        }
-        if (result.game.result.target_return_value() ==
-            static_cast<uint16_t>(CrashType::None)) {
-            host.initialize_completion_screen();
-            host.draw_completion_message(
-                gameplay_completion_display(
-                    request.playable_level + 1u ==
-                    kPlayableLevelCount));
-            host.delay_ticks(kGameplayCompletionDelayTicks);
-        }
-        host.fade_game_palette(
-            GameplayPaletteTransition::FadeOut,
-            kGameplayPaletteFadeTicks);
-        host.uninstall_game_input();
-    } else
-#endif
     {
         result.game = run_gameplay_game(
             game_request,

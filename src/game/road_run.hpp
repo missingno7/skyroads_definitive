@@ -6,7 +6,7 @@
 // back. Every step below mirrors a line of gameplay_session.hpp (itself
 // mapped to game.c game_body); skyroads-verify roadrun-check requires
 // identical displayed-frame states, control reads, SFX and final session
-// state against run_product_level for every road, cadence and DEMO.REC.
+// state against run_product_level for every road and DEMO.REC.
 //
 // Presentation-only parts of game() (opening palette fade, completion
 // message, closing fade) are not gameplay and belong to the shell.
@@ -28,11 +28,6 @@ namespace skyroads {
 struct RoadRunConfig {
     bool adjust_jumps = true;  // sky2.c enables mid-air jump correction
     GameplayControlDevice device = GameplayControlDevice::Keyboard;
-    ProductFrameCadence cadence = ProductFrameCadence::Original36;
-    // forged30 only: PIT divider phase at road start and the number of
-    // six-interrupt intervals in the first frame (Forged calibration).
-    int timer_phase = 0;
-    std::uint32_t initial_intervals = 1;
     bool show_level_only = false;
     GameplaySessionEntryWords entry_words{};
 };
@@ -52,7 +47,7 @@ struct RoadRunFrame {
     GameplayState state{};         // the frame to draw (display_frame argument)
     bool sticky = false;
     bool road_end = false;         // drawn by the road-end transition
-    std::uint32_t clock_ticks = 0; // logical 36 Hz ticks this frame consumed
+    std::uint32_t clock_ticks = 0; // 36 Hz ticks this frame consumed (always 1)
     std::vector<GameplaySfxEmission> sfx;  // in emission order
 };
 
@@ -74,8 +69,8 @@ public:
     const DecodedRoadLevel& level() const { return level_; }
     std::uint64_t displayed_frames() const { return displayed_frames_; }
     std::uint64_t control_reads() const { return control_reads_; }
-    // Logical clock ticks scheduled before the current frame's interval
-    // (tick-indexed input scripts read their sample at this index).
+    // Ticks elapsed before the current frame (tick-indexed input scripts
+    // read their sample at this index).
     std::uint64_t ticks_before_frame() const { return ticks_before_frame_; }
 
 private:
@@ -91,8 +86,6 @@ private:
     GameplaySession session_;
     GameplaySessionResult result_{};
     RoadRunPhase phase_ = RoadRunPhase::Racing;
-    ProductOuterFrameCadence cadence_{};
-    bool first_frame_ = true;
     std::uint16_t now_ = 0;        // the host clock (ProductHost::now_)
     InputActions controls_{};
     std::uint64_t displayed_frames_ = 0;

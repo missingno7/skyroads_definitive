@@ -1,8 +1,7 @@
-# Timing: 180 Hz interrupts, 36 Hz ticks, and the "30 Hz" question
+# Timing
 
-This document resolves the 30 Hz / 36 Hz terminology inherited from the Forged
-project. Sources: `original/miscasm.asm`, `original/game.c` (historical tree),
-`docs/audit/vanilla.md` §3, `docs/audit/forged.md` §1/Q1.
+Sources: `original/miscasm.asm`, `original/game.c` (historical tree),
+`docs/audit/vanilla.md` §3.
 
 ## Hardware timer
 
@@ -21,62 +20,33 @@ The interrupt handler (`miscasm.asm:72-105`):
 ## Gameplay loop
 
 `game.c:1342-1365` (mirrored by `run_gameplay_session` in
-`src/game/gameplay_session.hpp`):
+`src/game/gameplay_session.hpp` and by the native `RoadRun` in
+`src/game/road_run.hpp`):
 
 1. draw one frame (road, ship, dashboard);
-2. busy-wait while `Time == frame_time` — i.e. until at least one tick edge;
-3. sample the player controls **once** (`get_controls`), unless the control
-   device is the recorded demo, which is sampled once **per tick**;
-4. run one fixed physics step for every tick that elapsed
-   (`for (; computed_time < Game_Time; computed_time++)`).
+2. busy-wait while `Time == frame_time`, i.e. until the next tick edge;
+3. sample the player controls once (`get_controls`); the recorded demo is
+   sampled once per tick instead;
+4. run one fixed physics step for every tick that elapsed.
 
-Therefore:
+So the simulation runs at a fixed 36.0043 Hz, and a frame is shown once per
+tick: SkyRoads Definitive runs exactly one physics step per displayed frame
+and paces that frame to five PIT periods (5 × 6628 / 1 193 182 s ≈ 27.77 ms).
+There is no vertical-retrace wait in the gameplay loop.
 
-* **Simulation rate is fixed at 36.0043 Hz** on every machine. Physics never
-  runs at 30 Hz.
-* **Displayed frame rate is at most 36 fps.** On a machine that renders within
-  one tick (~27.8 ms) every frame shows exactly one tick. A slower machine
-  shows fewer frames and runs several ticks per frame with the same input.
-* There is no vertical-retrace wait in the gameplay loop.
+The intro, menu and fade timings are specified in 36 Hz `Time` ticks in the
+original source and use the same clock.
 
-## Where "30 Hz" came from
+## Presentation
 
-The Forged project drove the original EXE through PortForge, whose DOS frame
-driver delivers six 180 Hz interrupts per "outer frame" (`game.json`
-`simulation_hz: 30`). Six interrupts contain one or two `Time` edges in the
-pattern 2,1,1,1,1, so its recorded traces show 30 displayed frames per second
-with 36 physics ticks. That is a property of the emulation harness — roughly
-a machine whose frame takes ~33 ms — not of the game. Several Forged documents
-call 30 Hz the "gameplay tick"; that wording is wrong. (The Forged
-documentation also lists the cadence as 2,1,1,2; the code produces
-2,1,1,1,1.)
+Rendering is independent of the simulation. The faithful presentation shows
+each authoritative frame. The enhanced presentation may draw at 60–240 Hz or
+uncapped and interpolates, read-only, between authoritative states.
 
-## What SkyRoads Definitive does
+## Verification
 
-`ProductFrameCadence` (`src/game/product_flow.hpp`):
-
-| mode | frames | ticks per frame | input sampling | use |
-|---|---|---|---|---|
-| `original36` (default in the game) | 36.0043 fps, paced by 5 PIT periods (5·6628/1193182 s) | exactly 1 | every tick | authentic fast-PC behaviour |
-| `forged30` (`--timing forged30`) | 30 fps | 2,1,1,1,1 | once per 6 interrupts | reproduces Forged/PortForge evidence |
-
-Physics, collision, fuel/oxygen, the demo and the jump planner are
-identical in both modes: they run the same fixed 36 Hz step. The two modes
-differ only in how many ticks share one sampled input, which is exactly the
-difference between a fast and a slower 1993 PC. Pure library code keeps
-`forged30` as its default so the imported Forged regression fixtures keep
-reproducing; the shipping shell selects `original36`.
-
-Rendering refresh rate is independent of both: enhanced presentation may
-draw at 60–240 Hz or uncapped, interpolating read-only between authoritative
-tick states; faithful presentation shows each authoritative frame.
-
-The menu, intro and fade timings are specified in 36 Hz `Time` ticks in the
-original source and are unaffected by the gameplay cadence.
-
-## Verification hooks
-
-* `skyroads --smoke-frames N --timing original36|forged30` checks the
-  attract-road tick count against the cadence model.
-* The headless/verification tools record the cadence with every trace so
-  golden digests are keyed by cadence (see `docs/accuracy/`).
+* `skyroads --smoke-frames N` checks that the attract road advances one tick
+  per displayed frame.
+* `skyroads-verify` traces record every tick; the oracle fixtures in
+  `tests/expected/oracle/` compare them with the original executable tick by
+  tick (`docs/accuracy/oracle.md`).

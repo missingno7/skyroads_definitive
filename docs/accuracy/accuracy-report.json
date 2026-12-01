@@ -27,9 +27,6 @@
       "editions": [
         "skyroads-english"
       ],
-      "cadence": [
-        "original36"
-      ],
       "evidence": [
         {
           "kind": "test",
@@ -59,18 +56,10 @@
       "editions": [
         "skyroads-english"
       ],
-      "cadence": [
-        "original36",
-        "forged30"
-      ],
       "evidence": [
         {
           "kind": "test",
-          "name": "verification_oracle_demo_original36_test"
-        },
-        {
-          "kind": "test",
-          "name": "verification_oracle_demo_forged30_test"
+          "name": "verification_oracle_demo_test"
         },
         {
           "kind": "test",
@@ -85,55 +74,15 @@
           "path": "src/game/demo_controller.hpp"
         }
       ],
-      "notes": "Live (per-tick session position) indexing, i.e. the TraceHost path. Under forged30 the clock field is excluded (host Time runs ahead on two-tick frames); physics fields match on all 1703 ticks."
+      "notes": "Live (per-tick session position) indexing, as game.c samples demo_controls inside the tick loop; all fields match on all 1703 ticks."
     },
     {
-      "id": "gameplay.demo-playback.product-shell-indexing",
-      "subsystem": "gameplay/demo",
-      "behaviour": "FIXED 2026-12-01: AppInputAdapter gained read_actions(tick, live_state); the session passes the live GameplayState at every control read and the SDL shell indexes DEMO.REC by the live position, as game.c does. Previously the shell used the last DISPLAYED position, so under forged30 the second tick of a two-tick frame read a stale record (English oracle divergence at tick 559; Xmas attract demo wall crash at tick 734). skyroads-verify keeps --demo-indexing bridge as a model of the old behaviour. The SDL shell path itself is not exercised by CTest.",
-      "status": "source-derived",
-      "editions": [
-        "skyroads-english",
-        "skyroads-english-1994",
-        "skyroads-french",
-        "skyroads-german",
-        "skyroads-engxmas",
-        "skyroads-germxmas"
-      ],
-      "cadence": [
-        "forged30"
-      ],
-      "evidence": [
-        {
-          "kind": "test",
-          "name": "verification_demo_playback_test"
-        },
-        {
-          "kind": "fixture",
-          "path": "tests/expected/verification_golden_skyroads-engxmas.txt"
-        },
-        {
-          "kind": "fixture",
-          "path": "tests/expected/oracle/demo_road00.oracle.jsonl"
-        },
-        {
-          "kind": "source",
-          "path": "src/platform/app_sdl.cpp"
-        }
-      ],
-      "repro": "skyroads-verify oracle --game games/skyroads-english --oracle tests/expected/oracle/demo_road00.oracle.jsonl --demo --cadence forged30 --demo-indexing bridge  (diverges from the original at tick 559); skyroads-verify demo --game games/skyroads-engxmas --cadence forged30  (bridge run wall-crashes at tick 734 instead of completing)",
-      "notes": "Harmless under original36 (one tick per frame, live == bridge; verified by verification_demo_playback_test and the golden demo rows). Fix: give the demo read the live session position (see the integration notes in docs/accuracy/oracle.md)."
-    },
-    {
-      "id": "timing.original36",
+      "id": "timing.one-tick-per-frame",
       "subsystem": "timing",
-      "behaviour": "original36 cadence: one 36 Hz tick per displayed frame, controls sampled once per frame (keyboard) or per tick (demo); Time advances once per frame.",
+      "behaviour": "One 36.0043 Hz tick per displayed frame (game.c waits for Time to change after drawing); controls are sampled once per frame (keyboard) or per tick (demo).",
       "status": "oracle-verified",
       "editions": [
         "skyroads-english"
-      ],
-      "cadence": [
-        "original36"
       ],
       "evidence": [
         {
@@ -146,7 +95,7 @@
         },
         {
           "kind": "test",
-          "name": "verification_oracle_demo_original36_test"
+          "name": "verification_oracle_demo_test"
         },
         {
           "kind": "doc",
@@ -160,75 +109,12 @@
       "notes": "The oracle machine shows exactly one tick per frame with IRQ0 +5 per tick; the native trace including the Time (clock) field matches tick for tick."
     },
     {
-      "id": "timing.forged30",
-      "subsystem": "timing",
-      "behaviour": "forged30 cadence: six 180 Hz IRQs per frame through the TimCnt divider (2,1,1,1,1 ticks per frame); physics identical to original36 for cadence-independent input (DEMO.REC final session identical in both cadences).",
-      "status": "semantic-equivalent",
-      "editions": [
-        "all"
-      ],
-      "cadence": [
-        "forged30"
-      ],
-      "evidence": [
-        {
-          "kind": "test",
-          "name": "verification_oracle_demo_forged30_test"
-        },
-        {
-          "kind": "test",
-          "name": "product_flow_test"
-        },
-        {
-          "kind": "test",
-          "name": "verification_cross_check_test"
-        },
-        {
-          "kind": "doc",
-          "path": "docs/audit/forged.md",
-          "section": "2"
-        }
-      ]
-    },
-    {
-      "id": "timing.forged30.presentation-owned-phase",
-      "subsystem": "timing",
-      "behaviour": "FIXED 2026-12-01: the interactive SDL shell pins the forged30 TimCnt phase to 0 at road start instead of deriving it from wall-clock time, so forged30 gameplay no longer depends on when a road is entered. The first frame still uses 2 timer intervals (Forged calibration). original36, the default, has no phase dependence.",
-      "status": "source-derived",
-      "editions": [
-        "all"
-      ],
-      "cadence": [
-        "forged30"
-      ],
-      "evidence": [
-        {
-          "kind": "source",
-          "path": "src/game/app_product.cpp"
-        },
-        {
-          "kind": "source",
-          "path": "src/platform/app_sdl.cpp"
-        },
-        {
-          "kind": "tool",
-          "path": "src/tools/verify_main.cpp"
-        }
-      ],
-      "repro": "for p in 0 3; do skyroads-verify trace --game games/skyroads-english --road 5 --random 7 --frames 600 --cadence forged30 --timer-phase $p; done  (different trace_digest); the same with --cadence original36 gives identical digests",
-      "notes": "Inert under original36 (the shipping default). Not a bug of the original; a determinism hazard of the forged30 shell mode and an API coupling (timing owned by the video adapter)."
-    },
-    {
       "id": "gameplay.determinism",
       "subsystem": "gameplay",
-      "behaviour": "Gameplay is a pure function of road, inputs and cadence: repeated runs give identical per-tick authoritative hashes (no RNG, no host state).",
+      "behaviour": "Gameplay is a pure function of road and inputs: repeated runs give identical per-tick authoritative hashes (no RNG, no host state).",
       "status": "semantic-equivalent",
       "editions": [
         "skyroads-english"
-      ],
-      "cadence": [
-        "original36",
-        "forged30"
       ],
       "evidence": [
         {
@@ -257,10 +143,6 @@
       "editions": [
         "skyroads-english"
       ],
-      "cadence": [
-        "original36",
-        "forged30"
-      ],
       "evidence": [
         {
           "kind": "test",
@@ -271,12 +153,12 @@
           "path": "src/tools/verify_engine.hpp"
         }
       ],
-      "notes": "Holds for adapters that keep the default timing seams; see timing.forged30.presentation-owned-phase. Audio adapters answer sound_busy from gameplay state only (timer_sound_playing), as the SDL shell does."
+      "notes": "Audio adapters answer sound_busy from gameplay state only (timer_sound_playing), as the SDL shell does."
     },
     {
       "id": "product.host-mirror",
       "subsystem": "product shell",
-      "behaviour": "The shipping ProductHost (run_product_level) and the verification TraceHost agree on every displayed frame, control read, SFX event and final session on all 30 roads, both cadences.",
+      "behaviour": "The shipping ProductHost (run_product_level) and the verification TraceHost agree on every displayed frame, control read, SFX event and final session on all 30 roads.",
       "status": "semantic-equivalent",
       "editions": [
         "skyroads-english",
@@ -306,7 +188,7 @@
     {
       "id": "gameplay.regression-goldens",
       "subsystem": "gameplay",
-      "behaviour": "Per-edition golden trace digests (cruise/slalom/jump on roads 1-30, DEMO.REC live and bridge) for both cadences.",
+      "behaviour": "Per-edition golden trace digests (cruise/slalom/jump on roads 1-30 and DEMO.REC).",
       "status": "source-derived",
       "editions": [
         "skyroads-english",
@@ -361,9 +243,6 @@
       "status": "oracle-verified",
       "editions": [
         "skyroads-english"
-      ],
-      "cadence": [
-        "original36"
       ],
       "evidence": [
         {
@@ -463,9 +342,6 @@
       "editions": [
         "skyroads-english"
       ],
-      "cadence": [
-        "original36"
-      ],
       "evidence": [
         {
           "kind": "test",
@@ -473,7 +349,7 @@
         },
         {
           "kind": "test",
-          "name": "verification_oracle_demo_original36_test"
+          "name": "verification_oracle_demo_test"
         },
         {
           "kind": "doc",
@@ -686,6 +562,38 @@
         }
       ],
       "notes": "Forged's cold-replay RGB comparison (4 tapes, 3,194 frames) is historical; the tapes are gone."
+    },
+    {
+      "id": "gameplay.roadrun",
+      "subsystem": "gameplay/session",
+      "behaviour": "RoadRun, the native caller-driven state machine, reproduces the session (run_product_level) exactly: displayed frames, control reads, SFX, exit and final state.",
+      "status": "semantic-equivalent",
+      "editions": [
+        "skyroads-english",
+        "skyroads-engxmas"
+      ],
+      "evidence": [
+        {
+          "kind": "test",
+          "name": "verification_roadrun_test"
+        }
+      ]
+    },
+    {
+      "id": "gameplay.ghost-replay",
+      "subsystem": "gameplay/replay",
+      "behaviour": "Re-simulating a recorded run (per-tick controls + game clock) through GameplayStepper reproduces every tick of the original run, including DEMO.REC to the road end.",
+      "status": "semantic-equivalent",
+      "editions": [
+        "skyroads-english",
+        "skyroads-engxmas"
+      ],
+      "evidence": [
+        {
+          "kind": "test",
+          "name": "verification_ghost_test"
+        }
+      ]
     }
   ],
   "historical_claims": [

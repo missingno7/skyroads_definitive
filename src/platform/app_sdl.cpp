@@ -1,7 +1,4 @@
 // Single interactive SDL3/OpenGL ES product shell.
-#ifndef SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-#define SKYROADS_ENABLE_DEVELOPMENT_VERIFY 0
-#endif
 
 #include "app_product.hpp"
 #include "android_touch_controls.hpp"
@@ -64,10 +61,6 @@
 #include "sdl_gles3_api.hpp"
 #include "sfx_archive.hpp"
 
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-#include "product_cold_replay.hpp"
-#include "product_snapshot.hpp"
-#endif
 
 namespace {
 
@@ -114,9 +107,6 @@ std::uint64_t parse_unsigned(
 
 struct ProductOptions {
     std::string asset_directory;
-    skyroads::ProductFrameCadence frame_cadence =
-        skyroads::ProductFrameCadence::Original36;
-    bool timing_set = false;  // --timing given on the command line
     std::string game;                    // library id, profile id or path
     std::vector<std::string> library_dirs;
     std::size_t start_road = 0;          // 1..30, 0 = normal intro flow
@@ -125,12 +115,6 @@ struct ProductOptions {
     std::size_t smoke_level = 0;
     bool hidden = false;
     bool no_audio = false;
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-    bool replay_realtime = false;
-    std::string oracle_replay_tape;
-    std::string native_snapshot;
-    std::uint64_t snapshot_frames = 0;
-#endif
     bool force_enhanced = false;
     bool force_faithful = false;
     bool force_no_interpolation = false;
@@ -154,35 +138,17 @@ void print_usage(const char* executable) {
         << executable
         << " --smoke-frames N [--smoke-level 1..30]"
            " [--assets <directory>] [--hidden] [--no-audio]\n";
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-    std::cout
-        << "\n       "
-        << executable
-        << " --oracle-replay <detached.srcold>"
-           " [--replay-realtime] [--assets <directory>] [--no-audio]\n\n"
-           "       "
-        << executable
-        << " --native-snapshot <detached.srsnapshot>"
-           " [--snapshot-frames N]"
-           " [--enhanced|--faithful] [--original-resolution]"
-           " [--no-interpolation] [--no-performance-overlay]"
-           " [--no-widescreen] [--vga-aspect]"
-           " [--capture-frame <output.ppm>]"
-           " [--assets <directory>] [--no-audio]\n";
-#endif
     std::cout
         << "\nWithout smoke options, boots the product-owned intro and menus.\n"
            "F1/Start opens the central presentation/audio settings overlay.\n"
-           "\nLibrary and timing options:\n"
+           "\nLibrary options:\n"
            "  --library <dir|zip>   add a game library location (repeatable)\n"
            "  --list-games          print the discovered library and exit\n"
            "  --game <id|profile|path>  bypass the launcher and start that game\n"
            "  --road N              start road N directly (1..30)\n"
            "  --assets <dir|zip>    play one distribution directly\n"
            "  --edit <id|profile|path>  open the track editor on that game\n"
-           "  --crt                 optional CRT scanline filter (presentation only)\n"
-           "  --timing original36|forged30  frame cadence (default original36:\n"
-           "                        one 36 Hz tick per frame, as on fast DOS PCs)\n";
+           "  --crt                 optional CRT scanline filter (presentation only)\n";
 }
 
 ProductOptions parse_options(int argc, char** argv) {
@@ -192,18 +158,6 @@ ProductOptions parse_options(int argc, char** argv) {
         if (option == "--help" || option == "-h") {
             print_usage(argv[0]);
             std::exit(0);
-        }
-        if (option == "--timing" && index + 1 < argc) {
-            const std::string value = argv[++index];
-            result.timing_set = true;
-            if (value == "original36") {
-                result.frame_cadence = skyroads::ProductFrameCadence::Original36;
-            } else if (value == "forged30") {
-                result.frame_cadence = skyroads::ProductFrameCadence::Forged30;
-            } else {
-                throw std::invalid_argument("--timing must be original36 or forged30");
-            }
-            continue;
         }
         if (option == "--edit" && index + 1 < argc) {
             result.edit_game = argv[++index];
@@ -245,12 +199,6 @@ ProductOptions parse_options(int argc, char** argv) {
             result.no_audio = true;
             continue;
         }
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-        if (option == "--replay-realtime") {
-            result.replay_realtime = true;
-            continue;
-        }
-#endif
         if (option == "--enhanced") {
             result.force_enhanced = true;
             continue;
@@ -282,11 +230,6 @@ ProductOptions parse_options(int argc, char** argv) {
         if (option == "--assets" ||
             option == "--smoke-frames" ||
             option == "--smoke-level" ||
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-            option == "--oracle-replay" ||
-            option == "--native-snapshot" ||
-            option == "--snapshot-frames" ||
-#endif
             option == "--capture-frame") {
             if (index + 1 >= argc) {
                 throw std::invalid_argument(
@@ -295,19 +238,6 @@ ProductOptions parse_options(int argc, char** argv) {
             const std::string value = argv[++index];
             if (option == "--assets") {
                 result.asset_directory = value;
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-            } else if (option == "--oracle-replay") {
-                result.oracle_replay_tape = value;
-            } else if (option == "--native-snapshot") {
-                result.native_snapshot = value;
-            } else if (option == "--snapshot-frames") {
-                result.snapshot_frames =
-                    parse_unsigned(value, "--snapshot-frames");
-                if (result.snapshot_frames == 0) {
-                    throw std::out_of_range(
-                        "--snapshot-frames must be positive");
-                }
-#endif
             } else if (option == "--capture-frame") {
                 result.capture_frame = value;
             } else if (option == "--smoke-frames") {
@@ -339,34 +269,6 @@ ProductOptions parse_options(int argc, char** argv) {
         throw std::invalid_argument(
             "--smoke-level requires --smoke-frames");
     }
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-    if (result.smoke_frames != 0 &&
-        !result.oracle_replay_tape.empty()) {
-        throw std::invalid_argument(
-            "--smoke-frames and --oracle-replay are mutually exclusive");
-    }
-    if (result.replay_realtime &&
-        result.oracle_replay_tape.empty()) {
-        throw std::invalid_argument(
-            "--replay-realtime requires --oracle-replay");
-    }
-    const unsigned exclusive_modes =
-        static_cast<unsigned>(result.smoke_frames != 0) +
-        static_cast<unsigned>(
-            !result.oracle_replay_tape.empty()) +
-        static_cast<unsigned>(
-            !result.native_snapshot.empty());
-    if (exclusive_modes > 1u) {
-        throw std::invalid_argument(
-            "--smoke-frames, --oracle-replay, and "
-            "--native-snapshot are mutually exclusive");
-    }
-    if (result.snapshot_frames != 0 &&
-        result.native_snapshot.empty()) {
-        throw std::invalid_argument(
-            "--snapshot-frames requires --native-snapshot");
-    }
-#endif
     if (result.force_enhanced && result.force_faithful) {
         throw std::invalid_argument(
             "--enhanced and --faithful are mutually exclusive");
@@ -1005,8 +907,6 @@ private:
 // the Forged runtime-settings record, which keeps its binary format).
 struct ExtendedSettings {
     int crt = 0;  // 0 off, 1 light, 2 strong
-    skyroads::ProductFrameCadence cadence =
-        skyroads::ProductFrameCadence::Original36;
 };
 
 inline float crt_strength(int level) {
@@ -1053,10 +953,6 @@ std::vector<skyroads::SettingItem> make_setting_items(
         {"Off", "Light", "Strong"}, std::clamp(e.crt, 0, 2));
     add("perf", "PRESENTATION", "FPS / TPS counter", "Performance overlay.",
         {"Off", "On"}, s.performance_overlay ? 1 : 0);
-    add("timing", "GAMEPLAY", "Frame timing",
-        "Original 36 Hz: one tick per frame like a fast DOS PC. Forged 30 Hz: legacy cadence.",
-        {"Original 36 Hz", "Forged 30 Hz"},
-        e.cadence == skyroads::ProductFrameCadence::Forged30 ? 1 : 0);
     add("stereo", "AUDIO", "Sound effects", "Stereo pans effects by ship position.",
         {"Centered", "Stereo"}, s.stereo ? 1 : 0);
     add("mute", "AUDIO", "Mute", "Silences music and effects.", {"Off", "On"}, s.muted ? 1 : 0);
@@ -1083,9 +979,6 @@ void apply_setting_item(const skyroads::SettingItem& item,
         e.crt = v;
     } else if (item.key == "perf") {
         s.performance_overlay = v != 0;
-    } else if (item.key == "timing") {
-        e.cadence = v ? skyroads::ProductFrameCadence::Forged30
-                      : skyroads::ProductFrameCadence::Original36;
     } else if (item.key == "stereo") {
         s.stereo = v != 0;
     } else if (item.key == "mute") {
@@ -1102,9 +995,6 @@ ExtendedSettings load_extended_settings(const std::filesystem::path& file) {
     try {
         const skyroads::Json j = skyroads::Json::parse(text.str());
         e.crt = int(std::clamp<std::int64_t>(j["crt"].as_int(0), 0, 2));
-        e.cadence = j["timing"].as_string("original36") == "forged30"
-            ? skyroads::ProductFrameCadence::Forged30
-            : skyroads::ProductFrameCadence::Original36;
     } catch (const std::exception&) {
     }
     return e;
@@ -1114,7 +1004,6 @@ void save_extended_settings(const std::filesystem::path& file, const ExtendedSet
     skyroads::Json j = skyroads::Json::object();
     j["format"] = "skyroads-definitive-settings/1";
     j["crt"] = e.crt;
-    j["timing"] = skyroads::to_string(e.cadence);
     std::ofstream(file, std::ios::binary | std::ios::trunc) << j.dump() << '\n';
 }
 
@@ -1131,10 +1020,6 @@ class ProductPlatform {
 public:
     ProductPlatform(
         bool hidden, bool smoke,
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-        const std::string& oracle_replay_tape,
-        bool replay_realtime,
-#endif
         bool force_enhanced,
         bool force_faithful,
         bool force_no_interpolation,
@@ -1147,21 +1032,10 @@ public:
         std::function<void()> settings_changed,
         std::function<void(bool)> suspension_changed)
         : smoke_(smoke),
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-          replay_realtime_(replay_realtime),
-#endif
           capture_frame_(std::move(capture_frame)),
           settings_(&settings),
           settings_changed_(std::move(settings_changed)),
           suspension_changed_(std::move(suspension_changed)) {
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-        if (!oracle_replay_tape.empty()) {
-            cold_replay_ =
-                skyroads::load_product_cold_replay_tape(
-                    oracle_replay_tape);
-            skyroads::product_force_oracle_runtime_settings(*settings_);
-        }
-#endif
         if (force_enhanced) {
             settings_->presentation =
                 skyroads::ProductPresentationMode::EnhancedGeometry;
@@ -1212,11 +1086,6 @@ public:
             SDL_WINDOW_RESIZABLE |
             (hidden ? SDL_WINDOW_HIDDEN : 0);
         window_ = SDL_CreateWindow(
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-            cold_replay_
-                ? "SkyRoads Forged - ORACLE COLD REPLAY"
-                :
-#endif
             "SkyRoads Definitive",
             original_resolution ? 320 : 1280,
             original_resolution ? 200 : 800,
@@ -1246,7 +1115,6 @@ public:
         }
         next_tick_ns_ = SDL_GetTicksNS();
         next_render_ns_ = next_tick_ns_;
-        replay_start_ns_ = next_tick_ns_;
     }
 
     ~ProductPlatform() {
@@ -1274,169 +1142,6 @@ public:
         return input_;
     }
 
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-    void set_import_frame_expectation(
-        const skyroads::ProductSnapshotFixture* expectation) {
-        if (expectation == nullptr &&
-            import_frame_expectation_ != nullptr &&
-            !import_frame_verified_) {
-            throw std::runtime_error(
-                "native import ended before its exact initial frame "
-                "was presented");
-        }
-        import_frame_expectation_ = expectation;
-        import_frame_verified_ = false;
-    }
-#endif
-
-    bool cold_replay_active() const {
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-        return cold_replay_.has_value();
-#else
-        return false;
-#endif
-    }
-
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-    skyroads::ProductReplayBootstrap replay_bootstrap() const {
-        if (!cold_replay_) {
-            throw std::logic_error(
-                "replay bootstrap requested outside replay");
-        }
-        return cold_replay_->bootstrap;
-    }
-#endif
-
-    bool cold_replay_level_select() const {
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-        return cold_replay_ &&
-            cold_replay_->bootstrap ==
-                skyroads::ProductReplayBootstrap::LevelSelect;
-#else
-        return false;
-#endif
-    }
-
-    bool cold_replay_main_menu() const {
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-        return cold_replay_ &&
-            cold_replay_->bootstrap ==
-                skyroads::ProductReplayBootstrap::MainMenu;
-#else
-        return false;
-#endif
-    }
-
-    uint16_t replay_bootstrap_level() const {
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-        if (!cold_replay_) {
-            throw std::logic_error(
-                "replay bootstrap level requested outside replay");
-        }
-        return cold_replay_->bootstrap_level;
-#else
-        return 0;
-#endif
-    }
-
-    uint16_t replay_bootstrap_menu_cursor() const {
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-        if (!cold_replay_) {
-            throw std::logic_error(
-                "replay bootstrap cursor requested outside replay");
-        }
-        return cold_replay_->bootstrap_menu_cursor;
-#else
-        return 0;
-#endif
-    }
-
-    uint64_t cold_replay_ordinal() const {
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-        if (!cold_replay_) {
-            throw std::logic_error(
-                "cold replay ordinal requested outside replay");
-        }
-        return replay_ordinal();
-#else
-        return 0;
-#endif
-    }
-
-    uint64_t cold_replay_input_ordinal() const {
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-        if (!cold_replay_ || !replay_last_event_ordinal_) {
-            throw std::logic_error(
-                "cold replay input ordinal is unavailable");
-        }
-        return *replay_last_event_ordinal_;
-#else
-        return 0;
-#endif
-    }
-
-    int gameplay_timer_count_phase() const {
-        // Smoke mode is a deterministic product seam, so it must not inherit
-        // an arbitrary PIT phase from host-side asset loading and process
-        // scheduling before the first road starts.
-        if (smoke_) {
-            return 0;
-        }
-        uint64_t timer_irqs = 0;
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-        if (cold_replay_) {
-            const uint64_t recorded_boundaries =
-                replay_ordinal() +
-                (cold_replay_->bootstrap ==
-                         skyroads::ProductReplayBootstrap::LevelSelect
-                     ? 1u
-                     : 0u);
-            timer_irqs = recorded_boundaries *
-                skyroads::kProductTimerIrqsPerOuterFrame;
-            return static_cast<int>(
-                (static_cast<uint64_t>(
-                     cold_replay_->bootstrap_timer_count) +
-                 10u - timer_irqs % 10u) %
-                10u);
-        } else
-#endif
-        {
-            // Interactive play pins the PIT phase at road start. Deriving it
-            // from wall-clock time (as the Forged shell did) made forged30
-            // gameplay depend on when the road was entered; original36 has
-            // no phase dependence at all. See docs/TIMING.md.
-            timer_irqs = 0;
-        }
-        return static_cast<int>((10u - timer_irqs % 10u) % 10u);
-    }
-
-    void wait_for_cold_replay_ordinal(uint64_t target) {
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-        if (!cold_replay_) {
-            throw std::logic_error(
-                "cold replay wait requested outside replay");
-        }
-        if (replay_realtime_) {
-            while (!quitting_ && replay_ordinal() < target) {
-                pump_events();
-                SDL_Delay(1);
-            }
-        } else if (!quitting_ && replay_ordinal() < target) {
-            // Cold verification is an ordinal-driven simulation, not a
-            // wall-clock benchmark.  Advance its clock exactly to the
-            // requested boundary; a host scheduler delay must never skip
-            // one of the target's observable 30 Hz frames.
-            const uint64_t elapsed =
-                (target * UINT64_C(1000000000) +
-                 skyroads::kProductOuterFramesPerSecond - 1u) /
-                skyroads::kProductOuterFramesPerSecond;
-            replay_start_ns_ = SDL_GetTicksNS() - elapsed;
-        }
-        pump_events();
-#else
-        (void)target;
-#endif
-    }
 
     bool quitting() const { return quitting_; }
 
@@ -1467,7 +1172,6 @@ public:
 
     void set_gameplay_active(bool active) {
         if (active && !gameplay_active_) {
-            cold_gameplay_present_started_ = false;
             reset_performance_metrics();
             display_refresh_hz_ = detect_display_refresh_hz();
             next_render_ns_ = SDL_GetTicksNS();
@@ -1482,7 +1186,6 @@ public:
 
     void pump_events() {
         release_due_touch_actions();
-        pump_replay_timeline();
         apply_lifecycle_requests();
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
@@ -1546,7 +1249,7 @@ public:
                          int(event.key.scancode), 0, 0,
                          event.key.repeat ? "repeat" : "", 0});
                 }
-                if (!cold_replay_active()) {
+                {
                     handle_key(
                         event.key.scancode,
                         event.type == SDL_EVENT_KEY_DOWN,
@@ -1595,7 +1298,6 @@ public:
                 break;
             }
         }
-        pump_replay_timeline();
         apply_lifecycle_requests();
         release_due_touch_actions();
     }
@@ -1627,10 +1329,6 @@ public:
     void set_text_input(bool enabled) {
         if (enabled) SDL_StartTextInput(window_);
         else SDL_StopTextInput(window_);
-    }
-
-    void set_frame_cadence(skyroads::ProductFrameCadence cadence) {
-        frame_cadence_ = cadence;
     }
 
     const ExtendedSettings& extended() const { return extended_; }
@@ -1704,13 +1402,8 @@ public:
 
     void present_indexed(
         const skyroads::IndexedFrame& pixels,
-        const skyroads::GameplayPalette& palette,
-        bool observe = true) {
+        const skyroads::GameplayPalette& palette) {
         if (suspended_) return;
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-        if (observe) verify_import_frame(pixels, palette);
-#endif
-        if (observe) record_replay_frame(pixels, palette);
         make_current();
         int width = 0;
         int height = 0;
@@ -1737,81 +1430,6 @@ public:
         const std::size_t steps = smoke_
             ? 1u
             : std::max<std::size_t>(1u, logical_ticks);
-        if (cold_replay_active() &&
-            !cold_intro_boot_hold_done_ &&
-            fade_in &&
-            logical_ticks == 36u) {
-            constexpr uint64_t base = 0;
-            auto palette_at = [&](std::size_t step) {
-                const int percentage = static_cast<int>(
-                    step * 100u / steps);
-                skyroads::GameplayPalette palette =
-                    surface.palette;
-                for (auto& color : palette) {
-                    color.red = static_cast<uint8_t>(
-                        static_cast<int>(color.red) *
-                        percentage / 100);
-                    color.green = static_cast<uint8_t>(
-                        static_cast<int>(color.green) *
-                        percentage / 100);
-                    color.blue = static_cast<uint8_t>(
-                        static_cast<int>(color.blue) *
-                        percentage / 100);
-                }
-                return palette;
-            };
-
-            // The original clears mode 13h for frames 0..7, installs the
-            // intro indices under the black DAC at frame 8, and exposes
-            // fade Time=1 at frame 9.  Schedule those observable writes by
-            // replay ordinal so host timing cannot move two palette values
-            // into one 30 Hz frame.
-            const skyroads::GameplayPalette black = palette_at(0);
-            const skyroads::IndexedFrame cleared{};
-            present_indexed(cleared, black);
-            wait_for_cold_replay_ordinal(base + 8u);
-            present_indexed(surface.pixels, black);
-            for (std::size_t step = 1; step <= steps; ++step) {
-                if (step % 6u == 3u) continue;
-                const uint64_t target =
-                    base + 8u + step - (step + 3u) / 6u;
-                wait_for_cold_replay_ordinal(target);
-                // intro.c:fade_palette promotes the interpolation to its
-                // final value as soon as Esc is observed.  A replay key can
-                // arrive while this verifier-owned ordinal scheduler is
-                // waiting; do not continue publishing intermediate DAC
-                // steps after that key.  Leave the edge intact so show_intro
-                // subsequently takes its ordinary skipped-intro path.
-                // The replay event belongs to the frame that has just
-                // become visible.  The target sees Esc on the *following*
-                // palette update, so retain that current frame before
-                // promoting the DAC to its final value.
-                if (input_.any_held_or_pressed() &&
-                    cold_replay_ordinal() >
-                        cold_replay_input_ordinal()) {
-                    intro_fade_interrupted_ = true;
-                    present_indexed(
-                        surface.pixels, palette_at(steps));
-                    return;
-                }
-                const skyroads::GameplayPalette palette =
-                    palette_at(step);
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-                if (std::getenv("SKYROADS_REPLAY_TRACE") != nullptr) {
-                    std::cerr << "intro-fade step=" << step
-                              << " target=" << target
-                              << " current="
-                              << cold_replay_ordinal()
-                              << " palette=0x" << std::hex
-                              << skyroads::product_palette_digest(palette)
-                              << std::dec << '\n';
-                }
-#endif
-                present_indexed(surface.pixels, palette);
-            }
-            cold_intro_boot_hold_done_ = true;
-            return;
-        }
         std::uint64_t next_step_ns = SDL_GetTicksNS();
         for (std::size_t step = 0;
              step <= steps && !quitting_; ++step) {
@@ -1838,59 +1456,16 @@ public:
                 color.green = interpolate(color.green);
                 color.blue = interpolate(color.blue);
             }
-            // A 36 Hz palette producer is observed at the PortForge/original
-            // 30 Hz frame boundary.  With the recovered cold-boot PIT phase,
-            // Time values 3, 9, 15, ... fall wholly between two observable
-            // frames.  Do not turn those transient writes into an extra
-            // native presentation.
-            const bool between_oracle_frames =
-                cold_replay_active() && step % 6u == 3u;
-            if (!between_oracle_frames) {
-                if (cold_replay_active() &&
-                    !cold_intro_boot_hold_done_ &&
-                    fade_in && step == 0) {
-                    const skyroads::IndexedFrame cleared{};
-                    present_indexed(cleared, palette);
-                } else {
-                    present_indexed(surface.pixels, palette);
-                }
-            }
+            present_indexed(surface.pixels, palette);
             pump_events();
             if (!smoke_ && step != steps) {
-                std::uint64_t nanoseconds =
+                const std::uint64_t nanoseconds =
                     UINT64_C(1000000000) *
                     logical_ticks /
                     skyroads::kProductLogicalTicksPerSecond /
                     steps;
-                const bool cold_boot_indices =
-                    cold_replay_active() &&
-                    !cold_intro_boot_hold_done_ &&
-                    fade_in && step == 0;
-                if (cold_boot_indices) {
-                    // The original cold boot leaves seven complete 30 Hz
-                    // intervals on the cleared mode-13h page, then installs
-                    // the intro indices (still under a black DAC) at frame 8.
-                    // Its first palette step follows at frame 9.  Resource
-                    // loading in the native host occurs before its window
-                    // clock starts, so preserve both writes explicitly.
-                    // The first cleared frame has already consumed the
-                    // initial replay ordinal.  Eight additional intervals
-                    // place the next write at ordinal 9; waiting nine would
-                    // incorrectly hold the black palette through frame 9.
-                    nanoseconds =
-                        UINT64_C(8) * UINT64_C(1000000000) /
-                        skyroads::kProductOuterFramesPerSecond;
-                    cold_intro_boot_hold_done_ = true;
-                }
                 next_step_ns += nanoseconds;
-                bool cold_boot_indices_installed = false;
                 while (!quitting_) {
-                    if (cold_boot_indices &&
-                        !cold_boot_indices_installed &&
-                        replay_ordinal() >= 8u) {
-                        present_indexed(surface.pixels, palette);
-                        cold_boot_indices_installed = true;
-                    }
                     const std::uint64_t now = SDL_GetTicksNS();
                     if (now >= next_step_ns) break;
                     const std::uint64_t remaining =
@@ -1913,11 +1488,6 @@ public:
         const skyroads::ProductEnhancedRasterLayers& raster_layers,
         double alpha) {
         if (suspended_) return false;
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-        // The exact imported indexed frame remains the proof baseline even
-        // when the user selects enhanced presentation.
-        verify_import_frame(pixels, palette);
-#endif
         has_last_gameplay_ = true;
         last_mesh_ = mesh;
         last_previous_ = &previous;
@@ -1945,8 +1515,7 @@ public:
             if (show_performance_overlay()) {
                 skyroads::ProductUiSurface display{pixels, palette};
                 draw_performance_overlay(display);
-                present_indexed(
-                    display.pixels, display.palette, false);
+                present_indexed(display.pixels, display.palette);
             } else {
                 present_indexed(pixels, palette);
             }
@@ -2043,55 +1612,16 @@ public:
             present(1.0);
             return;
         }
-        if (cold_replay_active()) {
-            /*
-             * The DOS display routine publishes a completed page at the
-             * outer-frame boundary.  The first gameplay page is exceptional:
-             * the palette fade has already made it visible, so it must remain
-             * latched for the following capture interval before simulation
-             * may replace it.  Thereafter, wait for the next boundary before
-             * publishing the page just drawn by the gameplay loop.
-             *
-             * This is deliberately driven by the independently recorded
-             * oracle clock.  Candidate state is never copied from the tape.
-             */
-            if (!cold_gameplay_present_started_) {
-                present(1.0);
-                if (cold_replay_level_select()) {
-                    cold_gameplay_present_started_ = true;
-                    return;
-                }
-                const uint64_t target = replay_ordinal() + 1u;
-                wait_for_cold_replay_ordinal(target);
-                if (!quitting_) {
-                    present(1.0);
-                }
-                cold_gameplay_present_started_ = true;
-                return;
-            }
-            const uint64_t target = replay_ordinal() + 1u;
-            wait_for_cold_replay_ordinal(target);
-            if (!quitting_) {
-                present(1.0);
-            }
-            return;
-        }
         note_gameplay_tick();
         constexpr std::uint64_t second =
             UINT64_C(1000000000);
-        // Frame period as a rational number of nanoseconds: Forged30 keeps
-        // its calibrated 1/30 s; Original36 is five PIT interrupts
-        // (5 * 6628 / 1193182 s), the exact spacing of Time edges.
-        const bool forged = frame_cadence_ ==
-            skyroads::ProductFrameCadence::Forged30;
-        const std::uint64_t numerator = forged
-            ? second
-            : second * 5u * skyroads::kPitDivisor;
-        const std::uint64_t denominator = forged
-            ? skyroads::kProductOuterFramesPerSecond
-            : skyroads::kPitInputHz;
-        const std::uint64_t frame_floor = numerator / denominator;
-        const std::uint64_t frame_remainder = numerator % denominator;
+        // One frame is one 36 Hz tick: five PIT periods of 6628/1193182 s,
+        // kept as an exact rational number of nanoseconds.
+        constexpr std::uint64_t numerator =
+            second * skyroads::kPitPeriodsPerTick * skyroads::kPitDivisor;
+        constexpr std::uint64_t denominator = skyroads::kPitInputHz;
+        constexpr std::uint64_t frame_floor = numerator / denominator;
+        constexpr std::uint64_t frame_remainder = numerator % denominator;
         std::uint64_t start = next_tick_ns_;
         next_tick_ns_ += frame_floor;
         tick_remainder_ += frame_remainder;
@@ -2199,8 +1729,6 @@ public:
     }
 
 private:
-    skyroads::ProductFrameCadence frame_cadence_ =
-        skyroads::ProductFrameCadence::Original36;
     ExtendedSettings extended_;
     std::function<void()> extended_changed_;
     // Last gameplay presentation: the in-game settings overlay redraws it
@@ -2220,312 +1748,6 @@ private:
     }
     std::vector<UiEvent> ui_events_;
     bool ui_capture_ = false;
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-    void verify_import_frame(
-        const skyroads::IndexedFrame& pixels,
-        const skyroads::GameplayPalette& palette) {
-        if (import_frame_expectation_ == nullptr ||
-            import_frame_verified_) {
-            return;
-        }
-        const auto& expected = *import_frame_expectation_;
-        for (std::size_t index = 0;
-             index < pixels.size(); ++index) {
-            if (pixels[index] == expected.oracle_pixels[index]) {
-                continue;
-            }
-            std::ostringstream message;
-            message
-                << "native import framebuffer mismatch at source frame "
-                << expected.source_frame_ordinal
-                << ", pixel " << index
-                << " (x=" << (index % 320u)
-                << ",y=" << (index / 320u)
-                << "): oracle="
-                << static_cast<unsigned>(
-                       expected.oracle_pixels[index])
-                << " native="
-                << static_cast<unsigned>(pixels[index]);
-            throw std::runtime_error(message.str());
-        }
-        for (std::size_t color = 0;
-             color < palette.size(); ++color) {
-            const std::array<std::uint8_t, 3> actual{{
-                static_cast<std::uint8_t>(
-                    (palette[color].red << 2u) |
-                    (palette[color].red >> 4u)),
-                static_cast<std::uint8_t>(
-                    (palette[color].green << 2u) |
-                    (palette[color].green >> 4u)),
-                static_cast<std::uint8_t>(
-                    (palette[color].blue << 2u) |
-                    (palette[color].blue >> 4u)),
-            }};
-            for (std::size_t component = 0;
-                 component < actual.size(); ++component) {
-                const std::size_t byte = color * 3u + component;
-                if (actual[component] ==
-                    expected.oracle_palette[byte]) {
-                    continue;
-                }
-                std::ostringstream message;
-                message
-                    << "native import palette mismatch at source frame "
-                    << expected.source_frame_ordinal
-                    << ", byte " << byte
-                    << " (color=" << color
-                    << ",component=" << component
-                    << "): oracle="
-                    << static_cast<unsigned>(
-                           expected.oracle_palette[byte])
-                    << " native="
-                    << static_cast<unsigned>(actual[component]);
-                throw std::runtime_error(message.str());
-            }
-        }
-        import_frame_verified_ = true;
-        std::cout
-            << "PASS native-import-frame"
-            << " source_frame=" << expected.source_frame_ordinal
-            << " pixels=" << pixels.size()
-            << " palette_bytes=" << expected.oracle_palette.size()
-            << '\n';
-    }
-
-    uint64_t replay_ordinal() const {
-        if (!cold_replay_) return 0;
-        const uint64_t elapsed =
-            SDL_GetTicksNS() - replay_start_ns_;
-        // The original frame driver samples after delivering the first of
-        // the six 180 Hz IRQs in its 30 Hz boundary.  Preserve that one-IRQ
-        // phase instead of pretending the SDL construction instant is also
-        // a PIT/frame boundary.
-        constexpr uint64_t irq_phase_ns =
-            UINT64_C(1000000000) / 180u;
-        return std::min<uint64_t>(
-            cold_replay_->end_ordinal,
-            (elapsed + irq_phase_ns) *
-                skyroads::kProductOuterFramesPerSecond /
-                UINT64_C(1000000000));
-    }
-
-    static std::optional<ProductAction>
-    replay_scancode_action(uint8_t base) {
-        switch (base) {
-        case 1: return ProductAction::Back;
-        case 28: return ProductAction::Confirm;
-        case 57: return ProductAction::Jump;
-        case 59: return ProductAction::Overlay;
-        case 72: return ProductAction::Up;
-        case 75: return ProductAction::Left;
-        case 77: return ProductAction::Right;
-        case 80: return ProductAction::Down;
-        default: return std::nullopt;
-        }
-    }
-
-    void apply_replay_event(
-        const skyroads::ProductColdReplayEvent& event) {
-        replay_last_event_ordinal_ = event.ordinal;
-        if (event.kind ==
-            skyroads::ProductColdReplayEventKind::Keys) {
-            for (uint8_t scan : event.scancodes) {
-                const bool down = (scan & 0x80u) == 0;
-                const auto action = replay_scancode_action(
-                    static_cast<uint8_t>(scan & 0x7Fu));
-                if (action) {
-                    input_.set(
-                        ProductInputSource::Replay,
-                        *action, down);
-                }
-            }
-            return;
-        }
-        if (!gameplay_active_) {
-            // gomenu()/xgetch() is keyboard-only in the target. Recorded
-            // pointer motion remains observable input provenance but cannot
-            // move the level cursor.
-            input_.release_source(ProductInputSource::ReplayMouse);
-            return;
-        }
-        constexpr double dead_zone = 0.02;
-        input_.set(
-            ProductInputSource::ReplayMouse,
-            ProductAction::Left,
-            event.mouse_u < 0.5 - dead_zone);
-        input_.set(
-            ProductInputSource::ReplayMouse,
-            ProductAction::Right,
-            event.mouse_u > 0.5 + dead_zone);
-        input_.set(
-            ProductInputSource::ReplayMouse,
-            ProductAction::Up,
-            event.mouse_v < 0.5 - dead_zone);
-        input_.set(
-            ProductInputSource::ReplayMouse,
-            ProductAction::Down,
-            event.mouse_v > 0.5 + dead_zone);
-        input_.set(
-            ProductInputSource::ReplayMouse,
-            ProductAction::Jump,
-            (event.mouse_buttons & 1u) != 0);
-    }
-
-    void verify_stored_replay_frame(uint64_t next_ordinal) {
-        if (!cold_replay_ || !replay_presented_) return;
-        const uint64_t ordinal = replay_presented_ordinal_;
-        const uint64_t last = std::min<uint64_t>(
-            next_ordinal,
-            cold_replay_->end_ordinal);
-        for (uint64_t frame = ordinal;
-             frame < last; ++frame) {
-            const uint64_t expected =
-                cold_replay_->frame_rgb_digests.at(
-                    static_cast<std::size_t>(frame));
-            const uint64_t expected_index =
-                cold_replay_->frame_index_digests.at(
-                    static_cast<std::size_t>(frame));
-            const uint64_t expected_palette =
-                cold_replay_->frame_palette_digests.at(
-                    static_cast<std::size_t>(frame));
-            const bool indexed_mismatch =
-                expected_index != 0 &&
-                replay_presented_index_digest_ != expected_index;
-            const bool palette_mismatch =
-                expected_palette != 0 &&
-                replay_presented_palette_digest_ != expected_palette;
-            const bool strict_vga =
-                std::getenv("SKYROADS_REPLAY_STRICT_VGA") != nullptr;
-            if (replay_presented_digest_ != expected ||
-                (strict_vga &&
-                 (indexed_mismatch || palette_mismatch))) {
-                if (std::getenv("SKYROADS_REPLAY_DUMP") != nullptr) {
-                    std::ofstream dump(
-                        "native-replay-mismatch.ppm",
-                        std::ios::binary | std::ios::trunc);
-                    dump << "P6\n320 200\n255\n";
-                    for (uint8_t index : replay_presented_pixels_) {
-                        const auto& color =
-                            replay_presented_palette_[index];
-                        for (uint8_t component :
-                             {color.red, color.green, color.blue}) {
-                            const uint8_t expanded =
-                                static_cast<uint8_t>(
-                                    (component << 2) |
-                                    (component >> 4));
-                            dump.put(static_cast<char>(expanded));
-                        }
-                    }
-                }
-                std::ostringstream message;
-                message
-                    << "cold replay framebuffer mismatch at target frame "
-                    << frame << ": expected 0x"
-                    << std::hex << expected << " native 0x"
-                    << replay_presented_digest_;
-                if (expected_index != 0 ||
-                    expected_palette != 0) {
-                    message
-                        << " index(expected=0x" << expected_index
-                        << ",native=0x"
-                        << replay_presented_index_digest_
-                        << ") palette(expected=0x"
-                        << expected_palette
-                        << ",native=0x"
-                        << replay_presented_palette_digest_
-                        << ')';
-                }
-                SDL_SetWindowTitle(
-                    window_,
-                    "SkyRoads Forged - REPLAY FRAME MISMATCH");
-                throw std::runtime_error(message.str());
-            }
-        }
-        const std::string title =
-            "SkyRoads Forged - ORACLE REPLAY frame " +
-            std::to_string(ordinal) + " MATCH";
-        SDL_SetWindowTitle(window_, title.c_str());
-        replay_presented_ = false;
-    }
-
-    void pump_replay_timeline() {
-        if (!cold_replay_) return;
-        const uint64_t ordinal = replay_ordinal();
-        if (replay_presented_ &&
-            ordinal > replay_presented_ordinal_) {
-            verify_stored_replay_frame(ordinal);
-        }
-        // A PortForge event at ordinal N is delivered before the original
-        // executes the work that publishes gameplay page N.  Our product
-        // loop draws that page before waiting on boundary N, so gameplay
-        // input must be latched while it is still preparing that page.
-        // Menu code publishes directly at the boundary and keeps the
-        // ordinary, non-lookahead event ordering.
-        const uint64_t event_ordinal =
-            gameplay_active_ &&
-                ordinal < cold_replay_->end_ordinal
-            ? ordinal + 1u
-            : ordinal;
-        while (replay_event_cursor_ <
-                   cold_replay_->events.size() &&
-               cold_replay_->events[replay_event_cursor_].ordinal <=
-                   event_ordinal) {
-            apply_replay_event(
-                cold_replay_->events[replay_event_cursor_++]);
-        }
-        if (ordinal >= cold_replay_->end_ordinal) {
-            if (replay_presented_) {
-                verify_stored_replay_frame(ordinal);
-            }
-            if (!replay_finished_reported_) {
-                SDL_SetWindowTitle(
-                    window_,
-                    "SkyRoads Forged - ORACLE COLD REPLAY PASS");
-                std::cout
-                    << "PASS oracle-cold-replay frames="
-                    << cold_replay_->end_ordinal
-                    << " target="
-                    << cold_replay_->target_sha256 << '\n';
-                replay_finished_reported_ = true;
-            }
-            quitting_ = true;
-        }
-    }
-
-    void record_replay_frame(
-        const skyroads::IndexedFrame& pixels,
-        const skyroads::GameplayPalette& palette) {
-        if (!cold_replay_) return;
-        const uint64_t ordinal = replay_ordinal();
-        if (ordinal >= cold_replay_->end_ordinal) return;
-        if (replay_presented_ &&
-            replay_presented_ordinal_ != ordinal) {
-            verify_stored_replay_frame(ordinal);
-        }
-        replay_presented_ = true;
-        replay_presented_ordinal_ = ordinal;
-        replay_presented_digest_ =
-            skyroads::product_indexed_rgb_digest(
-                pixels, palette);
-        replay_presented_index_digest_ =
-            skyroads::product_index_digest(pixels);
-        replay_presented_palette_digest_ =
-            skyroads::product_palette_digest(palette);
-        replay_presented_pixels_ = pixels;
-        replay_presented_palette_ = palette;
-    }
-#else
-    uint64_t replay_ordinal() const {
-        return 0;
-    }
-
-    void pump_replay_timeline() {}
-
-    void record_replay_frame(
-        const skyroads::IndexedFrame&,
-        const skyroads::GameplayPalette&) {}
-#endif
-
     struct OpenGamepad {
         SDL_JoystickID id = 0;
         SDL_Gamepad* handle = nullptr;
@@ -2670,8 +1892,7 @@ private:
     }
 
     bool show_performance_overlay() const {
-        return settings_->performance_overlay &&
-            !cold_replay_active();
+        return settings_->performance_overlay;
     }
 
     void draw_performance_overlay(
@@ -3172,9 +2393,6 @@ private:
     }
 
     bool smoke_ = false;
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-    bool replay_realtime_ = false;
-#endif
     std::string capture_frame_;
 public:
     void set_capture_after(std::uint64_t presents) { capture_skip_ = presents; }
@@ -3198,25 +2416,6 @@ private:
     std::function<void()> settings_changed_;
     std::function<void(bool)> suspension_changed_;
     skyroads::ProductUiSurface overlay_base_{};
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-    std::optional<skyroads::ProductColdReplayTape> cold_replay_;
-    const skyroads::ProductSnapshotFixture*
-        import_frame_expectation_ = nullptr;
-    bool import_frame_verified_ = false;
-    std::size_t replay_event_cursor_ = 0;
-    std::optional<uint64_t> replay_last_event_ordinal_;
-    bool replay_presented_ = false;
-    bool replay_finished_reported_ = false;
-    uint64_t replay_presented_ordinal_ = 0;
-    uint64_t replay_presented_digest_ = 0;
-    uint64_t replay_presented_index_digest_ = 0;
-    uint64_t replay_presented_palette_digest_ = 0;
-    skyroads::IndexedFrame replay_presented_pixels_{};
-    skyroads::GameplayPalette replay_presented_palette_{};
-#endif
-    uint64_t replay_start_ns_ = 0;
-    bool cold_gameplay_present_started_ = false;
-    bool cold_intro_boot_hold_done_ = false;
     skyroads::AndroidTouchControls android_touch_;
     std::vector<OpenGamepad> gamepads_;
     std::array<
@@ -3413,37 +2612,6 @@ public:
         : platform_(&platform),
           bridge_(&bridge) {}
 
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-    void set_import_presentation(
-        const skyroads::NativeImportState* state_import) {
-        snapshot_hud_pending_ = state_import != nullptr;
-        snapshot_hud_active_ = false;
-        import_frame_pending_ = state_import != nullptr;
-        presentation_ = {};
-        if (state_import == nullptr) return;
-        presentation_ = state_import->faithful_vga;
-        if (!presentation_.initialized) {
-            throw std::runtime_error(
-                "native import has no faithful VGA presentation state");
-        }
-        snapshot_speed_ = state_import->displayed_speed;
-        snapshot_oxygen_ = state_import->displayed_oxygen;
-        snapshot_fuel_ = state_import->displayed_fuel;
-    }
-#endif
-
-    int gameplay_timer_count_phase() const override {
-        return platform_->gameplay_timer_count_phase();
-    }
-
-    uint32_t initial_gameplay_timer_intervals() const override {
-        if (platform_->smoke()) {
-            return 1u;
-        }
-        return platform_->cold_replay_level_select()
-            ? 1u
-            : 2u;
-    }
 
     void begin_level(
         std::size_t playable_level,
@@ -3461,22 +2629,7 @@ public:
         trek_ = &trek;
         visuals_ = &visuals;
         frame_ = bootstrap;
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-        if (snapshot_hud_pending_) {
-            std::copy_n(
-                presentation_.visible_pixels.begin(),
-                snapshot_hud_frame_.size(),
-                snapshot_hud_frame_.begin());
-            frame_ = snapshot_hud_frame_;
-            snapshot_hud_active_ = true;
-            snapshot_hud_pending_ = false;
-        } else {
-            snapshot_hud_active_ = false;
-            presentation_ = {};
-        }
-#else
         presentation_ = {};
-#endif
         palette_ = palette;
         game_palette_ = palette;
         road_bytes_ = serialize_road(level_);
@@ -3497,7 +2650,6 @@ public:
         // this set makes every normal page flip in the next level render an
         // extra frame and wait at the 36 Hz road-end cadence.
         road_end_active_ = false;
-        road_end_base_ordinal_ = 0;
         scene_tick_ = 0;
         platform_->set_gameplay_active(true);
         platform_->set_overlay_base(frame_, palette_);
@@ -3589,7 +2741,7 @@ public:
             skyroads::initial_gameplay_state(config_);
         update_enhanced_presentation(
             opening_state, result, false);
-        if (!platform_->cold_replay_active()) {
+        {
             if (!platform_->enhanced_presentation()) {
                 platform_->present_indexed(frame_, palette_);
             }
@@ -3602,152 +2754,9 @@ public:
         skyroads::ProductUiSurface screen{
             frame_, palette_,
         };
-        if (platform_->cold_replay_active() &&
-            transition ==
-                skyroads::GameplayPaletteTransition::FadeIn &&
-            ticks == 36u) {
-            const bool first_cold_gameplay_fade =
-                cold_gameplay_fade_ins_++ == 0u;
-            const uint64_t base =
-                platform_->cold_replay_ordinal();
-            auto surface_at = [&](std::size_t time) {
-                skyroads::ProductUiSurface faded = screen;
-                const int percentage =
-                    static_cast<int>(time * 100u / 36u);
-                for (auto& color : faded.palette) {
-                    color.red = static_cast<uint8_t>(
-                        static_cast<int>(color.red) *
-                        percentage / 100);
-                    color.green = static_cast<uint8_t>(
-                        static_cast<int>(color.green) *
-                        percentage / 100);
-                    color.blue = static_cast<uint8_t>(
-                        static_cast<int>(color.blue) *
-                        percentage / 100);
-                }
-                return faded;
-            };
-            if (first_cold_gameplay_fade) {
-                platform_->wait_for_cold_replay_ordinal(base + 1u);
-            }
-            skyroads::ProductUiSurface faded = surface_at(0);
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-            if (std::getenv("SKYROADS_REPLAY_TRACE") != nullptr) {
-                std::cerr << "game-fade time=0 palette=0x"
-                          << std::hex
-                          << skyroads::product_palette_digest(
-                                 faded.palette)
-                          << std::dec << '\n';
-            }
-#endif
-            platform_->present_indexed(
-                faded.pixels, faded.palette);
-            for (std::size_t time = 1; time <= 36; ++time) {
-                const bool restored_selector =
-                    first_cold_gameplay_fade &&
-                    platform_->cold_replay_level_select();
-                if (restored_selector) {
-                    if (time < 2u || time % 6u == 1u) continue;
-                } else if (first_cold_gameplay_fade) {
-                    if (time % 6u == 5u) continue;
-                } else if (time % 6u == 2u) {
-                    continue;
-                }
-                const uint64_t target = restored_selector
-                    ? base + time - (time - 1u) / 6u
-                    : first_cold_gameplay_fade
-                        ? base + 1u + time - (time + 1u) / 6u
-                        : base + time - (time + 4u) / 6u;
-                platform_->wait_for_cold_replay_ordinal(target);
-                faded = surface_at(time);
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-                if (std::getenv("SKYROADS_REPLAY_TRACE") != nullptr) {
-                    std::cerr << "game-fade time=" << time
-                              << " palette=0x" << std::hex
-                              << skyroads::product_palette_digest(
-                                     faded.palette)
-                              << std::dec << '\n';
-                }
-#endif
-                platform_->present_indexed(
-                    faded.pixels, faded.palette);
-            }
-            return;
-        }
-        if (platform_->cold_replay_active() &&
-            transition ==
-                skyroads::GameplayPaletteTransition::FadeOut &&
-            ticks == 36u) {
-            const uint64_t base =
-                platform_->cold_replay_ordinal();
-            auto surface_at = [&](std::size_t time) {
-                skyroads::ProductUiSurface faded = screen;
-                // game.c calls fade(game_palette, 0, 36), not fade() on
-                // the crash-effect palette left by the final display().
-                faded.palette = game_palette_;
-                const int percentage =
-                    static_cast<int>(time * 100u / 36u);
-                for (auto& color : faded.palette) {
-                    color.red = static_cast<uint8_t>(
-                        static_cast<int>(color.red) +
-                        (-static_cast<int>(color.red)) *
-                            percentage / 100);
-                    color.green = static_cast<uint8_t>(
-                        static_cast<int>(color.green) +
-                        (-static_cast<int>(color.green)) *
-                            percentage / 100);
-                    color.blue = static_cast<uint8_t>(
-                        static_cast<int>(color.blue) +
-                        (-static_cast<int>(color.blue)) *
-                            percentage / 100);
-                }
-                return faded;
-            };
-            if (platform_->cold_replay_level_select()) {
-                platform_->wait_for_cold_replay_ordinal(base + 1u);
-                platform_->present_indexed(
-                    screen.pixels, game_palette_);
-                for (std::size_t time = 2; time <= 36; ++time) {
-                    if (time % 6u == 1u) continue;
-                    const uint64_t target =
-                        base + time - (time - 1u) / 6u;
-                    platform_->wait_for_cold_replay_ordinal(target);
-                    const skyroads::ProductUiSurface faded =
-                        surface_at(time);
-                    platform_->present_indexed(
-                        faded.pixels, faded.palette);
-                }
-                return;
-            }
-            for (std::size_t time = 1; time <= 36; ++time) {
-                // At this cold-replay phase Time values 2,8,14,... are
-                // overwritten between two recorded 30 Hz boundaries.  The
-                // first nonzero fade value becomes observable two
-                // boundaries after the final gameplay page.
-                if (time % 6u == 2u) continue;
-                const uint64_t target =
-                    base + 1u + time - (time + 4u) / 6u;
-                platform_->wait_for_cold_replay_ordinal(target);
-                const skyroads::ProductUiSurface faded =
-                    surface_at(time);
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-                if (std::getenv("SKYROADS_REPLAY_TRACE") != nullptr) {
-                    std::cerr << "game-fade-out time=" << time
-                              << " target=" << target
-                              << " palette=0x" << std::hex
-                              << skyroads::product_palette_digest(
-                                     faded.palette)
-                              << std::dec << '\n';
-                }
-#endif
-                platform_->present_indexed(
-                    faded.pixels, faded.palette);
-            }
-            return;
-        }
-        if (!platform_->cold_replay_active() &&
-            platform_->enhanced_presentation() &&
-            previous_scene_ && current_scene_) {
+        if (platform_->enhanced_presentation() &&
+            previous_scene_ &&
+            current_scene_) {
             const std::size_t steps =
                 std::max<std::size_t>(1u, ticks);
             std::uint64_t next_step_ns = SDL_GetTicksNS();
@@ -3804,64 +2813,8 @@ public:
         sticky_ = sticky;
         bridge_->state = state;
         bridge_->has_state = true;
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-        skyroads::FaithfulFrameResult result;
-        if (import_frame_pending_) {
-            result.pixels = presentation_.visible_pixels;
-            result.palette = palette_;
-            std::copy_n(
-                presentation_.visible_pixels.begin(),
-                result.playfield.pixels.size(),
-                result.playfield.pixels.begin());
-            result.playfield.car_offset =
-                presentation_.last_car_offset;
-            result.playfield.shadow_offset =
-                presentation_.last_shadow_offset;
-            std::copy_n(
-                presentation_.last_car_mask.begin(),
-                presentation_.last_car_mask.size() - 1u,
-                result.playfield.car_mask.begin());
-            result.playfield.car_mask.back() =
-                presentation_.current_car_mask_tail;
-            uint16_t ignored_screen_height =
-                static_cast<uint16_t>(
-                    (state.position.z -
-                     (sticky ? uint16_t{128} : uint16_t{0})) /
-                    128u);
-            result.ship_frame = ship_frame(
-                state,
-                inside_tunnel(state),
-                ignored_screen_height);
-            const int imported_screen_x =
-                static_cast<int>(state.position.y / 128u) +
-                std::array<int, 7>{{-1, -1, -1, 0, 1, 2, 4}}[
-                    turn_pose(state.position.y)];
-            const bool imported_inside = inside_tunnel(state);
-            const uint16_t imported_left = static_cast<uint16_t>(
-                state.position.y - 7u * 128u);
-            const uint16_t imported_right = static_cast<uint16_t>(
-                state.position.y + 7u * 128u);
-            const uint16_t imported_surface = std::max(
-                surface_height(state, imported_left, imported_inside),
-                surface_height(state, imported_right, imported_inside));
-            const uint16_t imported_shadow =
-                state.burning_time != 0
-                ? UINT16_C(0x7FFF)
-                : static_cast<uint16_t>(
-                      static_cast<uint16_t>(
-                          state.position.z - imported_surface) /
-                      128u);
-            set_native_billboard_positions(
-                result, imported_screen_x,
-                ignored_screen_height, imported_shadow);
-            import_frame_pending_ = false;
-        } else {
-            result = render_state(state, sticky);
-        }
-#else
         const skyroads::FaithfulFrameResult result =
             render_state(state, sticky);
-#endif
         update_enhanced_presentation(state, result, sticky);
     }
 
@@ -3876,33 +2829,11 @@ public:
 
     void begin_road_end() override {
         road_end_active_ = true;
-        road_end_base_ordinal_ =
-            platform_->cold_replay_active()
-            ? platform_->cold_replay_ordinal()
-            : 0;
-    }
-
-    uint16_t road_end_clock_advance(
-        uint16_t current) const override {
-        if (platform_->cold_replay_level_select() &&
-            static_cast<uint16_t>(current + 1u) % 6u == 4u) {
-            return 2;
-        }
-        return 1;
     }
 
     void switch_pages(uint16_t visible_page) override {
         visible_page_ = visible_page;
         if (!road_end_active_) return;
-        if (platform_->cold_replay_active()) {
-            const std::size_t time = bridge_->state.clock;
-            const uint64_t target =
-                road_end_base_ordinal_ + time + 1u -
-                (time + 2u) / 6u;
-            platform_->wait_for_cold_replay_ordinal(target);
-            present(1.0);
-            return;
-        }
         present(1.0);
         SDL_DelayNS(
             UINT64_C(1000000000) /
@@ -3935,19 +2866,6 @@ public:
     void delay_ticks(uint16_t ticks) override {
         if (platform_->smoke()) {
             platform_->pump_events();
-            return;
-        }
-        if (platform_->cold_replay_level_select() &&
-            ticks == skyroads::kGameplayCompletionDelayTicks) {
-            const uint64_t target =
-                platform_->cold_replay_ordinal() + 23u;
-            while (!platform_->quitting() &&
-                   platform_->cold_replay_ordinal() < target) {
-                platform_->wait_for_cold_replay_ordinal(
-                    platform_->cold_replay_ordinal() + 1u);
-                completion_enhanced_presentations_ +=
-                    present(1.0) ? 1u : 0u;
-            }
             return;
         }
         const std::uint64_t deadline =
@@ -4251,67 +3169,7 @@ private:
 
     void apply_snapshot_hud(
         skyroads::FaithfulFrameResult& result) {
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-        if (!snapshot_hud_active_) return;
-        const auto update = [&](
-                                uint16_t& displayed,
-                                uint16_t current,
-                                const auto& paint) {
-            const uint16_t low = std::min(displayed, current);
-            const uint16_t high = std::max(displayed, current);
-            const bool on = current > displayed;
-            for (uint16_t division = low;
-                 division < high; ++division) {
-                paint(division, on);
-            }
-            displayed = current;
-        };
-        update(
-            snapshot_speed_, result.speed_divisions,
-            [&](std::size_t division, bool on) {
-                visuals_->paint_speed(
-                    snapshot_hud_frame_, division, on);
-            });
-        update(
-            snapshot_oxygen_, result.oxygen_divisions,
-            [&](std::size_t division, bool on) {
-                visuals_->paint_oxygen(
-                    snapshot_hud_frame_, division, on);
-            });
-        update(
-            snapshot_fuel_, result.fuel_divisions,
-            [&](std::size_t division, bool on) {
-                visuals_->paint_fuel(
-                    snapshot_hud_frame_, division, on);
-            });
-        const auto restore_masks = [&](
-                                       const skyroads::HudSegmentArchive&
-                                           archive) {
-            for (const auto& segment : archive.segments) {
-                for (std::size_t row = 0;
-                     row < segment.height; ++row) {
-                    for (std::size_t column = 0;
-                         column < segment.width; ++column) {
-                        if (segment.mask[
-                                row * segment.width + column] == 0) {
-                            continue;
-                        }
-                        const std::size_t destination =
-                            static_cast<std::size_t>(
-                                segment.destination_offset) +
-                            row * skyroads::kFaithfulWidth + column;
-                        result.pixels[destination] =
-                            snapshot_hud_frame_[destination];
-                    }
-                }
-            }
-        };
-        restore_masks(visuals_->speed());
-        restore_masks(visuals_->oxygen());
-        restore_masks(visuals_->fuel());
-#else
         (void)result;
-#endif
     }
 
     skyroads::FaithfulFrameResult render_state(
@@ -4425,9 +3283,7 @@ private:
     std::optional<skyroads::GameplayScene> current_scene_;
     bool road_end_active_ = false;
     std::uint64_t completion_enhanced_presentations_ = 0;
-    uint64_t road_end_base_ordinal_ = 0;
     std::uint64_t scene_tick_ = 0;
-    std::size_t cold_gameplay_fade_ins_ = 0;
     uint16_t visible_page_ = 0;
     bool sticky_ = false;
     bool has_ship_position_ = false;
@@ -4439,15 +3295,6 @@ private:
     float previous_shadow_y_ = 0.0f;
     float current_shadow_x_ = 0.0f;
     float current_shadow_y_ = 0.0f;
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-    bool snapshot_hud_pending_ = false;
-    bool snapshot_hud_active_ = false;
-    bool import_frame_pending_ = false;
-    skyroads::IndexedFrame snapshot_hud_frame_{};
-    uint16_t snapshot_speed_ = 0;
-    uint16_t snapshot_oxygen_ = 0;
-    uint16_t snapshot_fuel_ = 0;
-#endif
 };
 
 // intro.c loads INTRO.LZS as: background (1 palette), flash (2 palettes),
@@ -4896,55 +3743,23 @@ public:
         if (options_.smoke_frames != 0) {
             return run_smoke();
         }
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-        if (!options_.native_snapshot.empty() &&
-            !resume_imported_flow_) {
-            return run_snapshot();
-        }
-#endif
-        const bool imported_flow_resume = resume_imported_flow_;
-        resume_imported_flow_ = false;
         const bool direct_road = options_.start_road != 0;
-        const bool restored_level_select =
-            !imported_flow_resume &&
-            (direct_road || platform_.cold_replay_level_select());
-        const bool restored_main_menu =
-            !imported_flow_resume &&
-            platform_.cold_replay_main_menu();
-        if (imported_flow_resume) {
-            // run_snapshot has already restored PlayerGameplay and consumed
-            // its native result through ProductFlow::finish_game().
-        } else if (restored_level_select) {
+        if (direct_road) {
+            // --road N (and the launcher) start the road at once, through
+            // the same road-select confirm (and music choice) as the menu.
             apply_effects(flow_.restore_level_select(
-                direct_road
-                    ? static_cast<uint16_t>(options_.start_road - 1u)
-                    : platform_.replay_bootstrap_level()));
-            if (direct_road) {
-                // --road N starts the road at once, through the same
-                // road-select confirm (and music choice) as the menu.
-                skyroads::ProductTickInput confirm;
-                confirm.command = skyroads::ProductFlowInput::Confirm;
-                confirm.pressed = true;
-                apply_effects(flow_.input(confirm, next_random()));
-            }
-        } else if (restored_main_menu) {
-            apply_effects(flow_.restore_main_menu(
-                platform_.replay_bootstrap_menu_cursor()));
+                static_cast<uint16_t>(options_.start_road - 1u)));
+            skyroads::ProductTickInput confirm;
+            confirm.command = skyroads::ProductFlowInput::Confirm;
+            confirm.pressed = true;
+            apply_effects(flow_.input(confirm, next_random()));
         } else {
             apply_effects(flow_.start());
         }
-        const bool restored_menu =
-            restored_level_select || restored_main_menu;
-        bool has_last_screen =
-            imported_flow_resume ? false : restored_menu;
+        bool has_last_screen = direct_road;
         skyroads::ProductFlowScreen last_screen =
-            imported_flow_resume
-            ? flow_.screen()
-            : restored_level_select
-            ? skyroads::ProductFlowScreen::LevelSelect
-            : restored_main_menu
-            ? skyroads::ProductFlowScreen::MainMenu
-            : skyroads::ProductFlowScreen::Intro;
+            direct_road ? skyroads::ProductFlowScreen::LevelSelect
+                        : skyroads::ProductFlowScreen::Intro;
         while (!platform_.quitting() &&
                flow_.screen() !=
                    skyroads::ProductFlowScreen::Exit) {
@@ -5066,10 +3881,6 @@ public:
                     command.command ==
                         skyroads::ProductFlowInput::Confirm &&
                     flow_.main_menu_cursor() == 0) {
-                    if (platform_.cold_replay_active()) {
-                        level_select_transition_ordinal_ =
-                            platform_.cold_replay_input_ordinal();
-                    }
                     show_main_menu_exit();
                     level_select_entry_pending_ = true;
                 }
@@ -5115,76 +3926,12 @@ public:
     }
 
 private:
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-    int run_snapshot() {
-        const skyroads::ProductSnapshotFixture fixture =
-            skyroads::load_product_snapshot_fixture(
-                options_.native_snapshot);
-        const skyroads::NativeImportState& state_import =
-            fixture.import_state;
-        platform_.set_import_frame_expectation(&fixture);
-        const skyroads::ProductRunResult result =
-            run_road(
-                false,
-                state_import.playable_level,
-                options_.snapshot_frames != 0
-                ? options_.snapshot_frames
-                : std::numeric_limits<std::uint64_t>::max(),
-                &state_import);
-        platform_.set_import_frame_expectation(nullptr);
-        std::cout
-            << "SKYROADS_NATIVE_IMPORT_V3"
-            << " level=" << (state_import.playable_level + 1u)
-            << " source=" << fixture.source_memory_sha256
-            << " oracle_frame=" << fixture.oracle_frame_sha256
-            << " frames=" << result.displayed_frames
-            << " ticks=" << result.simulation_ticks
-            << " enhanced_requested="
-            << static_cast<unsigned>(
-                platform_.enhanced_presentation())
-            << " enhanced_gameplay_presents="
-            << platform_.enhanced_gameplay_presentations()
-            << " completion_enhanced_presents="
-            << video_.completion_enhanced_presentations()
-            << std::endl;
-        if (options_.snapshot_frames == 0) {
-            // Preserve the native gameplay result, then enter the ordinary
-            // clean ProductFlow return path.  This is the semantic handoff
-            // the old snapshot launcher omitted, which made a replay appear
-            // to stop at the level boundary.
-            apply_effects(flow_.restore_player_gameplay(
-                state_import.playable_level));
-            apply_effects(flow_.finish_game(
-                product_game_result(result)));
-            level_select_game_return_pending_ =
-                flow_.screen() ==
-                skyroads::ProductFlowScreen::LevelSelect;
-            resume_imported_flow_ = true;
-            options_.native_snapshot.clear();
-            return run();
-        }
-        return 0;
-    }
-#endif
 
     void show_level_select_game_return() {
         skyroads::ProductUiSurface surface =
             make_level_fade_surface(
                 content_.ui(), flow_, 0, false);
-        if (platform_.cold_replay_level_select()) {
-            const uint64_t base =
-                platform_.cold_replay_ordinal();
-            for (std::size_t time = 1; time <= 36; ++time) {
-                if (time % 6u == 5u) continue;
-                const uint64_t target =
-                    base + 1u + time - (time + 1u) / 6u;
-                (void)wait_intro_replay_until(surface, target);
-                surface = make_level_fade_surface(
-                    content_.ui(), flow_, time, time == 36u);
-                platform_.present_indexed(
-                    surface.pixels, surface.palette);
-            }
-        } else {
+        {
             platform_.fade_indexed(
                 make_level_surface(content_.ui(), flow_),
                 true, 36);
@@ -5200,38 +3947,7 @@ private:
                 content_.ui(), flow_, 0);
         platform_.present_indexed(
             surface.pixels, surface.palette);
-        if (platform_.cold_replay_active()) {
-            const uint64_t transition_ordinal =
-                platform_.cold_replay_input_ordinal();
-            if (platform_.cold_replay_level_select()) {
-                // The natural selector snapshot carries a different 180 Hz
-                // divider phase from the canonical cold boot. At 30 Hz the
-                // 36 Hz fade exposes Time 1,3..7,9.. rather than 2..6,8...
-                for (std::size_t time = 1; time <= 36; ++time) {
-                    if (time % 6u == 2u) continue;
-                    const uint64_t target =
-                        transition_ordinal + time -
-                        (time + 4u) / 6u;
-                    (void)wait_intro_replay_until(surface, target);
-                    surface = make_level_exit_surface(
-                        content_.ui(), flow_, time);
-                    platform_.present_indexed(
-                        surface.pixels, surface.palette);
-                }
-                return;
-            }
-            for (std::size_t time = 2; time <= 36; ++time) {
-                if (time % 6u == 1u) continue;
-                const uint64_t target =
-                    transition_ordinal + 1u + (time - 2u) -
-                    (time - 1u) / 6u;
-                (void)wait_intro_replay_until(surface, target);
-                surface = make_level_exit_surface(
-                    content_.ui(), flow_, time);
-                platform_.present_indexed(
-                    surface.pixels, surface.palette);
-            }
-        } else {
+        {
             std::uint64_t deadline = SDL_GetTicksNS();
             for (std::size_t time = 1; time <= 36; ++time) {
                 deadline += UINT64_C(1000000000) /
@@ -5253,42 +3969,7 @@ private:
         skyroads::ProductUiSurface surface =
             make_main_menu_exit_surface(
                 content_.ui(), content_.animation(), 0, 36);
-        if (platform_.cold_replay_active()) {
-            if (!level_select_transition_ordinal_) {
-                throw std::logic_error(
-                    "level-select replay transition has no "
-                    "trigger ordinal");
-            }
-            const uint64_t input_ordinal =
-                *level_select_transition_ordinal_;
-            (void)wait_intro_replay_until(
-                surface, input_ordinal + 32u);
-            surface = make_level_fade_surface(
-                content_.ui(), flow_, 0, false);
-            platform_.present_indexed(
-                surface.pixels, surface.palette);
-            for (std::size_t time = 1; time <= 36; ++time) {
-                // Return remained held across the prior main-menu fade in
-                // this replay. That shifts the 36 Hz selector fade by one
-                // visible phase; the ordinary released-key path retains the
-                // original Time 4,10,... suppression.
-                if (main_menu_confirm_held_
-                    ? time % 6u == 3u
-                    : time % 6u == 4u) {
-                    continue;
-                }
-                const uint64_t target =
-                    input_ordinal + 33u + (time - 1u) -
-                    (time + 2u) / 6u;
-                (void)wait_intro_replay_until(surface, target);
-                const bool cursor = time == 36u;
-                surface = make_level_fade_surface(
-                    content_.ui(), flow_, time, cursor);
-                platform_.present_indexed(
-                    surface.pixels, surface.palette);
-            }
-            level_select_transition_ordinal_.reset();
-        } else {
+        {
             std::uint64_t deadline = SDL_GetTicksNS();
             for (std::size_t time = 0; time <= 36; ++time) {
                 surface = make_level_fade_surface(
@@ -5313,47 +3994,9 @@ private:
             make_main_menu_exit_surface(
                 content_.ui(), content_.animation(),
                 flow_.main_menu_cursor(), 0);
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-        if (std::getenv("SKYROADS_REPLAY_TRACE") != nullptr) {
-            std::cerr << "main-exit palette=0x" << std::hex
-                      << skyroads::product_palette_digest(
-                             surface.palette)
-                      << std::dec << '\n';
-        }
-#endif
         platform_.present_indexed(
             surface.pixels, surface.palette);
-        if (platform_.cold_replay_active()) {
-            const uint64_t transition_ordinal =
-                platform_.cold_replay_input_ordinal();
-            // Source xgetch returns while the key's held/released state is
-            // still observable to the immediate fade loop. Preserve it so
-            // replay timing is derived from the recorded input, not host
-            // scheduling.
-            const bool confirm_held = platform_.input().held(
-                ProductAction::Confirm);
-            main_menu_confirm_held_ = confirm_held;
-            const std::size_t first_time = confirm_held ? 1u : 2u;
-            for (std::size_t time = first_time;
-                 time <= 36; ++time) {
-                if (confirm_held
-                    ? time % 6u == 5u
-                    : time % 6u == 1u) {
-                    continue;
-                }
-                const uint64_t target = confirm_held
-                    ? transition_ordinal + time -
-                        (time + 1u) / 6u
-                    : transition_ordinal + 1u + (time - 2u) -
-                        (time - 1u) / 6u;
-                (void)wait_intro_replay_until(surface, target);
-                surface = make_main_menu_exit_surface(
-                    content_.ui(), content_.animation(),
-                    flow_.main_menu_cursor(), time);
-                platform_.present_indexed(
-                    surface.pixels, surface.palette);
-            }
-        } else {
+        {
             std::uint64_t deadline = SDL_GetTicksNS();
             for (std::size_t time = 1; time <= 36; ++time) {
                 deadline += UINT64_C(1000000000) /
@@ -5376,49 +4019,7 @@ private:
         skyroads::ProductUiSurface surface =
             make_main_menu_fade_surface(
                 content_.ui(), content_.animation(), 0);
-        if (platform_.cold_replay_active()) {
-            // The skipped intro's flash settles at frame 251.  Loading the
-            // menu then replaces the narrow fade-picture indices at 252
-            // without changing RGB.
-            const uint64_t logo_ordinal =
-                platform_.cold_replay_input_ordinal() + 1u;
-            skyroads::ProductUiSurface logo =
-                make_main_menu_fade_surface(
-                    content_.ui(), content_.animation(), 0);
-            // Remove the fade picture again, leaving precisely the flash
-            // composite and its live palette.
-            logo = make_intro_animation_surface(
-                content_.ui(), content_.animation());
-            for (const auto& frame : content_.animation().frames) {
-                skyroads::paint_intro_animation_frame(
-                    logo.pixels.data(), logo.pixels.size(), frame);
-            }
-            skyroads::product_ui_draw_picture(
-                logo, content_.ui().intro[1].pictures[0],
-                50, true);
-            install_ui_palette_band(
-                logo, content_.ui().intro_palettes[2], 50);
-            platform_.present_indexed(
-                logo.pixels, logo.palette);
-            (void)wait_intro_replay_until(
-                logo, logo_ordinal + 1u);
-
-            platform_.present_indexed(
-                surface.pixels, surface.palette);
-            for (std::size_t time = 1; time <= 50; ++time) {
-                // 36 Hz fade_palette sampled at 30 Hz; Time values
-                // 4,10,16,... occur wholly between outer frames.
-                if (time % 6u == 4u) continue;
-                const uint64_t target =
-                    logo_ordinal + 2u + (time - 1u) -
-                    (time + 2u) / 6u;
-                (void)wait_intro_replay_until(surface, target);
-                surface = make_main_menu_fade_surface(
-                    content_.ui(), content_.animation(), time);
-                platform_.present_indexed(
-                    surface.pixels, surface.palette);
-            }
-        } else {
+        {
             std::uint64_t deadline = SDL_GetTicksNS();
             for (std::size_t time = 0; time <= 50; ++time) {
                 surface = make_main_menu_fade_surface(
@@ -5441,29 +4042,6 @@ private:
             surface.pixels, surface.palette);
         platform_.present_indexed(
             surface.pixels, surface.palette);
-    }
-
-    bool wait_intro_replay_until(
-        const skyroads::ProductUiSurface& surface,
-        uint64_t target_ordinal) {
-        while (!platform_.quitting() &&
-               platform_.cold_replay_ordinal() < target_ordinal) {
-            platform_.present_indexed(
-                surface.pixels, surface.palette);
-            platform_.pump_events();
-            if (platform_.input().consume_pressed(
-                    ProductAction::Overlay)) {
-                platform_.run_settings_overlay(surface);
-                continue;
-            }
-            if (platform_.input().consume_flow_input().pressed) {
-                return true;
-            }
-            SDL_Delay(1);
-        }
-        platform_.pump_events();
-        return platform_.input().consume_flow_input().pressed ||
-            platform_.quitting();
     }
 
     bool wait_intro_ticks(
@@ -5499,17 +4077,7 @@ private:
         // intro.c preserves the live animation/background framebuffer when
         // Esc is set and main_menu(draw=0) composites directly over it.
         // Only the uninterrupted intro takes the full palette fade-out.
-        if (skipped && platform_.cold_replay_active()) {
-            // A key observed inside intro.c:fade_palette first promotes the
-            // DAC to its final palette and the target exposes that palette
-            // for one further 30 Hz boundary before the main-menu setup
-            // touches the indexed page.
-            const uint64_t held_boundaries =
-                platform_.consume_intro_fade_interruption() ? 2u : 1u;
-            const uint64_t next =
-                platform_.cold_replay_ordinal() + held_boundaries;
-            (void)wait_intro_replay_until(surface, next);
-        } else if (!skipped) {
+        if (!skipped) {
             platform_.fade_indexed(surface, false, 36);
         }
         return skipped;
@@ -5546,22 +4114,7 @@ private:
             if (animation_frame.patches.empty()) continue;
             // intro.c waits for FRAME_TIME before drawing the first patch of
             // each new animation frame, including frame zero.
-            bool skipped = false;
-            uint64_t replay_target_ordinal = 0;
-            if (platform_.cold_replay_active()) {
-                // ANIM is a recovered 18 Hz producer (FRAME_TIME=2 on the
-                // 36 Hz Time counter), observed by the 30 Hz replay frame
-                // driver.  ceil(index*30/18) gives the original 2,2,1
-                // sequence of held outer frames.  The canonical cold-start
-                // phase reaches the first animation paint at ordinal 91.
-                replay_target_ordinal =
-                    91u + (patch_frame_index * 5u + 2u) / 3u;
-                skipped = wait_intro_replay_until(
-                    surface, replay_target_ordinal);
-            } else {
-                skipped = wait_intro_ticks(surface, 2);
-            }
-            if (skipped) {
+            if (wait_intro_ticks(surface, 2)) {
                 return leave_intro(surface, true);
             }
             skyroads::paint_intro_animation_frame(
@@ -5570,23 +4123,6 @@ private:
                 animation_frame);
             platform_.set_overlay_base(
                 surface.pixels, surface.palette);
-            if (platform_.cold_replay_active()) {
-                platform_.present_indexed(
-                    surface.pixels, surface.palette);
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-                if (std::getenv("SKYROADS_REPLAY_TRACE") != nullptr &&
-                    replay_target_ordinal >= 215u &&
-                    replay_target_ordinal <= 230u) {
-                    std::cerr
-                        << "anim patch=" << patch_frame_index
-                        << " target=" << replay_target_ordinal
-                        << " index=0x" << std::hex
-                        << skyroads::product_index_digest(
-                               surface.pixels)
-                        << std::dec << '\n';
-                }
-#endif
-            }
             ++patch_frame_index;
         }
         // intro.c leaves the restored background visible for 36*2 ticks
@@ -5679,7 +4215,7 @@ private:
         while (!platform_.quitting()) {
             platform_.pump_events();
             if (platform_.input().any_held_or_pressed()) break;
-            platform_.present_indexed(surface.pixels, surface.palette, false);
+            platform_.present_indexed(surface.pixels, surface.palette);
             SDL_Delay(16);
         }
         platform_.fade_indexed(surface, false, 18);
@@ -5691,49 +4227,25 @@ private:
         std::size_t playable_level,
         std::uint64_t maximum_frames,
         bool show_level_only = false
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-        , const skyroads::NativeImportState* state_import = nullptr
-#endif
         ) {
         platform_.input().clear_edges();
         gameplay_audio_.begin_level();
         input_.set_demo_mode(attract);
         bridge_.has_state = false;
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-        video_.set_import_presentation(state_import);
-#endif
         skyroads::ProductRunRequest request;
         request.playable_level = playable_level;
         request.attract = attract;
         request.show_level_only = show_level_only;
-        request.frame_cadence =
-            platform_.cold_replay_active()
-            ? skyroads::ProductFrameCadence::Forged30
-            : platform_.extended().cadence;
-        platform_.set_frame_cadence(request.frame_cadence);
         request.maximum_displayed_frames = maximum_frames;
         // sky2.c enables the original mid-air jump correction globally
         // before entering the product loop.  Leaving ProductRunRequest's
         // test-friendly default here disabled a real part of player motion.
         request.adjust_jumps =
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-            state_import != nullptr
-            ? state_import->config.adjust_jumps
-            :
-#endif
             true;
         request.control_device =
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-            state_import != nullptr
-            ? state_import->control_device
-            :
-#endif
             attract
             ? skyroads::GameplayControlDevice::Demo
             : gameplay_control_device();
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-        request.import_state = state_import;
-#endif
         const skyroads::ProductRunResult result =
             skyroads::run_product_level(
                 content_.gameplay(), request,
@@ -5764,10 +4276,6 @@ private:
 
     bool persistent_writes_enabled() const {
         return options_.smoke_frames == 0
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-            && options_.oracle_replay_tape.empty()
-            && options_.native_snapshot.empty()
-#endif
             ;
     }
 
@@ -5820,14 +4328,8 @@ private:
         video_.smoke_draw_both_paths();
         trace("smoke-draws-two");
 
-        skyroads::ProductOuterFrameCadence smoke_cadence;
-        smoke_cadence.set_mode(platform_.extended().cadence);
-        std::uint64_t expected_attract_ticks = 0;
-        for (std::uint64_t frame = 0;
-             frame < attract_frames; ++frame) {
-            expected_attract_ticks +=
-                smoke_cadence.advance_outer_frame();
-        }
+        // One tick per displayed frame.
+        const std::uint64_t expected_attract_ticks = attract_frames;
         if (attract.archive_index != 0 ||
             attract.world != 0 ||
             attract.simulation_ticks != expected_attract_ticks) {
@@ -5910,8 +4412,6 @@ private:
     bool main_menu_confirm_held_ = false;
     bool level_select_entry_pending_ = false;
     bool level_select_game_return_pending_ = false;
-    bool resume_imported_flow_ = false;
-    std::optional<uint64_t> level_select_transition_ordinal_;
 };
 
 class SdlLifetime {
@@ -6950,19 +5450,10 @@ int main(int argc, char** argv) {
         const ProductPersistence shared(std::filesystem::path(), store.root());
         skyroads::ProductRuntimeSettings settings =
             shared.load_runtime_settings(compiled_product_runtime_platform());
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-        if (!options.oracle_replay_tape.empty()) {
-            settings = skyroads::ProductRuntimeSettings{};
-        }
-#endif
         SessionHooks hooks;
         ProductPlatform platform(
             options.hidden,
             options.smoke_frames != 0,
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-            options.oracle_replay_tape,
-            options.replay_realtime,
-#endif
             options.force_enhanced,
             options.force_faithful,
             options.force_no_interpolation,
@@ -6982,7 +5473,6 @@ int main(int argc, char** argv) {
         platform.set_capture_after(options.capture_after);
         {
             ExtendedSettings extended = load_extended_settings(store.root() / "settings.json");
-            if (options.timing_set) extended.cadence = options.frame_cadence;
             if (options.crt > 0.0f) extended.crt = 2;
             platform.set_extended(extended);
             const std::filesystem::path file = store.root() / "settings.json";
@@ -7003,10 +5493,6 @@ int main(int argc, char** argv) {
                                   entry.report.profile ? entry.report.profile->title : "",
                                   entry.report.profile};
         } else if (!options.game.empty() || options.smoke_frames != 0
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-                   || !options.oracle_replay_tape.empty() ||
-                   !options.native_snapshot.empty()
-#endif
         ) {
             library.scan();
             const skyroads::LibraryEntry* entry =

@@ -12,7 +12,7 @@ the audit reports it summarizes:
 | [audit/editions.md](audit/editions.md) + [../reference/fingerprints/editions.json](../reference/fingerprints/editions.json) | every available distribution, hashes, decode-level differences, detection rules |
 | [audit/external-references.md](audit/external-references.md) | skyroads2x (SourceForge), skyroads-sdl, OpenRoads, skyroads-port, SkyRoads-Codex, skyroads_port |
 | [audit/tests.md](audit/tests.md) | which Forged tests were ported, which were excluded and why |
-| [TIMING.md](TIMING.md) | resolution of the 30 Hz / 36 Hz question |
+| [TIMING.md](TIMING.md) | how the original times the game, and how the port does |
 
 ## 1. The projects
 
@@ -38,7 +38,7 @@ exists today. **Choice** is the implementation SkyRoads Definitive adopted.
 | Session / game parent / progression | C | original | Forged unit tests | **Forged**, plus demo `show_level_only` preview |
 | Demo playback (DEMO.REC) | C (position-indexed) | original | Forged demo action digests | **Forged** |
 | RNG | gameplay has none; host LCG for music | `rnd()` from PIT counter reads (music only) | — | Forged LCG; documented as known discrepancy (music order) |
-| Timing | 30 Hz harness cadence | 36 Hz clock + separate 180 Hz audio | source | **Both cadences** (`original36` default, `forged30` compatibility) — see TIMING.md |
+| Timing | PortForge harness frame grouping | 36 Hz clock + separate 180 Hz audio | source | **Original source**: one fixed 36.0043 Hz step per displayed frame (TIMING.md); the harness grouping was removed |
 | Faithful renderer | C, pixel-exact on 34 oracle cases | hand-translated `trek.asm` | Forged oracle (historical), unit digests | **Forged** |
 | Enhanced GPU renderer | C (GLES3, whole-level mesh, depth, ship billboard, interpolation) | none | fake-GL unit test, hidden-context smoke | **Forged**, plus RGBA canvas program for launcher/editor |
 | Intro / menus / flow | C for 1993 English data | original | Forged flow tests | **Forged**, generalized to per-edition intro card counts |
@@ -93,12 +93,12 @@ driven headless, fresh EXE-vs-native comparisons (`docs/accuracy/oracle.md`).
 | 3 | `AssetProvider` (directories, ZIP, overlays), edition fingerprints, structural identification, content IDs | done |
 | 4 | Game library, launcher UI with edition thumbnails, per-installation saves, `--game/--road/--library` | done |
 | 5 | Edition generalization: intro title-card count, demo archives, world subsets, demo gating, `show_level_only` | done |
-| 6 | Timing resolution (`original36` default, `forged30` compatibility) | done |
+| 6 | Timing from the original source: one 36 Hz tick per frame | done |
 | 7 | `.RO` / `ROADS.LZS` writer and LZS encoder; semantic round trip for all editions | done |
 | 8 | Modern editor (document model, undo/redo, campaign builder, editor view, live GPU preview, playtest from any row) | done |
 | 9 | Verification: state hashing, differential fuzzing, presentation-independence, golden traces, accuracy report | done (55 CTest tests) |
-| 9a | Fresh EXE oracle: original SKYROADS.EXE driven headless through PortForge (outside the build); 4 scenarios, 2,565 ticks, 12 fields/tick, 0 mismatches under `original36` | done ([accuracy/oracle.md](accuracy/oracle.md)) |
-| 9b | Bugs found by the harness: stale DEMO.REC indexing on two-tick frames, wall-clock PIT phase under `forged30` | fixed |
+| 9a | Fresh EXE oracle: original SKYROADS.EXE driven headless through PortForge (outside the build); 4 scenarios, 2,565 ticks, 12 fields/tick, 0 mismatches | done ([accuracy/oracle.md](accuracy/oracle.md)) |
+| 9b | Bug found by the harness: DEMO.REC indexed by the last displayed rather than the live position | fixed |
 | 10 | Android ARM64 packaging (debug APK built and run on emulator) | done |
 | 11 | Remaining: coin-op variant, Xmas shareware build, settings-overlay entry for timing, high-resolution HUD, PC-speaker audio, pixel-exact faithful oracle comparison (harness can dump guest frames), oracle scenarios for the non-1993 editions, road-music RNG | planned |
 

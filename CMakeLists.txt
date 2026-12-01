@@ -13,8 +13,6 @@ project(skyroads_definitive VERSION 0.1.0 LANGUAGES C CXX)
 
 option(SKYROADS_BUILD_TOOLS "Build headless and asset tools" ON)
 option(SKYROADS_BUILD_TESTS "Build the test suite" ON)
-option(SKYROADS_BUILD_DEVELOPMENT_VERIFIER
-       "Build the development snapshot/replay verifier executable" OFF)
 option(SKYROADS_WERROR "Treat warnings as errors" ON)
 
 set(SKYROADS_PREBUILT "${CMAKE_CURRENT_SOURCE_DIR}/third_party/prebuilt")
@@ -76,7 +74,6 @@ add_library(skyroads-engine STATIC
     ${SKYROADS_ENGINE_EXTRA_SOURCES}
 )
 target_include_directories(skyroads-engine PUBLIC ${SKYROADS_ENGINE_INCLUDES})
-target_compile_definitions(skyroads-engine PUBLIC SKYROADS_ENABLE_DEVELOPMENT_VERIFY=0)
 skyroads_warnings(skyroads-engine)
 
 

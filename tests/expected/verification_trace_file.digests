@@ -1,5 +1,5 @@
 # skyroads-verify trace output (SKYROADS_TRACE_V1); English 1993 ROADS.LZS,
-# road 7, original36, tests/verification_scripts/road07_mixed.inp.
+# road 7, tests/verification_scripts/road07_mixed.inp.
 file trace.jsonl
-size 47583
-sha256 babadc64285e6aeb2df614b8edddd74d617ac344a1a742fdc8ede7b4e0d0ce6e
+size 47521
+sha256 2fb6b9e9f257fbb9c78496d7ca94604532713a86b297e970b01b9a0a3aa491ed

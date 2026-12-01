@@ -13,7 +13,7 @@ beyond the foundations listed in §1.
   at a time. `ProductTickObserver` reports every tick from the real
   session. Ghost tapes store the controls and clock for each tick.
   `skyroads-verify ghost-check` shows that re-simulating a recorded run
-  reproduces it exactly: about 160k ticks, both cadences, three editions,
+  reproduces it exactly: about 160k ticks across three editions,
   including DEMO.REC played to the road end.
 * **What is still "the old game".** `run_gameplay_session` and
   `run_gameplay_game_parent` own the loop and call the host back. The host
@@ -43,13 +43,12 @@ while (...) {
   `RoadEnd` (the original end-of-road sequence), `Finished(result)`.
   Each phase transition is copied exactly from `gameplay_session.hpp` and
   `gameplay_game.hpp`, which are themselves line-mapped to `game.c`.
-* **Time is fixed ticks only.** No wall clock ever enters `RoadRun`. The
-  `original36` cadence becomes a single input-sampling policy for the
-  run (once per tick), and `forged30` is just a different "ticks per
-  sample" schedule, so the PIT phase is no longer a question.
+* **Time is fixed ticks only.** No wall clock ever enters `RoadRun`: one
+  physics step per frame, controls sampled once per frame (per tick for
+  the recorded demo), exactly as `game.c`.
 * **The shell owns pacing and presentation**, so pause, overlays,
   results, replay seek and ghosts are ordinary shell states.
-* **Verification gate.** For every road, edition and cadence, plus
+* **Verification gate.** For every road and edition, plus
   DEMO.REC, `RoadRun` must produce per-tick and per-frame state hashes
   identical to the current session through the existing
   cross-check/golden/oracle suite, before the launcher switches to it.
@@ -70,7 +69,7 @@ run, or one you imported). The format is `.srrun`, chunked and versioned:
 
 | chunk | content |
 |---|---|
-| `HEAD` | format version, engine build, edition content id, road number, **road digest** (config + cells), cadence, rules, gameplay-affecting options (`adjust_jumps`), date, optional player name |
+| `HEAD` | format version, engine build, edition content id, road number, **road digest** (config + cells), rules, gameplay-affecting options (`adjust_jumps`), date, optional player name |
 | `INPT` | per-tick controls (5 bits) plus a game-clock delta, run-length encoded. A 2-minute run is about 4,300 ticks and should be a few hundred bytes |
 | `CHKP` | every 36 ticks: the authoritative state hash (detects desync on playback); every 10 s: a full state snapshot (lets the replay player seek and rewind instantly) |
 | `RSLT` | exit (completed, crash type, aborted), ticks, fuel and oxygen at the end, splits |
@@ -152,7 +151,7 @@ Per installation, keyed by content id. Campaigns are separate.
 ## 8. Order of work, each step verified before the next
 
 1. `RoadRun` with original rules. Gate: hash equality with the current
-   session for every road, edition, cadence and DEMO.REC.
+   session for every road, edition and DEMO.REC.
 2. Shell drives `RoadRun` for launcher play: pause menu, then results
    screen.
 3. `.srrun` writer and reader, with auto-save of best and recent runs.

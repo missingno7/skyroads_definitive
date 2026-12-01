@@ -12,9 +12,7 @@ index: tick 0 is the first physics step of the game_body session in both.
 Exit status 0 when every compared field matches on every common tick and
 both traces have the same number of ticks; 1 otherwise.  The native
 road-end tick is recorded after display_road_end zeroed z and Time, so z
-and clock are not compared on a tick flagged road_end.  Under forged30 the
-native `clock` (host Time during the tick) legitimately runs ahead on
-two-tick frames; pass --fields without clock for that cadence.
+and clock are not compared on a tick flagged road_end.
 """
 import argparse
 import json

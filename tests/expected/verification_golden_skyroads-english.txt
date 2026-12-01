@@ -1,188 +1,95 @@
 # Golden gameplay trace digests. Regenerate deliberately with:
 #   skyroads-verify golden --game games/skyroads-english --write tests/expected/verification_golden_skyroads-english.txt
-# Keyed by cadence; see docs/accuracy/README.md.
-SKYROADS_GOLDEN_V1 edition=skyroads-english state_hash_version=1
-original36 cruise road=01 frames=283 reads=283 ticks=283 exit=crash crash=3 sfx=0 trace=5c3c853b70c49007 frame=4d312de4e18b2733 final=0c6a902471db6959
-original36 cruise road=02 frames=150 reads=150 ticks=150 exit=crash crash=3 sfx=0 trace=6160a59f84e09a6a frame=baf732d84e72513d final=cbe251dde43ef231
-original36 cruise road=03 frames=152 reads=152 ticks=152 exit=crash crash=3 sfx=1 trace=4d549889aa6cb676 frame=af3c95d55c894d5e final=f6bd800b63c3a9a4
-original36 cruise road=04 frames=306 reads=306 ticks=306 exit=crash crash=3 sfx=1 trace=46ea0cbb768004db frame=0d2ee347cce89b54 final=946e3b6bc949e092
-original36 cruise road=05 frames=186 reads=186 ticks=186 exit=crash crash=1 sfx=1 trace=ebb52790a3ebd157 frame=42641a7ce0e89df7 final=b2d1f22ef51fc1a4
-original36 cruise road=06 frames=192 reads=192 ticks=192 exit=crash crash=3 sfx=0 trace=5fb9e3a47d11ac92 frame=50f85015b769b360 final=e64d51f6aab6b614
-original36 cruise road=07 frames=166 reads=166 ticks=166 exit=crash crash=1 sfx=1 trace=c2ab7f28e6b7ac28 frame=0eb795ca50e75425 final=b0ee85241eb8f9e1
-original36 cruise road=08 frames=186 reads=186 ticks=186 exit=crash crash=3 sfx=1 trace=5b506bb7fa6c740d frame=8791973c5b8eea5c final=b007213fca5b7a15
-original36 cruise road=09 frames=201 reads=201 ticks=201 exit=crash crash=3 sfx=0 trace=71d17f0900916e19 frame=e4273f145dca5c51 final=a5098fbb35b522b5
-original36 cruise road=10 frames=150 reads=150 ticks=150 exit=crash crash=3 sfx=0 trace=13830a9fd454e91d frame=8ccd48f2dea9d178 final=ae9a7a4c8789deb4
-original36 cruise road=11 frames=201 reads=201 ticks=201 exit=crash crash=3 sfx=0 trace=2a40e44fe0164eee frame=3e6c7f6917e46a9c final=8f4ae0c1a5ad1755
-original36 cruise road=12 frames=313 reads=313 ticks=313 exit=crash crash=3 sfx=0 trace=ac47da07a51309d7 frame=443bf543b2f0ed74 final=c4ee4116ea4875f0
-original36 cruise road=13 frames=143 reads=143 ticks=143 exit=crash crash=1 sfx=1 trace=c0e4021b77a05ad1 frame=15a2a9b2af52e02e final=5a729fe52859e396
-original36 cruise road=14 frames=295 reads=295 ticks=295 exit=crash crash=3 sfx=0 trace=4628dcb546c1bbdf frame=47883e89783a07b9 final=015942c7a4d79e80
-original36 cruise road=15 frames=331 reads=331 ticks=331 exit=crash crash=3 sfx=0 trace=e861abfc418fe821 frame=91665a1bee8a030a final=0486ff106bc0b2e4
-original36 cruise road=16 frames=100 reads=100 ticks=100 exit=crash crash=1 sfx=1 trace=66cf10c916439c11 frame=1276f3c36fbfaf89 final=828806eb9c6d4b1a
-original36 cruise road=17 frames=180 reads=180 ticks=180 exit=crash crash=3 sfx=1 trace=d72fccf4937f4913 frame=6d0ccbf85dda08bc final=deaf6425b23c124b
-original36 cruise road=18 frames=144 reads=144 ticks=144 exit=crash crash=3 sfx=1 trace=2b851340804c5413 frame=f455e70afc291695 final=56a468a171bd79d8
-original36 cruise road=19 frames=180 reads=180 ticks=180 exit=crash crash=3 sfx=0 trace=80bd4ca0b07e379c frame=d31315798dfc3c79 final=f4fcbed2eaf472df
-original36 cruise road=20 frames=301 reads=301 ticks=301 exit=crash crash=3 sfx=0 trace=bb2bcc70f4a522f8 frame=4c8886ccbbded15e final=e1a0a11e441c0c8b
-original36 cruise road=21 frames=222 reads=222 ticks=222 exit=crash crash=3 sfx=1 trace=a66c1dbdb43d1127 frame=ded5fd0b438da019 final=63e681a141a81718
-original36 cruise road=22 frames=161 reads=161 ticks=161 exit=crash crash=3 sfx=1 trace=95a4d42da758786a frame=77899e8268bd5a3d final=cf39e84822a35f9e
-original36 cruise road=23 frames=187 reads=187 ticks=187 exit=crash crash=2 sfx=2 trace=b696ac83dfe658d9 frame=f539499235638a38 final=6c8e2cac5683bbcc
-original36 cruise road=24 frames=192 reads=192 ticks=192 exit=crash crash=3 sfx=0 trace=18aaabdd0bafc5df frame=fb24c52fb88b2f3e final=5c8c320a1dbed497
-original36 cruise road=25 frames=115 reads=115 ticks=115 exit=crash crash=3 sfx=1 trace=0f9089634b7fbd27 frame=a0abbf099882cf01 final=78df50529797c775
-original36 cruise road=26 frames=397 reads=397 ticks=397 exit=crash crash=2 sfx=1 trace=5a8afd6ff6ad7465 frame=74a39e3ae2b6827d final=a396db3f4af3006c
-original36 cruise road=27 frames=160 reads=160 ticks=160 exit=crash crash=2 sfx=5 trace=a0e761cbeb239816 frame=fc3b4976a96eaf87 final=d6c695c7d227ad22
-original36 cruise road=28 frames=201 reads=201 ticks=201 exit=crash crash=3 sfx=0 trace=a1512f8559e013ea frame=ee9b44d7c55739f4 final=94d174d580db728f
-original36 cruise road=29 frames=150 reads=150 ticks=150 exit=crash crash=3 sfx=0 trace=3134faa7aee5f497 frame=cbbea1396eed7287 final=ef195cb92c65b5d4
-original36 cruise road=30 frames=93 reads=93 ticks=93 exit=crash crash=2 sfx=1 trace=b3f62f7b0df7ada2 frame=1313316bdc0cc8b4 final=41d64f8343e9d858
-original36 slalom road=01 frames=290 reads=290 ticks=290 exit=crash crash=3 sfx=0 trace=68061972286a3876 frame=c7848fcd1b220cf3 final=5ce168f3596f0581
-original36 slalom road=02 frames=150 reads=150 ticks=150 exit=crash crash=3 sfx=0 trace=3cd7923523fb238b frame=7944d49afd51b1ba final=7a1e56491fb3d609
-original36 slalom road=03 frames=137 reads=137 ticks=137 exit=crash crash=3 sfx=0 trace=3a24e718c0ef4194 frame=69e4931546570315 final=ed32ec4cd6784d90
-original36 slalom road=04 frames=137 reads=137 ticks=137 exit=crash crash=3 sfx=0 trace=1dd41c84e23ba0d6 frame=f3e496bbfe5f8a99 final=b4637adc17bec455
-original36 slalom road=05 frames=187 reads=187 ticks=187 exit=crash crash=1 sfx=1 trace=7b0045bf88d1e6a8 frame=296b0d285bf8f296 final=aab30999d3b7237f
-original36 slalom road=06 frames=137 reads=137 ticks=137 exit=crash crash=3 sfx=0 trace=9a443873ebb7b70f frame=f49014390c6cc995 final=8313ebe87c8242c2
-original36 slalom road=07 frames=137 reads=137 ticks=137 exit=crash crash=3 sfx=1 trace=2f1e877b9884f69f frame=0b0ce7580a297e90 final=dfe24925a6a1e113
-original36 slalom road=08 frames=113 reads=113 ticks=113 exit=crash crash=3 sfx=1 trace=ae31e734d545fe6f frame=8746e6a64e16db71 final=b1f1170b984ac667
-original36 slalom road=09 frames=144 reads=144 ticks=144 exit=crash crash=3 sfx=1 trace=d3153992ae5f9850 frame=2c82b67c431c0acf final=b856d9848637207c
-original36 slalom road=10 frames=137 reads=137 ticks=137 exit=crash crash=3 sfx=0 trace=9a443873ebb7b70f frame=f49014390c6cc995 final=8313ebe87c8242c2
-original36 slalom road=11 frames=198 reads=198 ticks=198 exit=crash crash=3 sfx=0 trace=e2da3689ef5bf488 frame=0072463d1c42179c final=99a6a18801737a9d
-original36 slalom road=12 frames=137 reads=137 ticks=137 exit=crash crash=3 sfx=1 trace=7f46caa1c17dfc60 frame=59df8cbc1e03161a final=19538dd08caa74ee
-original36 slalom road=13 frames=900 reads=900 ticks=900 exit=budget crash=7 sfx=1 trace=c3b1ced9fdf3d268 frame=91b088d271a3d06e final=8df3e4b3a03ad93f
-original36 slalom road=14 frames=137 reads=137 ticks=137 exit=crash crash=3 sfx=0 trace=defe976e9fc2c5c7 frame=e00a852d06dc453e final=4f46699e03f3165f
-original36 slalom road=15 frames=137 reads=137 ticks=137 exit=crash crash=3 sfx=0 trace=9a443873ebb7b70f frame=f49014390c6cc995 final=8313ebe87c8242c2
-original36 slalom road=16 frames=137 reads=137 ticks=137 exit=crash crash=3 sfx=0 trace=60bc42cd86af098c frame=353c502020f0e12a final=75e6d1eb028219f8
-original36 slalom road=17 frames=137 reads=137 ticks=137 exit=crash crash=3 sfx=0 trace=936a159592dce842 frame=55c8aa562cd598f1 final=6e63c7674a1113bf
-original36 slalom road=18 frames=137 reads=137 ticks=137 exit=crash crash=3 sfx=1 trace=36bb67339a866ddf frame=c35b22481a8f5ddd final=0ea32e65e42e2740
-original36 slalom road=19 frames=137 reads=137 ticks=137 exit=crash crash=3 sfx=0 trace=425339f2448c1ff0 frame=f57eb280bb7b92a7 final=5f91c049a6976dc8
-original36 slalom road=20 frames=137 reads=137 ticks=137 exit=crash crash=3 sfx=0 trace=4e5869671e2a10dc frame=c4390cea882a90a1 final=08105a1e3eaf5676
-original36 slalom road=21 frames=137 reads=137 ticks=137 exit=crash crash=3 sfx=1 trace=d1bbe1f816718d93 frame=b2be90ef6733a0ba final=69c5732a0b3c5281
-original36 slalom road=22 frames=137 reads=137 ticks=137 exit=crash crash=3 sfx=1 trace=3610dd9e7479ede4 frame=608944ad606f637e final=116b2a158725e6be
-original36 slalom road=23 frames=137 reads=137 ticks=137 exit=crash crash=3 sfx=0 trace=6e300a1f9be548e0 frame=9b0bcada850a882b final=aa727e139bc56325
-original36 slalom road=24 frames=230 reads=230 ticks=230 exit=crash crash=3 sfx=1 trace=6cd2a2ace131ba89 frame=e2076480a563f1aa final=7c8e593f903911c0
-original36 slalom road=25 frames=137 reads=137 ticks=137 exit=crash crash=3 sfx=0 trace=abf446df711d5ae9 frame=a97d743e032441de final=cf8ada7007050960
-original36 slalom road=26 frames=137 reads=137 ticks=137 exit=crash crash=3 sfx=0 trace=1d1ffc247eccb2e7 frame=36a3ab51299d08ab final=49e20d0036b7c688
-original36 slalom road=27 frames=137 reads=137 ticks=137 exit=crash crash=3 sfx=0 trace=c39768708a6346a6 frame=105e84fd8e82ad39 final=e504e33e4e9be0e0
-original36 slalom road=28 frames=137 reads=137 ticks=137 exit=crash crash=3 sfx=0 trace=d1c1dfd9b35b58be frame=90c68ca2ef6172cc final=863da7e6b588781e
-original36 slalom road=29 frames=137 reads=137 ticks=137 exit=crash crash=3 sfx=1 trace=0d2925a84206ea30 frame=1881fa4a19eb7d50 final=e080cf332ec69d33
-original36 slalom road=30 frames=61 reads=61 ticks=61 exit=crash crash=3 sfx=1 trace=2df54810770ba902 frame=38330bc4b0b14be5 final=16186262ac16a467
-original36 jump road=01 frames=289 reads=289 ticks=289 exit=crash crash=3 sfx=5 trace=f7f3f9926bb996eb frame=771450157948d6d2 final=08ec7e210b9be5d2
-original36 jump road=02 frames=150 reads=150 ticks=150 exit=crash crash=3 sfx=2 trace=904678d57f0e8506 frame=a0ebd67ecaa402d3 final=06e9a6d62a278977
-original36 jump road=03 frames=152 reads=152 ticks=152 exit=crash crash=3 sfx=4 trace=65b0ebf7bbc71de4 frame=9598ef564789d33c final=75149cd775e5ce9c
-original36 jump road=04 frames=361 reads=361 ticks=361 exit=crash crash=3 sfx=7 trace=465a2a563190d379 frame=b07c040ab138fca9 final=89f0a17f92e1ff59
-original36 jump road=05 frames=186 reads=186 ticks=186 exit=crash crash=1 sfx=5 trace=653b38ec15c5080b frame=c553064b5da41c8f final=8708f807e2dbb99c
-original36 jump road=06 frames=208 reads=208 ticks=208 exit=crash crash=3 sfx=2 trace=f26bc2d817be31a7 frame=a64c71d85c54e37b final=e5af5ae350d2d93d
-original36 jump road=07 frames=166 reads=166 ticks=166 exit=crash crash=1 sfx=5 trace=839db40fc5be5480 frame=a696bd0bce37d3d8 final=832d2225f5c3d459
-original36 jump road=08 frames=186 reads=186 ticks=186 exit=crash crash=3 sfx=5 trace=dc6117a334cb16c4 frame=01c01c9dab8fbccc final=0694b4db4daa515d
-original36 jump road=09 frames=217 reads=217 ticks=217 exit=crash crash=3 sfx=3 trace=642bd1b0d568e3ef frame=b3a4515aeedaffb4 final=b138ccf2fd5a4280
-original36 jump road=10 frames=150 reads=150 ticks=150 exit=crash crash=3 sfx=2 trace=8bccd166c48f5f93 frame=f163c4162e113a7d final=186d0d3dda5ff6d6
-original36 jump road=11 frames=100 reads=100 ticks=100 exit=crash crash=1 sfx=2 trace=155a924f14e97f4a frame=893e63c278f3849e final=c35e1633eaade9c6
-original36 jump road=12 frames=313 reads=313 ticks=313 exit=crash crash=3 sfx=5 trace=aabee631d60028d7 frame=d511effca4edb7fb final=42e668f8697b61c5
-original36 jump road=13 frames=143 reads=143 ticks=143 exit=crash crash=1 sfx=4 trace=b51a55bcf0793cdd frame=c52643b8fc990ad4 final=2483daac1306086e
-original36 jump road=14 frames=295 reads=295 ticks=295 exit=crash crash=3 sfx=6 trace=70fe6e2543ea25ee frame=2d0488bef5d7a8a8 final=40bc8323a75cd0ba
-original36 jump road=15 frames=331 reads=331 ticks=331 exit=crash crash=3 sfx=6 trace=3a46d79e93f02885 frame=a20b94ccbf22d340 final=34da706593b307de
-original36 jump road=16 frames=100 reads=100 ticks=100 exit=crash crash=1 sfx=3 trace=660f1413e2d5b6a6 frame=00991f23284ad396 final=73bfcbbbe78d1892
-original36 jump road=17 frames=180 reads=180 ticks=180 exit=crash crash=3 sfx=5 trace=bdcdc1a0b0031be2 frame=7b9d65c4d0e24296 final=d56aa337f5d9d183
-original36 jump road=18 frames=170 reads=170 ticks=170 exit=crash crash=3 sfx=5 trace=6468f3cb7661bb28 frame=e08b3f980e880110 final=767be99478ae9855
-original36 jump road=19 frames=184 reads=184 ticks=184 exit=crash crash=3 sfx=2 trace=0d783549d07ce21a frame=c30d903afc2cae9a final=e63175bf2feecdc1
-original36 jump road=20 frames=301 reads=301 ticks=301 exit=crash crash=3 sfx=0 trace=9048c1c4b29d5778 frame=4c8886ccbbded15e final=e1a0a11e441c0c8b
-original36 jump road=21 frames=240 reads=240 ticks=240 exit=crash crash=3 sfx=7 trace=8af7728e1e17bfce frame=6ce58daa8fe2c380 final=12e34cb2c24befd1
-original36 jump road=22 frames=217 reads=217 ticks=217 exit=crash crash=3 sfx=3 trace=44645ba56439c81d frame=88a3dcfbb5e479c6 final=046198b6b7953236
-original36 jump road=23 frames=187 reads=187 ticks=187 exit=crash crash=2 sfx=6 trace=e3600315d66ff507 frame=dd0ea3ab0a1c1b50 final=e5b683d42f957204
-original36 jump road=24 frames=208 reads=208 ticks=208 exit=crash crash=3 sfx=2 trace=0e62a0404f9ed58b frame=3f4666e2c395e1e2 final=3d30ae76c1323131
-original36 jump road=25 frames=115 reads=115 ticks=115 exit=crash crash=3 sfx=3 trace=37c047b6f5c8194d frame=de40fc754a69c6fb final=b6e70be69453b46d
-original36 jump road=26 frames=397 reads=397 ticks=397 exit=crash crash=2 sfx=6 trace=68a9096306b7c0ea frame=130cc12ae9430c6c final=97ded9611a703554
-original36 jump road=27 frames=160 reads=160 ticks=160 exit=crash crash=2 sfx=6 trace=c68dab5757feaaf5 frame=81700d0aafba8002 final=9fbb04a95460601a
-original36 jump road=28 frames=217 reads=217 ticks=217 exit=crash crash=3 sfx=3 trace=086fa68da1315b4c frame=d40dce599c9a6b4d final=f3bddd1696c0e0b5
-original36 jump road=29 frames=150 reads=150 ticks=150 exit=crash crash=3 sfx=2 trace=ff0c1dc08cbe4570 frame=1d4cc803e53d4dfe final=658700a5e6bb9662
-original36 jump road=30 frames=108 reads=108 ticks=108 exit=crash crash=2 sfx=3 trace=0c3c9d84ac3d5775 frame=28ae7e662ef3858e final=64e379c8c106c088
-original36 demo-live road=00 frames=1775 reads=1703 ticks=1703 exit=complete crash=0 sfx=51 trace=88214d3aef08d04c frame=61984cb32420287e final=d6d720236b67876a
-original36 demo-bridge road=00 frames=1775 reads=1703 ticks=1703 exit=complete crash=0 sfx=51 trace=88214d3aef08d04c frame=61984cb32420287e final=d6d720236b67876a
-forged30 cruise road=01 frames=236 reads=236 ticks=284 exit=crash crash=3 sfx=0 trace=0b4b81bae96b9e2a frame=ffb5f469ff86fb26 final=2e2bdfe0daca9aa9
-forged30 cruise road=02 frames=125 reads=125 ticks=150 exit=crash crash=3 sfx=0 trace=0f60af6b5ea69c0e frame=ac08f8373096f518 final=cbe251dde43ef231
-forged30 cruise road=03 frames=126 reads=126 ticks=152 exit=crash crash=3 sfx=1 trace=718dc4d17961d3df frame=15bd566c57222cdf final=f6bd800b63c3a9a4
-forged30 cruise road=04 frames=255 reads=255 ticks=306 exit=crash crash=3 sfx=1 trace=afc3079c245d4af0 frame=df8b3eafd3fe4360 final=ff787a9ffd282f5f
-forged30 cruise road=05 frames=155 reads=155 ticks=186 exit=crash crash=1 sfx=1 trace=98a8c4d212c07744 frame=472c8ce049ee5524 final=83ce271e1b86f3a1
-forged30 cruise road=06 frames=160 reads=160 ticks=192 exit=crash crash=3 sfx=0 trace=2a362a5ed01096ce frame=1329a251cc4211cc final=e64d51f6aab6b614
-forged30 cruise road=07 frames=138 reads=138 ticks=166 exit=crash crash=1 sfx=1 trace=4a840f8fa6ce9e06 frame=1b57f298b23a449a final=b0ee85241eb8f9e1
-forged30 cruise road=08 frames=155 reads=155 ticks=186 exit=crash crash=3 sfx=1 trace=4d037c3b57d78667 frame=53d927de612013dd final=940961f11824b9bc
-forged30 cruise road=09 frames=167 reads=167 ticks=201 exit=crash crash=3 sfx=0 trace=be4cfc4b2792ea59 frame=6ba713744265eabd final=a5098fbb35b522b5
-forged30 cruise road=10 frames=125 reads=125 ticks=150 exit=crash crash=3 sfx=0 trace=5e1ece2ef7a43552 frame=decbfcfc171943a7 final=ae9a7a4c8789deb4
-forged30 cruise road=11 frames=167 reads=167 ticks=201 exit=crash crash=3 sfx=0 trace=22ad758af90f6541 frame=42a93301c1a3a0e9 final=8f4ae0c1a5ad1755
-forged30 cruise road=12 frames=261 reads=261 ticks=314 exit=crash crash=3 sfx=0 trace=ef08c8b2e8e9386a frame=3e3b18a3e57e368f final=3197e183b7ef27df
-forged30 cruise road=13 frames=119 reads=119 ticks=143 exit=crash crash=1 sfx=1 trace=812db1db820a5740 frame=55d76e5b3f1db7c6 final=5a729fe52859e396
-forged30 cruise road=14 frames=246 reads=246 ticks=296 exit=crash crash=3 sfx=0 trace=540b75d75b7abb32 frame=f91975dbc083156a final=ba22fa9e60c51e73
-forged30 cruise road=15 frames=276 reads=276 ticks=332 exit=crash crash=3 sfx=0 trace=ff6e19ff40bc7a42 frame=3da29ed044716a1f final=fd11838e0ce7c107
-forged30 cruise road=16 frames=83 reads=83 ticks=100 exit=crash crash=1 sfx=1 trace=dc3a47ac9b50896e frame=1f323ea29a23ca97 final=828806eb9c6d4b1a
-forged30 cruise road=17 frames=150 reads=150 ticks=180 exit=crash crash=3 sfx=1 trace=65c3b7fd9504fc49 frame=2285dd2314a2f6d8 final=7390f4ddfeb647e6
-forged30 cruise road=18 frames=120 reads=120 ticks=144 exit=crash crash=3 sfx=1 trace=f9961b4069fc52d8 frame=203c3a1805226439 final=7bffb7c34e2a4009
-forged30 cruise road=19 frames=150 reads=150 ticks=180 exit=crash crash=3 sfx=0 trace=5095a4e1f80ff551 frame=64dfe2c56a5abf75 final=f4fcbed2eaf472df
-forged30 cruise road=20 frames=251 reads=251 ticks=302 exit=crash crash=3 sfx=0 trace=0339768ce0d729c5 frame=8dbe240a5091c12c final=64bd89b253c354c7
-forged30 cruise road=21 frames=185 reads=185 ticks=222 exit=crash crash=3 sfx=1 trace=d9e47e15ba0a4ae8 frame=3090a15593ba6972 final=f9ff66ff244583b1
-forged30 cruise road=22 frames=134 reads=134 ticks=161 exit=crash crash=3 sfx=1 trace=a49f462f422b5a10 frame=6f503f457d36b6bb final=cf39e84822a35f9e
-forged30 cruise road=23 frames=156 reads=156 ticks=188 exit=crash crash=2 sfx=2 trace=33d4f38f2bf481e5 frame=9b570e56759ec66b final=1e6f18305a9664b6
-forged30 cruise road=24 frames=160 reads=160 ticks=192 exit=crash crash=3 sfx=0 trace=25dabc2095498c93 frame=b19853b1d95c2289 final=5c8c320a1dbed497
-forged30 cruise road=25 frames=96 reads=96 ticks=116 exit=crash crash=3 sfx=1 trace=0e75ef5b928074b6 frame=412e3978dd4c8318 final=0774cfcec283cc52
-forged30 cruise road=26 frames=331 reads=331 ticks=398 exit=crash crash=2 sfx=1 trace=e93f563a120771a7 frame=d5dd8c8256ea35a3 final=93fbb776891de09e
-forged30 cruise road=27 frames=133 reads=133 ticks=160 exit=crash crash=2 sfx=5 trace=dc4214c199305c8e frame=07a18118c049df29 final=3bdd1cc6390b33a3
-forged30 cruise road=28 frames=167 reads=167 ticks=201 exit=crash crash=3 sfx=0 trace=72cd50ebb0ca1e9a frame=d13d777a2138bacd final=94d174d580db728f
-forged30 cruise road=29 frames=125 reads=125 ticks=150 exit=crash crash=3 sfx=0 trace=a585491a0dc9231e frame=36e5511891b9456f final=ef195cb92c65b5d4
-forged30 cruise road=30 frames=77 reads=77 ticks=93 exit=crash crash=2 sfx=1 trace=7f6d5ffc8d451469 frame=8704d77597ad9467 final=41d64f8343e9d858
-forged30 slalom road=01 frames=155 reads=155 ticks=186 exit=crash crash=3 sfx=1 trace=53f54d396fb4e1ca frame=d56580d2c7a19f9a final=1c46dcff779e729f
-forged30 slalom road=02 frames=126 reads=126 ticks=152 exit=crash crash=3 sfx=0 trace=d5648eeeed7da9f0 frame=cf4922d3e6a69f5e final=86280d12fa9d2b96
-forged30 slalom road=03 frames=114 reads=114 ticks=137 exit=crash crash=3 sfx=0 trace=e53ba17d2dbc10e2 frame=c4663659b7125ac5 final=ed32ec4cd6784d90
-forged30 slalom road=04 frames=114 reads=114 ticks=137 exit=crash crash=3 sfx=0 trace=1f0fd508e8f80ce7 frame=bb2a8fd0482f2978 final=b4637adc17bec455
-forged30 slalom road=05 frames=156 reads=156 ticks=188 exit=crash crash=1 sfx=1 trace=e8f7026dd314f807 frame=40592c6437c0a544 final=0962085552f6ef13
-forged30 slalom road=06 frames=114 reads=114 ticks=137 exit=crash crash=3 sfx=0 trace=d7fa62f63cdbbee5 frame=8881333da9300b61 final=8313ebe87c8242c2
-forged30 slalom road=07 frames=114 reads=114 ticks=137 exit=crash crash=3 sfx=1 trace=2aee3cc00bc0c333 frame=414fec70ae6cba82 final=dfe24925a6a1e113
-forged30 slalom road=08 frames=96 reads=96 ticks=116 exit=crash crash=3 sfx=1 trace=710b32c38cf33e37 frame=e63ee85d1b801a6d final=ddcc406a54215733
-forged30 slalom road=09 frames=167 reads=167 ticks=201 exit=crash crash=3 sfx=0 trace=d82cab35ea98373d frame=ad0b97f972f4b284 final=191cb3dadf02c10e
-forged30 slalom road=10 frames=114 reads=114 ticks=137 exit=crash crash=3 sfx=0 trace=d7fa62f63cdbbee5 frame=8881333da9300b61 final=8313ebe87c8242c2
-forged30 slalom road=11 frames=140 reads=140 ticks=168 exit=crash crash=3 sfx=1 trace=004f154159b49e93 frame=a1c238a7d83f5c44 final=6c7924e6830386ea
-forged30 slalom road=12 frames=114 reads=114 ticks=137 exit=crash crash=3 sfx=1 trace=8682a68be2c3a9a1 frame=802cccd03abed53a final=19538dd08caa74ee
-forged30 slalom road=13 frames=900 reads=900 ticks=1080 exit=budget crash=7 sfx=1 trace=ea14c032a4d4d443 frame=d294a453614d018d final=85a7a0ac22bf4186
-forged30 slalom road=14 frames=114 reads=114 ticks=137 exit=crash crash=3 sfx=0 trace=de42f17943bdd7dc frame=742cdbaca18ce134 final=4f46699e03f3165f
-forged30 slalom road=15 frames=114 reads=114 ticks=137 exit=crash crash=3 sfx=0 trace=d7fa62f63cdbbee5 frame=8881333da9300b61 final=8313ebe87c8242c2
-forged30 slalom road=16 frames=114 reads=114 ticks=137 exit=crash crash=3 sfx=0 trace=82c2d948324c9ede frame=59e9072c5c2b076e final=75e6d1eb028219f8
-forged30 slalom road=17 frames=114 reads=114 ticks=137 exit=crash crash=3 sfx=0 trace=eb8ade10a0f607e6 frame=529b44c4ffbb3f5a final=6e63c7674a1113bf
-forged30 slalom road=18 frames=114 reads=114 ticks=137 exit=crash crash=3 sfx=1 trace=da31cd42b3991bb8 frame=fadb5820091e89f0 final=0ea32e65e42e2740
-forged30 slalom road=19 frames=114 reads=114 ticks=137 exit=crash crash=3 sfx=0 trace=6b5d0d580ee68f00 frame=913431593d04f30a final=5f91c049a6976dc8
-forged30 slalom road=20 frames=114 reads=114 ticks=137 exit=crash crash=3 sfx=0 trace=9caa795c867f2cae frame=ab11c7909d3e8953 final=08105a1e3eaf5676
-forged30 slalom road=21 frames=114 reads=114 ticks=137 exit=crash crash=3 sfx=1 trace=c02293ef27cc296d frame=2681c115b7b9f112 final=69c5732a0b3c5281
-forged30 slalom road=22 frames=114 reads=114 ticks=137 exit=crash crash=3 sfx=1 trace=a535b4c1d57a238e frame=fe47c2f6db99c1e7 final=116b2a158725e6be
-forged30 slalom road=23 frames=114 reads=114 ticks=137 exit=crash crash=3 sfx=0 trace=4c56284e859f6070 frame=74cfac2ac3845daf final=aa727e139bc56325
-forged30 slalom road=24 frames=187 reads=187 ticks=225 exit=crash crash=3 sfx=2 trace=c201699f51ae9717 frame=3de8f5e70ce39932 final=0ae515fad4c21fda
-forged30 slalom road=25 frames=114 reads=114 ticks=137 exit=crash crash=3 sfx=0 trace=7ffac2db034ee2f6 frame=3546e79a2aac5a23 final=cf8ada7007050960
-forged30 slalom road=26 frames=114 reads=114 ticks=137 exit=crash crash=3 sfx=0 trace=67b05fd1291d546e frame=4b71138a111c5036 final=49e20d0036b7c688
-forged30 slalom road=27 frames=114 reads=114 ticks=137 exit=crash crash=3 sfx=0 trace=553ac8c1619686b9 frame=568283db8dbaa7a2 final=e504e33e4e9be0e0
-forged30 slalom road=28 frames=114 reads=114 ticks=137 exit=crash crash=3 sfx=0 trace=97758d584edfe88f frame=2be2eb2a4fe527ea final=863da7e6b588781e
-forged30 slalom road=29 frames=114 reads=114 ticks=137 exit=crash crash=3 sfx=1 trace=8e0c405603e1b551 frame=1bd53612cb72ad66 final=e080cf332ec69d33
-forged30 slalom road=30 frames=51 reads=51 ticks=62 exit=crash crash=3 sfx=1 trace=5d614066599348aa frame=65ebd12386630f18 final=279f9cc958f336b4
-forged30 jump road=01 frames=236 reads=236 ticks=284 exit=crash crash=3 sfx=4 trace=30d1dfac2970deff frame=05d041a58f8f2b59 final=357f8cf73170a10f
-forged30 jump road=02 frames=126 reads=126 ticks=152 exit=crash crash=3 sfx=2 trace=51cde7b0c7bae3c1 frame=719e0a94c67d34db final=3122aa44ff05f479
-forged30 jump road=03 frames=165 reads=165 ticks=198 exit=crash crash=3 sfx=5 trace=4678c19ce52237da frame=b07f8f1aca67c94f final=3945341348e8e19b
-forged30 jump road=04 frames=255 reads=255 ticks=306 exit=crash crash=3 sfx=7 trace=581db2c431ecf8b7 frame=960d4c776bb5e8eb final=afa98657679d9067
-forged30 jump road=05 frames=155 reads=155 ticks=186 exit=crash crash=1 sfx=5 trace=dc41c16ad6dd6a2c frame=0908fbc4020d3cd0 final=68131714e5464659
-forged30 jump road=06 frames=160 reads=160 ticks=192 exit=crash crash=3 sfx=2 trace=e341db91a3f8b966 frame=9543dd0f26d8ee98 final=8367084171003dc4
-forged30 jump road=07 frames=138 reads=138 ticks=166 exit=crash crash=1 sfx=4 trace=c24aec1db6b99a2c frame=c18e73955c8d5f80 final=79f9972afae8b336
-forged30 jump road=08 frames=155 reads=155 ticks=186 exit=crash crash=3 sfx=5 trace=321c8a956261cca9 frame=1c8865cb74905fd0 final=e68a2a8a68581494
-forged30 jump road=09 frames=167 reads=167 ticks=201 exit=crash crash=3 sfx=2 trace=36d91b51d9326ca6 frame=2057a96ebd8457db final=0fa9e0d60d3b98c5
-forged30 jump road=10 frames=126 reads=126 ticks=152 exit=crash crash=3 sfx=2 trace=1cea6172ca1fdd61 frame=1ceaedb4f2cdb4f2 final=2ba5c216f725f685
-forged30 jump road=11 frames=83 reads=83 ticks=100 exit=crash crash=1 sfx=2 trace=aed6e2bb0bfa0ebc frame=a3395f1f45caee89 final=b309ecc6f93ca08a
-forged30 jump road=12 frames=266 reads=266 ticks=320 exit=crash crash=3 sfx=5 trace=570ad50a1ae67e20 frame=ff6e83868bb9e144 final=2ad5d0cf17cd085a
-forged30 jump road=13 frames=120 reads=120 ticks=144 exit=crash crash=1 sfx=3 trace=e0225410b5c40add frame=6fe0eca03a6155fe final=a5e10d1200bb130b
-forged30 jump road=14 frames=259 reads=259 ticks=311 exit=crash crash=3 sfx=4 trace=97df10a4dd07bb90 frame=418c361cbc4b9028 final=02d1c0f5d9bec449
-forged30 jump road=15 frames=281 reads=281 ticks=338 exit=crash crash=3 sfx=5 trace=8301a4bdf91c8401 frame=6efd87eb15bc2173 final=177ef0564335df36
-forged30 jump road=16 frames=83 reads=83 ticks=100 exit=crash crash=1 sfx=3 trace=3bf728602567ec78 frame=7aa1aef25c4db728 final=73bfcbbbe78d1892
-forged30 jump road=17 frames=150 reads=150 ticks=180 exit=crash crash=3 sfx=5 trace=7435e17342a3c11d frame=5840bf33695a87b6 final=9c4b343f617030d8
-forged30 jump road=18 frames=120 reads=120 ticks=144 exit=crash crash=3 sfx=3 trace=fe25321e01f2ba2b frame=ae117f392db3db3d final=05d0b934013b1951
-forged30 jump road=19 frames=155 reads=155 ticks=186 exit=crash crash=3 sfx=2 trace=9c78644af5dab8aa frame=6e8f5b9e2a8ef6e9 final=6d43da335d8ad505
-forged30 jump road=20 frames=251 reads=251 ticks=302 exit=crash crash=3 sfx=0 trace=453ec94584489055 frame=8dbe240a5091c12c final=64bd89b253c354c7
-forged30 jump road=21 frames=185 reads=185 ticks=222 exit=crash crash=3 sfx=5 trace=ee74d6a61be3bd44 frame=00f1148acd19c2a4 final=7f299d6f5f00d4e9
-forged30 jump road=22 frames=176 reads=176 ticks=212 exit=crash crash=3 sfx=5 trace=f8e1f60630acf639 frame=cc580b2d7d34ba9a final=2409f9f76fe66d9a
-forged30 jump road=23 frames=156 reads=156 ticks=188 exit=crash crash=2 sfx=6 trace=4c9949b73d946314 frame=aaf7830489278967 final=ca037518cef23b5e
-forged30 jump road=24 frames=160 reads=160 ticks=192 exit=crash crash=3 sfx=2 trace=c1bf68c8044151a7 frame=a6ac343f6869a774 final=ae8c72fd6177e477
-forged30 jump road=25 frames=96 reads=96 ticks=116 exit=crash crash=3 sfx=3 trace=c0d6b4351c87310a frame=73a438957671d46a final=9633be9c6f09f77a
-forged30 jump road=26 frames=331 reads=331 ticks=398 exit=crash crash=2 sfx=5 trace=68f43799f146e77a frame=c2b58e452fa50742 final=1b473e623d906b56
-forged30 jump road=27 frames=133 reads=133 ticks=160 exit=crash crash=2 sfx=6 trace=539b946d62e8dc15 frame=9e1b93e47f871e50 final=1ce028bf399fa1df
-forged30 jump road=28 frames=167 reads=167 ticks=201 exit=crash crash=3 sfx=2 trace=cbf264949682bf55 frame=bab96c49e203641d final=a76c68b2d7f58d2f
-forged30 jump road=29 frames=125 reads=125 ticks=150 exit=crash crash=3 sfx=2 trace=47f4baf149aa6dbb frame=f03188c75f0d8dd1 final=d54dc2422e62f1a0
-forged30 jump road=30 frames=87 reads=87 ticks=105 exit=crash crash=2 sfx=3 trace=156c5732c83f008d frame=f34a44aaa0c6b035 final=4046cdd8277da99a
-forged30 demo-live road=00 frames=1491 reads=1703 ticks=1703 exit=complete crash=0 sfx=51 trace=f04d5179b025bc20 frame=f1c61d8bd84ca54d final=d6d720236b67876a
-forged30 demo-bridge road=00 frames=1491 reads=1703 ticks=1703 exit=complete crash=0 sfx=51 trace=b6836a5f9b2b73ba frame=c1e7b2c9ea9584b2 final=07c4e879c30377fb
+# See docs/accuracy/README.md.
+SKYROADS_GOLDEN_V1 edition=skyroads-english state_hash_version=2
+cruise road=01 frames=283 reads=283 ticks=283 exit=crash crash=3 sfx=0 trace=38d35da993c8dd7a frame=07f0d78b7290e8d1 final=36790a7b0406ec94
+cruise road=02 frames=150 reads=150 ticks=150 exit=crash crash=3 sfx=0 trace=c7f4e4d9db1cd21c frame=e7e55858f1a165d5 final=edc9666093a5a828
+cruise road=03 frames=152 reads=152 ticks=152 exit=crash crash=3 sfx=1 trace=c2c10b875636f6f9 frame=4fccab795d56174d final=404892a48c9d0bcd
+cruise road=04 frames=306 reads=306 ticks=306 exit=crash crash=3 sfx=1 trace=95f8ab7e3a6336ba frame=a3931806c02ac093 final=99d8d338287d331b
+cruise road=05 frames=186 reads=186 ticks=186 exit=crash crash=1 sfx=1 trace=b219f63bca701ce5 frame=bd2b1d9565287b16 final=d44cb564b5dd3a51
+cruise road=06 frames=192 reads=192 ticks=192 exit=crash crash=3 sfx=0 trace=8a3fe9dcb1d749be frame=f1e7eb28fc3b26aa final=ca8a888c75677b39
+cruise road=07 frames=166 reads=166 ticks=166 exit=crash crash=1 sfx=1 trace=777ddf76d6cb8947 frame=d514c99b9ed26488 final=36258b9b82e75588
+cruise road=08 frames=186 reads=186 ticks=186 exit=crash crash=3 sfx=1 trace=260d832d95a4ed79 frame=31bb81763c5159dc final=65e3f4c76cb16e44
+cruise road=09 frames=201 reads=201 ticks=201 exit=crash crash=3 sfx=0 trace=c0f739939d6d78ed frame=14fcc9babf9d5620 final=cd1217c7a29affa4
+cruise road=10 frames=150 reads=150 ticks=150 exit=crash crash=3 sfx=0 trace=3b9993462210174a frame=a328d00d4ed42dce final=c111f2a0a0c2d2b5
+cruise road=11 frames=201 reads=201 ticks=201 exit=crash crash=3 sfx=0 trace=b25195adc17b3119 frame=6ba8be0b7fde9c23 final=dcc7666b9446f600
+cruise road=12 frames=313 reads=313 ticks=313 exit=crash crash=3 sfx=0 trace=4a39923ee671ab5b frame=2a3aac097b7b8f1a final=0661ff2061325675
+cruise road=13 frames=143 reads=143 ticks=143 exit=crash crash=1 sfx=1 trace=d7ea61dd39179b24 frame=25c837d39c2044ea final=9486bf004d657003
+cruise road=14 frames=295 reads=295 ticks=295 exit=crash crash=3 sfx=0 trace=605531452cd91e5e frame=6e7aee49283345c7 final=0ddc842bab4e58cd
+cruise road=15 frames=331 reads=331 ticks=331 exit=crash crash=3 sfx=0 trace=6d97d31db68cb642 frame=5ed1914ad865c3fe final=8eb605e1e4631c71
+cruise road=16 frames=100 reads=100 ticks=100 exit=crash crash=1 sfx=1 trace=07f9c8cf5cd5a535 frame=6873aef9dc581ffa final=58f95873709334ff
+cruise road=17 frames=180 reads=180 ticks=180 exit=crash crash=3 sfx=1 trace=e9ef55112c2ae34b frame=2bfba95d55c75637 final=5aaddd977316c836
+cruise road=18 frames=144 reads=144 ticks=144 exit=crash crash=3 sfx=1 trace=847726ff31588e4d frame=d3346dc8fb1ec6d6 final=9f670c4fec1d7199
+cruise road=19 frames=180 reads=180 ticks=180 exit=crash crash=3 sfx=0 trace=807114607f3fd708 frame=7bda88ead361491d final=8a4dfd99b544188a
+cruise road=20 frames=301 reads=301 ticks=301 exit=crash crash=3 sfx=0 trace=7b34f91bd71988fb frame=089c62100690b48d final=8e5a924b74ba7986
+cruise road=21 frames=222 reads=222 ticks=222 exit=crash crash=3 sfx=1 trace=7b3e5fedadef2a77 frame=8fea69d4cfbffb04 final=13c4724035b43e7d
+cruise road=22 frames=161 reads=161 ticks=161 exit=crash crash=3 sfx=1 trace=747f0b3694c2c52d frame=03d4cf5355cc4555 final=74fc26f29f724777
+cruise road=23 frames=187 reads=187 ticks=187 exit=crash crash=2 sfx=2 trace=5a426e44ee016eda frame=da2bccc7555848ef final=be6d480d5cabb689
+cruise road=24 frames=192 reads=192 ticks=192 exit=crash crash=3 sfx=0 trace=d23ab3bcadfd983f frame=b96a4d1de6393ca7 final=07f79e5478775c42
+cruise road=25 frames=115 reads=115 ticks=115 exit=crash crash=3 sfx=1 trace=e53b38097d6308b0 frame=5e46d3946a729be1 final=2455686f7896920c
+cruise road=26 frames=397 reads=397 ticks=397 exit=crash crash=2 sfx=1 trace=11cb44aa1ccedabf frame=33c441120ac08afd final=a5b0ca7470d0aac5
+cruise road=27 frames=160 reads=160 ticks=160 exit=crash crash=2 sfx=5 trace=651db32af0c4dbea frame=d2027e73d1e94cbd final=cbb0b25aaa546b47
+cruise road=28 frames=201 reads=201 ticks=201 exit=crash crash=3 sfx=0 trace=755f3b602b4dae98 frame=70756a2e6cd05b43 final=13423ba75f2ff856
+cruise road=29 frames=150 reads=150 ticks=150 exit=crash crash=3 sfx=0 trace=a60fca78b760ac3d frame=e4831e7e3158e50f final=6af4b4d53e987b35
+cruise road=30 frames=93 reads=93 ticks=93 exit=crash crash=2 sfx=1 trace=ea7297b8e8a4bc2f frame=7baf7065ba221100 final=e16b46424881da69
+slalom road=01 frames=290 reads=290 ticks=290 exit=crash crash=3 sfx=0 trace=dbeb7ca4d656b9d7 frame=cb8b02f1ef4c0245 final=c3a89c20d3cdc6c4
+slalom road=02 frames=150 reads=150 ticks=150 exit=crash crash=3 sfx=0 trace=9c108603e24e5ab0 frame=3b339ef2a128306b final=5506bc9dd5e4c7c4
+slalom road=03 frames=137 reads=137 ticks=137 exit=crash crash=3 sfx=0 trace=3fbd55734d50a80f frame=36ed9704f9e07b1e final=2aedd48b86b271f1
+slalom road=04 frames=137 reads=137 ticks=137 exit=crash crash=3 sfx=0 trace=fb292483e393ee2d frame=2a2396ac4008154c final=9911f549b482bf94
+slalom road=05 frames=187 reads=187 ticks=187 exit=crash crash=1 sfx=1 trace=91fbb881ac38c4e3 frame=d06001697738a975 final=e61e0684b4c202b6
+slalom road=06 frames=137 reads=137 ticks=137 exit=crash crash=3 sfx=0 trace=236ee7fadc93a2ea frame=22ff002d459f362a final=f9e3481f4b56d527
+slalom road=07 frames=137 reads=137 ticks=137 exit=crash crash=3 sfx=1 trace=07af667d31b4d094 frame=826e1e2810d3f232 final=2b4cf7c1b4868f1e
+slalom road=08 frames=113 reads=113 ticks=113 exit=crash crash=3 sfx=1 trace=be7d5352b2758ab7 frame=9e19be7f3d6d5e09 final=d7e033eae522e11e
+slalom road=09 frames=144 reads=144 ticks=144 exit=crash crash=3 sfx=1 trace=205d610735c69c8e frame=4f4b9a8a5233e7e9 final=19ec8f7fd14cde95
+slalom road=10 frames=137 reads=137 ticks=137 exit=crash crash=3 sfx=0 trace=236ee7fadc93a2ea frame=22ff002d459f362a final=f9e3481f4b56d527
+slalom road=11 frames=198 reads=198 ticks=198 exit=crash crash=3 sfx=0 trace=d7c65213782e83b5 frame=e57512a125f76ffe final=cac006d6af4b1e90
+slalom road=12 frames=137 reads=137 ticks=137 exit=crash crash=3 sfx=1 trace=e4dc3a2056f7cdc3 frame=0817d9c619ca06d1 final=d5cc6e0e5475a34f
+slalom road=13 frames=900 reads=900 ticks=900 exit=budget crash=7 sfx=1 trace=1299b1326e11a37c frame=4a49b4dc3098c743 final=b76db1a1bb2878ae
+slalom road=14 frames=137 reads=137 ticks=137 exit=crash crash=3 sfx=0 trace=81530095801dce8b frame=90f617c634c06e11 final=7f117993ef79c096
+slalom road=15 frames=137 reads=137 ticks=137 exit=crash crash=3 sfx=0 trace=236ee7fadc93a2ea frame=22ff002d459f362a final=f9e3481f4b56d527
+slalom road=16 frames=137 reads=137 ticks=137 exit=crash crash=3 sfx=0 trace=44c4f64a34902336 frame=30248b9d34f08835 final=0d47dbb5e876bd95
+slalom road=17 frames=137 reads=137 ticks=137 exit=crash crash=3 sfx=0 trace=310b77ecd763a53c frame=b8329eb123cd0635 final=0edd5ff40c0b3a9a
+slalom road=18 frames=137 reads=137 ticks=137 exit=crash crash=3 sfx=1 trace=e7786103b161fbc4 frame=27a436782f7cf287 final=fd5268bb14446d05
+slalom road=19 frames=137 reads=137 ticks=137 exit=crash crash=3 sfx=0 trace=96f0873d91cb3379 frame=d23517c1bec3ae55 final=37ff794d5214b4a1
+slalom road=20 frames=137 reads=137 ticks=137 exit=crash crash=3 sfx=0 trace=8f6fb5d98f590604 frame=56b7bb2c7da07e09 final=6fc7f9be5ff5c13f
+slalom road=21 frames=137 reads=137 ticks=137 exit=crash crash=3 sfx=1 trace=13e5173846376acd frame=de6cdb4e90cd8c60 final=d29f4d570cd3b60c
+slalom road=22 frames=137 reads=137 ticks=137 exit=crash crash=3 sfx=1 trace=8044c0aecccf4615 frame=642dff19f9b49b44 final=9cd3987043bc925f
+slalom road=23 frames=137 reads=137 ticks=137 exit=crash crash=3 sfx=0 trace=548872fdf91670bf frame=d586e64aa6ad8332 final=2d3282d8a5d07bd4
+slalom road=24 frames=230 reads=230 ticks=230 exit=crash crash=3 sfx=1 trace=3ce6e34fc35099d8 frame=bd634ff34b16e937 final=7cb05c34eedb4d01
+slalom road=25 frames=137 reads=137 ticks=137 exit=crash crash=3 sfx=0 trace=3edea97af223e68d frame=33b81864a5038cba final=d95a05dcd11b4b91
+slalom road=26 frames=137 reads=137 ticks=137 exit=crash crash=3 sfx=0 trace=ee9276901b2bbdc2 frame=b34e8f8e65b2e93b final=fce8348d9e619049
+slalom road=27 frames=137 reads=137 ticks=137 exit=crash crash=3 sfx=0 trace=0e0e2ccf40abe30c frame=9fd36beba2227675 final=68aa21399ecc7ad5
+slalom road=28 frames=137 reads=137 ticks=137 exit=crash crash=3 sfx=0 trace=cc0aa8b5c888ee3d frame=3cf09f6f316dfa5d final=3bf524f49c3dc477
+slalom road=29 frames=137 reads=137 ticks=137 exit=crash crash=3 sfx=1 trace=e7e9d687c5c4bd10 frame=9c440a09a8f1bfdc final=bd784a73de6f69ca
+slalom road=30 frames=61 reads=61 ticks=61 exit=crash crash=3 sfx=1 trace=58e9441f5c5c3488 frame=cba1f5240402d430 final=fe0d3d7add6230ea
+jump road=01 frames=289 reads=289 ticks=289 exit=crash crash=3 sfx=5 trace=baab9160fb2b2911 frame=adb4f123ddd44138 final=261c058a0333461f
+jump road=02 frames=150 reads=150 ticks=150 exit=crash crash=3 sfx=2 trace=50a2cd9f0b1587e0 frame=7f31b3277c6bb07a final=4928472dd0009e92
+jump road=03 frames=152 reads=152 ticks=152 exit=crash crash=3 sfx=4 trace=3db81aef53f8aa3f frame=c2d1119b688b881e final=66f326045846e595
+jump road=04 frames=361 reads=361 ticks=361 exit=crash crash=3 sfx=7 trace=18ac6fe22d29fa65 frame=703a3ed5c83bd9ee final=6db91ef40534e904
+jump road=05 frames=186 reads=186 ticks=186 exit=crash crash=1 sfx=5 trace=a33dba2b405d84ae frame=601d2705efd32bff final=e679ff333df8ebc9
+jump road=06 frames=208 reads=208 ticks=208 exit=crash crash=3 sfx=2 trace=fee5e1bf7403d47c frame=5e3c701c3823c844 final=417ae15ee7c770cc
+jump road=07 frames=166 reads=166 ticks=166 exit=crash crash=1 sfx=5 trace=9cadc61b321b593e frame=121bceae2643096e final=7e4e6f9451de7fd0
+jump road=08 frames=186 reads=186 ticks=186 exit=crash crash=3 sfx=5 trace=91dd94eb680a93de frame=54e66fc265ddb0a4 final=8c5593b9ca27c22c
+jump road=09 frames=217 reads=217 ticks=217 exit=crash crash=3 sfx=3 trace=f5fb596b899ae0ea frame=2b3e568211992928 final=9467280fcfdd6195
+jump road=10 frames=150 reads=150 ticks=150 exit=crash crash=3 sfx=2 trace=c4e7ae1600fa586c frame=afe725ba02a29114 final=99b6040146ec8943
+jump road=11 frames=100 reads=100 ticks=100 exit=crash crash=1 sfx=2 trace=7f2423eb5fef78c1 frame=59bebf55fbbcc407 final=b01445f3800dd353
+jump road=12 frames=313 reads=313 ticks=313 exit=crash crash=3 sfx=5 trace=0da0c4b814a0ec32 frame=c209969a253f72be final=96a6c1ec783f9150
+jump road=13 frames=143 reads=143 ticks=143 exit=crash crash=1 sfx=4 trace=1f3d9869fa1173aa frame=03aee4901e793a68 final=d856ce6be2b0da43
+jump road=14 frames=295 reads=295 ticks=295 exit=crash crash=3 sfx=6 trace=a424f0352cc2c623 frame=f75d486d504dc800 final=f5041c64ec08c94b
+jump road=15 frames=331 reads=331 ticks=331 exit=crash crash=3 sfx=6 trace=f8aecebe1b90f903 frame=977e7e275d77d9a2 final=c95f8566927a155f
+jump road=16 frames=100 reads=100 ticks=100 exit=crash crash=1 sfx=3 trace=fb91de04ab30529a frame=953001bfbef9ccfe final=788b357bfe03f347
+jump road=17 frames=180 reads=180 ticks=180 exit=crash crash=3 sfx=5 trace=c6e9e19f0851f54d frame=d78599ec2ff1cf40 final=49370da0b791da8e
+jump road=18 frames=170 reads=170 ticks=170 exit=crash crash=3 sfx=5 trace=a236840951bd1be8 frame=0bc6e9b0df429cad final=f796bea5b61db694
+jump road=19 frames=184 reads=184 ticks=184 exit=crash crash=3 sfx=2 trace=ce0f2bd884467348 frame=52f1bfe860a535bf final=8b30c9e0d2070d64
+jump road=20 frames=301 reads=301 ticks=301 exit=crash crash=3 sfx=0 trace=98b3a685808c193b frame=089c62100690b48d final=8e5a924b74ba7986
+jump road=21 frames=240 reads=240 ticks=240 exit=crash crash=3 sfx=7 trace=95cc49cd6bf94b92 frame=9bc27cdb73fbb89d final=ffd6e2521367c7dc
+jump road=22 frames=217 reads=217 ticks=217 exit=crash crash=3 sfx=3 trace=087f586fe1333014 frame=3e6d9d7120b2b036 final=4643e0b594db842b
+jump road=23 frames=187 reads=187 ticks=187 exit=crash crash=2 sfx=6 trace=b2f2fc072e379c4b frame=041931007cee0ae9 final=100397de19177561
+jump road=24 frames=208 reads=208 ticks=208 exit=crash crash=3 sfx=2 trace=94e45360cb3184d8 frame=2374c637703ca84a final=d6993602e626027c
+jump road=25 frames=115 reads=115 ticks=115 exit=crash crash=3 sfx=3 trace=a090fe860433352f frame=f6177547680245b6 final=8c7f4c4f40fa6f64
+jump road=26 frames=397 reads=397 ticks=397 exit=crash crash=2 sfx=6 trace=b26544838755a125 frame=5ac3dfb16a2ea855 final=3432fe2e21b8b20d
+jump road=27 frames=160 reads=160 ticks=160 exit=crash crash=2 sfx=6 trace=a7d4819e716413c4 frame=2936fc3520655867 final=af5ff9aaede79cef
+jump road=28 frames=217 reads=217 ticks=217 exit=crash crash=3 sfx=3 trace=c925b1e6417e3f47 frame=3a233c4996b66ae0 final=7f9f7ad0f3d310c8
+jump road=29 frames=150 reads=150 ticks=150 exit=crash crash=3 sfx=2 trace=0f36821110e3b0ae frame=5dd786cf806b3c75 final=5992ab3e49acda47
+jump road=30 frames=108 reads=108 ticks=108 exit=crash crash=2 sfx=3 trace=2ba572c4ddea0e91 frame=d963f2d67252f89a final=b4dbcc49f79affc5
+demo road=00 frames=1775 reads=1703 ticks=1703 exit=complete crash=0 sfx=51 trace=a708474ad7669753 frame=22deeb389ed0809f final=fad603a6b0e700b3

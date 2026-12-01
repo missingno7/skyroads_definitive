@@ -39,7 +39,6 @@ skyroads --list-games            print the library
 skyroads --game xmas-en          start an edition directly (id, id prefix, profile or path)
 skyroads --game classic-en --road 12
 skyroads --assets D:\SKYROADS    play one distribution without the library
-skyroads --timing forged30       Forged-compatible 30 fps cadence (default: original 36 Hz)
 skyroads --enhanced | --faithful presentation mode (F1 in game opens settings)
 ```
 

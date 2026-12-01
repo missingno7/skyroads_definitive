@@ -92,12 +92,12 @@ int main() {
 
     // Host timing and config are separate, explicit parts.
     StateHashHostTiming t0, t1;
-    t1.timer_count = 5;
+    t1.clock = 5;
     check(authoritative_state_hash(base, t0) != authoritative_state_hash(base, t1),
-          "host timer phase not hashed");
+          "host clock not hashed");
     check(authoritative_state_hash(base, t0) != base_hash, "timing tag missing");
 
-    // Serialization pin (kStateHashVersion 1). Changing the field list or
+    // Serialization pin (kStateHashVersion 2). Changing the field list or
     // order must be deliberate: bump the version and regenerate goldens.
     const std::string pinned = state_hash_hex(base_hash);
     const std::string initial = state_hash_hex(session_state_hash(initialize_gameplay_session({})));

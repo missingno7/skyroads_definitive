@@ -18,9 +18,6 @@
 #include "product_flow.hpp"
 #include "gameplay_visual_assets.hpp"
 #include "product_asset_reader.hpp"
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-#include "native_import_state.hpp"
-#endif
 #include "roads_archive.hpp"
 #include "trek_archive.hpp"
 #include "tunnel_profile.hpp"
@@ -119,16 +116,6 @@ class AppVideoAdapter {
 public:
     virtual ~AppVideoAdapter() = default;
 
-    // TimCnt is a global divider owned by the original IRQ0 handler and is
-    // intentionally not reset on entry to game().  Product hosts that share
-    // the real application clock override this seam; deterministic unit
-    // adapters retain the zero-initialized boot phase.
-    virtual int gameplay_timer_count_phase() const { return 0; }
-    // The SDL product enters the first session frame with the opening page
-    // already exposed by the fade.  Its first newly rendered page therefore
-    // observes two outer timer intervals; isolated semantic adapters use one.
-    virtual uint32_t initial_gameplay_timer_intervals() const { return 1; }
-
     virtual void begin_level(
         std::size_t playable_level,
         std::size_t archive_index,
@@ -163,11 +150,6 @@ public:
     virtual void draw_gameplay_controls(
         const GameplayState& state) = 0;
     virtual void begin_road_end() {}
-    virtual uint16_t road_end_clock_advance(
-        uint16_t current) const {
-        (void)current;
-        return 1;
-    }
     virtual void switch_pages(uint16_t visible_page) = 0;
 
     virtual void initialize_completion_screen() = 0;
@@ -210,15 +192,6 @@ struct ProductRunRequest {
     bool show_level_only = false;
     // Optional per-tick observer (ghost recording/playback).
     ProductTickObserver* tick_observer = nullptr;
-    // How timer ticks group into displayed frames (see product_flow.hpp).
-    // Library default stays Forged30 so historical fixtures reproduce; the
-    // shipping shell selects Original36.
-    ProductFrameCadence frame_cadence = ProductFrameCadence::Forged30;
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-    // Development-only, one-way import. The shipping build does not expose
-    // an importer or checkpoint/replay format.
-    const NativeImportState* import_state = nullptr;
-#endif
 };
 
 struct ProductRunResult {

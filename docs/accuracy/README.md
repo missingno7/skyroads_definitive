@@ -22,7 +22,7 @@ Each entry has one status: the strongest class of evidence that this repository 
 | `oracle-verified` | A native per-tick (or per-frame) trace matches a trace of the original EXE run under the PortForge oracle, field by field, and a CTest test checks it against a committed fixture. |
 | `pixel-exact` | Rendered output matches the original's framebuffer byte for byte, and a test checks it here. **No entry holds this status today.** |
 | `source-derived` | Implemented from the original source and disassembly. Unit or regression tests pin its behaviour, but nothing in this repository compares it against the original. |
-| `semantic-equivalent` | The original's semantics are reproduced and checked by native differential tests: determinism, presentation independence, cadence-independent physics. No comparison against original bytes or pixels. |
+| `semantic-equivalent` | The original's semantics are reproduced and checked by native differential tests: determinism, presentation independence, native re-simulation. No comparison against original bytes or pixels. |
 | `enhanced-presentation` | A deliberate non-original presentation feature. Its contract is that it must not affect gameplay. |
 | `unverified` | There is no test evidence in this repository. The entry includes historical claims that cannot be reproduced. |
 | `known-discrepancy` | A tested or reproducible deviation from the original. A minimal repro is listed. |
@@ -41,7 +41,6 @@ Each entry has one status: the strongest class of evidence that this repository 
     "behaviour": "one sentence",
     "status": "<status>",
     "editions": ["skyroads-english"],           // ids from "editions"
-    "cadence": ["original36", "forged30"],      // optional
     "evidence": [                               // >= 1 entry unless status is "unverified"
       {"kind": "test", "name": "<ctest test name>", "optional": false},
       {"kind": "fixture", "path": "tests/expected/..."},
@@ -77,7 +76,7 @@ On success it prints a summary table and `PASS accuracy-report ...`.
 
 Produced by `skyroads-verify trace ... --out FILE`.
 
-**Line 1, the header.** It records `format`, `state_hash_version`, `edition`, `road` (0 = attract), `cadence` (`original36` or `forged30`), `driver`, `video`, `script`, `script_digest`, `adjust_jumps`, `max_frames`, `demo_indexing` and `timer_phase`.
+**Line 1, the header.** It records `format`, `state_hash_version`, `edition`, `road` (0 = attract), `driver`, `video`, `script`, `script_digest`, `adjust_jumps` and `max_frames`.
 
 **Event lines.** These appear in simulation order:
 
@@ -106,7 +105,7 @@ and hash). It is the key used by the golden fixtures.
 - every `GameplayState` field;
 - every `GameplayPersistent` field;
 - the `GameplaySession` locals: `computed_time`, `frame_time`, `last_demo_controls`, `previous_warning_blink`, `show_level_only` and `show_level_timer`;
-- the host timing: host Time, the TimCnt divider phase, the cadence and the road-end mode.
+- the host timing: host Time and the road-end mode.
 
 Two values are hashed separately: `session_state_hash`, which excludes the host timing, and `gameplay_state_hash`, which covers `GameplayState` only. `gameplay_state_hash` is what a video adapter sees.
 
@@ -129,8 +128,7 @@ unit frame          # or: tick
   `U` and `D` together, or `L` and `R` together, cancel to 0.
 - `unit frame`: entry *i* feeds the *i*-th control read. For the keyboard device that is
   one read per displayed frame, as in `game.c`.
-- `unit tick`: entry *i* feeds the read that precedes physics tick *i*, so the script means
-  the same thing under both cadences.
+- `unit tick`: entry *i* feeds the read that precedes physics tick *i*.
 - Entries past the end mean no input.
 - `--dump-script FILE` writes any generated script (patterns, `--random SEED`) in this
   format, so a fuzz failure can be replayed exactly.
@@ -144,7 +142,6 @@ unit frame          # or: tick
 - `verification_cross_check_test` requires both drivers to agree on every displayed-frame
   hash, every control read, the SFX stream and the final session:
   - all 30 roads;
-  - both cadences;
   - 4 patterns plus a tick-indexed random script;
   - DEMO.REC.
 
@@ -153,16 +150,14 @@ unit frame          # or: tick
 ## Golden fixtures
 
 `tests/expected/verification_golden_<edition>.txt` holds one row per scenario, for six
-editions. Each row is keyed by `<cadence> <scenario> road=NN` and gives the frames, reads,
+editions. Each row is keyed by `<scenario> road=NN` and gives the frames, reads,
 ticks, exit, crash, sfx, `trace`, `frame` and `final` digests. The scenarios are:
 
-- cadence `original36` or `forged30`;
 - the patterns `cruise`, `slalom` and `jump` (indexed per frame, at most 900 frames) on
   roads 1..30;
-- DEMO.REC on road 0, with `demo-live` (game.c semantics) and `demo-bridge` (the SDL
-  shell's last-displayed-position indexing).
+- DEMO.REC on road 0, indexed by the live road position as in `game.c`.
 
-Every pattern row is also run through the product driver. A disagreement between the drivers
+Every row is also run through the product driver. A disagreement between the drivers
 is a failure (`DRIVER_MISMATCH`).
 
 To regenerate after an intended change, run this per edition:
@@ -174,8 +169,8 @@ build-verify/skyroads-verify golden --game games/<edition> \
 
 ## Fuzzing
 
-`skyroads-verify fuzz --game DIR --seeds N --frames F [--cadence all] [--videos ...]`
-runs this for each seed, road and cadence:
+`skyroads-verify fuzz --game DIR --seeds N --frames F [--videos ...]`
+runs this for each seed and road:
 
 1. A tick-indexed random script runs twice with a null video adapter. The two runs must be
    identical (determinism).
@@ -197,8 +192,7 @@ runs this for each seed, road and cadence:
 
 Any failure prints a `repro:` command.
 
-CTest runs 3 seeds × 30 roads × 2 cadences on `{GAME}` (`verification_fuzz_test`, about
-6 s), plus 1 seed on the Xmas roads (`verification_fuzz_engxmas_test`). Use `--long` for the
+CTest runs 3 seeds × 30 roads on `{GAME}` (`verification_fuzz_test`), plus 1 seed on the Xmas roads (`verification_fuzz_engxmas_test`). Use `--long` for the
 manual mode, which defaults to 64 seeds of 2400 frames.
 
 A campaign of 12 seeds × 2400 frames on English, English Xmas and French ran 17,280 runs and

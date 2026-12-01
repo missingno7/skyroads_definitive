@@ -270,7 +270,7 @@ if(TARGET skyroads-headless)
         ARGS --assets "{GAME}" --level 1 --ticks 96 --pattern cruise
         REQUIRED_FILES ROADS.LZS
         RUNS 2
-        EXPECT_STDOUT "SKYROADS_HEADLESS_V1 level=1 archive=1 world=0 frames=96 ticks=96 exit=budget crash=7 x=705558 y=32768 z=10240 fuel=28505 oxygen=29536 sfx=0 state_digest=45602bcaeadc316a video_digest=e6201bf6e0854c5f audio_digest=cbf29ce484222325")
+        EXPECT_STDOUT "SKYROADS_HEADLESS_V1 level=1 archive=1 world=0 frames=96 ticks=96 exit=budget crash=7 x=545808 y=32768 z=10240 fuel=28983 oxygen=29616 sfx=0 state_digest=bf26fc5b4f0cb945 video_digest=150f690000745b2e audio_digest=cbf29ce484222325")
     skyroads_test(product_headless_level30_test LABEL assets
         EXECUTABLE skyroads-headless
         ARGS --assets "{GAME}" --level 30 --ticks 8 --pattern idle
@@ -335,13 +335,13 @@ skyroads_test(editor_campaign_test LABEL assets
 # ------------------------------------------------------- verification
 # Gameplay verification harness (docs/accuracy/README.md, cmake/verification.cmake).
 skyroads_test(verification_state_hash_test
-    EXPECT_CONTAINS "PASS verification-state-hash fields=31 padding_independent=yes version=1"
-                    "session_hash=8c65f455f912c20f initial_hash=10bf09ab7288a397")
+    EXPECT_CONTAINS "PASS verification-state-hash fields=31 padding_independent=yes version=2"
+                    "session_hash=0f52be9015d6436a initial_hash=000f65e2817fe72e")
 
 if(TARGET skyroads-verify)
     # TraceHost mirror == shipping ProductHost (run_product_level) on every
-    # displayed frame, control read, SFX and final session; all roads, both
-    # cadences, patterns + a tick-indexed random script + DEMO.REC.
+    # displayed frame, control read, SFX and final session; all roads,
+    # patterns + a tick-indexed random script + DEMO.REC.
     skyroads_test(verification_cross_check_test LABEL assets
         EXECUTABLE skyroads-verify
         ARGS cross-check --game "{GAME}" --frames 600
@@ -365,33 +365,30 @@ if(TARGET skyroads-verify)
         EXPECT_PREFIX "PASS verify-ghost ")
     # Native RoadRun state machine vs the session through run_product_level:
     # identical frames, control reads, SFX, exit and final state on every
-    # road (patterns + random scripts), both cadences, forged30 timer
-    # phases, and DEMO.REC to the road end.
+    # road (patterns + random scripts) and DEMO.REC to the road end.
     skyroads_test(verification_roadrun_test LABEL assets
         EXECUTABLE skyroads-verify
         ARGS roadrun-check --game "{GAME}" --seeds 2 --frames 700
         REQUIRED_FILES ROADS.LZS
         EXPECT_PREFIX "PASS verify-roadrun ")
-    # DEMO.REC to completion through DemoController, both cadences.
+    # DEMO.REC to completion through DemoController.
     skyroads_test(verification_demo_playback_test LABEL assets
         EXECUTABLE skyroads-verify
         ARGS demo --game "{GAME}"
         REQUIRED_FILES DEMO.REC
         PINNED_SHA256 ${SHA_DEMO}
-        EXPECT_CONTAINS
-            "DEMO cadence=original36 live_exit=complete product_equals_bridge=yes live_equals_bridge=yes"
-            "DEMO cadence=forged30 live_exit=complete product_equals_bridge=yes")
+        EXPECT_CONTAINS "DEMO exit=complete product_equals_trace=yes")
     # Per-tick trace file + input script: format and determinism pinned.
     skyroads_test(verification_trace_file_test LABEL assets
         EXECUTABLE skyroads-verify
         ARGS trace --game "{GAME}" --edition skyroads-english --road 7
-             --cadence original36 --frames 400
+             --frames 400
              --script "${CMAKE_CURRENT_SOURCE_DIR}/verification_scripts/road07_mixed.inp"
              --out "{OUT}/trace.jsonl"
         REQUIRED_FILES ROADS.LZS
         PINNED_SHA256 ${SHA_ROADS}
         RUNS 2
-        EXPECT_PREFIX "SKYROADS_VERIFY_V1 edition=skyroads-english road=7 cadence=original36 script=road07_mixed.inp "
+        EXPECT_PREFIX "SKYROADS_VERIFY_V1 edition=skyroads-english road=7 script=road07_mixed.inp "
         DIGEST_SPEC verification_trace_file.digests)
     # Oracle-verified fixtures: original SKYROADS.EXE under PortForge
     # (docs/accuracy/oracle.md), compared field by field per tick.
@@ -400,20 +397,18 @@ if(TARGET skyroads-verify)
         skyroads_test(verification_oracle_road01_${pattern}_test LABEL assets
             EXECUTABLE skyroads-verify
             ARGS oracle --game "{GAME}" --oracle "${SKYROADS_ORACLE_FIXTURES}/road01_${pattern}.oracle.jsonl"
-                 --road 1 --pattern ${pattern} --cadence original36
+                 --road 1 --pattern ${pattern}
             REQUIRED_FILES ROADS.LZS
             PINNED_SHA256 ${SHA_ROADS}
             EXPECT_PREFIX "PASS verify-oracle ")
     endforeach()
-    foreach(cadence original36 forged30)
-        skyroads_test(verification_oracle_demo_${cadence}_test LABEL assets
-            EXECUTABLE skyroads-verify
-            ARGS oracle --game "{GAME}" --oracle "${SKYROADS_ORACLE_FIXTURES}/demo_road00.oracle.jsonl"
-                 --demo --cadence ${cadence}
-            REQUIRED_FILES ROADS.LZS DEMO.REC
-            PINNED_SHA256 ${SHA_ROADS} ${SHA_DEMO}
-            EXPECT_PREFIX "PASS verify-oracle ")
-    endforeach()
+    skyroads_test(verification_oracle_demo_test LABEL assets
+        EXECUTABLE skyroads-verify
+        ARGS oracle --game "{GAME}" --oracle "${SKYROADS_ORACLE_FIXTURES}/demo_road00.oracle.jsonl"
+             --demo
+        REQUIRED_FILES ROADS.LZS DEMO.REC
+        PINNED_SHA256 ${SHA_ROADS} ${SHA_DEMO}
+        EXPECT_PREFIX "PASS verify-oracle ")
     # Second fuzz edition with entirely different roads (Xmas), if present.
     if(IS_DIRECTORY "${CMAKE_SOURCE_DIR}/games/skyroads-engxmas")
         skyroads_test(verification_fuzz_engxmas_test LABEL assets
@@ -422,7 +417,7 @@ if(TARGET skyroads-verify)
                  --seeds 1 --frames 500 --seed-base 7
             EXPECT_PREFIX "PASS verify-fuzz ")
     endif()
-    # Golden trace digests per edition, keyed by cadence. Registered only for
+    # Golden trace digests per edition. Registered only for
     # editions present under games/ (the data is not redistributable).
     foreach(edition skyroads-english skyroads-english-1994 skyroads-french
                     skyroads-german skyroads-engxmas skyroads-germxmas)
