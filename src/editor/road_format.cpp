@@ -5,6 +5,8 @@
 namespace skyroads {
 
 bool RoadDocument::operator==(const RoadDocument& o) const {
+    if (present != o.present) return false;
+    if (!present) return true;
     if (!(config == o.config) || rows != o.rows) return false;
     for (std::size_t i = 0; i < palette.size(); ++i) {
         if (palette[i].red != o.palette[i].red || palette[i].green != o.palette[i].green ||
@@ -185,7 +187,13 @@ std::vector<std::uint8_t> build_roads_archive(const std::vector<RoadDocument>& r
     if (roads.empty()) throw std::runtime_error("archive needs at least one road");
     std::vector<std::vector<std::uint8_t>> records;
     std::vector<std::uint16_t> decoded;
+    if (!roads.front().present) throw std::runtime_error("the attract road must be present");
     for (const auto& road : roads) {
+        if (!road.present) {
+            records.emplace_back();
+            decoded.push_back(0);
+            continue;
+        }
         for (const auto& issue : validate_road(road)) {
             if (issue.severity == RoadIssue::Severity::Error) {
                 throw std::runtime_error("cannot pack road: " + issue.message);
@@ -206,6 +214,11 @@ std::vector<std::uint8_t> build_roads_archive(const std::vector<RoadDocument>& r
     std::size_t offset = roads.size() * kRoadsDirectoryEntryBytes;
     for (std::size_t i = 0; i < records.size(); ++i) {
         if (offset > 0xFFFFu) throw std::runtime_error("ROADS.LZS exceeds 64 KiB");
+        if (!roads[i].present) {
+            wr16(out, 0);
+            wr16(out, 0);
+            continue;
+        }
         wr16(out, std::uint16_t(offset));
         wr16(out, decoded[i]);
         offset += records[i].size();
@@ -219,6 +232,12 @@ std::vector<RoadDocument> decode_roads_archive(const std::vector<std::uint8_t>& 
     const RoadsArchive archive = RoadsArchive::parse(bytes);
     std::vector<RoadDocument> roads;
     for (std::size_t i = 0; i < archive.level_count(); ++i) {
+        if (!archive.present(i)) {
+            RoadDocument absent;
+            absent.present = false;
+            roads.push_back(std::move(absent));
+            continue;
+        }
         roads.push_back(road_from_decoded(archive.decode(i)));
     }
     return roads;

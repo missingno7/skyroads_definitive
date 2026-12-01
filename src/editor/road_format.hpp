@@ -28,6 +28,9 @@ struct RoadDocument {
     LevelPalette palette{};
     std::vector<RoadRow> rows;
     std::string name;  // optional, not part of the original formats
+    // Demo archives leave roads out (directory offset 0); such a document
+    // has no rows and is written back as an absent entry.
+    bool present = true;
 
     bool operator==(const RoadDocument& o) const;
 };
