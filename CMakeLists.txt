@@ -65,6 +65,8 @@ set(SKYROADS_ENGINE_EXTRA_SOURCES
     src/app/ui_canvas.cpp
     src/app/library_view.cpp
 )
+# Optional per-subsystem fragment appending to SKYROADS_ENGINE_EXTRA_SOURCES.
+include(cmake/editor_sources.cmake OPTIONAL)
 add_library(skyroads-engine STATIC
     src/game/app_product.cpp
     ${SKYROADS_ENGINE_EXTRA_SOURCES}
@@ -164,6 +166,8 @@ if(SKYROADS_BUILD_TOOLS AND NOT ANDROID)
     skyroads_warnings(skyroads-tool)
 
 endif()
+
+include(cmake/verification.cmake OPTIONAL)
 
 if(SKYROADS_BUILD_TESTS AND NOT ANDROID)
     enable_testing()
