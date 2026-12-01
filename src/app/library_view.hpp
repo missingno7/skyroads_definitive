@@ -11,6 +11,14 @@
 
 namespace skyroads {
 
+struct LauncherRoad {
+    bool present = true;
+    std::uint32_t finished = 0;     // original SKYROADS.CFG counter
+    std::uint32_t attempts = 0;
+    std::uint32_t completions = 0;
+    std::uint32_t best_ticks = 0;   // 0 = none
+};
+
 struct LauncherCard {
     std::string id;
     std::string title;
@@ -25,13 +33,14 @@ struct LauncherCard {
     bool playable = true;
     std::vector<std::string> notes;  // limitations and diagnostics
     std::vector<std::uint8_t> thumbnail;  // RGBA 320x200, may be empty
+    std::vector<LauncherRoad> road_list;  // 30 entries when known
 };
 
 struct LauncherInput {
     enum class Kind {
         Up, Down, Left, Right, Confirm, Back, PageUp, PageDown, Home, End,
         Refresh, CycleSort, ToggleFilterEditing, Backspace, Text,
-        Click, DoubleClick, Wheel, Motion, Drop, Editor,
+        Click, DoubleClick, Wheel, Motion, Drop, Editor, Settings,
     } kind;
     float x = 0, y = 0;  // canvas pixels for pointer events; wheel delta in y
     std::string text;
@@ -41,9 +50,14 @@ struct LauncherInput {
 };
 
 struct LauncherCommand {
-    enum class Kind { None, Launch, Edit, Quit, Refresh, Import } kind = Kind::None;
+    enum class Kind { None, Launch, Edit, Quit, Refresh, Import, Settings } kind = Kind::None;
     std::string id;    // entry id for Launch/Edit
     std::string path;  // for Import
+    std::size_t road = 0;  // Launch: 0 = original intro flow, else road 1..30
+
+    LauncherCommand() = default;
+    LauncherCommand(Kind k, std::string entry = {}, std::string file = {}, std::size_t road_index = 0)
+        : kind(k), id(std::move(entry)), path(std::move(file)), road(road_index) {}
 };
 
 class LibraryView {
@@ -60,8 +74,18 @@ public:
 
     const LauncherCard* selected() const;
     bool filter_editing() const { return filter_editing_; }
+    bool on_game_page() const { return page_ == Page::Game; }
+    void open_game_page();
 
 private:
+    enum class Page { Grid, Game };
+    LauncherCommand handle_game_page(const LauncherInput& input);
+    void draw_game_page(UiCanvas& canvas, double time_seconds);
+    int road_hit(float x, float y) const;
+
+    Page page_ = Page::Grid;
+    int road_cursor_ = 0;            // 0 = play from intro, 1..30 roads
+    std::vector<UiRect> road_rects_; // 0..30, last drawn
     void rebuild_visible();
     void layout(int width, int height);
     void ensure_visible();

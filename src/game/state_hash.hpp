@@ -196,7 +196,9 @@ static_assert(sizeof(Coordinates) == 8, "Coordinates changed");
 static_assert(sizeof(GameplayState) == 44, "GameplayState changed");
 static_assert(sizeof(GameplayPersistent) == 16,
               "GameplayPersistent changed");
-static_assert(sizeof(GameplaySession) == 72,
+// 76: GameplaySession::physics_ticks (statistics only, deliberately not
+// hashed; it never feeds back into the simulation).
+static_assert(sizeof(GameplaySession) == 76,
               "GameplaySession changed");
 static_assert(sizeof(GameplayConfig) == 10, "GameplayConfig changed");
 

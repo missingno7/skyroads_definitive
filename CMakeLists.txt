@@ -64,6 +64,8 @@ set(SKYROADS_ENGINE_EXTRA_SOURCES
     src/editor/road_format.cpp
     src/app/ui_canvas.cpp
     src/app/library_view.cpp
+    src/app/settings_view.cpp
+    src/game/road_stats.cpp
 )
 # Optional per-subsystem fragment appending to SKYROADS_ENGINE_EXTRA_SOURCES.
 include(cmake/editor_sources.cmake OPTIONAL)

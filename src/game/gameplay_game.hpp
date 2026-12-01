@@ -296,6 +296,7 @@ inline GameplayGameOutcome run_gameplay_game(
         [&](GameplaySession& session) {
             session.show_level_only = request.show_level_only;
             session.show_level_timer = 0;
+            session.physics_ticks = 0;
             return run_gameplay_session(
                 session,
                 config,

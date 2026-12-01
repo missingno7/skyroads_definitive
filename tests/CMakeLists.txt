@@ -145,6 +145,10 @@ skyroads_test(jump_planning_test)
 skyroads_test(process_slab_test)
 skyroads_test(android_touch_controls_test)
 
+skyroads_test(road_stats_test
+    ARGS "{OUT}"
+    EXPECT_PREFIX "PASS road-stats")
+
 skyroads_test(asset_provider_test
     ARGS unit "${CMAKE_CURRENT_SOURCE_DIR}/data/provider_deflate.zip" "{OUT}"
     EXPECT_PREFIX "PASS asset-provider unit ")

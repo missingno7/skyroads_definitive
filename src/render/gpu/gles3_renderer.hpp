@@ -249,6 +249,12 @@ public:
         Gles3Api& api,
         const uint8_t* rgba, int width, int height,
         int output_width, int output_height);
+    // Draws an RGBA canvas into a sub-rectangle (GL window coordinates,
+    // origin bottom-left) without clearing: overlay panels.
+    void draw_rgba_canvas_region(
+        Gles3Api& api,
+        const uint8_t* rgba, int width, int height,
+        int x, int y);
 
 private:
     uint32_t build_program(

@@ -54,6 +54,11 @@ struct GameplaySession {
     // after SHOW_LEVEL_TIME ticks, forces an explosion.
     bool show_level_only = false;
     uint16_t show_level_timer = 0;
+
+    // Statistics only (not authoritative state, not hashed): fixed physics
+    // steps executed this road, used for best-time tracking. The 16-bit
+    // game clock cannot serve: road_end resets it and it wraps.
+    uint32_t physics_ticks = 0;
 };
 
 inline constexpr uint16_t kShowLevelTime = 4u * 36u;  // game.c SHOW_LEVEL_TIME
@@ -333,6 +338,7 @@ run_gameplay_session_after_display_controls(
                 return host.sound_busy(state);
             });
         session.gameplay = tick.state;
+        ++session.physics_ticks;
         session.persistent = tick.persistent;
         gameplay_session_detail::deliver_sfx(host, tick.sfx);
         if (tick.exit == GameplayTickExit::RoadEnd) {
@@ -487,6 +493,7 @@ inline GameplaySessionResult run_gameplay_session(
                     return host.sound_busy(state);
                 });
             session.gameplay = tick.state;
+            ++session.physics_ticks;
             session.persistent = tick.persistent;
             gameplay_session_detail::deliver_sfx(host, tick.sfx);
 

@@ -576,6 +576,29 @@ void Gles3Renderer::draw_rgba_canvas(
     api.draw_arrays(gles3::kTriangles, 0, 3);
 }
 
+void Gles3Renderer::draw_rgba_canvas_region(
+    Gles3Api& api,
+    const uint8_t* rgba, int width, int height,
+    int x, int y) {
+    if (!ready_) {
+        throw std::logic_error(
+            "GLES renderer has no current context resources");
+    }
+    api.viewport(x, y, width, height);
+    api.disable(gles3::kDepthTest);
+    api.pixel_store_i(gles3::kUnpackAlignment, 1);
+    api.active_texture(gles3::kTexture0);
+    api.bind_texture(gles3::kTexture2d, canvas_texture_);
+    api.texture_image_2d(
+        gles3::kTexture2d, gles3::kRgba8, width, height,
+        gles3::kRgba, gles3::kUnsignedByte, rgba);
+    api.use_program(canvas_program_);
+    api.bind_vertex_array(scene_vao_);
+    api.uniform_1i(api.uniform_location(canvas_program_, "u_canvas"), 0);
+    api.uniform_1f(api.uniform_location(canvas_program_, "u_clip_depth"), 0.0f);
+    api.draw_arrays(gles3::kTriangles, 0, 3);
+}
+
 void Gles3Renderer::draw_indexed_layer(
     Gles3Api& api,
     const IndexedFrame& indices,

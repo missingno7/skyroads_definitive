@@ -48,6 +48,18 @@ French full releases, English and German Xmas Special, German shareware demo,
 Sony bundle demos; anything else that passes structural validation plays as
 "compatible". Saves live in the user data directory per installation.
 
+## Launcher, settings and stats
+
+Enter on a game opens its page: the title screen, totals, and a 10 x 3 road
+grid (one row per world). Enter on a road starts it directly; "Play from the
+intro" runs the original menus. Each road shows the original SKYROADS.CFG
+finish counter plus Definitive's own attempts and best time (36.0043 Hz
+physics ticks, stored as `stats.json` per installation; Esc-aborted runs count
+as attempts). **S** (or F1) opens the settings page; F1 in game opens the same
+settings as a panel over the live picture, in whichever mode is active.
+Presentation settings never change gameplay. New settings (CRT filter,
+frame timing) live in `settings.json` in the user data folder.
+
 ## Track editor
 
 Press **E** (or right-click) on a library entry, or run `skyroads --edit <game>`.

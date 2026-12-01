@@ -1,5 +1,7 @@
 #include "library_view.hpp"
 
+#include "road_stats.hpp"
+
 #include <algorithm>
 #include <cmath>
 
@@ -126,6 +128,7 @@ int LibraryView::hit_test(float x, float y) const {
 LauncherCommand LibraryView::handle(const LauncherInput& in) {
     using K = LauncherInput::Kind;
     LauncherCommand cmd;
+    if (page_ == Page::Game) return handle_game_page(in);
     const std::size_t n = visible_.size();
     auto move = [&](int delta) {
         if (n == 0) return;
@@ -159,8 +162,9 @@ LauncherCommand LibraryView::handle(const LauncherInput& in) {
     case K::Home: move(-int(n)); break;
     case K::End: move(int(n)); break;
     case K::Confirm:
-        if (const auto* c = selected(); c && c->playable) cmd = {LauncherCommand::Kind::Launch, c->id, {}};
+        if (const auto* c = selected(); c && c->playable) open_game_page();
         break;
+    case K::Settings: cmd.kind = LauncherCommand::Kind::Settings; break;
     case K::Editor:
         if (const auto* c = selected(); c && c->playable) cmd = {LauncherCommand::Kind::Edit, c->id, {}};
         break;
@@ -190,7 +194,7 @@ LauncherCommand LibraryView::handle(const LauncherInput& in) {
             const bool again = std::size_t(hit) == selection_;
             selection_ = std::size_t(hit);
             if ((in.kind == K::DoubleClick || again) && selected() && selected()->playable) {
-                cmd = {LauncherCommand::Kind::Launch, selected()->id, {}};
+                open_game_page();
             }
         }
         break;
@@ -206,6 +210,10 @@ LauncherCommand LibraryView::handle(const LauncherInput& in) {
 
 void LibraryView::draw(UiCanvas& cv, double t) {
     layout(cv.width(), cv.height());
+    if (page_ == Page::Game && selected()) {
+        draw_game_page(cv, t);
+        return;
+    }
     const int s = scale_;
     cv.vertical_gradient({0, 0, cv.width(), cv.height()}, kBgTop, kBgBottom);
     // Perspective grid floor: a nod to the road without reproducing game art.
@@ -293,11 +301,175 @@ void LibraryView::draw(UiCanvas& cv, double t) {
             y += 10 * s;
         }
     }
-    const std::string hints = "ENTER play  E edit  F5 rescan  TAB sort  / filter  ESC quit  drop to import";
+    const std::string hints = "ENTER open  E edit  S settings  F5 rescan  TAB sort  / filter  ESC quit";
     cv.text_clipped(panel.x + 8 * s, panel.y + panel.h - 11 * s, hints, kAccent, s, panel.w - 16 * s);
     if (!status_.empty()) {
         cv.text_clipped(panel.x + panel.w / 2, panel.y + 6 * s, status_, kGood, s, panel.w / 2 - 8 * s);
     }
+}
+
+} // namespace skyroads
+
+namespace skyroads {
+
+void LibraryView::open_game_page() {
+    page_ = Page::Game;
+    road_cursor_ = 0;
+}
+
+int LibraryView::road_hit(float x, float y) const {
+    for (std::size_t i = 0; i < road_rects_.size(); ++i) {
+        if (road_rects_[i].contains(int(x), int(y))) return int(i);
+    }
+    return -1;
+}
+
+LauncherCommand LibraryView::handle_game_page(const LauncherInput& in) {
+    using K = LauncherInput::Kind;
+    LauncherCommand cmd;
+    const LauncherCard* c = selected();
+    if (c == nullptr) {
+        page_ = Page::Grid;
+        return cmd;
+    }
+    const int roads = int(c->road_list.size());
+    auto road_ok = [&](int r) {
+        return r == 0 || (r >= 1 && r <= roads && c->road_list[std::size_t(r - 1)].present);
+    };
+    auto launch = [&](int r) {
+        if (road_ok(r)) cmd = {LauncherCommand::Kind::Launch, c->id, {}, std::size_t(r)};
+    };
+    // Item 0 is "play from the intro"; roads form 10 rows (worlds) x 3.
+    switch (in.kind) {
+    case K::Back: page_ = Page::Grid; break;
+    case K::Left:
+        if (road_cursor_ > 1 && (road_cursor_ - 1) % 3 != 0) --road_cursor_;
+        else road_cursor_ = 0;
+        break;
+    case K::Right:
+        if (road_cursor_ == 0) road_cursor_ = 1;
+        else if ((road_cursor_ - 1) % 3 != 2 && road_cursor_ < roads) ++road_cursor_;
+        break;
+    case K::Up:
+        if (road_cursor_ > 3) road_cursor_ -= 3;
+        else road_cursor_ = 0;
+        break;
+    case K::Down:
+        if (road_cursor_ == 0) road_cursor_ = 1;
+        else if (road_cursor_ + 3 <= roads) road_cursor_ += 3;
+        break;
+    case K::Confirm: launch(road_cursor_); break;
+    case K::Editor: cmd = {LauncherCommand::Kind::Edit, c->id, {}, 0}; break;
+    case K::Settings: cmd.kind = LauncherCommand::Kind::Settings; break;
+    case K::Motion: {
+        const int hit = road_hit(in.x, in.y);
+        if (hit >= 0) road_cursor_ = hit;
+        break;
+    }
+    case K::Click:
+    case K::DoubleClick: {
+        const int hit = road_hit(in.x, in.y);
+        if (hit >= 0) {
+            road_cursor_ = hit;
+            launch(hit);
+        }
+        break;
+    }
+    default: break;
+    }
+    return cmd;
+}
+
+void LibraryView::draw_game_page(UiCanvas& cv, double t) {
+    const LauncherCard& c = *selected();
+    const int s = scale_;
+    const Rgba text = rgb(0xf2f2ff), dim = rgb(0x9ea3d6), accent = rgb(0x3fd0ff),
+               accent2 = rgb(0xff4fd8), good = rgb(0x6fff9a), warn = rgb(0xffc24f);
+    cv.vertical_gradient({0, 0, cv.width(), cv.height()}, rgb(0x05061a), rgb(0x1a0b2e));
+    cv.fill({0, 0, cv.width(), 40 * s}, rgb(0x000000, 120));
+    cv.text_clipped(gap_ * 2, 8 * s, c.title, accent, 2 * s, cv.width() - gap_ * 4);
+    cv.text_clipped(gap_ * 2, 27 * s, c.subtitle, dim, s, cv.width() - gap_ * 4);
+
+    const int top = 40 * s + gap_;
+    const int left_w = std::max(200 * s, cv.width() * 38 / 100);
+    const UiRect thumb{gap_ * 2, top, left_w - gap_ * 2, (left_w - gap_ * 2) * 3 / 4};
+    if (!c.thumbnail.empty()) cv.blit_rgba(thumb, c.thumbnail, 320, 200);
+    else cv.vertical_gradient(thumb, rgb(0x20245a), rgb(0x0a0c22));
+
+    std::uint32_t finished = 0, best_sum = 0, with_best = 0, attempts = 0, present = 0;
+    for (const auto& r : c.road_list) {
+        present += r.present ? 1u : 0u;
+        finished += r.finished > 0 ? 1u : 0u;
+        attempts += r.attempts;
+        if (r.best_ticks) {
+            best_sum += r.best_ticks;
+            ++with_best;
+        }
+    }
+    int y = thumb.y + thumb.h + 8 * s;
+    cv.text(thumb.x, y, "Roads finished  " + std::to_string(finished) + " / " + std::to_string(present), text, s);
+    y += 11 * s;
+    cv.text(thumb.x, y, "Runs played     " + std::to_string(attempts), text, s);
+    y += 11 * s;
+    if (with_best == present && with_best > 0) {
+        cv.text(thumb.x, y, "Sum of bests    " + RoadStats::format_ticks(best_sum), good, s);
+        y += 11 * s;
+    }
+    y += 4 * s;
+    cv.text_clipped(thumb.x, y, c.source, dim, s, thumb.w);
+    y += 12 * s;
+    for (std::size_t k = 0; k < c.notes.size() && k < 3; ++k) {
+        cv.text_clipped(thumb.x, y, "* " + c.notes[k], warn, s, thumb.w);
+        y += 10 * s;
+    }
+
+    road_rects_.assign(c.road_list.size() + 1, UiRect{});
+    const int gx = left_w + gap_ + 10 * s;
+    const int gw = cv.width() - gx - gap_ * 2;
+    const int foot = 14 * s;
+    const UiRect intro{gx, top, gw, 18 * s};
+    road_rects_[0] = intro;
+    cv.fill(intro, road_cursor_ == 0 ? rgb(0x2a2f74) : rgb(0x1d2050));
+    cv.text_clipped(intro.x + 8 * s, intro.y + 5 * s, "PLAY FROM THE INTRO  (original menus)", text, s, intro.w - 16 * s);
+    const int rows = int((c.road_list.size() + 2) / 3);
+    const int grid_top = intro.y + intro.h + 6 * s;
+    const int cell_h = std::max(14 * s, (cv.height() - grid_top - foot - gap_) / std::max(1, rows));
+    const int cell_w = (gw - 2 * 4 * s) / 3;
+    for (std::size_t i = 0; i < c.road_list.size(); ++i) {
+        const LauncherRoad& r = c.road_list[i];
+        const int row = int(i) / 3, col = int(i) % 3;
+        const UiRect cell{gx + col * (cell_w + 4 * s), grid_top + row * cell_h, cell_w, cell_h - 3 * s};
+        road_rects_[i + 1] = cell;
+        const bool sel = int(i) + 1 == road_cursor_;
+        cv.fill(cell, !r.present ? rgb(0x0c0d22) : sel ? rgb(0x2a2f74) : rgb(0x1d2050));
+        const Rgba status = !r.present ? dim : r.finished ? good : r.attempts ? warn : dim;
+        cv.fill({cell.x, cell.y, 3 * s, cell.h}, status);
+        std::string label = "ROAD " + std::to_string(i + 1);
+        if (r.present && r.finished) label += "  x" + std::to_string(r.finished);
+        cv.text_clipped(cell.x + 7 * s, cell.y + 3 * s, label, r.present ? text : dim, s, cell.w - 10 * s);
+        if (!r.present) {
+            if (cell.h >= 22 * s) {
+                cv.text_clipped(cell.x + 7 * s, cell.y + cell.h - 11 * s, "not in this edition", dim, s, cell.w - 10 * s);
+            }
+        } else if (cell.h >= 22 * s) {
+            cv.text_clipped(cell.x + 7 * s, cell.y + cell.h - 11 * s,
+                            "best " + RoadStats::format_ticks(r.best_ticks), r.best_ticks ? good : dim, s,
+                            cell.w - 10 * s);
+        }
+        if (sel) {
+            const double pulse = 0.5 + 0.5 * std::sin(t * 4.0);
+            cv.frame(cell, rgb(0x3fd0ff, std::uint8_t(150 + 105 * pulse)), 2 * s);
+        }
+        if (col == 0) {
+            const std::string world = std::to_string(row + 1);
+            cv.text(gx - 4 * s - UiCanvas::text_width(world, s), cell.y + 3 * s, world, accent2, s);
+        }
+    }
+    if (road_cursor_ == 0) {
+        const double pulse = 0.5 + 0.5 * std::sin(t * 4.0);
+        cv.frame(intro, rgb(0x3fd0ff, std::uint8_t(150 + 105 * pulse)), 2 * s);
+    }
+    cv.text_clipped(gx, cv.height() - foot, "ENTER play  E edit  S settings  ESC back", accent, s, gw);
 }
 
 } // namespace skyroads

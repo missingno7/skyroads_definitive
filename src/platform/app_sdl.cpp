@@ -41,6 +41,8 @@
 #include "road_format.hpp"
 #include "library.hpp"
 #include "library_view.hpp"
+#include "road_stats.hpp"
+#include "settings_view.hpp"
 #include "ui_canvas.hpp"
 #include "demo_controller.hpp"
 #include "faithful_frame.hpp"
@@ -114,6 +116,7 @@ struct ProductOptions {
     std::string asset_directory;
     skyroads::ProductFrameCadence frame_cadence =
         skyroads::ProductFrameCadence::Original36;
+    bool timing_set = false;  // --timing given on the command line
     std::string game;                    // library id, profile id or path
     std::vector<std::string> library_dirs;
     std::size_t start_road = 0;          // 1..30, 0 = normal intro flow
@@ -191,6 +194,7 @@ ProductOptions parse_options(int argc, char** argv) {
         }
         if (option == "--timing" && index + 1 < argc) {
             const std::string value = argv[++index];
+            result.timing_set = true;
             if (value == "original36") {
                 result.frame_cadence = skyroads::ProductFrameCadence::Original36;
             } else if (value == "forged30") {
@@ -996,6 +1000,123 @@ private:
     int requested_song_ = -1;
 };
 
+// Settings added by SkyRoads Definitive (stored in settings.json beside
+// the Forged runtime-settings record, which keeps its binary format).
+struct ExtendedSettings {
+    int crt = 0;  // 0 off, 1 light, 2 strong
+    skyroads::ProductFrameCadence cadence =
+        skyroads::ProductFrameCadence::Original36;
+};
+
+inline float crt_strength(int level) {
+    return level <= 0 ? 0.0f : level == 1 ? 0.45f : 0.8f;
+}
+
+std::vector<skyroads::SettingItem> make_setting_items(
+    const skyroads::ProductRuntimeSettings& s,
+    const ExtendedSettings& e,
+    double display_hz) {
+    using skyroads::SettingItem;
+    std::vector<SettingItem> items;
+    auto add = [&](const char* key, const char* section, const char* label,
+                   const char* help, std::vector<std::string> choices, int value) {
+        SettingItem item;
+        item.key = key;
+        item.section = section;
+        item.label = label;
+        item.help = help;
+        item.choices = std::move(choices);
+        item.value = value;
+        items.push_back(std::move(item));
+    };
+    add("mode", "PRESENTATION", "Display mode",
+        "Faithful: the original 320x200 picture. Enhanced: real 3D geometry at any resolution.",
+        {"Faithful 320x200", "Enhanced 3D"},
+        s.presentation == skyroads::ProductPresentationMode::EnhancedGeometry ? 1 : 0);
+    add("aspect", "PRESENTATION", "Pixel aspect", "VGA 4:3 stretches like a 1993 monitor.",
+        {"VGA 4:3", "Square pixels"},
+        s.pixel_aspect == skyroads::ProductPixelAspect::Square ? 1 : 0);
+    add("widescreen", "PRESENTATION", "Widescreen", "Extends the enhanced view to the window width.",
+        {"Off", "On"}, s.widescreen ? 1 : 0);
+    add("interpolation", "PRESENTATION", "Smooth motion",
+        "Interpolates between 36 Hz game states on fast displays (presentation only).",
+        {"Off", "On"}, s.interpolation ? 1 : 0);
+    int cap = 0;
+    for (std::size_t i = 0; i < std::size(skyroads::kProductFrameLimitOrder); ++i) {
+        if (skyroads::kProductFrameLimitOrder[i] == s.frame_limit) cap = int(i);
+    }
+    add("frame_cap", "PRESENTATION", "Frame rate cap", "Rendering rate; never changes gameplay.",
+        {"Display (" + std::to_string(std::max(1, int(std::lround(display_hz)))) + " Hz)",
+         "60 Hz", "120 Hz", "144 Hz", "165 Hz", "240 Hz", "Unlimited"}, cap);
+    add("crt", "PRESENTATION", "CRT filter", "Scanlines and aperture mask on the indexed picture.",
+        {"Off", "Light", "Strong"}, std::clamp(e.crt, 0, 2));
+    add("perf", "PRESENTATION", "FPS / TPS counter", "Performance overlay.",
+        {"Off", "On"}, s.performance_overlay ? 1 : 0);
+    add("timing", "GAMEPLAY", "Frame timing",
+        "Original 36 Hz: one tick per frame like a fast DOS PC. Forged 30 Hz: legacy cadence.",
+        {"Original 36 Hz", "Forged 30 Hz"},
+        e.cadence == skyroads::ProductFrameCadence::Forged30 ? 1 : 0);
+    add("stereo", "AUDIO", "Sound effects", "Stereo pans effects by ship position.",
+        {"Centered", "Stereo"}, s.stereo ? 1 : 0);
+    add("mute", "AUDIO", "Mute", "Silences music and effects.", {"Off", "On"}, s.muted ? 1 : 0);
+    return items;
+}
+
+void apply_setting_item(const skyroads::SettingItem& item,
+                        skyroads::ProductRuntimeSettings& s,
+                        ExtendedSettings& e) {
+    const int v = item.value;
+    if (item.key == "mode") {
+        s.presentation = v ? skyroads::ProductPresentationMode::EnhancedGeometry
+                           : skyroads::ProductPresentationMode::FaithfulIndexed;
+    } else if (item.key == "aspect") {
+        s.pixel_aspect = v ? skyroads::ProductPixelAspect::Square
+                           : skyroads::ProductPixelAspect::VgaCorrected4x3;
+    } else if (item.key == "widescreen") {
+        s.widescreen = v != 0;
+    } else if (item.key == "interpolation") {
+        s.interpolation = v != 0;
+    } else if (item.key == "frame_cap") {
+        s.frame_limit = skyroads::kProductFrameLimitOrder[std::size_t(v)];
+    } else if (item.key == "crt") {
+        e.crt = v;
+    } else if (item.key == "perf") {
+        s.performance_overlay = v != 0;
+    } else if (item.key == "timing") {
+        e.cadence = v ? skyroads::ProductFrameCadence::Forged30
+                      : skyroads::ProductFrameCadence::Original36;
+    } else if (item.key == "stereo") {
+        s.stereo = v != 0;
+    } else if (item.key == "mute") {
+        s.muted = v != 0;
+    }
+}
+
+ExtendedSettings load_extended_settings(const std::filesystem::path& file) {
+    ExtendedSettings e;
+    std::ifstream in(file, std::ios::binary);
+    if (!in) return e;
+    std::stringstream text;
+    text << in.rdbuf();
+    try {
+        const skyroads::Json j = skyroads::Json::parse(text.str());
+        e.crt = int(std::clamp<std::int64_t>(j["crt"].as_int(0), 0, 2));
+        e.cadence = j["timing"].as_string("original36") == "forged30"
+            ? skyroads::ProductFrameCadence::Forged30
+            : skyroads::ProductFrameCadence::Original36;
+    } catch (const std::exception&) {
+    }
+    return e;
+}
+
+void save_extended_settings(const std::filesystem::path& file, const ExtendedSettings& e) {
+    skyroads::Json j = skyroads::Json::object();
+    j["format"] = "skyroads-definitive-settings/1";
+    j["crt"] = e.crt;
+    j["timing"] = skyroads::to_string(e.cadence);
+    std::ofstream(file, std::ios::binary | std::ios::trunc) << j.dump() << '\n';
+}
+
 struct UiEvent {
     enum class Kind { Key, Click, Release, Motion, Wheel, Text, DropFile } kind;
     int code = 0;      // scancode or mouse button
@@ -1352,6 +1473,8 @@ public:
         gameplay_active_ = active;
         if (!active) {
             release_all_touches();
+            has_last_gameplay_ = false;
+            last_mesh_.reset();
         }
     }
 
@@ -1504,6 +1627,27 @@ public:
 
     void set_frame_cadence(skyroads::ProductFrameCadence cadence) {
         frame_cadence_ = cadence;
+    }
+
+    const ExtendedSettings& extended() const { return extended_; }
+    void set_extended(const ExtendedSettings& settings) {
+        extended_ = settings;
+        renderer_.set_crt_strength(crt_strength(extended_.crt));
+    }
+    void set_extended_changed(std::function<void()> callback) {
+        extended_changed_ = std::move(callback);
+    }
+    // Applies one settings-view item to both settings records and persists.
+    void apply_setting(const skyroads::SettingItem& item) {
+        apply_setting_item(item, *settings_, extended_);
+        renderer_.set_crt_strength(crt_strength(extended_.crt));
+        next_render_ns_ = SDL_GetTicksNS();
+    }
+    skyroads::ProductRuntimeSettings& runtime_settings() { return *settings_; }
+    double display_refresh_hz() const { return display_refresh_hz_; }
+    void notify_settings_changed() {
+        if (settings_changed_) settings_changed_();
+        if (extended_changed_) extended_changed_();
     }
 
     void set_window_title(const std::string& title) {
@@ -1770,6 +1914,14 @@ public:
         // when the user selects enhanced presentation.
         verify_import_frame(pixels, palette);
 #endif
+        has_last_gameplay_ = true;
+        last_mesh_ = mesh;
+        last_previous_ = &previous;
+        last_current_ = &current;
+        last_layers_ = &raster_layers;
+        last_alpha_ = alpha;
+        last_indexed_ = pixels;
+        last_palette_ = palette;
         int width = 0;
         int height = 0;
         if (!SDL_GetWindowSizeInPixels(
@@ -2045,6 +2197,19 @@ public:
 private:
     skyroads::ProductFrameCadence frame_cadence_ =
         skyroads::ProductFrameCadence::Original36;
+    ExtendedSettings extended_;
+    std::function<void()> extended_changed_;
+    // Last gameplay presentation: the in-game settings overlay redraws it
+    // underneath its panel. Pointers refer to the gameplay video adapter's
+    // members and are only used while gameplay is active.
+    bool has_last_gameplay_ = false;
+    std::shared_ptr<const skyroads::ProductSceneMesh> last_mesh_;
+    const skyroads::GameplayScene* last_previous_ = nullptr;
+    const skyroads::GameplayScene* last_current_ = nullptr;
+    const skyroads::ProductEnhancedRasterLayers* last_layers_ = nullptr;
+    double last_alpha_ = 1.0;
+    skyroads::IndexedFrame last_indexed_{};
+    skyroads::GameplayPalette last_palette_{};
 
     void push_ui_event(UiEvent event) {
         if (ui_capture_) ui_events_.push_back(std::move(event));
@@ -2904,161 +3069,102 @@ private:
         }
     }
 
+    // Redraws what is behind the settings panel in the current mode.
+    void draw_overlay_background(int width, int height) {
+        const bool enhanced = gameplay_active_ && has_last_gameplay_ && last_mesh_ &&
+            !skyroads::product_uses_faithful_indexed_compatibility({
+                width, height, settings_->presentation,
+                settings_->pixel_aspect, settings_->widescreen});
+        if (enhanced) {
+            auto packet = skyroads::make_product_presentation_packet(
+                last_mesh_, *last_previous_, *last_current_,
+                settings_->interpolation ? last_alpha_ : 1.0,
+                {width, height, skyroads::ProductPresentationMode::EnhancedGeometry,
+                 settings_->pixel_aspect, settings_->widescreen});
+            packet.sample.palette = last_palette_;
+            renderer_.draw_enhanced(api_, packet, *last_layers_);
+            return;
+        }
+        const skyroads::ProductViewportLayout viewport =
+            skyroads::make_product_viewport_layout({
+                width, height,
+                skyroads::ProductPresentationMode::FaithfulIndexed,
+                settings_->pixel_aspect, false});
+        if (gameplay_active_ && has_last_gameplay_) {
+            renderer_.draw_faithful_indexed(api_, last_indexed_, last_palette_, viewport);
+        } else {
+            renderer_.draw_faithful_indexed(api_, overlay_base_.pixels, overlay_base_.palette, viewport);
+        }
+    }
+
     void run_settings_overlay_from_game() {
-        if (!has_overlay_base_) return;
-        std::size_t cursor = 0;
+        if (!has_overlay_base_ && !has_last_gameplay_) return;
+        skyroads::SettingsView view;
+        view.set_title("SETTINGS");
+        view.set_footer("ARROWS / CLICK change    ESC or F1 resume");
+        view.set_items(make_setting_items(*settings_, extended_, display_refresh_hz_));
+        skyroads::UiCanvas canvas;
         input_.clear_edges();
+        const bool previous_capture = ui_capture_;
+        set_ui_capture(true);
+        const std::uint64_t start = SDL_GetTicksNS();
         for (;;) {
-            skyroads::ProductUiSurface screen = overlay_base_;
-            const skyroads::ProductUiOverlayColors colors =
-                skyroads::product_ui_overlay_colors(screen);
-            skyroads::product_ui_rect(
-                screen, 38, 21, 244, 169, colors.background);
-            skyroads::product_ui_text(
-                screen, 74, 29, "PRESENTATION AND AUDIO",
-                colors.foreground);
-            std::string frame_limit;
-            switch (settings_->frame_limit) {
-            case skyroads::ProductFrameLimit::Display:
-                frame_limit = "DISPLAY " + std::to_string(
-                    std::max(
-                        1,
-                        static_cast<int>(std::lround(
-                            display_refresh_hz_))));
-                break;
-            case skyroads::ProductFrameLimit::Fps60:
-                frame_limit = "60";
-                break;
-            case skyroads::ProductFrameLimit::Fps120:
-                frame_limit = "120";
-                break;
-            case skyroads::ProductFrameLimit::Fps144:
-                frame_limit = "144";
-                break;
-            case skyroads::ProductFrameLimit::Fps165:
-                frame_limit = "165";
-                break;
-            case skyroads::ProductFrameLimit::Fps240:
-                frame_limit = "240";
-                break;
-            case skyroads::ProductFrameLimit::Unrestricted:
-                frame_limit = "UNRESTRICTED";
-                break;
-            }
-            const std::array<std::string, 7> values{{
-                settings_->presentation ==
-                        skyroads::ProductPresentationMode::
-                            FaithfulIndexed
-                    ? "FAITHFUL" : "ENHANCED",
-                settings_->widescreen ? "ON" : "OFF",
-                settings_->interpolation ? "ON" : "OFF",
-                frame_limit,
-                settings_->performance_overlay ? "ON" : "OFF",
-                settings_->stereo ? "ON" : "CENTERED",
-                settings_->muted ? "ON" : "OFF",
-            }};
-            constexpr std::array<const char*, 7> labels{{
-                "MODE",
-                "WIDESCREEN",
-                "TWEEN",
-                "FRAME CAP",
-                "FPS TPS",
-                "STEREO",
-                "MUTE",
-            }};
-            for (std::size_t index = 0;
-                index < labels.size(); ++index) {
-                const int y =
-                    45 + static_cast<int>(index) * 17;
-                skyroads::product_ui_text(
-                    screen, 58, y,
-                    index == cursor ? ">" : " ",
-                    colors.accent);
-                skyroads::product_ui_text(
-                    screen, 70, y, labels[index], colors.foreground);
-                skyroads::product_ui_text(
-                    screen, 174, y, values[index], colors.accent);
-            }
-            skyroads::product_ui_text(
-                screen, 48, 171,
-                "F1 ESC CLOSE - ARROWS CHANGE",
-                colors.foreground);
-            present_indexed(screen.pixels, screen.palette);
             pump_events();
-            if (quitting_ ||
-                input_.consume_pressed(ProductAction::Overlay) ||
-                input_.consume_pressed(ProductAction::Back)) {
-                break;
+            if (quitting_ || suspended_) {
+                if (quitting_) break;
+                SDL_Delay(16);
+                continue;
             }
-            if (input_.consume_pressed(ProductAction::Up)) {
-                cursor =
-                    cursor == 0 ? 6 : cursor - 1u;
-            }
-            if (input_.consume_pressed(ProductAction::Down)) {
-                cursor = (cursor + 1u) % 7u;
-            }
-            const bool confirm =
-                input_.consume_pressed(ProductAction::Confirm);
-            const bool left =
-                input_.consume_pressed(ProductAction::Left);
-            const bool right =
-                input_.consume_pressed(ProductAction::Right);
-            const bool toggle = confirm || left || right;
-            if (toggle) {
-                switch (cursor) {
-                case 0:
-                    settings_->presentation =
-                        settings_->presentation ==
-                                skyroads::ProductPresentationMode::
-                                    FaithfulIndexed
-                        ? skyroads::ProductPresentationMode::
-                              EnhancedGeometry
-                        : skyroads::ProductPresentationMode::
-                              FaithfulIndexed;
-                    break;
-                case 1:
-                    settings_->widescreen =
-                        !settings_->widescreen;
-                    break;
-                case 2:
-                    settings_->interpolation =
-                        !settings_->interpolation;
-                    break;
-                case 3:
-                    {
-                        constexpr int count = static_cast<int>(
-                            std::size(skyroads::kProductFrameLimitOrder));
-                        int value = 0;
-                        for (int i = 0; i < count; ++i) {
-                            if (skyroads::kProductFrameLimitOrder[i] ==
-                                settings_->frame_limit) {
-                                value = i;
-                            }
-                        }
-                        const int direction = left ? -1 : 1;
-                        value = (value + direction + count) % count;
-                        settings_->frame_limit =
-                            skyroads::kProductFrameLimitOrder[value];
-                        next_render_ns_ = SDL_GetTicksNS();
-                    }
-                    break;
-                case 4:
-                    settings_->performance_overlay =
-                        !settings_->performance_overlay;
-                    break;
-                case 5:
-                    settings_->stereo = !settings_->stereo;
-                    break;
-                case 6:
-                    settings_->muted = !settings_->muted;
-                    break;
+            int width = 0;
+            int height = 0;
+            window_pixel_size(width, height);
+            const float density = window_pixel_density();
+            const int pw = std::clamp(width * 62 / 100, std::min(width, 520), std::min(width, 1400));
+            const int ph = std::clamp(height * 64 / 100, std::min(height, 400), std::min(height, 900));
+            const int px = (width - pw) / 2;
+            const int py_top = (height - ph) / 2;
+            using K = skyroads::LauncherInput::Kind;
+            bool close = false;
+            auto feed = [&](const skyroads::LauncherInput& in) {
+                const skyroads::SettingsResult r = view.handle(in);
+                if (r.changed >= 0) {
+                    apply_setting(view.items()[std::size_t(r.changed)]);
+                    view.set_items(make_setting_items(*settings_, extended_, display_refresh_hz_));
+                    notify_settings_changed();
                 }
-                settings_changed_();
+                close = close || r.close;
+            };
+            for (const auto& e : take_ui_events()) {
+                const float x = e.x * density - float(px);
+                const float y = e.y * density - float(py_top);
+                if (e.kind == UiEvent::Kind::Click) {
+                    feed({e.code == SDL_BUTTON_RIGHT ? K::Editor : K::Click, x, y});
+                } else if (e.kind == UiEvent::Kind::Motion) {
+                    feed({K::Motion, x, y});
+                }
             }
+            const std::pair<ProductAction, K> semantic[] = {
+                {ProductAction::Up, K::Up}, {ProductAction::Down, K::Down},
+                {ProductAction::Left, K::Left}, {ProductAction::Right, K::Right},
+                {ProductAction::Confirm, K::Confirm}, {ProductAction::Jump, K::Confirm},
+                {ProductAction::Back, K::Back}, {ProductAction::Overlay, K::Back}};
+            for (const auto& [action, kind] : semantic) {
+                if (input_.consume_pressed(action)) feed({kind});
+            }
+            if (close) break;
+            make_current();
+            draw_overlay_background(width, height);
+            if (canvas.width() != pw || canvas.height() != ph) canvas.resize(pw, ph);
+            canvas.clear(skyroads::rgb(0x000000));
+            view.draw(canvas, {0, 0, pw, ph}, (SDL_GetTicksNS() - start) / 1e9, true);
+            renderer_.draw_rgba_canvas_region(
+                api_, canvas.pixels().data(), pw, ph, px, height - py_top - ph);
+            finish_present();
             SDL_Delay(8);
         }
+        set_ui_capture(previous_capture);
         input_.clear_edges();
-        settings_changed_();
+        notify_settings_changed();
     }
 
     bool smoke_ = false;
@@ -4867,6 +4973,17 @@ public:
                     false, flow_.selected_level(),
                     std::numeric_limits<std::uint64_t>::max(),
                     preview);
+                if (!preview && !options_.exit_after_game &&
+                    persistent_writes_enabled() &&
+                    !persistence_->directory().empty()) {
+                    skyroads::RoadStats stats(persistence_->directory() / "stats.json");
+                    stats.record(
+                        flow_.selected_level(),
+                        result.game.result.exit ==
+                            skyroads::GameplaySessionExit::RoadCompleted,
+                        result.game.session.physics_ticks);
+                    stats.save();
+                }
                 if (options_.exit_after_game &&
                     product_game_result(result) ==
                         skyroads::ProductGameResult::Abort) {
@@ -5582,7 +5699,7 @@ private:
         request.frame_cadence =
             platform_.cold_replay_active()
             ? skyroads::ProductFrameCadence::Forged30
-            : options_.frame_cadence;
+            : platform_.extended().cadence;
         platform_.set_frame_cadence(request.frame_cadence);
         request.maximum_displayed_frames = maximum_frames;
         // sky2.c enables the original mid-air jump correction globally
@@ -5694,7 +5811,7 @@ private:
         trace("smoke-draws-two");
 
         skyroads::ProductOuterFrameCadence smoke_cadence;
-        smoke_cadence.set_mode(options_.frame_cadence);
+        smoke_cadence.set_mode(platform_.extended().cadence);
         std::uint64_t expected_attract_ticks = 0;
         for (std::uint64_t frame = 0;
              frame < attract_frames; ++frame) {
@@ -6461,6 +6578,10 @@ private:
             case SDL_SCANCODE_E:
                 return view_.filter_editing() ? skyroads::LauncherInput{K::Motion, -1, -1, {}}
                                               : skyroads::LauncherInput{K::Editor};
+            case SDL_SCANCODE_S:
+            case SDL_SCANCODE_F1:
+                return view_.filter_editing() ? skyroads::LauncherInput{K::Motion, -1, -1, {}}
+                                              : skyroads::LauncherInput{K::Settings};
             default: break;
             }
             break;
@@ -6470,6 +6591,23 @@ private:
 
     // Returns false when the launcher should exit.
     bool dispatch(const skyroads::LauncherInput& input) {
+        if (settings_open_) {
+            skyroads::LauncherInput in = input;
+            if (in.kind == skyroads::LauncherInput::Kind::Settings) {
+                in.kind = skyroads::LauncherInput::Kind::Back;
+            }
+            const skyroads::SettingsResult r = settings_view_.handle(in);
+            if (r.changed >= 0) {
+                platform_.apply_setting(settings_view_.items()[std::size_t(r.changed)]);
+                settings_view_.set_items(make_setting_items(
+                    settings_, platform_.extended(), platform_.display_refresh_hz()));
+                platform_.notify_settings_changed();
+                ProductPersistence(std::filesystem::path(), store_.root())
+                    .save_runtime_settings(settings_);
+            }
+            if (r.close) settings_open_ = false;
+            return true;
+        }
         const bool was_editing = view_.filter_editing();
         const skyroads::LauncherCommand command = view_.handle(input);
         if (was_editing != view_.filter_editing()) {
@@ -6509,13 +6647,20 @@ private:
             }
             return true;
         case C::Launch:
-            launch(command.id);
+            launch(command.id, command.road);
             return !platform_.quitting();
+        case C::Settings:
+            settings_open_ = true;
+            settings_view_.set_title("SETTINGS");
+            settings_view_.set_footer("ARROWS / CLICK change    ESC back");
+            settings_view_.set_items(make_setting_items(
+                settings_, platform_.extended(), platform_.display_refresh_hz()));
+            return true;
         }
         return true;
     }
 
-    void launch(const std::string& id) {
+    void launch(const std::string& id, std::size_t road = 0) {
         const skyroads::LibraryEntry* entry = library_.find(id);
         if (entry == nullptr || !entry->report.playable()) return;
         platform_.set_ui_capture(false);
@@ -6524,7 +6669,9 @@ private:
             LaunchTarget target{entry->provider,
                                 store_.installation_dir(*entry),
                                 entry->title, entry->report.profile};
-            run_game_session(options_, platform_, settings_, hooks_,
+            ProductOptions options = options_;
+            options.start_road = road;
+            run_game_session(options, platform_, settings_, hooks_,
                              store_.root(), target);
             view_.set_status({});
         } catch (const std::exception& error) {
@@ -6548,6 +6695,33 @@ private:
         } catch (const std::exception&) {
             return 0;
         }
+    }
+
+    std::vector<skyroads::LauncherRoad> roads_for(const skyroads::LibraryEntry& entry) {
+        std::vector<skyroads::LauncherRoad> roads(skyroads::kPlayableLevelCount);
+        try {
+            skyroads::ProviderAssetReader reader(entry.provider);
+            const auto archive = skyroads::RoadsArchive::parse(reader.read_required("ROADS.LZS"));
+            const std::filesystem::path dir = store_.installation_dir(entry);
+            ProductPersistence persistence(dir, store_.root());
+            const skyroads::ProductConfig config = persistence.load_config(reader);
+            const skyroads::RoadStats stats(dir / "stats.json");
+            for (std::size_t i = 0; i < roads.size(); ++i) {
+                roads[i].present = archive.present(i + 1);
+                roads[i].finished = config.road_completed[i];
+                roads[i].attempts = stats.road(i).attempts;
+                roads[i].completions = stats.road(i).completions;
+                roads[i].best_ticks = stats.road(i).best_ticks;
+            }
+            if (entry.report.profile && entry.report.profile->demo.active()) {
+                for (std::size_t i = std::size_t(entry.report.profile->demo.preview_roads);
+                     i < roads.size(); ++i) {
+                    roads[i].present = false;
+                }
+            }
+        } catch (const std::exception&) {
+        }
+        return roads;
     }
 
     const std::vector<std::uint8_t>& thumbnail_for(const skyroads::LibraryEntry& entry) {
@@ -6598,6 +6772,7 @@ private:
             if (c.playable) {
                 c.completed = completion_for(e);
                 c.thumbnail = thumbnail_for(e);
+                c.road_list = roads_for(e);
             }
             cards.push_back(std::move(c));
         }
@@ -6615,6 +6790,12 @@ private:
         const int ch = std::max(200, int(h / canvas_scale_));
         if (canvas_.width() != cw || canvas_.height() != ch) canvas_.resize(cw, ch);
         view_.draw(canvas_, t);
+        if (settings_open_) {
+            const int pw = std::min(canvas_.width() - 20, std::max(480, canvas_.width() * 60 / 100));
+            const int ph = std::min(canvas_.height() - 20, std::max(400, canvas_.height() * 82 / 100));
+            settings_area_ = {(canvas_.width() - pw) / 2, (canvas_.height() - ph) / 2, pw, ph};
+            settings_view_.draw(canvas_, settings_area_, t, false);
+        }
         platform_.present_canvas(canvas_.pixels(), canvas_.width(), canvas_.height());
     }
 
@@ -6634,6 +6815,9 @@ private:
     skyroads::UserDataStore& store_;
     skyroads::GameLibrary& library_;
     skyroads::LibraryView view_;
+    skyroads::SettingsView settings_view_;
+    bool settings_open_ = false;
+    skyroads::UiRect settings_area_{};
     skyroads::UiCanvas canvas_;
     std::unordered_map<std::string, std::vector<std::uint8_t>> thumbnails_;
     float density_ = 1.0f;
@@ -6697,7 +6881,16 @@ int main(int argc, char** argv) {
             });
 
         platform.set_capture_after(options.capture_after);
-        platform.set_crt_strength(options.crt);
+        {
+            ExtendedSettings extended = load_extended_settings(store.root() / "settings.json");
+            if (options.timing_set) extended.cadence = options.frame_cadence;
+            if (options.crt > 0.0f) extended.crt = 2;
+            platform.set_extended(extended);
+            const std::filesystem::path file = store.root() / "settings.json";
+            platform.set_extended_changed([&platform, file]() {
+                save_extended_settings(file, platform.extended());
+            });
+        }
         // Direct launch: --assets (one distribution), --game (library
         // lookup), or any non-interactive verification mode.
         std::optional<LaunchTarget> direct;
