@@ -21,6 +21,7 @@ enum class ProductAction : uint8_t {
     Confirm,
     Back,
     Overlay,
+    Menu,     // options for the selected item (launcher); gamepad north button
     Count,
 };
 

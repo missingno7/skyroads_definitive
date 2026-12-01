@@ -14,6 +14,8 @@
 #include <string>
 #include <vector>
 
+#include "background_chooser.hpp"
+#include "picture_grid.hpp"
 #include "ui_canvas.hpp"
 
 namespace skyroads {
@@ -24,7 +26,7 @@ struct LauncherRoad {
     std::uint32_t attempts = 0;
     std::uint32_t completions = 0;
     std::uint32_t best_ticks = 0;   // 0 = none
-    bool ghost = false;             // a best-run ghost is recorded
+    bool ghost = false;             // a recorded run can be watched
 };
 
 struct LauncherMap {
@@ -68,7 +70,7 @@ struct LauncherInput {
         Up, Down, Left, Right, Confirm, Back, PageUp, PageDown, Home, End,
         Refresh, CycleSort, ToggleFilterEditing, Backspace, Text,
         Click, DoubleClick, Wheel, Motion, Drop, Editor, Settings, Watch,
-        Context,     // right click (x, y)
+        Context,     // right click at (x, y); x < 0: the selected item (gamepad, Menu key)
         Mark,        // Space: mark a road or map for copying
         NewMap,      // N
         CopyIn,      // C
@@ -130,7 +132,9 @@ public:
     // While a text prompt is open (or the search is being typed) the shell
     // sends typed text and keeps shortcut letters out.
     bool filter_editing() const { return filter_editing_ || modal_.kind == Modal::Kind::Text; }
-    bool modal_open() const { return modal_.kind != Modal::Kind::None; }
+    bool modal_open() const { return modal_.kind != Modal::Kind::None || chooser_.active(); }
+    // Pictures for the background chooser (world and own-picture keys).
+    void set_picture_source(PictureSource source) { pictures_ = std::move(source); }
     bool on_game_page() const { return page_ == Page::Game; }
     bool on_pack_page() const { return page_ == Page::Pack; }
     // When a road or pack map is selected: its 1-based number and the
@@ -159,7 +163,16 @@ private:
         std::function<LauncherCommand(const std::string&)> done;
         std::vector<UiRect> rects;
         UiRect frame{};
+        UiRect ok{}, cancel{};  // text prompt buttons
     };
+
+    // Clickable footer hints: each acts like its key.
+    struct FooterButton {
+        std::string label;
+        LauncherInput::Kind kind;
+        UiRect rect{};
+    };
+    void draw_footer(UiCanvas& canvas, int x, int y, int width, std::vector<FooterButton> buttons, Rgba colour);
 
     LauncherCommand handle_grid(const LauncherInput& input);
     LauncherCommand handle_game_page(const LauncherInput& input);
@@ -179,6 +192,9 @@ private:
     void open_copy_menu(const LauncherCard& source, std::vector<std::size_t> roads);
     void open_map_menu();
     void open_pack_menu();
+    void open_road_menu();      // a road on a game page
+    void open_card_menu();      // a game or pack in the grid
+    void open_background_chooser();
     std::vector<std::size_t> marked_or_cursor() const;
 
     Page page_ = Page::Grid;
@@ -193,6 +209,11 @@ private:
     std::string copy_target_;        // pack id
     std::string copy_target_name_;
     Modal modal_;
+    BackgroundChooser chooser_;
+    std::string chooser_pack_;
+    std::size_t chooser_map_ = 0;
+    PictureSource pictures_;
+    std::vector<FooterButton> footer_;
 
     void rebuild_visible();
     void layout(int width, int height);

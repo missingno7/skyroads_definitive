@@ -68,6 +68,7 @@ struct EditorCommand {
         Playtest,         // play the current road starting at `row`
         Preview3D,        // toggle the live 3D preview in preview_rect()
         Save,             // save the map into its pack
+        Background,       // choose the map's background
         Quit,             // leave the editor (shell checks for unsaved changes)
     } kind = Kind::None;
     std::size_t row = 0;
@@ -101,6 +102,12 @@ public:
 
     void set_status(std::string message, bool error = false);
     void set_title(std::string title) { title_ = std::move(title); }
+    // While a text field (the road name, a level value) is being typed into,
+    // the shell turns on text input and sends EditorInput::Kind::Text.
+    bool text_editing() const { return field_ != Field::None; }
+    // The map's background, shown in the level panel with a CHANGE button
+    // (empty: no row).
+    void set_background_label(std::string label) { background_label_ = std::move(label); }
 
     // ---- state (also used by tests and the snapshot tool)
     Tool tool() const { return tool_; }
@@ -202,6 +209,7 @@ private:
 
     Field field_ = Field::None;
     std::string field_text_;
+    std::string background_label_;
 
     std::string status_;
     bool status_error_ = false;

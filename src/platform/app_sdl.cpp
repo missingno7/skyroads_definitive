@@ -45,6 +45,8 @@
 #include "road_stats.hpp"
 #include "run_library.hpp"
 #include "menu_view.hpp"
+#include "background_chooser.hpp"
+#include "picture_grid.hpp"
 #include "replay_bar.hpp"
 #include "replay_playback.hpp"
 #include "settings_view.hpp"
@@ -2223,6 +2225,9 @@ private:
             break;
         case SDL_GAMEPAD_BUTTON_START:
             action = ProductAction::Overlay;
+            break;
+        case SDL_GAMEPAD_BUTTON_NORTH:
+            action = ProductAction::Menu;
             break;
         default:
             break;
@@ -4960,6 +4965,93 @@ private:
     std::map<std::string, std::unique_ptr<skyroads::ProductResources>> games_;
 };
 
+// The pictures the background chooser shows, by key: "world:<edition>:<w>"
+// for a world of an installed game, "own:<pack id>:<map id>" for a map's own
+// picture (as it will look: reduced to an original-style world). Cached.
+class BackgroundPictures {
+public:
+    explicit BackgroundPictures(const skyroads::GameLibrary& library) : library_(library) {}
+
+    // A pack whose pictures are looked up first (the editor's, which may be
+    // newer than the library's copy).
+    void set_pack(const skyroads::Pack* pack) { pack_ = pack; }
+    void forget(const std::string& key) { cache_.erase(key); }
+
+    skyroads::PictureRef get(const std::string& key) {
+        auto it = cache_.find(key);
+        if (it == cache_.end()) {
+            skyroads::RgbaImage image;
+            try {
+                image = make(key);
+            } catch (const std::exception& error) {
+                SDL_Log("picture %s: %s", key.c_str(), error.what());
+            }
+            it = cache_.emplace(key, std::move(image)).first;
+        }
+        if (it->second.pixels.empty()) return {};
+        return {&it->second.pixels, it->second.width, it->second.height};
+    }
+
+    static skyroads::RgbaImage to_rgba(const skyroads::PictureArchive& world) {
+        skyroads::RgbaImage out;
+        const auto& pic = world.pictures.front();
+        out.width = pic.line_length;
+        out.height = pic.lines;
+        out.pixels.resize(std::size_t(out.width) * std::size_t(out.height) * 4);
+        for (std::size_t i = 0; i < pic.pixels.size(); ++i) {
+            const std::uint8_t local = pic.pixels[i];
+            const auto c = local < world.palette.size() ? world.palette[local] : skyroads::PicturePaletteColor{};
+            std::uint8_t* o = &out.pixels[i * 4];
+            o[0] = std::uint8_t(local ? c.red * 255 / 63 : 0);
+            o[1] = std::uint8_t(local ? c.green * 255 / 63 : 0);
+            o[2] = std::uint8_t(local ? c.blue * 255 / 63 : 0);
+            o[3] = 255;
+        }
+        return out;
+    }
+
+private:
+    skyroads::RgbaImage make(const std::string& key) {
+        const auto a = key.find(':');
+        const auto b = key.rfind(':');
+        if (a == std::string::npos || b == a) return {};
+        const std::string kind = key.substr(0, a);
+        const std::string first = key.substr(a + 1, b - a - 1);
+        const std::string last = key.substr(b + 1);
+        if (kind == "world") {
+            const int world = std::clamp(std::atoi(last.c_str()), 0, skyroads::kPackWorlds - 1);
+            for (const auto& e : library_.entries()) {
+                if (e.pack || !e.report.playable() || !e.report.profile || e.report.profile->id != first) continue;
+                auto& res = games_[e.id];
+                if (!res) {
+                    skyroads::ProviderAssetReader reader(e.provider);
+                    res = std::make_unique<skyroads::ProductResources>(skyroads::ProductResources::load(reader));
+                }
+                return to_rgba(res->visuals().world(std::size_t(world)));
+            }
+            return {};
+        }
+        if (kind == "own") {
+            const skyroads::Pack* pack = pack_ && pack_->details.id == first ? pack_ : nullptr;
+            if (pack == nullptr) {
+                const skyroads::LibraryEntry* e = library_.find(first);
+                if (e && e->pack_data) pack = e->pack_data.get();
+            }
+            const skyroads::PackMap* map = pack ? pack->find_map(last) : nullptr;
+            if (map == nullptr || map->look.image.empty()) return {};
+            const auto file = pack->files.find(map->look.image);
+            if (file == pack->files.end()) return {};
+            return to_rgba(skyroads::world_from_image(skyroads::decode_png(file->second)));
+        }
+        return {};
+    }
+
+    const skyroads::GameLibrary& library_;
+    const skyroads::Pack* pack_ = nullptr;
+    std::map<std::string, skyroads::RgbaImage> cache_;
+    std::map<std::string, std::unique_ptr<skyroads::ProductResources>> games_;
+};
+
 // Live enhanced 3D view of a road in a canvas rectangle: the editor preview
 // and the launcher road preview. World picture without the dashboard,
 // filled to the frame; widescreen projection through the recovered lens.
@@ -5138,6 +5230,7 @@ public:
                 (void)platform_.input().consume_pressed(
                     static_cast<skyroads::ProductAction>(a));
             }
+            while (auto choice = platform_.take_file_choice()) picture_chosen(*choice);
             draw((SDL_GetTicksNS() - start) / 1e9);
             if (!options_.capture_frame.empty() && platform_.capture_written()) return false;
             SDL_Delay(16);
@@ -5161,11 +5254,16 @@ private:
         } else {
             view_->set_document(std::move(document));
         }
+        show_title();
+        view_->set_background_label(background_label());
+        mesh_revision_ = ~std::uint64_t(0);
+    }
+
+    void show_title() {
         const std::string title = pack_.details.name + " - " + pack_.maps[index_].name;
         view_->set_title(title + "  (" + std::to_string(index_ + 1) + " of " +
                          std::to_string(pack_.maps.size()) + ")");
         platform_.set_window_title(title + " - SkyRoads Definitive");
-        mesh_revision_ = ~std::uint64_t(0);
     }
 
     // Keeps the open map's unsaved edits (and undo history) while another
@@ -5180,19 +5278,100 @@ private:
         return view_->document().dirty() || !edited_.empty();
     }
 
+    // The map's background in words, for the level panel.
+    std::string background_label() const {
+        const skyroads::PackLook& look = pack_.maps[index_].look;
+        if (!look.image.empty()) return "own picture";
+        std::string label = "world " + std::to_string(look.world + 1);
+        if (!look.game.empty() && look.game != pack_.details.base_edition) {
+            for (const auto& e : library_.entries()) {
+                if (!e.pack && e.report.profile && e.report.profile->id == look.game) {
+                    label += ", " + e.subtitle;
+                    break;
+                }
+            }
+        }
+        return label;
+    }
+
+    void open_background_chooser() {
+        std::vector<skyroads::BackgroundGame> others;
+        std::set<std::string> seen{pack_.details.base_edition};
+        for (const auto& e : library_.entries()) {
+            if (e.pack || !e.report.playable() || !e.report.profile) continue;
+            if (!seen.insert(e.report.profile->id).second) continue;
+            others.push_back({e.report.profile->id, e.subtitle});
+        }
+        const skyroads::PackMap& map = pack_.maps[index_];
+        pictures_.set_pack(&pack_);
+        chooser_.open(map.name, pack_.details.base_edition, std::move(others), map.look.world, map.look.game,
+                      !map.look.image.empty(), "own:" + pack_.details.id + ":" + map.id);
+    }
+
+    // Applies a background choice to the open map and stores it in the
+    // pack at once (only the pack's settings: unsaved road edits stay
+    // unsaved).
+    void background_chosen(const skyroads::BackgroundChoice& choice) {
+        using K = skyroads::BackgroundChoice::Kind;
+        if (choice.kind == K::OwnPicture) {
+            platform_.ask_open_file("bg:" + pack_.maps[index_].id, "PNG picture", "png");
+            return;
+        }
+        if (choice.kind != K::World) return;
+        skyroads::PackLook& look = pack_.maps[index_].look;
+        if (!look.image.empty()) pack_.files.erase(look.image);
+        look.image.clear();
+        look.world = std::clamp(choice.world, 0, skyroads::kPackWorlds - 1);
+        look.game = choice.edition == pack_.details.base_edition ? std::string() : choice.edition;
+        store_background();
+    }
+
+    void picture_chosen(const ProductPlatform::FileChoice& choice) {
+        if (choice.path.empty() || choice.tag.rfind("bg:", 0) != 0) return;
+        const std::string map_id = choice.tag.substr(3);
+        try {
+            std::ifstream in(std::filesystem::u8path(choice.path), std::ios::binary);
+            std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), {});
+            (void)skyroads::world_from_image(skyroads::decode_png(bytes));  // must work as a background
+            for (auto& m : pack_.maps) {
+                if (m.id != map_id) continue;
+                const std::string name = m.id + "BG.PNG";
+                pack_.files[name] = std::move(bytes);
+                m.look.image = name;
+                pictures_.forget("own:" + pack_.details.id + ":" + m.id);
+                break;
+            }
+            store_background();
+        } catch (const std::exception& error) {
+            SDL_Log("background picture: %s", error.what());
+            view_->set_status("That picture couldn't be used.", true);
+        }
+    }
+
+    void store_background() {
+        // Only the manifest and pictures change; the map files on disk keep
+        // their saved roads (edits in the editor stay unsaved).
+        pack_.save(folder_);
+        view_->set_background_label(background_label());
+        mesh_revision_ = ~std::uint64_t(0);
+        view_->set_status("Background set");
+    }
+
     // Writes the open map (and any other edited map) into the pack.
     void save_all() {
         stash_current();
-        for (auto& [i, e] : edited_) {
-            pack_.maps[i].road = e.document.road();
+        // A name typed in the editor renames the map in its pack.
+        auto take = [&](std::size_t i, const skyroads::EditorDocument& document) {
+            pack_.maps[i].road = document.road();
+            if (!document.road().name.empty()) pack_.maps[i].name = document.road().name;
             pack_.maps[i].road.name = pack_.maps[i].name;
             pack_.save_map(folder_, i);
-        }
+        };
+        for (auto& [i, e] : edited_) take(i, e.document);
         edited_.clear();
-        pack_.maps[index_].road = view_->document().road();
-        pack_.maps[index_].road.name = pack_.maps[index_].name;
-        pack_.save_map(folder_, index_);
+        take(index_, view_->document());
         view_->document().mark_clean();
+        show_title();
         view_->set_status("Saved to " + pack_.details.name);
     }
 
@@ -5232,6 +5411,37 @@ private:
     float to_canvas(float points) const { return points * density_ / canvas_scale_; }
 
     bool dispatch(const UiEvent& e) {
+        if (chooser_.active()) {
+            using G = skyroads::GridInput::Kind;
+            skyroads::GridInput g{G::Motion, to_canvas(e.x), to_canvas(e.y)};
+            switch (e.kind) {
+            case UiEvent::Kind::Key:
+                switch (e.code) {
+                case SDL_SCANCODE_UP: g.kind = G::Up; break;
+                case SDL_SCANCODE_DOWN: g.kind = G::Down; break;
+                case SDL_SCANCODE_LEFT: g.kind = G::Left; break;
+                case SDL_SCANCODE_RIGHT: g.kind = G::Right; break;
+                case SDL_SCANCODE_RETURN:
+                case SDL_SCANCODE_KP_ENTER:
+                case SDL_SCANCODE_SPACE: g.kind = G::Confirm; break;
+                case SDL_SCANCODE_ESCAPE:
+                case SDL_SCANCODE_BACKSPACE: g.kind = G::Back; break;
+                default: return true;
+                }
+                break;
+            case UiEvent::Kind::Click:
+                g.kind = e.code == SDL_BUTTON_RIGHT ? G::Back : G::Click;
+                break;
+            case UiEvent::Kind::Motion: break;
+            case UiEvent::Kind::Wheel:
+                g.kind = G::Wheel;
+                g.y = e.y;
+                break;
+            default: return true;
+            }
+            background_chosen(chooser_.handle(g));
+            return true;
+        }
         skyroads::EditorInput in;
         const SDL_Keymod mods = SDL_GetModState();
         in.shift = (mods & SDL_KMOD_SHIFT) != 0;
@@ -5283,6 +5493,11 @@ private:
             last_pointer_y_ = in.y;
         }
         const skyroads::EditorCommand command = view_->handle(in);
+        // A name or value field takes typed text only while it is open.
+        if (view_->text_editing() != text_input_) {
+            text_input_ = view_->text_editing();
+            platform_.set_text_input(text_input_);
+        }
         return perform(command);
     }
 
@@ -5310,6 +5525,9 @@ private:
                 return true;
             case C::Save:
                 save_all();
+                return true;
+            case C::Background:
+                open_background_chooser();
                 return true;
             case C::Playtest:
                 playtest(command.row);
@@ -5385,6 +5603,14 @@ private:
             view_->layout(cw, ch);
         }
         view_->draw(canvas_, t);
+        if (chooser_.active()) {
+            // The 3D preview is composited over the canvas: it pauses while
+            // the chooser is open over it.
+            chooser_.draw(canvas_, {0, 0, cw, ch}, t,
+                          [this](const std::string& key) { return pictures_.get(key); });
+            platform_.present_canvas(canvas_.pixels(), cw, ch);
+            return;
+        }
         update_preview();
         if (view_->preview_active() && preview_.ready()) {
             preview_.present(platform_, canvas_, view_->preview_rect(),
@@ -5412,8 +5638,11 @@ private:
     std::unique_ptr<skyroads::ProductResources> resources_;
     std::map<std::size_t, Edited> edited_;
     LookResolver looks_{library_};
+    BackgroundPictures pictures_{library_};
+    skyroads::BackgroundChooser chooser_;
     std::unique_ptr<skyroads::EditorView> view_;
     std::size_t index_ = 0;
+    bool text_input_ = false;
     skyroads::UiCanvas canvas_;
     float density_ = 1.0f;
     float canvas_scale_ = 1.0f;
@@ -5472,6 +5701,7 @@ public:
 
     int run() {
         refresh();
+        view_.set_picture_source([this](const std::string& key) { return pictures_.get(key); });
         view_.set_library_roots([&] {
             std::vector<std::string> r;
             for (const auto& p : library_.roots()) r.push_back(p.string());
@@ -5490,7 +5720,7 @@ public:
             const std::pair<A, K> semantic[] = {
                 {A::Up, K::Up}, {A::Down, K::Down}, {A::Left, K::Left},
                 {A::Right, K::Right}, {A::Confirm, K::Confirm},
-                {A::Back, K::Back}, {A::Jump, K::Mark}};
+                {A::Back, K::Back}, {A::Jump, K::Mark}, {A::Menu, K::Context}};
             while (auto choice = platform_.take_file_choice()) file_chosen(*choice);
             for (const auto& [action, kind] : semantic) {
                 if (platform_.input().consume_pressed(action)) {
@@ -5498,10 +5728,13 @@ public:
                         kind != K::Confirm && kind != K::Back) {
                         continue;
                     }
-                    if (!dispatch({kind})) return 0;
+                    if (!dispatch({kind, -1, -1})) return 0;
                 }
             }
-            (void)platform_.input().consume_pressed(A::Overlay);
+            // Start (gamepad) / F1 opens the settings, as S does.
+            if (platform_.input().consume_pressed(A::Overlay) && !view_.filter_editing()) {
+                if (!dispatch({K::Settings, -1, -1})) return 0;
+            }
             draw((SDL_GetTicksNS() - start) / 1e9);
             if (!options_.capture_frame.empty() && platform_.capture_written()) {
                 // The platform has captured the presented framebuffer
@@ -5648,8 +5881,10 @@ private:
             launch(command.id, command.road);
             return !platform_.quitting();
         case C::Watch:
-            if (preview_.replaying()) {
-                launch(command.id, 0, std::make_shared<const skyroads::RunRecord>(*preview_.replay()));
+            if (auto run = run_to_watch(command.id, command.road)) {
+                launch(command.id, 0, std::make_shared<const skyroads::RunRecord>(std::move(*run)));
+            } else {
+                view_.set_status("No run to watch yet.");
             }
             return !platform_.quitting();
         case C::Settings:
@@ -5664,6 +5899,37 @@ private:
     }
 
     // ---------------------------------------------------------------- packs
+
+    // Slots (game roads "ROAD07", pack maps "M0003") with a recorded run.
+    std::set<std::string> slots_with_runs(const skyroads::LibraryEntry& entry) {
+        std::set<std::string> slots;
+        std::error_code ec;
+        const auto dir = store_.installation_dir(entry) / "replays";
+        for (const char* folder : {"best", "recent"}) {
+            for (const auto& f : std::filesystem::directory_iterator(dir / folder, ec)) {
+                const std::string name = f.path().filename().string();
+                const auto dash = name.find('-');
+                if (dash != std::string::npos) slots.insert(name.substr(0, dash));
+            }
+        }
+        return slots;
+    }
+
+    // The run Watch plays for a road (1-based) or pack map: its best, else
+    // the newest that still plays on it.
+    std::optional<skyroads::RunRecord> run_to_watch(const std::string& id, std::size_t road) {
+        const skyroads::LibraryEntry* entry = library_.find(id);
+        if (entry == nullptr || road == 0) return std::nullopt;
+        skyroads::ProductResources* resources = resources_for(*entry);
+        if (resources == nullptr) return std::nullopt;
+        skyroads::RunLibrary runs(store_.installation_dir(*entry));
+        if (entry->pack) {
+            if (!entry->pack_data || road > entry->pack_data->maps.size()) return std::nullopt;
+            const auto& map = entry->pack_data->maps[road - 1];
+            return runs.showcase(map.id, decoded(map.road, road));
+        }
+        return runs.showcase(skyroads::road_slot(static_cast<std::uint32_t>(road)), resources->roads().decode(road));
+    }
 
     std::string game_title(const std::string& edition) const {
         for (const auto& e : library_.entries()) {
@@ -5740,7 +6006,11 @@ private:
         c.description = pack.details.description;
         c.roads = pack.maps.size();
         skyroads::RoadStats stats;
-        if (c.playable) stats = skyroads::RoadStats(store_.installation_dir(e) / "stats.json");
+        std::set<std::string> runs;
+        if (c.playable) {
+            stats = skyroads::RoadStats(store_.installation_dir(e) / "stats.json");
+            runs = slots_with_runs(e);
+        }
         c.edition = pack.details.base_edition;
         for (const auto& m : pack.maps) {
             skyroads::LauncherMap lm;
@@ -5760,6 +6030,7 @@ private:
             lm.stats.attempts = r.attempts;
             lm.stats.completions = r.completions;
             lm.stats.best_ticks = r.best_ticks;
+            lm.stats.ghost = runs.count(m.id) > 0;
             c.completed += r.completions ? 1u : 0u;
             c.maps.push_back(std::move(lm));
         }
@@ -6100,12 +6371,14 @@ private:
             ProductPersistence persistence(dir, store_.root());
             const skyroads::ProductConfig config = persistence.load_config(reader);
             const skyroads::RoadStats stats(dir / "stats.json");
+            const std::set<std::string> runs = slots_with_runs(entry);
             for (std::size_t i = 0; i < roads.size(); ++i) {
                 roads[i].present = archive.present(i + 1);
                 roads[i].finished = config.road_completed[i];
                 roads[i].attempts = stats.road(i).attempts;
                 roads[i].completions = stats.road(i).completions;
                 roads[i].best_ticks = stats.road(i).best_ticks;
+                roads[i].ghost = runs.count(skyroads::road_slot(static_cast<std::uint32_t>(i + 1))) > 0;
             }
             if (entry.report.profile && entry.report.profile->demo.active()) {
                 for (std::size_t i = std::size_t(entry.report.profile->demo.preview_roads);
@@ -6302,6 +6575,7 @@ private:
     std::unordered_map<std::string, std::unique_ptr<skyroads::ProductResources>> resources_;
     RoadPreview preview_;
     LookResolver looks_{library_};
+    BackgroundPictures pictures_{library_};
     std::string preview_key_;
     double preview_started_ = 0.0;
     float density_ = 1.0f;

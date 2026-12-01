@@ -86,6 +86,19 @@ between the pack's maps. Original games are never edited. The pack menu (**P**)
 exports a ZIP to share. See [docs/editor.md](docs/editor.md) and
 [docs/PACK_FORMAT.md](docs/PACK_FORMAT.md).
 
+A map's background is chosen from pictures: the base game's ten worlds, the
+worlds of your other installed games, or a picture of your own. It can be
+changed from the map's menu in the launcher or with **CHANGE** in the editor's
+level panel.
+
+The launcher works with mouse, keyboard or gamepad alike. Right-click (or **M**,
+or the gamepad's top face button) opens the options of whatever is selected: a
+game or pack in the grid (for your packs: rename, author, description, title
+image, export, delete), a road on a game page (play, watch its best run, copy
+to a pack, mark) or a map in a pack (play, watch, edit, rename, background,
+heading, duplicate, move, copy, remove). The hints along the bottom are
+buttons; Start (gamepad) opens the settings.
+
 ## Verification
 
 `ctest --test-dir build` runs 60 tests: decoders, gameplay units, per-edition

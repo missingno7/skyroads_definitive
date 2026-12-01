@@ -1275,6 +1275,13 @@ void EditorView::draw_right(UiCanvas& cv, double t) {
         const std::string info = std::to_string(doc_.rows()) + " rows";
         cv.text_clipped(x0, y + s, info, doc_.rows() > kOriginalMaxRoadRows ? kWarn : kFaint, s, w);
         y += 12 * s;
+        if (!background_label_.empty()) {
+            const int bw = UiCanvas::text_width("CHANGE", s) + 8 * s;
+            const UiRect change{x0 + w - bw, y, bw, 11 * s};
+            cv.text_clipped(x0, y + 2 * s, "BG " + background_label_, kDim, s, w - bw - 4 * s);
+            button(cv, change, "CHANGE", false, Action::Command, int(EditorCommand::Kind::Background));
+            y += 13 * s;
+        }
     }
 
     // ---- palette
