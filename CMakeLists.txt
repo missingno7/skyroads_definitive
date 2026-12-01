@@ -53,7 +53,15 @@ set(SKYROADS_ENGINE_INCLUDES
 )
 
 # ---------------------------------------------------------------- engine
-set(SKYROADS_ENGINE_EXTRA_SOURCES)
+set(SKYROADS_ENGINE_EXTRA_SOURCES
+    src/core/hash.cpp
+    src/core/inflate.cpp
+    src/core/json.cpp
+    src/assets/asset_provider.cpp
+    src/editions/edition.cpp
+    src/editions/library.cpp
+    src/editor/road_format.cpp
+)
 add_library(skyroads-engine STATIC
     src/game/app_product.cpp
     ${SKYROADS_ENGINE_EXTRA_SOURCES}
@@ -140,6 +148,10 @@ if(SKYROADS_BUILD_TOOLS AND NOT ANDROID)
     add_executable(skyroads-headless src/tools/app_headless.cpp)
     target_link_libraries(skyroads-headless PRIVATE skyroads-engine)
     skyroads_warnings(skyroads-headless)
+
+    add_executable(skyroads-tool src/tools/skyroads_tool.cpp)
+    target_link_libraries(skyroads-tool PRIVATE skyroads-engine)
+    skyroads_warnings(skyroads-tool)
 
 endif()
 

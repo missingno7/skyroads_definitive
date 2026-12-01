@@ -1,0 +1,86 @@
+// Data-driven SkyRoads edition profiles and installation identification.
+//
+// An installation is any read-only AssetProvider. Identification combines
+// known fingerprints with structural validation so that unknown but
+// compatible data remains playable under a compatibility profile. Profiles
+// never borrow files from another edition.
+#pragma once
+
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "asset_provider.hpp"
+
+namespace skyroads {
+
+enum class EditionFamily {
+    Classic,      // SkyRoads (1993 full release)
+    XmasSpecial,  // SkyRoads Xmas Special (1993)
+    Demo,         // shareware / demo releases
+    CoinOp,       // coin-operated variant
+    Custom,       // community campaign or modified data
+};
+
+enum class Compatibility {
+    Verified,      // fingerprint known and behavior oracle-verified
+    Known,         // fingerprint known, profile source-derived
+    Compatible,    // unknown data that passed structural validation
+    Incomplete,    // required files missing or failed to decode
+};
+
+const char* to_string(EditionFamily family);
+const char* to_string(Compatibility compatibility);
+
+struct FileFingerprint {
+    const char* name;    // normalized DOS name
+    const char* sha256;  // lowercase hex
+};
+
+struct EditionProfile {
+    std::string id;           // stable profile id, e.g. "classic-en"
+    std::string title;        // "SkyRoads"
+    std::string edition;      // "Full release", "Xmas Special"
+    std::string version;      // e.g. "1.0"
+    std::string language;     // ISO 639-1: en, de, fr
+    int year = 0;
+    EditionFamily family = EditionFamily::Classic;
+    std::string executable;   // original EXE name when known
+    int playable_roads = 30;  // roads reachable from the road grid
+    bool verified_gameplay = false;
+    std::vector<std::string> limitations;
+    // Files whose hashes identify this profile (all must match).
+    std::vector<FileFingerprint> fingerprints;
+};
+
+// All built-in profiles (known editions plus generic compatibility ones).
+const std::vector<EditionProfile>& builtin_edition_profiles();
+const EditionProfile* find_edition_profile(const std::string& id);
+
+struct FileDigest {
+    std::string name;
+    std::uint64_t size = 0;
+    std::string sha256;
+};
+
+struct InstallationReport {
+    const EditionProfile* profile = nullptr;
+    Compatibility compatibility = Compatibility::Incomplete;
+    std::string content_id;          // sha256 over the game data manifest
+    std::vector<FileDigest> files;   // game data files (sorted)
+    std::vector<std::string> missing;
+    std::vector<std::string> notes;
+    std::size_t road_count = 0;      // playable roads in ROADS.LZS
+    std::string executable;          // EXE present, if any
+    bool playable() const { return compatibility != Compatibility::Incomplete; }
+};
+
+// Files every playable distribution must provide.
+const std::vector<std::string>& required_game_files();
+
+// Identifies an installation. Never throws for malformed data; problems
+// are reported in `missing`/`notes` with Compatibility::Incomplete.
+InstallationReport identify_installation(const AssetProvider& provider);
+
+} // namespace skyroads
