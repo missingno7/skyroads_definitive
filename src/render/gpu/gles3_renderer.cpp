@@ -32,6 +32,7 @@ uniform int u_mirror_horizontal;
 uniform float u_horizontal_scale;
 uniform float u_source_offset_x;
 uniform float u_source_offset_y;
+uniform float u_crt;
 in vec2 v_uv;
 layout(location = 0) out vec4 out_color;
 void main() {
@@ -52,6 +53,17 @@ void main() {
     uint index_value = texelFetch(u_indices, p, 0).r;
     vec3 rgb = texelFetch(
         u_palette, ivec2(int(index_value), 0), 0).rgb;
+    if (u_crt > 0.0) {
+        // Optional presentation filter: scanlines between source rows and
+        // a light aperture-grille mask. Never affects gameplay.
+        float row = fract(v_uv.y * 200.0);
+        float scan = 0.55 + 0.45 * sin(row * 3.14159265);
+        int column = int(mod(gl_FragCoord.x, 3.0));
+        vec3 mask = column == 0 ? vec3(1.0, 0.85, 0.85)
+                  : column == 1 ? vec3(0.85, 1.0, 0.85)
+                                : vec3(0.85, 0.85, 1.0);
+        rgb = mix(rgb, rgb * scan * mask * 1.25, u_crt);
+    }
     out_color = vec4(rgb, 1.0);
 }
 )";
@@ -647,6 +659,9 @@ void Gles3Renderer::draw_indexed_layer(
         api.uniform_location(
             faithful_program_, "u_clip_depth"),
         clip_depth);
+    api.uniform_1f(
+        api.uniform_location(faithful_program_, "u_crt"),
+        mask == nullptr ? crt_strength_ : 0.0f);
     api.draw_arrays(gles3::kTriangles, 0, 3);
 }
 

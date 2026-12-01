@@ -133,6 +133,7 @@ struct ProductOptions {
     bool force_vga_aspect = false;
     std::string capture_frame;
     std::uint64_t capture_after = 0;  // presents to skip before capturing
+    float crt = 0.0f;                  // optional CRT filter strength
 };
 
 void print_usage(const char* executable) {
@@ -168,6 +169,7 @@ void print_usage(const char* executable) {
            "  --game <id|profile|path>  bypass the launcher and start that game\n"
            "  --road N              start at road N's road-select cursor\n"
            "  --assets <dir|zip>    play one distribution directly\n"
+           "  --crt                 optional CRT scanline filter (presentation only)\n"
            "  --timing original36|forged30  frame cadence (default original36:\n"
            "                        one 36 Hz tick per frame, as on fast DOS PCs)\n";
 }
@@ -189,6 +191,10 @@ ProductOptions parse_options(int argc, char** argv) {
             } else {
                 throw std::invalid_argument("--timing must be original36 or forged30");
             }
+            continue;
+        }
+        if (option == "--crt") {
+            result.crt = 0.7f;
             continue;
         }
         if (option == "--capture-after" && index + 1 < argc) {
@@ -3011,6 +3017,7 @@ private:
     std::string capture_frame_;
 public:
     void set_capture_after(std::uint64_t presents) { capture_skip_ = presents; }
+    void set_crt_strength(float strength) { renderer_.set_crt_strength(strength); }
 private:
     std::uint64_t capture_skip_ = 0;
     bool capture_written_ = false;
@@ -6210,6 +6217,7 @@ int main(int argc, char** argv) {
             });
 
         platform.set_capture_after(options.capture_after);
+        platform.set_crt_strength(options.crt);
         // Direct launch: --assets (one distribution), --game (library
         // lookup), or any non-interactive verification mode.
         std::optional<LaunchTarget> direct;

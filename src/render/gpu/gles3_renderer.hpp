@@ -219,6 +219,10 @@ public:
     bool upload_scene_mesh(
         Gles3Api& api, const ProductSceneMesh& mesh);
 
+    // 0 disables; 0..1 blends the optional CRT scanline/mask filter into
+    // indexed layers. Presentation only.
+    void set_crt_strength(float strength) { crt_strength_ = strength; }
+
     void draw_faithful_indexed(
         Gles3Api& api,
         const IndexedFrame& indices,
@@ -275,6 +279,7 @@ private:
     uint32_t enhanced_program_ = 0;
     uint32_t ship_program_ = 0;
     uint32_t canvas_program_ = 0;
+    float crt_strength_ = 0.0f;
     uint32_t canvas_texture_ = 0;
     uint32_t scene_vao_ = 0;
     uint32_t scene_vbo_ = 0;

@@ -874,7 +874,8 @@ int main(int argc, char** argv) {
             api.draw_array_calls != 6 ||
             api.last_element_count !=
                 static_cast<int>(first_mesh->indices().size()) ||
-            api.uniform_floats != 44 ||
+            // +4: one optional-CRT strength uniform per indexed layer draw.
+            api.uniform_floats != 48 ||
             api.last_viewport[2] != 1920 ||
             api.last_viewport[3] != 1080) {
             throw std::runtime_error(
