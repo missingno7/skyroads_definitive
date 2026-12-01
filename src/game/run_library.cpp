@@ -1,0 +1,101 @@
+#include "run_library.hpp"
+
+#include <algorithm>
+#include <cstdio>
+#include <ctime>
+#include <string>
+#include <system_error>
+#include <vector>
+
+namespace skyroads {
+
+namespace {
+
+std::string road_tag(std::uint32_t road) {
+    char text[16];
+    std::snprintf(text, sizeof text, "ROAD%02u", static_cast<unsigned>(road));
+    return text;
+}
+
+std::tm local_time(std::int64_t seconds) {
+    const std::time_t t = static_cast<std::time_t>(seconds);
+    std::tm out{};
+#if defined(_WIN32)
+    localtime_s(&out, &t);
+#else
+    localtime_r(&t, &out);
+#endif
+    return out;
+}
+
+std::string stamp(std::int64_t seconds, const char* format) {
+    const std::tm tm = local_time(seconds);
+    char text[64];
+    std::strftime(text, sizeof text, format, &tm);
+    return text;
+}
+
+// First free name: "<stem>.srrun", "<stem> (2).srrun", ...
+std::filesystem::path unique_file(const std::filesystem::path& dir, const std::string& stem) {
+    std::filesystem::path file = dir / (stem + ".srrun");
+    for (int n = 2; std::filesystem::exists(file); ++n) {
+        file = dir / (stem + " (" + std::to_string(n) + ").srrun");
+    }
+    return file;
+}
+
+} // namespace
+
+RunLibrary::RunLibrary(std::filesystem::path installation_dir)
+    : dir_(std::move(installation_dir) / "replays") {}
+
+std::filesystem::path RunLibrary::best_path(std::uint32_t road, std::uint64_t digest) const {
+    char hex[17];
+    std::snprintf(hex, sizeof hex, "%016llx", static_cast<unsigned long long>(digest));
+    return dir_ / "best" / (road_tag(road) + "-" + hex + ".srrun");
+}
+
+std::optional<RunRecord> RunLibrary::best(std::uint32_t road, std::uint64_t digest) const {
+    auto run = load_run(best_path(road, digest));
+    if (!run || run->road != road || run->road_digest != digest || !run->completed()) return std::nullopt;
+    return run;
+}
+
+bool RunLibrary::offer_best(const RunRecord& run) {
+    if (!run.completed() || run.finish_ticks == 0) return false;
+    const auto current = best(run.road, run.road_digest);
+    if (current && current->finish_ticks <= run.finish_ticks) return false;
+    save_run(best_path(run.road, run.road_digest), run);
+    return true;
+}
+
+void RunLibrary::add_recent(const RunRecord& run) {
+    if (run.exit == RunExit::Aborted || run.ticks.empty()) return;
+    const std::filesystem::path dir = dir_ / "recent";
+    const std::string prefix = road_tag(run.road) + "-";
+    save_run(unique_file(dir, prefix + stamp(run.recorded_at, "%Y%m%d-%H%M%S")), run);
+
+    // Names sort by time; drop the oldest of this road beyond the limit.
+    std::vector<std::filesystem::path> files;
+    std::error_code ec;
+    for (const auto& e : std::filesystem::directory_iterator(dir, ec)) {
+        const std::string name = e.path().filename().string();
+        if (name.rfind(prefix, 0) == 0 && e.path().extension() == ".srrun") files.push_back(e.path());
+    }
+    std::sort(files.begin(), files.end());
+    while (files.size() > kRecentPerRoad) {
+        std::filesystem::remove(files.front(), ec);
+        files.erase(files.begin());
+    }
+}
+
+std::filesystem::path RunLibrary::save(const RunRecord& run) {
+    char road[16];
+    std::snprintf(road, sizeof road, "Road %02u", static_cast<unsigned>(run.road));
+    const std::filesystem::path file =
+        unique_file(dir_ / "saved", std::string(road) + " " + stamp(run.recorded_at, "%Y-%m-%d %H-%M-%S"));
+    save_run(file, run);
+    return file;
+}
+
+} // namespace skyroads

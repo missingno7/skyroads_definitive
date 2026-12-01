@@ -65,7 +65,8 @@ set(SKYROADS_ENGINE_EXTRA_SOURCES
     src/app/settings_view.cpp
     src/app/menu_view.cpp
     src/game/road_stats.cpp
-    src/game/ghost.cpp
+    src/game/replay.cpp
+    src/game/run_library.cpp
     src/game/road_run.cpp
 )
 # Optional per-subsystem fragment appending to SKYROADS_ENGINE_EXTRA_SOURCES.
@@ -75,6 +76,8 @@ add_library(skyroads-engine STATIC
     ${SKYROADS_ENGINE_EXTRA_SOURCES}
 )
 target_include_directories(skyroads-engine PUBLIC ${SKYROADS_ENGINE_INCLUDES})
+target_compile_definitions(skyroads-engine PRIVATE
+    SKYROADS_VERSION="${PROJECT_VERSION}")
 skyroads_warnings(skyroads-engine)
 
 

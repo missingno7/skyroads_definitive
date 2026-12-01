@@ -582,7 +582,7 @@
     {
       "id": "gameplay.ghost-replay",
       "subsystem": "gameplay/replay",
-      "behaviour": "Re-simulating a recorded run (per-tick controls + game clock) through GameplayStepper reproduces every tick of the original run, including DEMO.REC to the road end.",
+      "behaviour": "A recorded run (.srrun: per-tick controls and game clock, state-hash checkpoints, result) round-trips through the file format and re-simulates through GameplayStepper to every tick of the original run, including DEMO.REC to the road end. Damaged files and runs from another road are refused.",
       "status": "semantic-equivalent",
       "editions": [
         "skyroads-english",

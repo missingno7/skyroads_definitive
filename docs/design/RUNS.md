@@ -1,7 +1,8 @@
 # Design proposal: native runs, replays, ghosts and the post-race flow
 
-Status: **proposal for discussion** (2026-12-01). Nothing here is implemented
-beyond the foundations listed in §1.
+Status: **in progress** (2026-12-01). Implemented: `RoadRun` (§2), launcher
+play with the pause menu and results card (§4), and the `.srrun` format with
+automatic best and recent runs (§3, §6). The rest is still a proposal.
 
 ## 1. Where the engine stands
 
@@ -11,7 +12,7 @@ beyond the foundations listed in §1.
   from data.
 * **Foundations committed this session.** `GameplayStepper` steps one tick
   at a time. `ProductTickObserver` reports every tick from the real
-  session. Ghost tapes store the controls and clock for each tick.
+  session. Runs (`.srrun`, §3) store the controls and clock for each tick.
   `skyroads-verify ghost-check` shows that re-simulating a recorded run
   reproduces it exactly: about 160k ticks across three editions,
   including DEMO.REC played to the road end.
@@ -65,22 +66,34 @@ while (...) {
 ## 3. One recording format for replays and ghosts
 
 A ghost is just a replay that the launcher picked (your best, the last
-run, or one you imported). The format is `.srrun`, chunked and versioned:
+run, or one you imported). The format is `.srrun` (`src/game/replay.hpp`),
+little-endian, chunked and versioned: an 8-byte magic (`SRRUN 1A 0D 0A`),
+a format version, then `id + length + payload` chunks.
 
 | chunk | content |
 |---|---|
-| `HEAD` | format version, engine build, edition content id, road number, **road digest** (config + cells), rules, gameplay-affecting options (`adjust_jumps`), date, optional player name |
-| `INPT` | per-tick controls (5 bits) plus a game-clock delta, run-length encoded. A 2-minute run is about 4,300 ticks and should be a few hundred bytes |
-| `CHKP` | every 36 ticks: the authoritative state hash (detects desync on playback); every 10 s: a full state snapshot (lets the replay player seek and rewind instantly) |
-| `RSLT` | exit (completed, crash type, aborted), ticks, fuel and oxygen at the end, splits |
-| `CRC` | integrity |
+| `HEAD` | road number, **road digest** (config + cells), `adjust_jumps`, recording time, state-hash version, engine build, edition content id, player name |
+| `INPT` | per-tick controls (5 bits) and game-clock delta, run-length encoded |
+| `CHKP` | the authoritative state hash every 36 ticks (about one second), to detect desync |
+| `RSLT` | exit (completed, crashed, aborted), crash type, ticks to the road end, fuel and oxygen at the end, final state hash |
+| `CRC ` | CRC-32 of everything before it; always the last chunk |
 
-* **Validity:** a replay only plays on a road whose digest matches. If you
-  edit the road, its replays and ghosts are kept but shown as "for a
-  different version of this road".
-* **Versioning:** if engine behaviour ever changes, `HEAD`'s engine
-  version plus the checkpoint hashes show which replays still reproduce.
-  The verify suite would include a set of committed reference replays.
+* **Size:** a real 8-second run is 267 bytes; a 2-minute run is about
+  1.5 KB, most of it checkpoints.
+* **Validity:** `check_run` re-simulates a run on a road and requires the
+  same road digest and state-hash version, every checkpoint, the result
+  and the final state. A run recorded on another version of a road is
+  refused for playback but kept on disk.
+* **Versioning:** readers skip chunks they don't know, so later versions
+  can add chunks without breaking older files. No seek snapshots are
+  stored: re-simulating a whole road takes milliseconds, so the replay
+  player can seek by re-simulating.
+* **Verification:** `skyroads-verify ghost-check` records real product
+  runs through `RunRecorder`, round-trips them through the file format,
+  runs `check_run` and compares every tick with the product. It also checks
+  that damaged files and runs from another road are refused.
+  `skyroads-verify run-check --run FILE|DIR` checks saved replays against
+  a game.
 
 ## 4. Player-facing flow (launcher mode)
 
@@ -131,10 +144,19 @@ Per installation, keyed by content id. Campaigns are separate.
 ```
 <user>/installations/<id>/SKYROADS.CFG   original progress (unchanged format)
                          /stats.json     attempts, completions, best ticks
-                         /replays/best/ROAD07.srrun
-                         /replays/recent/ (last N per road)
-                         /replays/saved/<name>.srrun
+                         /replays/best/ROAD07-<road digest>.srrun
+                         /replays/recent/ROAD07-<date>-<time>.srrun   (last 5 per road)
+                         /replays/saved/Road 07 <date> <time>.srrun
 ```
+
+* Every finished or crashed launcher run goes to `recent/`. Runs left
+  through the pause menu (Restart road, Quit) are not kept.
+* A completed run that is strictly faster than the stored best replaces
+  it automatically. The best is keyed by the road digest, so an edited
+  road starts a new best and the old one stays.
+* **Save replay** on the results card copies the run to `saved/`; saved
+  files are never overwritten.
+* Demo previews and editor playtests are not recorded.
 
 ## 7. Other port features this enables (later, optional)
 
@@ -155,6 +177,8 @@ Per installation, keyed by content id. Campaigns are separate.
    menu, then results screen. Gate: `roadrun-check` compares the driven
    path's adapter-call digest with `run_product_level`. *Done.*
 3. `.srrun` writer and reader, with auto-save of best and recent runs.
+   Gate: `ghost-check` (file round trip and exact re-simulation) and
+   `run_library_test`. *Done.*
 4. Replay player.
 5. Ghost (enhanced), then the timer and delta HUD.
 6. Move the intro/menus path onto `RoadRun` and retire the inverted

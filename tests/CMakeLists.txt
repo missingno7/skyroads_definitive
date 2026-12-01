@@ -149,6 +149,10 @@ skyroads_test(road_stats_test
     ARGS "{OUT}"
     EXPECT_PREFIX "PASS road-stats")
 
+skyroads_test(run_library_test
+    ARGS "{OUT}"
+    EXPECT_PREFIX "PASS run-library")
+
 skyroads_test(asset_provider_test
     ARGS unit "${CMAKE_CURRENT_SOURCE_DIR}/data/provider_deflate.zip" "{OUT}"
     EXPECT_PREFIX "PASS asset-provider unit ")

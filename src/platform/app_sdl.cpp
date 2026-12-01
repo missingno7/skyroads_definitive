@@ -39,6 +39,7 @@
 #include "library.hpp"
 #include "library_view.hpp"
 #include "road_stats.hpp"
+#include "run_library.hpp"
 #include "menu_view.hpp"
 #include "settings_view.hpp"
 #include "ui_canvas.hpp"
@@ -3843,6 +3844,9 @@ public:
     ProductApplication(const ProductApplication&) = delete;
     ProductApplication& operator=(const ProductApplication&) = delete;
 
+    // Edition content id, written into recorded runs.
+    void set_content_id(std::string id) { content_id_ = std::move(id); }
+
     void set_demo_gating(skyroads::DemoGating gating,
                          std::vector<uint8_t> order_screen) {
         demo_ = std::move(gating);
@@ -4319,7 +4323,8 @@ private:
     // One road through the native RoadRun, frame by frame. Between frames
     // Esc opens the pause menu (the original aborted immediately).
     RoadEnd drive_road(std::size_t playable_level, bool show_level_only,
-                       skyroads::ProductRunResult& result) {
+                       skyroads::ProductRunResult& result,
+                       std::optional<skyroads::RunRecord>& record) {
         platform_.input().clear_edges();
         gameplay_audio_.begin_level();
         input_.set_demo_mode(false);
@@ -4329,6 +4334,16 @@ private:
         request.show_level_only = show_level_only;
         request.adjust_jumps = true;  // sky2.c enables it globally
         request.control_device = gameplay_control_device();
+        // Every real run is recorded (a demo's preview is not a run).
+        std::optional<skyroads::RunRecorder> recorder;
+        if (!show_level_only) {
+            recorder.emplace(
+                static_cast<std::uint32_t>(playable_level + 1u),
+                content_.gameplay().roads().decode(
+                    skyroads::road_archive_index_for_playable(playable_level)),
+                request.adjust_jumps, content_id_);
+            request.tick_observer = &*recorder;
+        }
         skyroads::ProductRoadDriver driver(
             content_.gameplay(), request, input_, video_, gameplay_audio_);
         driver.open();
@@ -4354,6 +4369,11 @@ private:
         if (platform_.quitting()) driver.abort();
         if (!stopped && !platform_.quitting()) driver.close();
         result = driver.result();
+        record.reset();
+        if (recorder) {
+            recorder->finish(result.game.result);
+            record = recorder->record();
+        }
         video_.end_level();
         platform_.input().clear_edges();
         if (stopped) return end;
@@ -4362,8 +4382,15 @@ private:
             ? RoadEnd::Completed : RoadEnd::Crashed;
     }
 
+    // What the finish changed in this installation's records.
+    struct FinishRecords {
+        std::uint32_t previous_best = 0;  // ticks; 0 = first finish
+        bool new_best = false;
+    };
+
     // The launcher's road loop: crash restarts the road, the finish shows
-    // the results, Esc pauses.
+    // the results, Esc pauses. Runs are recorded; the fastest finish of
+    // each road is kept automatically.
     int play_roads(std::size_t road) {
         apply_effects(flow_.restore_level_select(static_cast<uint16_t>(road - 1u)));
         auto confirm = [&]() {
@@ -4373,21 +4400,20 @@ private:
             apply_effects(flow_.input(in, next_random()));  // road music
         };
         confirm();
+        const bool keep_records = !options_.playtest && persistent_writes_enabled() &&
+                                  !persistence_->directory().empty();
         while (!platform_.quitting()) {
             const std::size_t level = flow_.selected_level();
             const bool preview =
                 demo_.active() && level >= static_cast<std::size_t>(demo_.full_roads);
             skyroads::ProductRunResult result;
-            const RoadEnd end = drive_road(level, preview, result);
+            std::optional<skyroads::RunRecord> record;
+            const RoadEnd end = drive_road(level, preview, result, record);
             if (end == RoadEnd::Restart) continue;  // music keeps playing
             const bool completed = end == RoadEnd::Completed;
-            if (!preview && !options_.playtest && persistent_writes_enabled() &&
-                !persistence_->directory().empty() && end != RoadEnd::Quit) {
-                skyroads::RoadStats stats(persistence_->directory() / "stats.json");
-                const skyroads::RoadRecord before = stats.road(level);
-                const bool best = stats.record(level, completed, result.game.session.physics_ticks);
-                stats.save();
-                if (completed) last_best_ = {before.best_ticks, best};
+            FinishRecords records;
+            if (!preview && keep_records && end != RoadEnd::Quit) {
+                records = keep_run(level, completed, result, record);
             }
             if (end == RoadEnd::Quit || preview) {
                 if (preview) show_order_screen();
@@ -4398,10 +4424,11 @@ private:
             if (persistent_writes_enabled()) persistence_->save_config(flow_.config());
             if (!completed) continue;  // RestartPlayerLevel: same road, same song
             if (options_.playtest) break;
-            const int choice = show_results(level, result);
-            if (choice == 0) {
+            if (!keep_records) record.reset();
+            const ResultsChoice choice = show_results(level, result, records, record);
+            if (choice == ResultsChoice::Retry) {
                 confirm();
-            } else if (choice == 1 && level + 1u < skyroads::kPlayableLevelCount) {
+            } else if (choice == ResultsChoice::Next) {
                 skyroads::ProductTickInput down;
                 down.command = skyroads::ProductFlowInput::Down;
                 down.pressed = true;
@@ -4414,18 +4441,51 @@ private:
         return 0;
     }
 
-    int show_results(std::size_t level, const skyroads::ProductRunResult& result) {
+    // Stats and replays for one finished or crashed run.
+    FinishRecords keep_run(std::size_t level, bool completed,
+                           const skyroads::ProductRunResult& result,
+                           const std::optional<skyroads::RunRecord>& record) {
+        FinishRecords out;
+        const std::filesystem::path dir = persistence_->directory();
+        try {
+            skyroads::RoadStats stats(dir / "stats.json");
+            out.previous_best = stats.road(level).best_ticks;
+            out.new_best = stats.record(level, completed, result.game.session.physics_ticks);
+            stats.save();
+        } catch (const std::exception& error) {
+            SDL_Log("road stats not saved: %s", error.what());
+        }
+        if (record) {
+            try {
+                skyroads::RunLibrary runs(dir);
+                runs.add_recent(*record);
+                if (runs.offer_best(*record)) {
+                    SDL_Log("best run of road %u kept (%u ticks)",
+                            unsigned(record->road), unsigned(record->finish_ticks));
+                }
+            } catch (const std::exception& error) {
+                SDL_Log("replay not saved: %s", error.what());
+            }
+        }
+        return out;
+    }
+
+    enum class ResultsChoice { Retry, Next, Back };
+
+    ResultsChoice show_results(std::size_t level, const skyroads::ProductRunResult& result,
+                               const FinishRecords& records,
+                               const std::optional<skyroads::RunRecord>& record) {
         const std::uint32_t ticks = result.game.session.physics_ticks;
         skyroads::MenuView menu;
         menu.set_title(level + 1u == skyroads::kPlayableLevelCount ? "THE END" : "ROAD COMPLETED");
         menu.set_subtitle("Road " + std::to_string(level + 1));
-        if (last_best_.second) {
-            menu.set_highlight(last_best_.first ? "New best time!" : "First finish!");
+        if (records.new_best) {
+            menu.set_highlight(records.previous_best ? "New best time!" : "First finish!");
         }
         std::vector<skyroads::MenuLine> lines;
         lines.push_back({"Time", skyroads::RoadStats::format_ticks(ticks), skyroads::rgb(0x6fff9a)});
-        if (last_best_.first && !last_best_.second) {
-            const std::uint32_t best = last_best_.first;
+        if (records.previous_best && !records.new_best) {
+            const std::uint32_t best = records.previous_best;
             const double delta = (double(ticks) - double(best)) / skyroads::kGameTicksPerSecond;
             char text[32];
             std::snprintf(text, sizeof text, "+%.2f s", delta);
@@ -4438,16 +4498,44 @@ private:
         lines.push_back({"Oxygen left", std::to_string(state.oxygen * 100u / skyroads::kMaxOxy) + "%",
                          skyroads::rgb(0xf2f2ff)});
         menu.set_lines(std::move(lines));
-        const bool has_next = level + 1u < skyroads::kPlayableLevelCount;
-        std::vector<std::string> actions = {"Retry"};
-        if (has_next) actions.push_back("Next road");
-        actions.push_back("Back to roads");
-        menu.set_actions(std::move(actions));
-        const int choice = platform_.run_menu(menu, false);
-        last_best_ = {0, false};
-        if (choice == 0) return 0;
-        if (choice == 1 && has_next) return 1;
-        return 2;
+
+        enum class Item { Retry, Next, Save, Back };
+        std::vector<Item> items = {Item::Retry};
+        if (level + 1u < skyroads::kPlayableLevelCount) items.push_back(Item::Next);
+        if (record) items.push_back(Item::Save);
+        items.push_back(Item::Back);
+        bool saved = false;
+        for (;;) {
+            std::vector<std::string> labels;
+            for (Item item : items) {
+                switch (item) {
+                case Item::Retry: labels.push_back("Retry"); break;
+                case Item::Next: labels.push_back("Next road"); break;
+                case Item::Save: labels.push_back(saved ? "Replay saved" : "Save replay"); break;
+                case Item::Back: labels.push_back("Back to roads"); break;
+                }
+            }
+            menu.set_actions(std::move(labels));
+            const int choice = platform_.run_menu(menu, false);
+            if (choice < 0 || platform_.quitting()) return ResultsChoice::Back;
+            switch (items[std::size_t(choice)]) {
+            case Item::Retry: return ResultsChoice::Retry;
+            case Item::Next: return ResultsChoice::Next;
+            case Item::Back: return ResultsChoice::Back;
+            case Item::Save:
+                if (!saved) {
+                    try {
+                        const auto file = skyroads::RunLibrary(persistence_->directory()).save(*record);
+                        SDL_Log("replay saved: %s", file.string().c_str());
+                        saved = true;
+                    } catch (const std::exception& error) {
+                        SDL_Log("replay not saved: %s", error.what());
+                    }
+                }
+                menu.set_cursor(std::size_t(choice));
+                break;
+            }
+        }
     }
 
     skyroads::ProductRunResult run_road(
@@ -4629,7 +4717,7 @@ private:
     SessionHooks* hooks_;
     skyroads::DemoGating demo_;
     std::vector<uint8_t> order_screen_bytes_;
-    std::pair<std::uint32_t, bool> last_best_{0, false};  // previous best, new best?
+    std::string content_id_;
     GameplayBridgeState bridge_;
     SdlGameplayInput input_;
     SdlGameplayVideo video_;
@@ -4759,6 +4847,7 @@ struct LaunchTarget {
     std::filesystem::path data_dir;
     std::string title;
     const skyroads::EditionProfile* profile = nullptr;
+    std::string content_id;
 };
 
 std::shared_ptr<const skyroads::AssetProvider> open_distribution(
@@ -4802,6 +4891,7 @@ int run_game_session(
     ProductApplication application(
         options, persistence, std::move(content), config,
         settings, platform, hooks);
+    application.set_content_id(target.content_id);
     if (target.profile != nullptr && target.profile->demo.active()) {
         std::vector<uint8_t> order;
         (void)target.provider->read(target.profile->demo.order_screen, order);
@@ -5140,7 +5230,8 @@ private:
             std::make_shared<skyroads::OverlayAssetProvider>(base_provider_, memory),
             store_.root() / "editor" / "playtest",
             "Playtest",
-            nullptr};
+            nullptr,
+            {}};
         std::filesystem::create_directories(target.data_dir);
         ProductOptions options = options_;
         options.start_road = index_;
@@ -5439,7 +5530,8 @@ private:
         try {
             LaunchTarget target{entry->provider,
                                 store_.installation_dir(*entry),
-                                entry->title, entry->report.profile};
+                                entry->title, entry->report.profile,
+                                entry->report.content_id};
             ProductOptions options = options_;
             options.start_road = road;
             run_game_session(options, platform_, settings_, hooks_,
@@ -5735,7 +5827,7 @@ int main(int argc, char** argv) {
             entry.provider = provider;
             direct = LaunchTarget{provider, store.installation_dir(entry),
                                   entry.report.profile ? entry.report.profile->title : "",
-                                  entry.report.profile};
+                                  entry.report.profile, entry.report.content_id};
         } else if (!options.game.empty() || options.smoke_frames != 0
         ) {
             library.scan();
@@ -5757,7 +5849,7 @@ int main(int argc, char** argv) {
                 e.id = e.report.content_id;
                 e.provider = provider;
                 direct = LaunchTarget{provider, store.installation_dir(e), {},
-                                      e.report.profile};
+                                      e.report.profile, e.report.content_id};
             } else if (entry == nullptr) {
                 throw std::runtime_error(
                     "no matching game in the library (use --list-games)");
@@ -5768,7 +5860,8 @@ int main(int argc, char** argv) {
                 }
                 direct = LaunchTarget{entry->provider,
                                       store.installation_dir(*entry),
-                                      entry->title, entry->report.profile};
+                                      entry->title, entry->report.profile,
+                                      entry->report.content_id};
             }
         }
         if (!options.edit_game.empty()) {

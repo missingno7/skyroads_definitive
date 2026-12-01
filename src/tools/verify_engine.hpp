@@ -281,6 +281,7 @@ struct RunSummary {
     uint64_t ticks = 0;
     uint64_t sfx = 0;
     uint64_t final_session_hash = 0;
+    GameplaySessionResult session_result{};  // product runs
     uint64_t frame_digest = 0;  // over displayed-frame GameplayState hashes
     uint64_t read_digest = 0;   // over control-read masks
     uint64_t trace_digest = 0;  // over every tick/read event (TraceDriver)
@@ -1066,6 +1067,7 @@ public:
             const ProductRunResult result = run_product_level(resources_, request, input, tap, audio);
             out.exit = exit_name(result.game.result.exit);
             out.crash = result.game.result.target_return_value();
+            out.session_result = result.game.result;
             out.frames = result.displayed_frames;
             out.reads = result.simulation_ticks;
             out.ticks = audio.advanced;  // ticks scheduled (incl. road-end/delay)

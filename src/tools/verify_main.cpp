@@ -1,7 +1,7 @@
 // skyroads-verify: gameplay verification harness CLI.
 // See docs/accuracy/README.md for formats and src/tools/verify_engine.hpp
 // for the drivers.
-#include "ghost.hpp"
+#include "replay.hpp"
 #include "road_run.hpp"
 #include "verify_engine.hpp"
 
@@ -253,8 +253,9 @@ int cmd_cross_check(const Args& a) {
 
 // ------------------------------------------------------------ fuzz
 
-// Records real product runs tick by tick and replays them through the
-// native GameplayStepper: ghosts must reproduce the run exactly.
+// Records real product runs tick by tick, round-trips them through the
+// .srrun format and replays them through the native GameplayStepper:
+// replays and ghosts must reproduce the run exactly.
 class RecordingObserver final : public ProductTickObserver {
 public:
     struct Entry {
@@ -266,8 +267,10 @@ public:
     };
     void on_tick(const InputActions& controls, uint16_t clock, const GameplayTickResult& r) override {
         entries.push_back({controls, clock, r.state, r.persistent, r.exit == GameplayTickExit::RoadEnd});
+        if (also != nullptr) also->on_tick(controls, clock, r);
     }
     std::vector<Entry> entries;
+    ProductTickObserver* also = nullptr;
 };
 
 bool same_persistent(const GameplayPersistent& a, const GameplayPersistent& b) {
@@ -432,8 +435,43 @@ int cmd_ghost_check(const Args& a) {
     Common g = open_game(a);
     const uint64_t seeds = a.number("--seeds", 2);
     const uint64_t frames = a.number("--frames", 600);
-    uint64_t runs = 0, ticks = 0, completions = 0;
+    uint64_t runs = 0, ticks = 0, completions = 0, bytes = 0;
     int failures = 0;
+    // One recorded run: the file round trip, check_run, then tick by tick
+    // against what the product computed.
+    auto verify = [&](const RecordingObserver& rec, const RunRecorder& recorder,
+                      const DecodedRoadLevel& level, bool adjust_jumps, const std::string& what) {
+        const std::vector<uint8_t> file = encode_run(recorder.record());
+        bytes += file.size();
+        const RunRecord loaded = decode_run(file);
+        if (encode_run(loaded) != file) {
+            ++failures;
+            std::cout << "FAIL run file does not round-trip " << what << '\n';
+            return;
+        }
+        const RunCheck check = check_run(loaded, level);
+        if (!check.ok) {
+            ++failures;
+            std::cout << "FAIL check_run " << what << ": " << check.problem << " at tick " << check.tick << '\n';
+            return;
+        }
+        GameplayStepper stepper(level, adjust_jumps);
+        for (std::size_t i = 0; i < loaded.ticks.size(); ++i) {
+            stepper.step(unpack_controls(loaded.ticks[i].controls), loaded.ticks[i].clock);
+            const auto& e = rec.entries[i];
+            if (gameplay_state_hash(stepper.state()) != gameplay_state_hash(e.state) ||
+                !same_persistent(stepper.persistent(), e.persistent) ||
+                stepper.finished() != e.road_end) {
+                ++failures;
+                std::cout << "FAIL replay diverges " << what << " tick=" << i << '\n';
+                return;
+            }
+        }
+        completions += loaded.completed() ? 1 : 0;
+        ticks += loaded.ticks.size();
+        ++runs;
+    };
+    bool tamper_checked = false;
     for (std::size_t road = 0; road < kPlayableLevelCount; ++road) {
         const std::size_t archive = road_archive_index_for_playable(road);
         if (!g.engine->road_present(archive)) continue;
@@ -444,65 +482,59 @@ int cmd_ghost_check(const Args& a) {
             scripts.push_back(InputScript::random(seed * 7919 + road, frames * 2 + 16));
         }
         for (const InputScript& script : scripts) {
-            RecordingObserver rec;
             RunConfig c;
             c.playable_level = road;
             c.max_frames = frames;
             c.script = &script;
             c.video = VideoKind::Null;
+            RunRecorder recorder(uint32_t(road + 1), level, c.adjust_jumps, g.edition.id);
+            RecordingObserver rec;
+            rec.also = &recorder;
             c.observer = &rec;
-            (void)g.engine->product(c);
-            GhostTape tape;
-            for (const auto& e : rec.entries) tape.ticks.push_back({ghost_pack(e.controls), e.clock});
-            // Round trip through the on-disk format.
-            tape.road = uint32_t(road + 1);
-            tape.road_digest = ghost_road_digest(level);
-            const GhostTape loaded = decode_ghost(encode_ghost(tape));
-            GameplayStepper stepper(level, c.adjust_jumps);
-            for (std::size_t i = 0; i < loaded.ticks.size(); ++i) {
-                stepper.step(ghost_unpack(loaded.ticks[i].controls), loaded.ticks[i].clock);
-                const auto& e = rec.entries[i];
-                if (gameplay_state_hash(stepper.state()) != gameplay_state_hash(e.state) ||
-                    !same_persistent(stepper.persistent(), e.persistent) ||
-                    stepper.finished() != e.road_end) {
+            const RunSummary summary = g.engine->product(c);
+            recorder.finish(summary.session_result);
+            verify(rec, recorder, level, c.adjust_jumps, "road=" + std::to_string(road + 1));
+
+            // A damaged file is refused, and a run is refused on another road.
+            if (!tamper_checked && recorder.record().ticks.size() > 100) {
+                tamper_checked = true;
+                std::vector<uint8_t> file = encode_run(recorder.record());
+                file[file.size() / 2] ^= 0x10;
+                bool refused = false;
+                try {
+                    (void)decode_run(file);
+                } catch (const std::exception&) {
+                    refused = true;
+                }
+                RunRecord other = recorder.record();
+                other.road_digest ^= 1;
+                if (!refused || check_run(other, level).ok) {
                     ++failures;
-                    std::cout << "FAIL ghost replay diverges road=" << road + 1 << " tick=" << i << '\n';
-                    break;
+                    std::cout << "FAIL damaged or foreign run accepted\n";
                 }
             }
-            completions += !rec.entries.empty() && rec.entries.back().road_end ? 1 : 0;
-            ticks += rec.entries.size();
-            ++runs;
         }
     }
     // DEMO.REC drives the attract road to its end: a completed run.
     if (g.engine->demo() != nullptr) {
-        RecordingObserver rec;
         RunConfig c;
         c.attract = true;
         c.demo = true;
         c.demo_controller = g.engine->demo();
         c.max_frames = 4000;
         c.video = VideoKind::Null;
+        const DecodedRoadLevel level = g.engine->resources().roads().decode(0);
+        RunRecorder recorder(1, level, c.adjust_jumps, g.edition.id);
+        RecordingObserver rec;
+        rec.also = &recorder;
         c.observer = &rec;
-        (void)g.engine->product(c);
-        GameplayStepper stepper(g.engine->resources().roads().decode(0), c.adjust_jumps);
-        for (std::size_t i = 0; i < rec.entries.size(); ++i) {
-            stepper.step(rec.entries[i].controls, rec.entries[i].clock);
-            if (gameplay_state_hash(stepper.state()) != gameplay_state_hash(rec.entries[i].state) ||
-                stepper.finished() != rec.entries[i].road_end) {
-                ++failures;
-                std::cout << "FAIL ghost replay of DEMO.REC diverges at tick " << i << '\n';
-                break;
-            }
-        }
-        completions += stepper.finished() ? 1 : 0;
-        ticks += rec.entries.size();
-        ++runs;
+        const RunSummary summary = g.engine->product(c);
+        recorder.finish(summary.session_result);
+        verify(rec, recorder, level, c.adjust_jumps, "DEMO.REC");
     }
     if (failures == 0) {
         std::cout << "PASS verify-ghost runs=" << runs << " ticks=" << ticks
-                  << " completed=" << completions << '\n';
+                  << " completed=" << completions << " bytes=" << bytes << '\n';
         return 0;
     }
     return 1;
@@ -794,6 +826,57 @@ int cmd_oracle(const Args& a) {
     return ok ? 0 : 1;
 }
 
+// Checks recorded .srrun files against a game: each must re-simulate to
+// its checkpoints, result and final state on the road it names.
+int cmd_run_check(const Args& a) {
+    Common g = open_game(a);
+    std::vector<std::filesystem::path> files;
+    const std::filesystem::path target = a.get("--run");
+    if (target.empty()) throw std::invalid_argument("--run <file.srrun|directory> is required");
+    if (std::filesystem::is_directory(target)) {
+        for (const auto& e : std::filesystem::recursive_directory_iterator(target)) {
+            if (e.path().extension() == ".srrun") files.push_back(e.path());
+        }
+        std::sort(files.begin(), files.end());
+    } else {
+        files.push_back(target);
+    }
+    int failures = 0;
+    uint64_t ticks = 0;
+    for (const auto& file : files) {
+        const std::optional<RunRecord> run = load_run(file);
+        if (!run) {
+            ++failures;
+            std::cout << "FAIL " << file.filename().string() << ": not a readable run\n";
+            continue;
+        }
+        if (run->road < 1 || run->road > kPlayableLevelCount ||
+            !g.engine->road_present(road_archive_index_for_playable(run->road - 1))) {
+            ++failures;
+            std::cout << "FAIL " << file.filename().string() << ": road " << run->road << " not in this game\n";
+            continue;
+        }
+        const RunCheck check = check_run(
+            *run, g.engine->resources().roads().decode(road_archive_index_for_playable(run->road - 1)));
+        if (!check.ok) {
+            ++failures;
+            std::cout << "FAIL " << file.filename().string() << ": " << check.problem << " (tick "
+                      << check.tick << ")\n";
+            continue;
+        }
+        ticks += run->ticks.size();
+        std::cout << "ok   " << file.filename().string() << " road=" << run->road << " ticks="
+                  << run->ticks.size() << " exit="
+                  << (run->completed() ? "completed" : run->exit == RunExit::Crashed ? "crashed" : "aborted")
+                  << '\n';
+    }
+    if (failures == 0) {
+        std::cout << "PASS run-check runs=" << files.size() << " ticks=" << ticks << '\n';
+        return 0;
+    }
+    return 1;
+}
+
 void usage() {
     std::cout <<
         "usage: skyroads-verify <command> --game <dir> [options]\n"
@@ -805,7 +888,11 @@ void usage() {
         "  cross-check  TraceHost mirror vs shipping ProductHost, all roads\n"
         "  fuzz         --seeds N --frames N [--long] [--videos a,b]\n"
         "  golden       --write FILE | --check FILE\n"
-        "  demo         DEMO.REC playback to the road end\n";
+        "  demo         DEMO.REC playback to the road end\n"
+        "  ghost-check  recorded runs: .srrun round trip and exact re-simulation\n"
+        "  roadrun-check  native RoadRun and the shell driver vs the session\n"
+        "  run-check    --run FILE|DIR: check saved .srrun replays against the game\n"
+        "  oracle       compare with the original executable\n";
 }
 
 } // namespace
@@ -826,6 +913,7 @@ int main(int argc, char** argv) {
         if (command == "cross-check") return cmd_cross_check(args);
         if (command == "fuzz") return cmd_fuzz(args);
         if (command == "ghost-check") return cmd_ghost_check(args);
+        if (command == "run-check") return cmd_run_check(args);
         if (command == "roadrun-check") return cmd_roadrun_check(args);
         if (command == "golden") return cmd_golden(args);
         if (command == "demo") return cmd_demo(args);

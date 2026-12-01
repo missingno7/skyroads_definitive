@@ -1,0 +1,145 @@
+// Runs: recordings of one road, used for replays and ghosts alike.
+//
+// The authoritative gameplay step is a pure function of (state,
+// persistent, config, controls, game clock): sound_busy is itself derived
+// from state, and road/tunnel lookups come from the road data. A run
+// therefore records, for every fixed 36.0043 Hz physics step, the controls
+// the step applied and the game-clock value it saw. GameplayStepper replays
+// a run through the same gameplay_tick the session uses, so a replay or a
+// ghost reproduces the recorded run exactly (skyroads-verify ghost-check
+// compares it with run_product_level).
+//
+// File format (.srrun), little-endian, chunked and versioned:
+//
+//   magic "SRRUN" 1A 0D 0A, u32 format version
+//   chunks: 4-byte id, u32 payload length, payload
+//     HEAD  road, road digest, options, recording time, engine, edition
+//           content id, player, state-hash version
+//     INPT  per-tick controls (5 bits) and game-clock delta, run-length
+//           encoded
+//     CHKP  state hash every kRunCheckpointInterval ticks (desync check)
+//     RSLT  exit, crash, ticks, finish ticks, fuel, oxygen, final hash
+//     CRC   CRC-32 of every byte before this chunk; always last
+//
+// Unknown chunks are skipped, so later versions can add chunks (for
+// example seek snapshots) without breaking older readers. Seeking does not
+// need snapshots today: re-simulating a whole road takes milliseconds.
+#pragma once
+
+#include <cstdint>
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "app_product.hpp"
+#include "gameplay_session.hpp"
+#include "roads_archive.hpp"
+
+namespace skyroads {
+
+inline constexpr std::uint32_t kRunFormatVersion = 1;
+inline constexpr std::uint32_t kRunCheckpointInterval = 36;  // about one second
+
+struct RunTick {
+    std::uint8_t controls = 0;  // bit0 up, bit1 down, bit2 left, bit3 right, bit4 jump
+    std::uint16_t clock = 0;    // game clock seen by the step
+};
+
+std::uint8_t pack_controls(const InputActions& actions);
+InputActions unpack_controls(std::uint8_t packed);
+
+// Content digest of a decoded road (config + cells): a run only plays on
+// exactly the road it was recorded on.
+std::uint64_t road_digest(const DecodedRoadLevel& level);
+
+// Authoritative state hash (state_hash.hpp, versioned) of one step's result.
+std::uint64_t run_state_hash(const GameplayState& state, const GameplayPersistent& persistent);
+
+enum class RunExit : std::uint8_t { Completed = 0, Crashed = 1, Aborted = 2 };
+
+struct RunRecord {
+    // HEAD
+    std::uint32_t road = 0;            // playable road 1..30
+    std::uint64_t road_digest = 0;
+    bool adjust_jumps = true;
+    std::int64_t recorded_at = 0;      // seconds since the Unix epoch (UTC)
+    std::string engine;                // build that recorded it
+    std::string content_id;            // edition content id; empty if unknown
+    std::string player;
+    std::uint16_t state_hash_version = 0;
+    // INPT
+    std::vector<RunTick> ticks;
+    // CHKP: hash after ticks kRunCheckpointInterval, 2x, ...
+    std::vector<std::uint64_t> checkpoints;
+    // RSLT
+    RunExit exit = RunExit::Aborted;
+    std::uint16_t crash = 0;           // CrashType of a crashed run
+    std::uint32_t finish_ticks = 0;    // steps to the road end; 0 unless completed
+    std::uint16_t fuel = 0;            // at the end of the run
+    std::uint16_t oxygen = 0;
+    std::uint64_t final_hash = 0;      // after the last tick
+
+    bool completed() const { return exit == RunExit::Completed; }
+};
+
+std::vector<std::uint8_t> encode_run(const RunRecord& run);
+RunRecord decode_run(const std::vector<std::uint8_t>& bytes);  // throws std::runtime_error
+std::optional<RunRecord> load_run(const std::filesystem::path& file);
+void save_run(const std::filesystem::path& file, const RunRecord& run);  // atomic
+
+// Native tick-level simulation of one road: the same initialization as
+// initialize_gameplay_session and the same gameplay_tick as the session
+// loop, driven one fixed step at a time by its caller.
+class GameplayStepper {
+public:
+    explicit GameplayStepper(DecodedRoadLevel level, bool adjust_jumps = true);
+
+    // Runs one physics step; returns false once the road has ended.
+    bool step(const InputActions& controls, std::uint16_t clock);
+
+    const GameplayState& state() const { return session_.gameplay; }
+    const GameplayPersistent& persistent() const { return session_.persistent; }
+    const GameplayConfig& config() const { return config_; }
+    std::uint32_t ticks() const { return ticks_; }
+    bool finished() const { return finished_; }
+    const DecodedRoadLevel& level() const { return level_; }
+
+private:
+    DecodedRoadLevel level_;
+    GameplayConfig config_;
+    GameplaySession session_;
+    std::uint32_t ticks_ = 0;
+    bool finished_ = false;
+};
+
+// Whether a run reproduces on a road: same road version, every checkpoint,
+// the result and the final state.
+struct RunCheck {
+    bool ok = false;
+    std::string problem;            // empty when ok
+    std::uint32_t tick = 0;         // where it diverged
+};
+RunCheck check_run(const RunRecord& run, const DecodedRoadLevel& level);
+
+// Records the run in progress (ProductRunRequest::tick_observer).
+class RunRecorder final : public ProductTickObserver {
+public:
+    RunRecorder(std::uint32_t road, const DecodedRoadLevel& level, bool adjust_jumps,
+                std::string content_id);
+
+    void on_tick(const InputActions& controls, std::uint16_t clock,
+                 const GameplayTickResult& result) override;
+
+    // Completes the record from the run's outcome.
+    void finish(const GameplaySessionResult& result);
+
+    const RunRecord& record() const { return record_; }
+
+private:
+    RunRecord record_;
+    GameplayState last_state_{};
+    GameplayPersistent last_persistent_{};
+};
+
+} // namespace skyroads
