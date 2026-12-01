@@ -1,0 +1,4 @@
+# Expected output digests, transcribed from Forged scripts/test_demo_recording.py
+file demo_recording_actions.bin
+size 31990
+sha256 15da0522849d65b33c7e716ec7b1d2a24d91a287f57abe3d4b25ff397463db17

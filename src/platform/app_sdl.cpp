@@ -31,7 +31,12 @@
 #include <utility>
 #include <vector>
 
+#include "asset_provider.hpp"
 #include "car_inside_tunnel.hpp"
+#include "edition.hpp"
+#include "library.hpp"
+#include "library_view.hpp"
+#include "ui_canvas.hpp"
 #include "demo_controller.hpp"
 #include "faithful_frame.hpp"
 #include "gameplay_audio.hpp"
@@ -102,6 +107,10 @@ std::uint64_t parse_unsigned(
 
 struct ProductOptions {
     std::string asset_directory;
+    std::string game;                    // library id, profile id or path
+    std::vector<std::string> library_dirs;
+    std::size_t start_road = 0;          // 1..30, 0 = normal intro flow
+    bool list_games = false;
     std::uint64_t smoke_frames = 0;
     std::size_t smoke_level = 0;
     bool hidden = false;
@@ -158,6 +167,26 @@ ProductOptions parse_options(int argc, char** argv) {
         if (option == "--help" || option == "-h") {
             print_usage(argv[0]);
             std::exit(0);
+        }
+        if (option == "--list-games") {
+            result.list_games = true;
+            continue;
+        }
+        if ((option == "--game" || option == "--library" ||
+             option == "--road") && index + 1 < argc) {
+            const std::string value = argv[++index];
+            if (option == "--game") {
+                result.game = value;
+            } else if (option == "--library") {
+                result.library_dirs.push_back(value);
+            } else {
+                const std::uint64_t road = parse_unsigned(value, "--road");
+                if (road < 1 || road > skyroads::kPlayableLevelCount) {
+                    throw std::out_of_range("--road must be between 1 and 30");
+                }
+                result.start_road = static_cast<std::size_t>(road);
+            }
+            continue;
         }
         if (option == "--hidden") {
             result.hidden = true;
@@ -383,7 +412,7 @@ private:
     std::string directory_;
 };
 
-std::string default_asset_directory() {
+[[maybe_unused]] std::string default_asset_directory() {
 #if defined(SKYROADS_PRODUCT_PACKAGED_ASSETS)
     // SDL_IOFromFile transparently resolves a platform asset manager.
     return {};
@@ -419,7 +448,7 @@ struct ProductUiAssets {
 
 class ProductContent {
 public:
-    static ProductContent load(SdlAssetReader& assets) {
+    static ProductContent load(skyroads::ProductAssetReader& assets) {
         skyroads::ProductResources gameplay =
             skyroads::ProductResources::load(assets);
         ProductUiAssets ui{
@@ -572,21 +601,20 @@ void write_user_file(
 
 class ProductPersistence {
 public:
-    ProductPersistence() {
-        char* path = SDL_GetPrefPath(
-            "SkyRoadsForged", "SkyRoads");
-        if (path == nullptr) {
-            fail_sdl("SDL_GetPrefPath");
-        }
-        directory_ = path;
-        SDL_free(path);
-    }
+    // `installation` holds per-installation progress (SKYROADS.CFG);
+    // `shared` holds presentation/audio settings common to all editions.
+    ProductPersistence(std::filesystem::path installation,
+                       std::filesystem::path shared)
+        : directory_(std::move(installation)),
+          shared_(std::move(shared)) {}
 
     skyroads::ProductConfig load_config(
-        SdlAssetReader& assets) const {
+        skyroads::ProductAssetReader& assets) const {
         std::vector<uint8_t> bytes =
             read_optional_file(config_path());
         if (bytes.empty()) {
+            // First launch of this installation: start from the
+            // distribution's own SKYROADS.CFG, never another edition's.
             (void)assets.read_optional(
                 "SKYROADS.CFG", bytes);
         }
@@ -614,6 +642,7 @@ public:
 
     void save_config(
         const skyroads::ProductConfig& config) const {
+        if (directory_.empty()) return;
         write_user_file(
             config_path(),
             skyroads::encode_product_config(config));
@@ -635,11 +664,22 @@ private:
         return directory_ / "SKYROADS.CFG";
     }
     std::filesystem::path runtime_path() const {
-        return directory_ / "SKYROADS.PORT.CFG";
+        return shared_ / "SKYROADS.PORT.CFG";
     }
 
     std::filesystem::path directory_;
+    std::filesystem::path shared_;
 };
+
+std::filesystem::path user_data_root() {
+    char* path = SDL_GetPrefPath("SkyRoadsDefinitive", "SkyRoads");
+    if (path == nullptr) {
+        fail_sdl("SDL_GetPrefPath");
+    }
+    std::filesystem::path root = path;
+    SDL_free(path);
+    return root;
+}
 
 class SdlAudioOutput {
 public:
@@ -912,6 +952,14 @@ private:
     int requested_song_ = -1;
 };
 
+struct UiEvent {
+    enum class Kind { Key, Click, Motion, Wheel, Text, DropFile } kind;
+    int code = 0;      // scancode or mouse button
+    float x = 0;       // pointer position (window points) or wheel delta
+    float y = 0;
+    std::string text;  // text input, dropped path, or "repeat"
+};
+
 class ProductPlatform {
 public:
     ProductPlatform(
@@ -974,7 +1022,7 @@ public:
                 skyroads::ProductPixelAspect::VgaCorrected4x3;
         }
         SDL_Log(
-            "SkyRoads Forged presentation=%s widescreen=%d interpolation=%d",
+            "SkyRoads Definitive presentation=%s widescreen=%d interpolation=%d",
             settings_->presentation ==
                     skyroads::ProductPresentationMode::EnhancedGeometry
                 ? "enhanced"
@@ -1002,7 +1050,7 @@ public:
                 ? "SkyRoads Forged - ORACLE COLD REPLAY"
                 :
 #endif
-            "SkyRoads Forged",
+            "SkyRoads Definitive",
             original_resolution ? 320 : 1280,
             original_resolution ? 200 : 800,
             flags);
@@ -1283,8 +1331,42 @@ public:
                     ProductInputSource::Gamepad);
                 release_all_touches();
                 break;
+            case SDL_EVENT_DROP_FILE:
+                if (event.drop.data != nullptr) {
+                    push_ui_event(
+                        {UiEvent::Kind::DropFile, 0, 0, 0,
+                         event.drop.data});
+                }
+                break;
+            case SDL_EVENT_MOUSE_BUTTON_DOWN:
+                push_ui_event(
+                    {UiEvent::Kind::Click, int(event.button.button),
+                     event.button.x, event.button.y, {}});
+                break;
+            case SDL_EVENT_MOUSE_MOTION:
+                push_ui_event(
+                    {UiEvent::Kind::Motion, 0,
+                     event.motion.x, event.motion.y, {}});
+                break;
+            case SDL_EVENT_MOUSE_WHEEL:
+                push_ui_event(
+                    {UiEvent::Kind::Wheel, 0,
+                     event.wheel.x, event.wheel.y, {}});
+                break;
+            case SDL_EVENT_TEXT_INPUT:
+                if (event.text.text != nullptr) {
+                    push_ui_event(
+                        {UiEvent::Kind::Text, 0, 0, 0, event.text.text});
+                }
+                break;
             case SDL_EVENT_KEY_DOWN:
             case SDL_EVENT_KEY_UP:
+                if (event.type == SDL_EVENT_KEY_DOWN) {
+                    push_ui_event(
+                        {UiEvent::Kind::Key,
+                         int(event.key.scancode), 0, 0,
+                         event.key.repeat ? "repeat" : ""});
+                }
                 if (!cold_replay_active()) {
                     handle_key(
                         event.key.scancode,
@@ -1337,6 +1419,51 @@ public:
         pump_replay_timeline();
         apply_lifecycle_requests();
         release_due_touch_actions();
+    }
+
+    // Generic UI event queue for the library browser and editor. Gameplay
+    // input continues to flow through the semantic input state.
+    std::vector<UiEvent> take_ui_events() {
+        std::vector<UiEvent> out;
+        out.swap(ui_events_);
+        return out;
+    }
+    void clear_ui_events() { ui_events_.clear(); }
+    void set_ui_capture(bool capture) {
+        ui_capture_ = capture;
+        if (!capture) ui_events_.clear();
+    }
+
+    void window_pixel_size(int& width, int& height) const {
+        if (!SDL_GetWindowSizeInPixels(window_, &width, &height)) {
+            fail_sdl("SDL_GetWindowSizeInPixels");
+        }
+    }
+
+    float window_pixel_density() const {
+        const float d = SDL_GetWindowPixelDensity(window_);
+        return d > 0.0f ? d : 1.0f;
+    }
+
+    void set_text_input(bool enabled) {
+        if (enabled) SDL_StartTextInput(window_);
+        else SDL_StopTextInput(window_);
+    }
+
+    void set_window_title(const std::string& title) {
+        SDL_SetWindowTitle(window_, title.c_str());
+    }
+
+    void present_canvas(const std::vector<uint8_t>& rgba,
+                        int width, int height) {
+        if (suspended_) return;
+        make_current();
+        int out_w = 0;
+        int out_h = 0;
+        window_pixel_size(out_w, out_h);
+        renderer_.draw_rgba_canvas(
+            api_, rgba.data(), width, height, out_w, out_h);
+        finish_present();
     }
 
     void present_indexed(
@@ -1821,6 +1948,11 @@ public:
     }
 
 private:
+    void push_ui_event(UiEvent event) {
+        if (ui_capture_) ui_events_.push_back(std::move(event));
+    }
+    std::vector<UiEvent> ui_events_;
+    bool ui_capture_ = false;
 #if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
     void verify_import_frame(
         const skyroads::IndexedFrame& pixels,
@@ -4081,10 +4213,18 @@ private:
 #endif
 };
 
+// intro.c loads INTRO.LZS as: background (1 palette), flash (2 palettes),
+// then TITLES credit cards (2 fade palettes each). TITLES is an edition
+// compile-time constant: 7 in the 1993 release, 8 in the 1994-era builds.
+bool intro_geometry_valid(const ProductUiAssets& assets) {
+    return assets.intro.size() >= 3 &&
+        assets.intro_palettes.size() == 3u + 2u * (assets.intro.size() - 2u);
+}
+
 skyroads::ProductUiSurface make_intro_animation_surface(
     const ProductUiAssets& assets,
     const skyroads::IntroAnimation& animation) {
-    if (assets.intro.size() != 9) {
+    if (!intro_geometry_valid(assets)) {
         throw std::runtime_error(
             "INTRO.LZS decoded stream count differs");
     }
@@ -4108,7 +4248,7 @@ skyroads::ProductUiSurface make_intro_animation_surface(
 skyroads::ProductUiSurface make_intro_card_surface(
     const ProductUiAssets& assets,
     std::size_t stream_index) {
-    if (assets.intro.size() != 9 ||
+    if (!intro_geometry_valid(assets) ||
         stream_index == 0 || stream_index >= assets.intro.size()) {
         throw std::out_of_range(
             "intro card stream is out of range");
@@ -4141,8 +4281,7 @@ skyroads::ProductUiSurface make_main_menu_fade_surface(
     const skyroads::IntroAnimation& animation,
     std::size_t time,
     std::optional<std::size_t> cursor = std::nullopt) {
-    if (assets.intro.size() != 9 ||
-        assets.intro_palettes.size() != 17 ||
+    if (!intro_geometry_valid(assets) ||
         assets.main_menu.size() != 1 ||
         assets.main_menu[0].pictures.size() != 3 ||
         time > 50 ||
@@ -4457,6 +4596,13 @@ skyroads::ProductGameResult product_game_result(
     return static_cast<skyroads::ProductGameResult>(value);
 }
 
+// Platform callbacks are routed to whichever game session is active, so the
+// window and GL context survive switching between library entries.
+struct SessionHooks {
+    std::function<void()> settings_changed;
+    std::function<void(bool)> suspension_changed;
+};
+
 class ProductApplication {
 public:
     ProductApplication(
@@ -4464,31 +4610,15 @@ public:
         ProductPersistence& persistence,
         ProductContent content,
         skyroads::ProductConfig config,
-        skyroads::ProductRuntimeSettings settings)
+        skyroads::ProductRuntimeSettings& settings,
+        ProductPlatform& platform,
+        SessionHooks& hooks)
         : options_(options),
           persistence_(&persistence),
           content_(std::move(content)),
           settings_(settings),
-          platform_(
-              options.hidden,
-              options.smoke_frames != 0,
-#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
-              options.oracle_replay_tape,
-              options.replay_realtime,
-#endif
-              options.force_enhanced,
-              options.force_faithful,
-              options.force_no_interpolation,
-              options.force_no_performance_overlay,
-              options.original_resolution,
-              options.force_no_widescreen,
-              options.force_vga_aspect,
-              options.capture_frame,
-              settings_,
-              [&]() { settings_changed(); },
-              [&](bool suspended) {
-                  audio_.set_suspended(suspended);
-              }),
+          platform_(platform),
+          hooks_(&hooks),
           input_(
               platform_, content_.demo(), bridge_),
           video_(platform_, bridge_),
@@ -4502,10 +4632,22 @@ public:
               config, content_.ui().help.size(),
               content_.music().song_count()) {
         audio_.set_muted(settings_.muted);
+        hooks_->settings_changed = [this]() { settings_changed(); };
+        hooks_->suspension_changed = [this](bool suspended) {
+            audio_.set_suspended(suspended);
+        };
         // The callback receives this as userdata, so install it only after
         // the complete application member graph has been constructed.
         audio_.start();
     }
+
+    ~ProductApplication() {
+        hooks_->settings_changed = nullptr;
+        hooks_->suspension_changed = nullptr;
+    }
+
+    ProductApplication(const ProductApplication&) = delete;
+    ProductApplication& operator=(const ProductApplication&) = delete;
 
     int run() {
         if (options_.smoke_frames != 0) {
@@ -4519,9 +4661,10 @@ public:
 #endif
         const bool imported_flow_resume = resume_imported_flow_;
         resume_imported_flow_ = false;
+        const bool direct_road = options_.start_road != 0;
         const bool restored_level_select =
             !imported_flow_resume &&
-            platform_.cold_replay_level_select();
+            (direct_road || platform_.cold_replay_level_select());
         const bool restored_main_menu =
             !imported_flow_resume &&
             platform_.cold_replay_main_menu();
@@ -4530,7 +4673,9 @@ public:
             // its native result through ProductFlow::finish_game().
         } else if (restored_level_select) {
             apply_effects(flow_.restore_level_select(
-                platform_.replay_bootstrap_level()));
+                direct_road
+                    ? static_cast<uint16_t>(options_.start_road - 1u)
+                    : platform_.replay_bootstrap_level()));
         } else if (restored_main_menu) {
             apply_effects(flow_.restore_main_menu(
                 platform_.replay_bootstrap_menu_cursor()));
@@ -5151,7 +5296,7 @@ private:
             return leave_intro(surface, true);
         }
 
-        // INTRO.LZS carries one flash and seven title/fade cards.  Keep the
+        // INTRO.LZS carries one flash and TITLES title/fade cards.  Keep the
         // target record order and a short 36 Hz fade/hold cadence; the
         // original scanline mix is deliberately represented as indexed
         // whole-frame fades at this portable presentation boundary.
@@ -5423,8 +5568,9 @@ private:
     ProductOptions options_;
     ProductPersistence* persistence_;
     ProductContent content_;
-    skyroads::ProductRuntimeSettings settings_;
-    ProductPlatform platform_;
+    skyroads::ProductRuntimeSettings& settings_;
+    ProductPlatform& platform_;
+    SessionHooks* hooks_;
     GameplayBridgeState bridge_;
     SdlGameplayInput input_;
     SdlGameplayVideo video_;
@@ -5476,6 +5622,330 @@ private:
 #endif
 };
 
+struct LaunchTarget {
+    std::shared_ptr<const skyroads::AssetProvider> provider;
+    std::filesystem::path data_dir;
+    std::string title;
+};
+
+std::shared_ptr<const skyroads::AssetProvider> open_distribution(
+    const std::string& spec) {
+    const auto bang = spec.find("!/");
+    if (bang != std::string::npos) {
+        return skyroads::open_zip_provider(
+            spec.substr(0, bang), spec.substr(bang + 2));
+    }
+    if (std::filesystem::is_directory(spec)) {
+        return skyroads::open_directory_provider(spec);
+    }
+    // A ZIP: mount the first folder that holds a distribution.
+    for (const auto& prefix : skyroads::zip_directory_prefixes(spec)) {
+        auto provider = std::shared_ptr<const skyroads::AssetProvider>(
+            skyroads::open_zip_provider(spec, prefix));
+        if (provider->exists("ROADS.LZS")) return provider;
+    }
+    throw std::runtime_error("no SkyRoads distribution found in " + spec);
+}
+
+int run_game_session(
+    const ProductOptions& options,
+    ProductPlatform& platform,
+    skyroads::ProductRuntimeSettings& settings,
+    SessionHooks& hooks,
+    const std::filesystem::path& shared_root,
+    const LaunchTarget& target) {
+    skyroads::ProviderAssetReader reader(target.provider);
+    ProductPersistence persistence(target.data_dir, shared_root);
+    const skyroads::ProductConfig config =
+        persistence.load_config(reader);
+    if (!settings.muted && config.muted()) {
+        settings.muted = true;
+    }
+    ProductContent content = ProductContent::load(reader);
+    trace("content-loaded");
+    platform.set_window_title(
+        target.title.empty() ? "SkyRoads Definitive"
+                             : target.title + " - SkyRoads Definitive");
+    ProductApplication application(
+        options, persistence, std::move(content), config,
+        settings, platform, hooks);
+    trace("application-constructed");
+    return application.run();
+}
+
+std::vector<std::filesystem::path> default_library_roots(
+    const ProductOptions& options,
+    const std::filesystem::path& user_root) {
+    std::vector<std::filesystem::path> roots;
+    auto add = [&](const std::filesystem::path& p) {
+        std::error_code ec;
+        const auto canonical = std::filesystem::weakly_canonical(p, ec);
+        const auto key = ec ? p : canonical;
+        for (const auto& r : roots) {
+            if (r == key) return;
+        }
+        roots.push_back(key);
+    };
+    for (const auto& dir : options.library_dirs) add(dir);
+    if (!options.library_dirs.empty()) return roots;
+    if (const char* base = SDL_GetBasePath()) {
+        add(std::filesystem::path(base) / "games");
+    }
+    add(std::filesystem::current_path() / "games");
+    const auto user_games = user_root / "games";
+    std::error_code ec;
+    std::filesystem::create_directories(user_games, ec);
+    add(user_games);
+    return roots;
+}
+
+class Launcher {
+public:
+    Launcher(const ProductOptions& options,
+             ProductPlatform& platform,
+             skyroads::ProductRuntimeSettings& settings,
+             SessionHooks& hooks,
+             skyroads::UserDataStore& store,
+             skyroads::GameLibrary& library)
+        : options_(options), platform_(platform), settings_(settings),
+          hooks_(hooks), store_(store), library_(library) {}
+
+    int run() {
+        refresh();
+        view_.set_library_roots([&] {
+            std::vector<std::string> r;
+            for (const auto& p : library_.roots()) r.push_back(p.string());
+            return r;
+        }());
+        const std::uint64_t start = SDL_GetTicksNS();
+        platform_.set_ui_capture(true);
+        while (true) {
+            platform_.pump_events();
+            if (platform_.quitting()) return 0;
+            for (const auto& event : platform_.take_ui_events()) {
+                if (!dispatch(translate(event))) return 0;
+            }
+            using A = skyroads::ProductAction;
+            using K = skyroads::LauncherInput::Kind;
+            const std::pair<A, K> semantic[] = {
+                {A::Up, K::Up}, {A::Down, K::Down}, {A::Left, K::Left},
+                {A::Right, K::Right}, {A::Confirm, K::Confirm},
+                {A::Back, K::Back}, {A::Jump, K::Confirm}};
+            for (const auto& [action, kind] : semantic) {
+                if (platform_.input().consume_pressed(action)) {
+                    if (view_.filter_editing() &&
+                        kind != K::Confirm && kind != K::Back) {
+                        continue;
+                    }
+                    if (!dispatch({kind})) return 0;
+                }
+            }
+            (void)platform_.input().consume_pressed(A::Overlay);
+            draw((SDL_GetTicksNS() - start) / 1e9);
+            if (!options_.capture_frame.empty()) {
+                write_canvas_ppm(options_.capture_frame);
+                return 0;
+            }
+            SDL_Delay(16);
+        }
+    }
+
+private:
+    skyroads::LauncherInput translate(const UiEvent& e) const {
+        using K = skyroads::LauncherInput::Kind;
+        const float d = canvas_scale_;
+        switch (e.kind) {
+        case UiEvent::Kind::Click:
+            return {e.code == SDL_BUTTON_RIGHT ? K::Editor : K::Click,
+                    e.x * density_ / d, e.y * density_ / d, {}};
+        case UiEvent::Kind::Motion:
+            return {K::Motion, e.x * density_ / d, e.y * density_ / d, {}};
+        case UiEvent::Kind::Wheel:
+            return {K::Wheel, 0, e.y, {}};
+        case UiEvent::Kind::Text:
+            return {K::Text, 0, 0, e.text};
+        case UiEvent::Kind::DropFile:
+            return {K::Drop, 0, 0, e.text};
+        case UiEvent::Kind::Key:
+            switch (e.code) {
+            case SDL_SCANCODE_F5: return {K::Refresh};
+            case SDL_SCANCODE_TAB: return {K::CycleSort};
+            case SDL_SCANCODE_SLASH:
+            case SDL_SCANCODE_F3: return {K::ToggleFilterEditing};
+            case SDL_SCANCODE_BACKSPACE: return {K::Backspace};
+            case SDL_SCANCODE_PAGEUP: return {K::PageUp};
+            case SDL_SCANCODE_PAGEDOWN: return {K::PageDown};
+            case SDL_SCANCODE_HOME: return {K::Home};
+            case SDL_SCANCODE_END: return {K::End};
+            case SDL_SCANCODE_E:
+                return view_.filter_editing() ? skyroads::LauncherInput{K::Motion, -1, -1, {}}
+                                              : skyroads::LauncherInput{K::Editor};
+            default: break;
+            }
+            break;
+        }
+        return {K::Motion, -1, -1, {}};
+    }
+
+    // Returns false when the launcher should exit.
+    bool dispatch(const skyroads::LauncherInput& input) {
+        const bool was_editing = view_.filter_editing();
+        const skyroads::LauncherCommand command = view_.handle(input);
+        if (was_editing != view_.filter_editing()) {
+            platform_.set_text_input(view_.filter_editing());
+        }
+        using C = skyroads::LauncherCommand::Kind;
+        switch (command.kind) {
+        case C::None: return true;
+        case C::Quit: return false;
+        case C::Refresh:
+            refresh();
+            view_.set_status("library rescanned");
+            return true;
+        case C::Import:
+            try {
+                const auto dest = library_.import(command.path);
+                refresh();
+                view_.set_status("imported " + dest.filename().string());
+            } catch (const std::exception& error) {
+                view_.set_status(std::string("import failed: ") + error.what());
+            }
+            return true;
+        case C::Edit:
+            view_.set_status("editor: run skyroads-editor (integration in progress)");
+            return true;
+        case C::Launch:
+            launch(command.id);
+            return !platform_.quitting();
+        }
+        return true;
+    }
+
+    void launch(const std::string& id) {
+        const skyroads::LibraryEntry* entry = library_.find(id);
+        if (entry == nullptr || !entry->report.playable()) return;
+        platform_.set_ui_capture(false);
+        platform_.set_text_input(false);
+        try {
+            LaunchTarget target{entry->provider,
+                                store_.installation_dir(*entry),
+                                entry->title};
+            run_game_session(options_, platform_, settings_, hooks_,
+                             store_.root(), target);
+            view_.set_status({});
+        } catch (const std::exception& error) {
+            view_.set_status(std::string("could not start: ") + error.what());
+        }
+        platform_.set_window_title("SkyRoads Definitive");
+        for (std::size_t a = 0;
+             a < static_cast<std::size_t>(skyroads::ProductAction::Count); ++a) {
+            (void)platform_.input().consume_pressed(
+                static_cast<skyroads::ProductAction>(a));
+        }
+        platform_.set_ui_capture(true);
+        refresh_completion();
+    }
+
+    std::size_t completion_for(const skyroads::LibraryEntry& entry) {
+        try {
+            skyroads::ProviderAssetReader reader(entry.provider);
+            ProductPersistence persistence(store_.installation_dir(entry), store_.root());
+            return persistence.load_config(reader).completed_level_count();
+        } catch (const std::exception&) {
+            return 0;
+        }
+    }
+
+    const std::vector<std::uint8_t>& thumbnail_for(const skyroads::LibraryEntry& entry) {
+        auto it = thumbnails_.find(entry.id);
+        if (it != thumbnails_.end()) return it->second;
+        std::vector<std::uint8_t> rgba;
+        if (entry.report.playable()) {
+            try {
+                // The real title screen, composed from this edition's own
+                // INTRO/ANIM/MAINMENU data exactly as its main menu shows it.
+                skyroads::ProviderAssetReader reader(entry.provider);
+                ProductContent content = ProductContent::load(reader);
+                const skyroads::ProductUiSurface surface =
+                    make_main_menu_surface(content.ui(), content.animation(), 0);
+                rgba = skyroads::indexed_to_rgba(surface.pixels, surface.palette);
+            } catch (const std::exception& error) {
+                SDL_Log("thumbnail for %s failed: %s", entry.title.c_str(), error.what());
+                rgba.clear();
+            }
+        }
+        return thumbnails_.emplace(entry.id, std::move(rgba)).first->second;
+    }
+
+    void refresh() {
+        library_.scan();
+        refresh_completion();
+    }
+
+    void refresh_completion() {
+        std::vector<skyroads::LauncherCard> cards;
+        for (const auto& e : library_.entries()) {
+            skyroads::LauncherCard c;
+            c.id = e.id;
+            c.title = e.title;
+            c.subtitle = e.subtitle;
+            c.source = e.source_label();
+            c.compatibility = skyroads::to_string(e.report.compatibility);
+            c.campaign = e.campaign;
+            c.playable = e.report.playable() && e.provider != nullptr;
+            c.roads = e.report.road_count;
+            if (e.report.profile) {
+                c.language = e.report.profile->language;
+                c.year = e.report.profile->year;
+                for (const auto& l : e.report.profile->limitations) c.notes.push_back(l);
+            }
+            for (const auto& n : e.report.notes) c.notes.insert(c.notes.begin(), n);
+            for (const auto& m : e.report.missing) c.notes.insert(c.notes.begin(), "missing " + m);
+            if (c.playable) {
+                c.completed = completion_for(e);
+                c.thumbnail = thumbnail_for(e);
+            }
+            cards.push_back(std::move(c));
+        }
+        view_.set_cards(std::move(cards));
+    }
+
+    void draw(double t) {
+        int w = 0;
+        int h = 0;
+        platform_.window_pixel_size(w, h);
+        density_ = platform_.window_pixel_density();
+        // Keep the software canvas cost bounded on 4K displays.
+        canvas_scale_ = w > 2400 ? 2.0f : 1.0f;
+        const int cw = std::max(320, int(w / canvas_scale_));
+        const int ch = std::max(200, int(h / canvas_scale_));
+        if (canvas_.width() != cw || canvas_.height() != ch) canvas_.resize(cw, ch);
+        view_.draw(canvas_, t);
+        platform_.present_canvas(canvas_.pixels(), canvas_.width(), canvas_.height());
+    }
+
+    void write_canvas_ppm(const std::string& path) const {
+        std::ofstream out(path, std::ios::binary);
+        out << "P6\n" << canvas_.width() << ' ' << canvas_.height() << "\n255\n";
+        const auto& px = canvas_.pixels();
+        for (std::size_t i = 0; i < px.size(); i += 4) {
+            out.put(char(px[i])).put(char(px[i + 1])).put(char(px[i + 2]));
+        }
+    }
+
+    const ProductOptions& options_;
+    ProductPlatform& platform_;
+    skyroads::ProductRuntimeSettings& settings_;
+    SessionHooks& hooks_;
+    skyroads::UserDataStore& store_;
+    skyroads::GameLibrary& library_;
+    skyroads::LibraryView view_;
+    skyroads::UiCanvas canvas_;
+    std::unordered_map<std::string, std::vector<std::uint8_t>> thumbnails_;
+    float density_ = 1.0f;
+    float canvas_scale_ = 1.0f;
+};
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -5484,57 +5954,108 @@ int main(int argc, char** argv) {
             parse_options(argc, argv);
         SdlLifetime sdl(!options.no_audio);
         trace("sdl-initialized");
-        const std::string asset_directory =
-            options.asset_directory.empty()
-            ? default_asset_directory()
-            : options.asset_directory;
-        SdlAssetReader assets(asset_directory);
-        ProductPersistence persistence;
-        skyroads::ProductConfig config;
+        skyroads::UserDataStore store(user_data_root());
+        skyroads::GameLibrary library(
+            default_library_roots(options, store.root()));
+
+        if (options.list_games) {
+            library.scan();
+            for (const auto& e : library.entries()) {
+                std::cout << e.id.substr(0, 12) << "  " << e.title << " - "
+                          << e.subtitle << "  ["
+                          << skyroads::to_string(e.report.compatibility)
+                          << "]  " << e.source_label() << '\n';
+            }
+            return 0;
+        }
+
+        const ProductPersistence shared(std::filesystem::path(), store.root());
+        skyroads::ProductRuntimeSettings settings =
+            shared.load_runtime_settings(compiled_product_runtime_platform());
 #if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
         if (!options.oracle_replay_tape.empty()) {
-            // The initial DOS config is external cold-start state.  V3 tapes
-            // carry the exact bytes so a detached release does not depend on
-            // the recovery asset directory or mutable native progress.
-            const skyroads::ProductColdReplayTape replay =
-                skyroads::load_product_cold_replay_tape(
-                    options.oracle_replay_tape);
-            std::vector<uint8_t> bytes = replay.initial_config;
-            if (bytes.empty()) {
-                // Backward compatibility for development-only V1/V2 tapes.
-                (void)assets.read_optional("SKYROADS.CFG", bytes);
-            }
-            const auto load = bytes.empty()
-                ? skyroads::load_product_config(nullptr, 0)
-                : skyroads::load_product_config(bytes);
-            config = load.accepted()
-                ? load.value
-                : skyroads::ProductConfig{};
-        } else {
-            config = persistence.load_config(assets);
+            settings = skyroads::ProductRuntimeSettings{};
         }
-        skyroads::ProductRuntimeSettings settings =
-            options.oracle_replay_tape.empty()
-            ? persistence.load_runtime_settings(
-                compiled_product_runtime_platform())
-            : skyroads::ProductRuntimeSettings{};
-#else
-        config = persistence.load_config(assets);
-        skyroads::ProductRuntimeSettings settings =
-            persistence.load_runtime_settings(
-                compiled_product_runtime_platform());
 #endif
-        if (!settings.muted && config.muted()) {
-            settings.muted = true;
+        SessionHooks hooks;
+        ProductPlatform platform(
+            options.hidden,
+            options.smoke_frames != 0,
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+            options.oracle_replay_tape,
+            options.replay_realtime,
+#endif
+            options.force_enhanced,
+            options.force_faithful,
+            options.force_no_interpolation,
+            options.force_no_performance_overlay,
+            options.original_resolution,
+            options.force_no_widescreen,
+            options.force_vga_aspect,
+            options.capture_frame,
+            settings,
+            [&]() {
+                if (hooks.settings_changed) hooks.settings_changed();
+            },
+            [&](bool suspended) {
+                if (hooks.suspension_changed) hooks.suspension_changed(suspended);
+            });
+
+        // Direct launch: --assets (one distribution), --game (library
+        // lookup), or any non-interactive verification mode.
+        std::optional<LaunchTarget> direct;
+        if (!options.asset_directory.empty()) {
+            auto provider = open_distribution(options.asset_directory);
+            skyroads::LibraryEntry entry;
+            entry.report = skyroads::identify_installation(*provider);
+            entry.id = entry.report.content_id;
+            entry.provider = provider;
+            direct = LaunchTarget{provider, store.installation_dir(entry),
+                                  entry.report.profile ? entry.report.profile->title : ""};
+        } else if (!options.game.empty() || options.smoke_frames != 0
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+                   || !options.oracle_replay_tape.empty() ||
+                   !options.native_snapshot.empty()
+#endif
+        ) {
+            library.scan();
+            const skyroads::LibraryEntry* entry =
+                options.game.empty() ? nullptr : library.find(options.game);
+            if (entry == nullptr && options.game.empty()) {
+                for (const auto& e : library.entries()) {
+                    if (e.report.playable()) {
+                        entry = &e;
+                        break;
+                    }
+                }
+            }
+            if (entry == nullptr && !options.game.empty() &&
+                std::filesystem::exists(options.game)) {
+                auto provider = open_distribution(options.game);
+                skyroads::LibraryEntry e;
+                e.report = skyroads::identify_installation(*provider);
+                e.id = e.report.content_id;
+                e.provider = provider;
+                direct = LaunchTarget{provider, store.installation_dir(e), {}};
+            } else if (entry == nullptr) {
+                throw std::runtime_error(
+                    "no matching game in the library (use --list-games)");
+            } else {
+                if (!entry->report.playable()) {
+                    throw std::runtime_error(
+                        "selected game is not playable: " + entry->title);
+                }
+                direct = LaunchTarget{entry->provider,
+                                      store.installation_dir(*entry),
+                                      entry->title};
+            }
         }
-        ProductContent content =
-            ProductContent::load(assets);
-        trace("content-loaded");
-        ProductApplication application(
-            options, persistence,
-            std::move(content), config, settings);
-        trace("application-constructed");
-        return application.run();
+        if (direct) {
+            return run_game_session(options, platform, settings, hooks,
+                                    store.root(), *direct);
+        }
+        Launcher launcher(options, platform, settings, hooks, store, library);
+        return launcher.run();
     } catch (const std::exception& error) {
         std::cerr
             << "skyroads: " << error.what() << '\n';

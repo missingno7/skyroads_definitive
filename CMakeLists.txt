@@ -50,6 +50,7 @@ set(SKYROADS_ENGINE_INCLUDES
     ${SKYROADS_SRC}/audio
     ${SKYROADS_SRC}/render/gpu
     ${SKYROADS_SRC}/editor
+    ${SKYROADS_SRC}/app
 )
 
 # ---------------------------------------------------------------- engine
@@ -61,6 +62,8 @@ set(SKYROADS_ENGINE_EXTRA_SOURCES
     src/editions/edition.cpp
     src/editions/library.cpp
     src/editor/road_format.cpp
+    src/app/ui_canvas.cpp
+    src/app/library_view.cpp
 )
 add_library(skyroads-engine STATIC
     src/game/app_product.cpp
@@ -131,6 +134,10 @@ target_link_libraries(skyroads PRIVATE
 skyroads_warnings(skyroads)
 set_target_properties(skyroads PROPERTIES OUTPUT_NAME_DEBUG skyroads)
 
+if(WIN32 AND NOT ANDROID AND NOT MSVC)
+    # Our own code carries its C++ runtime; ANGLE brings its newer one.
+    target_link_options(skyroads PRIVATE -static-libgcc -static-libstdc++)
+endif()
 if(WIN32 AND NOT ANDROID)
     # Stage runtime DLLs beside the executable so it runs from the build tree.
     add_custom_command(TARGET skyroads POST_BUILD
@@ -139,6 +146,9 @@ if(WIN32 AND NOT ANDROID)
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${SKYROADS_ANGLE_ROOT}/bin/libEGL.dll"
             "${SKYROADS_ANGLE_ROOT}/bin/libGLESv2.dll"
+            "${SKYROADS_ANGLE_ROOT}/bin/libstdc++-6.dll"
+            "${SKYROADS_ANGLE_ROOT}/bin/libgcc_s_seh-1.dll"
+            "${SKYROADS_ANGLE_ROOT}/bin/libwinpthread-1.dll"
             $<TARGET_FILE_DIR:skyroads>
         VERBATIM)
 endif()

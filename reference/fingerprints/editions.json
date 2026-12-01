@@ -1,0 +1,3425 @@
+{
+ "schema": "skyroads-edition-fingerprints-v1",
+ "generated_by": "scratchpad/editions/scan.py (read-only scan)",
+ "distributions": {
+  "forged_en": {
+   "path": "D:\\Games\\DOS\\dos_recosystem\\skyroads_forged\\assets",
+   "kind": "install",
+   "note": "English release used by skyroads_forged (EXE pinned in game.json)",
+   "structure": {
+    "roads_directory_entries": 31,
+    "roads_present": 31,
+    "roads_playable_full": 30,
+    "roads_preview_stubs_32rows": 0,
+    "road_set_sha256_16": "1dbbb05774ef9927",
+    "muzax_songs": 10,
+    "helpmenu_pages": 3,
+    "world_files": 10
+   },
+   "files": {
+    "ANIM.LZS": {
+     "size": 44808,
+     "sha256": "6630fcf84f568dd505303ab0dd5f8c79e576ee2c93c585f973c62956ef667afc",
+     "crc32": "5ab60987"
+    },
+    "CARS.LZS": {
+     "size": 8167,
+     "sha256": "86b7832783bde0b67443104eba66196ed8ba31148339192db00c67eaddf9929e",
+     "crc32": "e9f9471c"
+    },
+    "DASHBRD.LZS": {
+     "size": 10860,
+     "sha256": "c1ad75492f9d93fa9e40c17b39fbd4c21ee6d9188547fea09fbc41c9e719ea8c",
+     "crc32": "ac917450"
+    },
+    "DEMO.REC": {
+     "size": 6398,
+     "sha256": "2bb53c6cd62f2cd2a8657cd05bf9e33054570c1e3e98dd89e18587156867016e",
+     "crc32": "f3d17a82"
+    },
+    "FUL_DISP.DAT": {
+     "size": 407,
+     "sha256": "a6f50b73abd0d2ebf97508cf12e2b9f7b29aeff29b794a2ab595ede9c93a12b5",
+     "crc32": "b16e9793"
+    },
+    "GOMENU.LZS": {
+     "size": 26695,
+     "sha256": "8852c378ecdb9165183924ca81b3b0ace9ed73b1cca5ac364fbfe18f6abc885f",
+     "crc32": "f701b9ab"
+    },
+    "HELPMENU.LZS": {
+     "size": 59729,
+     "sha256": "dea84716632272948c8c76626b51d9c0f559494dc5f4c45346eb052f16832049",
+     "crc32": "7d7812a0"
+    },
+    "INTRO.LZS": {
+     "size": 18212,
+     "sha256": "7e470a538a86323f954748fe1852858fefb1af578ed39aa57b3a002a035d7e75",
+     "crc32": "62a3e663"
+    },
+    "INTRO.SND": {
+     "size": 32100,
+     "sha256": "f2eff08cf5ed7986c89232d21468b53c7cce5826f519585d44d97eec58bb510c",
+     "crc32": "de561e9f"
+    },
+    "LOGO.PCX": {
+     "size": 38274,
+     "sha256": "4e9a8a13a92265ee09f1fff61a70a445ac0603e4aa6a748a8b8d6b25b11ef474",
+     "crc32": "559e74cc"
+    },
+    "MAINMENU.LZS": {
+     "size": 1140,
+     "sha256": "45b0dbb2866f8b84b0253ca002fab01fba0c53b1f8593b1fb18119e570ae3a07",
+     "crc32": "fb51d4cb"
+    },
+    "MUZAX.LZS": {
+     "size": 11938,
+     "sha256": "917cb69a9274a9cbed7c30235a61e1f5cf9141957e65edccaf160867ffeda794",
+     "crc32": "8c288189"
+    },
+    "OXY_DISP.DAT": {
+     "size": 395,
+     "sha256": "a5d00c24e3b0d6cb14792926055445fa970e2109e8da2ff4ff2b72fe81ec3d6f",
+     "crc32": "1da51ce6"
+    },
+    "ROADS.LZS": {
+     "size": 17095,
+     "sha256": "19551b52d5a9e87d62ebea5e98a559f3fe76a98947924f85d2787d00f8333d83",
+     "crc32": "12970848"
+    },
+    "SETMENU.LZS": {
+     "size": 24666,
+     "sha256": "86fd9ad57ea787beda20f00b4dce1ed4d1ae0e4b2645cb529b65ae734f6df636",
+     "crc32": "cb539281"
+    },
+    "SFX.SND": {
+     "size": 25807,
+     "sha256": "7c17c601f5e58ef9c286cf9e6c19aa8fd287cfa6836be3920dbb78d904c3ea4e",
+     "crc32": "a7095f0b"
+    },
+    "SKYROADS.CFG": {
+     "size": 66,
+     "sha256": "3f695c8796b6b89e664fd0f72b8fd2f8e5c7c5b225ebd7df0469ca6b7d9d3d67",
+     "crc32": "49b42f91"
+    },
+    "SKYROADS.EXE": {
+     "size": 18035,
+     "sha256": "ce1b1ec1688eb853b6fbb11614793d8c4bef563b0d31e5cbd76cd1801832ec0f",
+     "crc32": "7bcb8d4b"
+    },
+    "SPEED.DAT": {
+     "size": 3903,
+     "sha256": "97bff2d41fdde4953d986cb2d9011718f302ff46bb8d21abbb267343b086b7fc",
+     "crc32": "f93c0100"
+    },
+    "TREKDAT.LZS": {
+     "size": 98148,
+     "sha256": "513b572fc159f6e8219fd3b53f5f8e51df71ef0df7e4e6c72219b08755f3819b",
+     "crc32": "d12b9673"
+    },
+    "WORLD0.LZS": {
+     "size": 26645,
+     "sha256": "e120ca2f8a9fb44c5f921b0f76bfa178ad79b19ba94c9e0627bebf0672b21358",
+     "crc32": "2583ea06"
+    },
+    "WORLD1.LZS": {
+     "size": 15696,
+     "sha256": "c1c41f5730010aa2b4051697ce02d381fdb4f6b4d4ab9cd4d3c80c19353aee91",
+     "crc32": "050d9d5b"
+    },
+    "WORLD2.LZS": {
+     "size": 27755,
+     "sha256": "bd40edbe99818554749616dd248fa15aef76f4f2da932d5193d91f5fe254426b",
+     "crc32": "5eeb8fe8"
+    },
+    "WORLD3.LZS": {
+     "size": 24082,
+     "sha256": "cebeafebd64fab9e68c91aa4a8c1f68e07fe0cec0fa7070ae5c35b65f655b0bc",
+     "crc32": "15cca686"
+    },
+    "WORLD4.LZS": {
+     "size": 31341,
+     "sha256": "fc125d221b6a713cbce24b9a4fe39bfff2cef564980080e8a981a7c93bb217c1",
+     "crc32": "252f6421"
+    },
+    "WORLD5.LZS": {
+     "size": 20047,
+     "sha256": "d64735b3565ece174976ff36f94b2d71cea2abf91be2bde35112f6e61d72f83a",
+     "crc32": "fe02b986"
+    },
+    "WORLD6.LZS": {
+     "size": 18642,
+     "sha256": "f96b0ea6f2ddbedc2d4deeeb3b3cd24d457d55ad42a5b5a876d6d384a8410d59",
+     "crc32": "081b247b"
+    },
+    "WORLD7.LZS": {
+     "size": 29960,
+     "sha256": "1e66a77e5594ab114e285ce4414ed27228c7fa38a398d60cf46527a3baf75b63",
+     "crc32": "f1d8a819"
+    },
+    "WORLD8.LZS": {
+     "size": 14989,
+     "sha256": "696087230a90766d445c1d946bcc97980961595c837b792870e018c5ced234e2",
+     "crc32": "b576bb32"
+    },
+    "WORLD9.LZS": {
+     "size": 21312,
+     "sha256": "3ea0c840e723fe097d92f84e3747007f662a21eb3ef6e0f532624fc1f9c63178",
+     "crc32": "73c059c0"
+    },
+    "SKYROADS.DOC": {
+     "size": 859,
+     "sha256": "0af14fe8321368b44b6e529f198050590a58eea564a90ed941965baea164f4b5",
+     "crc32": "86e6673c"
+    }
+   },
+   "executables": {
+    "SKYROADS.EXE": {
+     "size": 18035,
+     "sha256": "ce1b1ec1688eb853b6fbb11614793d8c4bef563b0d31e5cbd76cd1801832ec0f",
+     "crc32": "7bcb8d4b",
+     "mz_header_paragraphs": 2,
+     "relocations": 1,
+     "entry_cs_ip": "0000:0000",
+     "initial_ss_sp": "118A:0800",
+     "sig_at_0x1c_hex": "01006504",
+     "lzexe_packed": false,
+     "diet_packed": true,
+     "diet_dlz_offset": "0x57",
+     "packed": true,
+     "image_sha256": null,
+     "strings": [
+      "skyroads.cfg",
+      "ough memory"
+     ],
+     "language": "en",
+     "referenced_files": [
+      "skyroads.cfg"
+     ],
+     "demo_build_inferred": null,
+     "cdrom_build_inferred": null,
+     "coin_build_inferred": null
+    }
+   },
+   "edition": "en_cd1993"
+  },
+  "vanilla_data": {
+   "path": "D:\\Prog\\skyroads_definitive\\external\\skyroads-vanilla\\data",
+   "kind": "install",
+   "note": "skyroads-vanilla data/ ('full-English runtime data'), no EXE",
+   "structure": {
+    "roads_directory_entries": 31,
+    "roads_present": 31,
+    "roads_playable_full": 30,
+    "roads_preview_stubs_32rows": 0,
+    "road_set_sha256_16": "a7e03aaa6179d490",
+    "muzax_songs": 14,
+    "helpmenu_pages": 3,
+    "world_files": 10
+   },
+   "files": {
+    "ANIM.LZS": {
+     "size": 44808,
+     "sha256": "6630fcf84f568dd505303ab0dd5f8c79e576ee2c93c585f973c62956ef667afc",
+     "crc32": "5ab60987"
+    },
+    "CARS.LZS": {
+     "size": 8167,
+     "sha256": "86b7832783bde0b67443104eba66196ed8ba31148339192db00c67eaddf9929e",
+     "crc32": "e9f9471c"
+    },
+    "DASHBRD.LZS": {
+     "size": 10860,
+     "sha256": "c1ad75492f9d93fa9e40c17b39fbd4c21ee6d9188547fea09fbc41c9e719ea8c",
+     "crc32": "ac917450"
+    },
+    "DEMO.REC": {
+     "size": 6398,
+     "sha256": "2bb53c6cd62f2cd2a8657cd05bf9e33054570c1e3e98dd89e18587156867016e",
+     "crc32": "f3d17a82"
+    },
+    "FUL_DISP.DAT": {
+     "size": 407,
+     "sha256": "a6f50b73abd0d2ebf97508cf12e2b9f7b29aeff29b794a2ab595ede9c93a12b5",
+     "crc32": "b16e9793"
+    },
+    "GOMENU.LZS": {
+     "size": 26695,
+     "sha256": "8852c378ecdb9165183924ca81b3b0ace9ed73b1cca5ac364fbfe18f6abc885f",
+     "crc32": "f701b9ab"
+    },
+    "HELPMENU.LZS": {
+     "size": 60606,
+     "sha256": "f016e6eb479e163dca426b3111b796067eea62dbf9011ba99b65d0f0da1660a8",
+     "crc32": "8202d6c1"
+    },
+    "INTRO.LZS": {
+     "size": 20874,
+     "sha256": "f37fa5819914e4f968a7b884fa8c827dcdf4be9e6a567e9b9da4fdd62bd276e5",
+     "crc32": "f30ca64c"
+    },
+    "INTRO.SND": {
+     "size": 32100,
+     "sha256": "f2eff08cf5ed7986c89232d21468b53c7cce5826f519585d44d97eec58bb510c",
+     "crc32": "de561e9f"
+    },
+    "MAINMENU.LZS": {
+     "size": 1140,
+     "sha256": "45b0dbb2866f8b84b0253ca002fab01fba0c53b1f8593b1fb18119e570ae3a07",
+     "crc32": "fb51d4cb"
+    },
+    "MUZAX.LZS": {
+     "size": 16821,
+     "sha256": "be741b53f33a1d7a488b1a66d7df4a20ca44c4d7a252a2984e2325f7a8b0d8a4",
+     "crc32": "44372ae3"
+    },
+    "OXY_DISP.DAT": {
+     "size": 395,
+     "sha256": "a5d00c24e3b0d6cb14792926055445fa970e2109e8da2ff4ff2b72fe81ec3d6f",
+     "crc32": "1da51ce6"
+    },
+    "ROADS.LZS": {
+     "size": 17102,
+     "sha256": "eae3754bcbf9db20f076e330038d29401b2b5eb400bb148d772edb4ba23442ce",
+     "crc32": "55a81d79"
+    },
+    "SETMENU.LZS": {
+     "size": 24666,
+     "sha256": "86fd9ad57ea787beda20f00b4dce1ed4d1ae0e4b2645cb529b65ae734f6df636",
+     "crc32": "cb539281"
+    },
+    "SFX.SND": {
+     "size": 25807,
+     "sha256": "7c17c601f5e58ef9c286cf9e6c19aa8fd287cfa6836be3920dbb78d904c3ea4e",
+     "crc32": "a7095f0b"
+    },
+    "SPEED.DAT": {
+     "size": 3903,
+     "sha256": "97bff2d41fdde4953d986cb2d9011718f302ff46bb8d21abbb267343b086b7fc",
+     "crc32": "f93c0100"
+    },
+    "TREKDAT.LZS": {
+     "size": 98148,
+     "sha256": "513b572fc159f6e8219fd3b53f5f8e51df71ef0df7e4e6c72219b08755f3819b",
+     "crc32": "d12b9673"
+    },
+    "WORLD0.LZS": {
+     "size": 26645,
+     "sha256": "e120ca2f8a9fb44c5f921b0f76bfa178ad79b19ba94c9e0627bebf0672b21358",
+     "crc32": "2583ea06"
+    },
+    "WORLD1.LZS": {
+     "size": 15696,
+     "sha256": "c1c41f5730010aa2b4051697ce02d381fdb4f6b4d4ab9cd4d3c80c19353aee91",
+     "crc32": "050d9d5b"
+    },
+    "WORLD2.LZS": {
+     "size": 27755,
+     "sha256": "bd40edbe99818554749616dd248fa15aef76f4f2da932d5193d91f5fe254426b",
+     "crc32": "5eeb8fe8"
+    },
+    "WORLD3.LZS": {
+     "size": 24082,
+     "sha256": "cebeafebd64fab9e68c91aa4a8c1f68e07fe0cec0fa7070ae5c35b65f655b0bc",
+     "crc32": "15cca686"
+    },
+    "WORLD4.LZS": {
+     "size": 31341,
+     "sha256": "fc125d221b6a713cbce24b9a4fe39bfff2cef564980080e8a981a7c93bb217c1",
+     "crc32": "252f6421"
+    },
+    "WORLD5.LZS": {
+     "size": 20047,
+     "sha256": "d64735b3565ece174976ff36f94b2d71cea2abf91be2bde35112f6e61d72f83a",
+     "crc32": "fe02b986"
+    },
+    "WORLD6.LZS": {
+     "size": 18642,
+     "sha256": "f96b0ea6f2ddbedc2d4deeeb3b3cd24d457d55ad42a5b5a876d6d384a8410d59",
+     "crc32": "081b247b"
+    },
+    "WORLD7.LZS": {
+     "size": 29960,
+     "sha256": "1e66a77e5594ab114e285ce4414ed27228c7fa38a398d60cf46527a3baf75b63",
+     "crc32": "f1d8a819"
+    },
+    "WORLD8.LZS": {
+     "size": 14989,
+     "sha256": "696087230a90766d445c1d946bcc97980961595c837b792870e018c5ced234e2",
+     "crc32": "b576bb32"
+    },
+    "WORLD9.LZS": {
+     "size": 21312,
+     "sha256": "3ea0c840e723fe097d92f84e3747007f662a21eb3ef6e0f532624fc1f9c63178",
+     "crc32": "73c059c0"
+    }
+   },
+   "executables": {},
+   "edition": "en_full"
+  },
+  "x2_engxmas": {
+   "path": "D:\\Prog\\skyroads_definitive\\external\\skyroads2x\\skyroads-engxmas",
+   "kind": "install",
+   "note": "English Xmas (skyxmas.exe)",
+   "structure": {
+    "roads_directory_entries": 31,
+    "roads_present": 31,
+    "roads_playable_full": 30,
+    "roads_preview_stubs_32rows": 0,
+    "road_set_sha256_16": "346c636e898bdccc",
+    "muzax_songs": 14,
+    "helpmenu_pages": 3,
+    "world_files": 10
+   },
+   "files": {
+    "ANIM.LZS": {
+     "size": 44808,
+     "sha256": "6630fcf84f568dd505303ab0dd5f8c79e576ee2c93c585f973c62956ef667afc",
+     "crc32": "5ab60987"
+    },
+    "CARS.LZS": {
+     "size": 8167,
+     "sha256": "86b7832783bde0b67443104eba66196ed8ba31148339192db00c67eaddf9929e",
+     "crc32": "e9f9471c"
+    },
+    "DASHBRD.LZS": {
+     "size": 10860,
+     "sha256": "c1ad75492f9d93fa9e40c17b39fbd4c21ee6d9188547fea09fbc41c9e719ea8c",
+     "crc32": "ac917450"
+    },
+    "DEMO.REC": {
+     "size": 6398,
+     "sha256": "a40472ac83d4c3d9c1f89ff83e453d036c57d4e027d38ef425698fcca333c394",
+     "crc32": "53dad77b"
+    },
+    "FUL_DISP.DAT": {
+     "size": 407,
+     "sha256": "a6f50b73abd0d2ebf97508cf12e2b9f7b29aeff29b794a2ab595ede9c93a12b5",
+     "crc32": "b16e9793"
+    },
+    "GOMENU.LZS": {
+     "size": 27141,
+     "sha256": "ea89abe2b52890aa304609f0f26a0198176bc80b8330e3e0ad7f0c219f973262",
+     "crc32": "aa4ab400"
+    },
+    "HELPMENU.LZS": {
+     "size": 60322,
+     "sha256": "5fb1d5b5a50df7dfbd059a5b986c00de017ade223245819b3b3fa30537f5a27e",
+     "crc32": "8cd8a9ff"
+    },
+    "INTRO.LZS": {
+     "size": 21351,
+     "sha256": "8b13c86dc9a1d249dd9e651c84fda588be869f6543a7381dd924e43213df79ea",
+     "crc32": "5216adcc"
+    },
+    "INTRO.SND": {
+     "size": 32100,
+     "sha256": "f2eff08cf5ed7986c89232d21468b53c7cce5826f519585d44d97eec58bb510c",
+     "crc32": "de561e9f"
+    },
+    "MAINMENU.LZS": {
+     "size": 1140,
+     "sha256": "146486d65ac0e3cb9b98076b9f41417a5a4c5e16bf6e340618fd9997e9fa199e",
+     "crc32": "5ccd8694"
+    },
+    "MUZAX.LZS": {
+     "size": 16821,
+     "sha256": "be741b53f33a1d7a488b1a66d7df4a20ca44c4d7a252a2984e2325f7a8b0d8a4",
+     "crc32": "44372ae3"
+    },
+    "OXY_DISP.DAT": {
+     "size": 395,
+     "sha256": "a5d00c24e3b0d6cb14792926055445fa970e2109e8da2ff4ff2b72fe81ec3d6f",
+     "crc32": "1da51ce6"
+    },
+    "ROADS.LZS": {
+     "size": 15502,
+     "sha256": "8f8c126c65b1da3ed4ed3a7af1eb987b613221a12762df6056d4b1899a74f362",
+     "crc32": "91b7e02b"
+    },
+    "SETMENU.LZS": {
+     "size": 24666,
+     "sha256": "86fd9ad57ea787beda20f00b4dce1ed4d1ae0e4b2645cb529b65ae734f6df636",
+     "crc32": "cb539281"
+    },
+    "SFX.SND": {
+     "size": 25807,
+     "sha256": "7c17c601f5e58ef9c286cf9e6c19aa8fd287cfa6836be3920dbb78d904c3ea4e",
+     "crc32": "a7095f0b"
+    },
+    "SKYROADS.CFG": {
+     "size": 66,
+     "sha256": "15e04be68f0b72a1266d48446a32b876d538f94445dd8fa0527f99444ffd5397",
+     "crc32": "f2be7f9f"
+    },
+    "SKYXMAS.EXE": {
+     "size": 30542,
+     "sha256": "9dd8969194d13da20ac8c1005af8ce90254c9d659c7f45a47044d7713c1bfdbe",
+     "crc32": "46f4f71a"
+    },
+    "SPEED.DAT": {
+     "size": 3903,
+     "sha256": "97bff2d41fdde4953d986cb2d9011718f302ff46bb8d21abbb267343b086b7fc",
+     "crc32": "f93c0100"
+    },
+    "TREKDAT.LZS": {
+     "size": 98148,
+     "sha256": "513b572fc159f6e8219fd3b53f5f8e51df71ef0df7e4e6c72219b08755f3819b",
+     "crc32": "d12b9673"
+    },
+    "WORLD0.LZS": {
+     "size": 26187,
+     "sha256": "29a15196bdd0a59be5fa0f9c3c075b63ad29e5e9f7e23de5950acdafc1c48717",
+     "crc32": "6750a243"
+    },
+    "WORLD1.LZS": {
+     "size": 26905,
+     "sha256": "b68e86ae8a25a4dcce7c07f8c859e552159606ebb9ac6073deea4ac9cd5aac08",
+     "crc32": "01e9fac2"
+    },
+    "WORLD2.LZS": {
+     "size": 31341,
+     "sha256": "fc125d221b6a713cbce24b9a4fe39bfff2cef564980080e8a981a7c93bb217c1",
+     "crc32": "252f6421"
+    },
+    "WORLD3.LZS": {
+     "size": 21312,
+     "sha256": "3ea0c840e723fe097d92f84e3747007f662a21eb3ef6e0f532624fc1f9c63178",
+     "crc32": "73c059c0"
+    },
+    "WORLD4.LZS": {
+     "size": 20047,
+     "sha256": "d64735b3565ece174976ff36f94b2d71cea2abf91be2bde35112f6e61d72f83a",
+     "crc32": "fe02b986"
+    },
+    "WORLD5.LZS": {
+     "size": 14989,
+     "sha256": "696087230a90766d445c1d946bcc97980961595c837b792870e018c5ced234e2",
+     "crc32": "b576bb32"
+    },
+    "WORLD6.LZS": {
+     "size": 18642,
+     "sha256": "f96b0ea6f2ddbedc2d4deeeb3b3cd24d457d55ad42a5b5a876d6d384a8410d59",
+     "crc32": "081b247b"
+    },
+    "WORLD7.LZS": {
+     "size": 33056,
+     "sha256": "ae1e26b940dd99583ad2b35acc2b63d4609381cc646d01326e92f18cf11f601c",
+     "crc32": "2f041e13"
+    },
+    "WORLD8.LZS": {
+     "size": 29119,
+     "sha256": "4c194b24a9806c37f167e6355710512cf17eb97136d8c74f8744d851ec34097c",
+     "crc32": "ed2e78db"
+    },
+    "WORLD9.LZS": {
+     "size": 16112,
+     "sha256": "20d51ec0130fddb048dc84656bc4dfa8c983d65d4cf6592f46abf460090a1980",
+     "crc32": "72edcb23"
+    }
+   },
+   "executables": {
+    "SKYXMAS.EXE": {
+     "size": 30542,
+     "sha256": "9dd8969194d13da20ac8c1005af8ce90254c9d659c7f45a47044d7713c1bfdbe",
+     "crc32": "46f4f71a",
+     "mz_header_paragraphs": 32,
+     "relocations": 2,
+     "entry_cs_ip": "0000:60B9",
+     "initial_ss_sp": "1188:0800",
+     "sig_at_0x1c_hex": "0100ae3a",
+     "lzexe_packed": false,
+     "diet_packed": false,
+     "packed": false,
+     "image_sha256": "f892ad6de75942bc35cac137ec10dfac13acb2588da5a9bbc98dc0e26eecd141",
+     "strings": [
+      "This program requires at least a 286 microprocessor$",
+      "skyroads.cfg",
+      "Not enough memory",
+      "Error loading data files",
+      "Error code =",
+      "This game requires EGA or VGA graphics adapter",
+      "Road Completed",
+      "demo.rec",
+      "roads.lzs"
+     ],
+     "language": "en",
+     "referenced_files": [
+      "skyroads.cfg",
+      "trekdat.lzs",
+      "intro.lzs",
+      "anim.lzs",
+      "intro.snd",
+      "setmenu.lzs",
+      "helpmenu.lzs",
+      "mainmenu.lzs",
+      "gomenu.lzs",
+      "oxy_disp.dat",
+      "ful_disp.dat",
+      "speed.dat",
+      "demo.rec",
+      "cars.lzs",
+      "dashbrd.lzs",
+      "sfx.snd",
+      "roads.lzs",
+      "muzax.lzs"
+     ],
+     "demo_build_inferred": false,
+     "cdrom_build_inferred": false,
+     "coin_build_inferred": false
+    }
+   },
+   "edition": "en_xmas_full"
+  },
+  "x2_french": {
+   "path": "D:\\Prog\\skyroads_definitive\\external\\skyroads2x\\skyroads-french",
+   "kind": "install",
+   "note": "French full",
+   "structure": {
+    "roads_directory_entries": 31,
+    "roads_present": 31,
+    "roads_playable_full": 30,
+    "roads_preview_stubs_32rows": 0,
+    "road_set_sha256_16": "1769aae0a7779706",
+    "muzax_songs": 14,
+    "helpmenu_pages": 1,
+    "world_files": 10
+   },
+   "files": {
+    "ANIM.LZS": {
+     "size": 44808,
+     "sha256": "6630fcf84f568dd505303ab0dd5f8c79e576ee2c93c585f973c62956ef667afc",
+     "crc32": "5ab60987"
+    },
+    "CARS.LZS": {
+     "size": 8167,
+     "sha256": "86b7832783bde0b67443104eba66196ed8ba31148339192db00c67eaddf9929e",
+     "crc32": "e9f9471c"
+    },
+    "DASHBRD.LZS": {
+     "size": 10710,
+     "sha256": "69d45079bf24f1ef3b61c79cc315f59faefc1cde7007c32d995153242d2512d3",
+     "crc32": "225f56e4"
+    },
+    "DEMO.REC": {
+     "size": 6398,
+     "sha256": "2bb53c6cd62f2cd2a8657cd05bf9e33054570c1e3e98dd89e18587156867016e",
+     "crc32": "f3d17a82"
+    },
+    "FUL_DISP.DAT": {
+     "size": 407,
+     "sha256": "a6f50b73abd0d2ebf97508cf12e2b9f7b29aeff29b794a2ab595ede9c93a12b5",
+     "crc32": "b16e9793"
+    },
+    "GOMENU.LZS": {
+     "size": 28518,
+     "sha256": "1a0d8dfe5dfa02322eccb412d438c62d50f91a0a2588ec694ba282ddd77c28ce",
+     "crc32": "8177c52c"
+    },
+    "HELPMENU.LZS": {
+     "size": 18743,
+     "sha256": "24d9c4dde10d2865c8e2f6c7442a82c395137bbe4c307e5255c331cd9556b1d3",
+     "crc32": "ee712f83"
+    },
+    "INTRO.LZS": {
+     "size": 22262,
+     "sha256": "98079b8c132e7d539c17c5ad4c45eadcf7879084e4d135ad5e829474c2b96f46",
+     "crc32": "30fbeb16"
+    },
+    "INTRO.SND": {
+     "size": 32100,
+     "sha256": "f2eff08cf5ed7986c89232d21468b53c7cce5826f519585d44d97eec58bb510c",
+     "crc32": "de561e9f"
+    },
+    "MAINMENU.LZS": {
+     "size": 1699,
+     "sha256": "040cd6df195cad54196e37f75ba19fefd2e2e733ba0225b85df5f614475fa79e",
+     "crc32": "a3ec7097"
+    },
+    "MUZAX.LZS": {
+     "size": 16821,
+     "sha256": "be741b53f33a1d7a488b1a66d7df4a20ca44c4d7a252a2984e2325f7a8b0d8a4",
+     "crc32": "44372ae3"
+    },
+    "OXY_DISP.DAT": {
+     "size": 395,
+     "sha256": "a5d00c24e3b0d6cb14792926055445fa970e2109e8da2ff4ff2b72fe81ec3d6f",
+     "crc32": "1da51ce6"
+    },
+    "ROADS.LZS": {
+     "size": 17299,
+     "sha256": "055cfe37be0c8d0e94c2a09b646ceaf9238689abe8da0d49629b534c64adf6ae",
+     "crc32": "38c4db8c"
+    },
+    "SETMENU.LZS": {
+     "size": 24264,
+     "sha256": "32ee0f6a929922bb50b814c8354f5bfc7751f71e415a95bf6e5b6d169917c48b",
+     "crc32": "4f3f9c89"
+    },
+    "SFX.SND": {
+     "size": 25807,
+     "sha256": "7c17c601f5e58ef9c286cf9e6c19aa8fd287cfa6836be3920dbb78d904c3ea4e",
+     "crc32": "a7095f0b"
+    },
+    "SKYROADS.EXE": {
+     "size": 30538,
+     "sha256": "3bd5080ffecf8a7feec6df81fbe8c13620b2ceb3ee03b3f7e6672f3dd5d1301b",
+     "crc32": "8e72722f"
+    },
+    "SPEED.DAT": {
+     "size": 3903,
+     "sha256": "97bff2d41fdde4953d986cb2d9011718f302ff46bb8d21abbb267343b086b7fc",
+     "crc32": "f93c0100"
+    },
+    "TREKDAT.LZS": {
+     "size": 98148,
+     "sha256": "513b572fc159f6e8219fd3b53f5f8e51df71ef0df7e4e6c72219b08755f3819b",
+     "crc32": "d12b9673"
+    },
+    "WORLD0.LZS": {
+     "size": 26187,
+     "sha256": "29a15196bdd0a59be5fa0f9c3c075b63ad29e5e9f7e23de5950acdafc1c48717",
+     "crc32": "6750a243"
+    },
+    "WORLD1.LZS": {
+     "size": 26905,
+     "sha256": "b68e86ae8a25a4dcce7c07f8c859e552159606ebb9ac6073deea4ac9cd5aac08",
+     "crc32": "01e9fac2"
+    },
+    "WORLD2.LZS": {
+     "size": 29119,
+     "sha256": "4c194b24a9806c37f167e6355710512cf17eb97136d8c74f8744d851ec34097c",
+     "crc32": "ed2e78db"
+    },
+    "WORLD3.LZS": {
+     "size": 31341,
+     "sha256": "fc125d221b6a713cbce24b9a4fe39bfff2cef564980080e8a981a7c93bb217c1",
+     "crc32": "252f6421"
+    },
+    "WORLD4.LZS": {
+     "size": 26645,
+     "sha256": "e120ca2f8a9fb44c5f921b0f76bfa178ad79b19ba94c9e0627bebf0672b21358",
+     "crc32": "2583ea06"
+    },
+    "WORLD5.LZS": {
+     "size": 27755,
+     "sha256": "bd40edbe99818554749616dd248fa15aef76f4f2da932d5193d91f5fe254426b",
+     "crc32": "5eeb8fe8"
+    },
+    "WORLD6.LZS": {
+     "size": 18642,
+     "sha256": "f96b0ea6f2ddbedc2d4deeeb3b3cd24d457d55ad42a5b5a876d6d384a8410d59",
+     "crc32": "081b247b"
+    },
+    "WORLD7.LZS": {
+     "size": 21312,
+     "sha256": "3ea0c840e723fe097d92f84e3747007f662a21eb3ef6e0f532624fc1f9c63178",
+     "crc32": "73c059c0"
+    },
+    "WORLD8.LZS": {
+     "size": 33056,
+     "sha256": "ae1e26b940dd99583ad2b35acc2b63d4609381cc646d01326e92f18cf11f601c",
+     "crc32": "2f041e13"
+    },
+    "WORLD9.LZS": {
+     "size": 16112,
+     "sha256": "20d51ec0130fddb048dc84656bc4dfa8c983d65d4cf6592f46abf460090a1980",
+     "crc32": "72edcb23"
+    }
+   },
+   "executables": {
+    "SKYROADS.EXE": {
+     "size": 30538,
+     "sha256": "3bd5080ffecf8a7feec6df81fbe8c13620b2ceb3ee03b3f7e6672f3dd5d1301b",
+     "crc32": "8e72722f",
+     "mz_header_paragraphs": 32,
+     "relocations": 2,
+     "entry_cs_ip": "0000:60CE",
+     "initial_ss_sp": "1187:0800",
+     "sig_at_0x1c_hex": "0100ae3a",
+     "lzexe_packed": false,
+     "diet_packed": false,
+     "packed": false,
+     "image_sha256": "4ff76bea183d35a0569c2ff7c432fb9d4c5ff1397c9bb2080a95289347029923",
+     "strings": [
+      "This program requires at least a 286 microprocessor$",
+      "skyroads.cfg",
+      "Pas assez de memoire",
+      "Error code =",
+      "Ce jeu requiert une charte EGA ou VGA",
+      "demo.rec",
+      "roads.lzs"
+     ],
+     "language": "fr",
+     "referenced_files": [
+      "skyroads.cfg",
+      "trekdat.lzs",
+      "intro.lzs",
+      "anim.lzs",
+      "intro.snd",
+      "setmenu.lzs",
+      "helpmenu.lzs",
+      "mainmenu.lzs",
+      "gomenu.lzs",
+      "oxy_disp.dat",
+      "ful_disp.dat",
+      "speed.dat",
+      "demo.rec",
+      "cars.lzs",
+      "dashbrd.lzs",
+      "sfx.snd",
+      "roads.lzs",
+      "muzax.lzs"
+     ],
+     "demo_build_inferred": false,
+     "cdrom_build_inferred": false,
+     "coin_build_inferred": false
+    }
+   },
+   "edition": "fr_full"
+  },
+  "x2_german": {
+   "path": "D:\\Prog\\skyroads_definitive\\external\\skyroads2x\\skyroads-german",
+   "kind": "install",
+   "note": "German full (cdrom/, demo/ empty)",
+   "structure": {
+    "roads_directory_entries": 31,
+    "roads_present": 31,
+    "roads_playable_full": 30,
+    "roads_preview_stubs_32rows": 0,
+    "road_set_sha256_16": "a7e03aaa6179d490",
+    "muzax_songs": 14,
+    "helpmenu_pages": 2,
+    "world_files": 10
+   },
+   "files": {
+    "ANIM.LZS": {
+     "size": 44808,
+     "sha256": "6630fcf84f568dd505303ab0dd5f8c79e576ee2c93c585f973c62956ef667afc",
+     "crc32": "5ab60987"
+    },
+    "CARS.LZS": {
+     "size": 8167,
+     "sha256": "86b7832783bde0b67443104eba66196ed8ba31148339192db00c67eaddf9929e",
+     "crc32": "e9f9471c"
+    },
+    "CO.BAT": {
+     "size": 201,
+     "sha256": "130388a4018d35b6e5fae3b90591291d04f96181d58aaf31ac46325089cc5755",
+     "crc32": "314ecde3"
+    },
+    "DASHBRD.LZS": {
+     "size": 10860,
+     "sha256": "c1ad75492f9d93fa9e40c17b39fbd4c21ee6d9188547fea09fbc41c9e719ea8c",
+     "crc32": "ac917450"
+    },
+    "DE.BAT": {
+     "size": 157,
+     "sha256": "596d8938a032c7c89fb0692ec88fdbf316fd3b099a67f1301ae3693052cd3d07",
+     "crc32": "fe6c236e"
+    },
+    "DEMO.REC": {
+     "size": 6398,
+     "sha256": "2bb53c6cd62f2cd2a8657cd05bf9e33054570c1e3e98dd89e18587156867016e",
+     "crc32": "f3d17a82"
+    },
+    "FUL_DISP.DAT": {
+     "size": 407,
+     "sha256": "a6f50b73abd0d2ebf97508cf12e2b9f7b29aeff29b794a2ab595ede9c93a12b5",
+     "crc32": "b16e9793"
+    },
+    "GOMENU.LZS": {
+     "size": 26695,
+     "sha256": "8852c378ecdb9165183924ca81b3b0ace9ed73b1cca5ac364fbfe18f6abc885f",
+     "crc32": "f701b9ab"
+    },
+    "HELPMENU.LZS": {
+     "size": 37625,
+     "sha256": "8f0db51727dd803580a2573bb43bfaa36ee94ff2382982f505c33a7c3de69ff9",
+     "crc32": "d0be1f59"
+    },
+    "INTRO.LZS": {
+     "size": 21066,
+     "sha256": "5de50dc84abc3143d2fc8334933209518d238ba1559d6f8134a24f09d1b99cca",
+     "crc32": "3a9fe00c"
+    },
+    "INTRO.SND": {
+     "size": 32100,
+     "sha256": "f2eff08cf5ed7986c89232d21468b53c7cce5826f519585d44d97eec58bb510c",
+     "crc32": "de561e9f"
+    },
+    "MAINMENU.LZS": {
+     "size": 1480,
+     "sha256": "2e62c10e2139b0b19f8cf818ac11ff14c784c80718f83f5f9a85a1cf1ce4841c",
+     "crc32": "592f1d00"
+    },
+    "MUZAX.LZS": {
+     "size": 16821,
+     "sha256": "be741b53f33a1d7a488b1a66d7df4a20ca44c4d7a252a2984e2325f7a8b0d8a4",
+     "crc32": "44372ae3"
+    },
+    "ORDER_GE.LZS": {
+     "size": 23229,
+     "sha256": "e278077a18018c838bff6d37faa31d11bca818cf69e9a9265833326f26a27457",
+     "crc32": "39a0f29b"
+    },
+    "OXY_DISP.DAT": {
+     "size": 395,
+     "sha256": "a5d00c24e3b0d6cb14792926055445fa970e2109e8da2ff4ff2b72fe81ec3d6f",
+     "crc32": "1da51ce6"
+    },
+    "ROADS.LZS": {
+     "size": 17102,
+     "sha256": "eae3754bcbf9db20f076e330038d29401b2b5eb400bb148d772edb4ba23442ce",
+     "crc32": "55a81d79"
+    },
+    "SETMENU.LZS": {
+     "size": 24204,
+     "sha256": "7bd58fc2d5ddcd203fdf327b26a89b6a0df6237b824e63738ee58b44f42f5b92",
+     "crc32": "be99eb03"
+    },
+    "SFX.SND": {
+     "size": 25807,
+     "sha256": "7c17c601f5e58ef9c286cf9e6c19aa8fd287cfa6836be3920dbb78d904c3ea4e",
+     "crc32": "a7095f0b"
+    },
+    "SKYROADS.EXE": {
+     "size": 30538,
+     "sha256": "1edd1cfeea48c965e82e50514cbfa8f884831aef1d8fef64f26686188ed8ccef",
+     "crc32": "dca5e8c2"
+    },
+    "SPEED.DAT": {
+     "size": 3903,
+     "sha256": "97bff2d41fdde4953d986cb2d9011718f302ff46bb8d21abbb267343b086b7fc",
+     "crc32": "f93c0100"
+    },
+    "TREKDAT.LZS": {
+     "size": 98148,
+     "sha256": "513b572fc159f6e8219fd3b53f5f8e51df71ef0df7e4e6c72219b08755f3819b",
+     "crc32": "d12b9673"
+    },
+    "WORLD0.LZS": {
+     "size": 26645,
+     "sha256": "e120ca2f8a9fb44c5f921b0f76bfa178ad79b19ba94c9e0627bebf0672b21358",
+     "crc32": "2583ea06"
+    },
+    "WORLD1.LZS": {
+     "size": 15696,
+     "sha256": "c1c41f5730010aa2b4051697ce02d381fdb4f6b4d4ab9cd4d3c80c19353aee91",
+     "crc32": "050d9d5b"
+    },
+    "WORLD2.LZS": {
+     "size": 27755,
+     "sha256": "bd40edbe99818554749616dd248fa15aef76f4f2da932d5193d91f5fe254426b",
+     "crc32": "5eeb8fe8"
+    },
+    "WORLD3.LZS": {
+     "size": 24082,
+     "sha256": "cebeafebd64fab9e68c91aa4a8c1f68e07fe0cec0fa7070ae5c35b65f655b0bc",
+     "crc32": "15cca686"
+    },
+    "WORLD4.LZS": {
+     "size": 31341,
+     "sha256": "fc125d221b6a713cbce24b9a4fe39bfff2cef564980080e8a981a7c93bb217c1",
+     "crc32": "252f6421"
+    },
+    "WORLD5.LZS": {
+     "size": 20047,
+     "sha256": "d64735b3565ece174976ff36f94b2d71cea2abf91be2bde35112f6e61d72f83a",
+     "crc32": "fe02b986"
+    },
+    "WORLD6.LZS": {
+     "size": 18642,
+     "sha256": "f96b0ea6f2ddbedc2d4deeeb3b3cd24d457d55ad42a5b5a876d6d384a8410d59",
+     "crc32": "081b247b"
+    },
+    "WORLD7.LZS": {
+     "size": 29960,
+     "sha256": "1e66a77e5594ab114e285ce4414ed27228c7fa38a398d60cf46527a3baf75b63",
+     "crc32": "f1d8a819"
+    },
+    "WORLD8.LZS": {
+     "size": 14989,
+     "sha256": "696087230a90766d445c1d946bcc97980961595c837b792870e018c5ced234e2",
+     "crc32": "b576bb32"
+    },
+    "WORLD9.LZS": {
+     "size": 21312,
+     "sha256": "3ea0c840e723fe097d92f84e3747007f662a21eb3ef6e0f532624fc1f9c63178",
+     "crc32": "73c059c0"
+    }
+   },
+   "executables": {
+    "SKYROADS.EXE": {
+     "size": 30538,
+     "sha256": "1edd1cfeea48c965e82e50514cbfa8f884831aef1d8fef64f26686188ed8ccef",
+     "crc32": "dca5e8c2",
+     "mz_header_paragraphs": 32,
+     "relocations": 2,
+     "entry_cs_ip": "0000:60C2",
+     "initial_ss_sp": "1187:0800",
+     "sig_at_0x1c_hex": "0100a03a",
+     "lzexe_packed": false,
+     "diet_packed": false,
+     "packed": false,
+     "image_sha256": "77053698b065481d8c74a4717564ff7706e52dca3b80b6a6feb643e1c143783c",
+     "strings": [
+      "This program requires at least a 286 microprocessor$",
+      "skyroads.cfg",
+      "Nicht genug Speicher!",
+      "Error code =",
+      "Dieses Spiel benötigt eine EGA oder VGA Grafikkarte",
+      "demo.rec",
+      "roads.lzs"
+     ],
+     "language": "de",
+     "referenced_files": [
+      "skyroads.cfg",
+      "trekdat.lzs",
+      "intro.lzs",
+      "anim.lzs",
+      "intro.snd",
+      "setmenu.lzs",
+      "helpmenu.lzs",
+      "mainmenu.lzs",
+      "gomenu.lzs",
+      "oxy_disp.dat",
+      "ful_disp.dat",
+      "speed.dat",
+      "demo.rec",
+      "cars.lzs",
+      "dashbrd.lzs",
+      "sfx.snd",
+      "roads.lzs",
+      "muzax.lzs"
+     ],
+     "demo_build_inferred": false,
+     "cdrom_build_inferred": false,
+     "coin_build_inferred": false
+    }
+   },
+   "edition": "de_full"
+  },
+  "x2_germxmas": {
+   "path": "D:\\Prog\\skyroads_definitive\\external\\skyroads2x\\skyroads-germxmas",
+   "kind": "install",
+   "note": "German Xmas",
+   "structure": {
+    "roads_directory_entries": 31,
+    "roads_present": 31,
+    "roads_playable_full": 30,
+    "roads_preview_stubs_32rows": 0,
+    "road_set_sha256_16": "346c636e898bdccc",
+    "muzax_songs": 14,
+    "helpmenu_pages": 2,
+    "world_files": 10
+   },
+   "files": {
+    "ANIM.LZS": {
+     "size": 44808,
+     "sha256": "6630fcf84f568dd505303ab0dd5f8c79e576ee2c93c585f973c62956ef667afc",
+     "crc32": "5ab60987"
+    },
+    "CARS.LZS": {
+     "size": 8167,
+     "sha256": "86b7832783bde0b67443104eba66196ed8ba31148339192db00c67eaddf9929e",
+     "crc32": "e9f9471c"
+    },
+    "DASHBRD.LZS": {
+     "size": 10860,
+     "sha256": "c1ad75492f9d93fa9e40c17b39fbd4c21ee6d9188547fea09fbc41c9e719ea8c",
+     "crc32": "ac917450"
+    },
+    "DEMO.REC": {
+     "size": 6398,
+     "sha256": "a40472ac83d4c3d9c1f89ff83e453d036c57d4e027d38ef425698fcca333c394",
+     "crc32": "53dad77b"
+    },
+    "FUL_DISP.DAT": {
+     "size": 407,
+     "sha256": "a6f50b73abd0d2ebf97508cf12e2b9f7b29aeff29b794a2ab595ede9c93a12b5",
+     "crc32": "b16e9793"
+    },
+    "GOMENU.LZS": {
+     "size": 27141,
+     "sha256": "ea89abe2b52890aa304609f0f26a0198176bc80b8330e3e0ad7f0c219f973262",
+     "crc32": "aa4ab400"
+    },
+    "HELPMENU.LZS": {
+     "size": 37625,
+     "sha256": "8f0db51727dd803580a2573bb43bfaa36ee94ff2382982f505c33a7c3de69ff9",
+     "crc32": "d0be1f59"
+    },
+    "INTRO.LZS": {
+     "size": 21543,
+     "sha256": "42b5c5efe7a024d1b5a309a3f08208fcde42478c41a319fc928570f351e477d4",
+     "crc32": "fc78e1db"
+    },
+    "INTRO.SND": {
+     "size": 32100,
+     "sha256": "f2eff08cf5ed7986c89232d21468b53c7cce5826f519585d44d97eec58bb510c",
+     "crc32": "de561e9f"
+    },
+    "MAINMENU.LZS": {
+     "size": 1480,
+     "sha256": "2e62c10e2139b0b19f8cf818ac11ff14c784c80718f83f5f9a85a1cf1ce4841c",
+     "crc32": "592f1d00"
+    },
+    "MUZAX.LZS": {
+     "size": 16821,
+     "sha256": "be741b53f33a1d7a488b1a66d7df4a20ca44c4d7a252a2984e2325f7a8b0d8a4",
+     "crc32": "44372ae3"
+    },
+    "OXY_DISP.DAT": {
+     "size": 395,
+     "sha256": "a5d00c24e3b0d6cb14792926055445fa970e2109e8da2ff4ff2b72fe81ec3d6f",
+     "crc32": "1da51ce6"
+    },
+    "ROADS.LZS": {
+     "size": 15502,
+     "sha256": "8f8c126c65b1da3ed4ed3a7af1eb987b613221a12762df6056d4b1899a74f362",
+     "crc32": "91b7e02b"
+    },
+    "SETMENU.LZS": {
+     "size": 24204,
+     "sha256": "7bd58fc2d5ddcd203fdf327b26a89b6a0df6237b824e63738ee58b44f42f5b92",
+     "crc32": "be99eb03"
+    },
+    "SFX.SND": {
+     "size": 25807,
+     "sha256": "7c17c601f5e58ef9c286cf9e6c19aa8fd287cfa6836be3920dbb78d904c3ea4e",
+     "crc32": "a7095f0b"
+    },
+    "SKYROADS.CFG": {
+     "size": 66,
+     "sha256": "bc14f83aa70591e5f06bf16d4238d60d36bd9cc35e96e2b1e426505bba0d54d5",
+     "crc32": "2b19e63b"
+    },
+    "SKYROADS.EXE": {
+     "size": 30538,
+     "sha256": "2a70e10207c1953a176ed80274a4a14e4db229f740e512aa01b5fafa5d4ec0fb",
+     "crc32": "376dc692"
+    },
+    "SPEED.DAT": {
+     "size": 3903,
+     "sha256": "97bff2d41fdde4953d986cb2d9011718f302ff46bb8d21abbb267343b086b7fc",
+     "crc32": "f93c0100"
+    },
+    "TREKDAT.LZS": {
+     "size": 98148,
+     "sha256": "513b572fc159f6e8219fd3b53f5f8e51df71ef0df7e4e6c72219b08755f3819b",
+     "crc32": "d12b9673"
+    },
+    "WORLD0.LZS": {
+     "size": 26187,
+     "sha256": "29a15196bdd0a59be5fa0f9c3c075b63ad29e5e9f7e23de5950acdafc1c48717",
+     "crc32": "6750a243"
+    },
+    "WORLD1.LZS": {
+     "size": 26905,
+     "sha256": "b68e86ae8a25a4dcce7c07f8c859e552159606ebb9ac6073deea4ac9cd5aac08",
+     "crc32": "01e9fac2"
+    },
+    "WORLD2.LZS": {
+     "size": 31341,
+     "sha256": "fc125d221b6a713cbce24b9a4fe39bfff2cef564980080e8a981a7c93bb217c1",
+     "crc32": "252f6421"
+    },
+    "WORLD3.LZS": {
+     "size": 21312,
+     "sha256": "3ea0c840e723fe097d92f84e3747007f662a21eb3ef6e0f532624fc1f9c63178",
+     "crc32": "73c059c0"
+    },
+    "WORLD4.LZS": {
+     "size": 20047,
+     "sha256": "d64735b3565ece174976ff36f94b2d71cea2abf91be2bde35112f6e61d72f83a",
+     "crc32": "fe02b986"
+    },
+    "WORLD5.LZS": {
+     "size": 14989,
+     "sha256": "696087230a90766d445c1d946bcc97980961595c837b792870e018c5ced234e2",
+     "crc32": "b576bb32"
+    },
+    "WORLD6.LZS": {
+     "size": 18642,
+     "sha256": "f96b0ea6f2ddbedc2d4deeeb3b3cd24d457d55ad42a5b5a876d6d384a8410d59",
+     "crc32": "081b247b"
+    },
+    "WORLD7.LZS": {
+     "size": 33056,
+     "sha256": "ae1e26b940dd99583ad2b35acc2b63d4609381cc646d01326e92f18cf11f601c",
+     "crc32": "2f041e13"
+    },
+    "WORLD8.LZS": {
+     "size": 29119,
+     "sha256": "4c194b24a9806c37f167e6355710512cf17eb97136d8c74f8744d851ec34097c",
+     "crc32": "ed2e78db"
+    },
+    "WORLD9.LZS": {
+     "size": 16112,
+     "sha256": "20d51ec0130fddb048dc84656bc4dfa8c983d65d4cf6592f46abf460090a1980",
+     "crc32": "72edcb23"
+    }
+   },
+   "executables": {
+    "SKYROADS.EXE": {
+     "size": 30538,
+     "sha256": "2a70e10207c1953a176ed80274a4a14e4db229f740e512aa01b5fafa5d4ec0fb",
+     "crc32": "376dc692",
+     "mz_header_paragraphs": 32,
+     "relocations": 2,
+     "entry_cs_ip": "0000:60C2",
+     "initial_ss_sp": "1187:0800",
+     "sig_at_0x1c_hex": "0100a03a",
+     "lzexe_packed": false,
+     "diet_packed": false,
+     "packed": false,
+     "image_sha256": "5e7e62318950387495a60d267a20763281ed6864554da5b72873124dc4f6a420",
+     "strings": [
+      "This program requires at least a 286 microprocessor$",
+      "skyroads.cfg",
+      "Nicht genug Speicher!",
+      "Error code =",
+      "Dieses Spiel benötigt eine EGA oder VGA Grafikkarte",
+      "demo.rec",
+      "roads.lzs"
+     ],
+     "language": "de",
+     "referenced_files": [
+      "skyroads.cfg",
+      "trekdat.lzs",
+      "intro.lzs",
+      "anim.lzs",
+      "intro.snd",
+      "setmenu.lzs",
+      "helpmenu.lzs",
+      "mainmenu.lzs",
+      "gomenu.lzs",
+      "oxy_disp.dat",
+      "ful_disp.dat",
+      "speed.dat",
+      "demo.rec",
+      "cars.lzs",
+      "dashbrd.lzs",
+      "sfx.snd",
+      "roads.lzs",
+      "muzax.lzs"
+     ],
+     "demo_build_inferred": false,
+     "cdrom_build_inferred": false,
+     "coin_build_inferred": false
+    }
+   },
+   "edition": "de_xmas_full"
+  },
+  "dev_root": {
+   "path": "D:\\Prog\\skyroads_definitive\\external\\skyroads2x\\skyroads",
+   "kind": "devtree",
+   "note": "historical dev tree root (English working data)",
+   "structure": {
+    "roads_directory_entries": 31,
+    "roads_present": 31,
+    "roads_playable_full": 30,
+    "roads_preview_stubs_32rows": 0,
+    "road_set_sha256_16": "a7e03aaa6179d490",
+    "muzax_songs": 14,
+    "helpmenu_pages": 3,
+    "world_files": 10
+   },
+   "files": {
+    "ANIM.LZS": {
+     "size": 44808,
+     "sha256": "6630fcf84f568dd505303ab0dd5f8c79e576ee2c93c585f973c62956ef667afc",
+     "crc32": "5ab60987"
+    },
+    "CARS.LZS": {
+     "size": 8167,
+     "sha256": "86b7832783bde0b67443104eba66196ed8ba31148339192db00c67eaddf9929e",
+     "crc32": "e9f9471c"
+    },
+    "DASHBRD.LZS": {
+     "size": 10860,
+     "sha256": "c1ad75492f9d93fa9e40c17b39fbd4c21ee6d9188547fea09fbc41c9e719ea8c",
+     "crc32": "ac917450"
+    },
+    "DEMO.BK": {
+     "size": 6398,
+     "sha256": "2bb53c6cd62f2cd2a8657cd05bf9e33054570c1e3e98dd89e18587156867016e",
+     "crc32": "f3d17a82"
+    },
+    "DEMO.REC": {
+     "size": 6398,
+     "sha256": "2bb53c6cd62f2cd2a8657cd05bf9e33054570c1e3e98dd89e18587156867016e",
+     "crc32": "f3d17a82"
+    },
+    "DYSIN.LZS": {
+     "size": 547256,
+     "sha256": "f11f3ae2c2e200b086962b54c03e8b4a36485419c5874d25b4c661573327a202",
+     "crc32": "0f9eee64"
+    },
+    "FUL_DISP.DAT": {
+     "size": 407,
+     "sha256": "a6f50b73abd0d2ebf97508cf12e2b9f7b29aeff29b794a2ab595ede9c93a12b5",
+     "crc32": "b16e9793"
+    },
+    "GOMENU.LZS": {
+     "size": 26695,
+     "sha256": "8852c378ecdb9165183924ca81b3b0ace9ed73b1cca5ac364fbfe18f6abc885f",
+     "crc32": "f701b9ab"
+    },
+    "HELPMENU.LZS": {
+     "size": 60606,
+     "sha256": "f016e6eb479e163dca426b3111b796067eea62dbf9011ba99b65d0f0da1660a8",
+     "crc32": "8202d6c1"
+    },
+    "INTRO.LZS": {
+     "size": 20874,
+     "sha256": "f37fa5819914e4f968a7b884fa8c827dcdf4be9e6a567e9b9da4fdd62bd276e5",
+     "crc32": "f30ca64c"
+    },
+    "INTRO.SND": {
+     "size": 32100,
+     "sha256": "f2eff08cf5ed7986c89232d21468b53c7cce5826f519585d44d97eec58bb510c",
+     "crc32": "de561e9f"
+    },
+    "MAINMENU.LZS": {
+     "size": 1140,
+     "sha256": "45b0dbb2866f8b84b0253ca002fab01fba0c53b1f8593b1fb18119e570ae3a07",
+     "crc32": "fb51d4cb"
+    },
+    "MUZAX.LZS": {
+     "size": 16821,
+     "sha256": "be741b53f33a1d7a488b1a66d7df4a20ca44c4d7a252a2984e2325f7a8b0d8a4",
+     "crc32": "44372ae3"
+    },
+    "ORDER_PL.LZS": {
+     "size": 23343,
+     "sha256": "d34975dd76a94dd221442d433f981c830e519deb75ec700f927797bda9753807",
+     "crc32": "9a464a8c"
+    },
+    "ORDER_QU.LZS": {
+     "size": 27841,
+     "sha256": "4d67ec09fcd291fc0e9a39f95d4bc6c077a9e42397200bf76c92c2acc4ac8fc1",
+     "crc32": "9dc7eff4"
+    },
+    "OXY_DISP.DAT": {
+     "size": 395,
+     "sha256": "a5d00c24e3b0d6cb14792926055445fa970e2109e8da2ff4ff2b72fe81ec3d6f",
+     "crc32": "1da51ce6"
+    },
+    "ROADS.LZS": {
+     "size": 17102,
+     "sha256": "eae3754bcbf9db20f076e330038d29401b2b5eb400bb148d772edb4ba23442ce",
+     "crc32": "55a81d79"
+    },
+    "SETMENU.LZS": {
+     "size": 24666,
+     "sha256": "86fd9ad57ea787beda20f00b4dce1ed4d1ae0e4b2645cb529b65ae734f6df636",
+     "crc32": "cb539281"
+    },
+    "SFX.SND": {
+     "size": 25807,
+     "sha256": "7c17c601f5e58ef9c286cf9e6c19aa8fd287cfa6836be3920dbb78d904c3ea4e",
+     "crc32": "a7095f0b"
+    },
+    "SKYROADS.CFG": {
+     "size": 66,
+     "sha256": "03901f4309ad852fa5dca6e1f81a9e28e18ba6a1d85ad709213d332593f0f310",
+     "crc32": "ce5fd7bf"
+    },
+    "SPEED.DAT": {
+     "size": 3903,
+     "sha256": "97bff2d41fdde4953d986cb2d9011718f302ff46bb8d21abbb267343b086b7fc",
+     "crc32": "f93c0100"
+    },
+    "TREKDAT.LZS": {
+     "size": 98148,
+     "sha256": "513b572fc159f6e8219fd3b53f5f8e51df71ef0df7e4e6c72219b08755f3819b",
+     "crc32": "d12b9673"
+    },
+    "WORLD0.LZS": {
+     "size": 26645,
+     "sha256": "e120ca2f8a9fb44c5f921b0f76bfa178ad79b19ba94c9e0627bebf0672b21358",
+     "crc32": "2583ea06"
+    },
+    "WORLD1.LZS": {
+     "size": 15696,
+     "sha256": "c1c41f5730010aa2b4051697ce02d381fdb4f6b4d4ab9cd4d3c80c19353aee91",
+     "crc32": "050d9d5b"
+    },
+    "WORLD2.LZS": {
+     "size": 27755,
+     "sha256": "bd40edbe99818554749616dd248fa15aef76f4f2da932d5193d91f5fe254426b",
+     "crc32": "5eeb8fe8"
+    },
+    "WORLD3.LZS": {
+     "size": 24082,
+     "sha256": "cebeafebd64fab9e68c91aa4a8c1f68e07fe0cec0fa7070ae5c35b65f655b0bc",
+     "crc32": "15cca686"
+    },
+    "WORLD4.LZS": {
+     "size": 31341,
+     "sha256": "fc125d221b6a713cbce24b9a4fe39bfff2cef564980080e8a981a7c93bb217c1",
+     "crc32": "252f6421"
+    },
+    "WORLD5.LZS": {
+     "size": 20047,
+     "sha256": "d64735b3565ece174976ff36f94b2d71cea2abf91be2bde35112f6e61d72f83a",
+     "crc32": "fe02b986"
+    },
+    "WORLD6.LZS": {
+     "size": 18642,
+     "sha256": "f96b0ea6f2ddbedc2d4deeeb3b3cd24d457d55ad42a5b5a876d6d384a8410d59",
+     "crc32": "081b247b"
+    },
+    "WORLD7.LZS": {
+     "size": 29960,
+     "sha256": "1e66a77e5594ab114e285ce4414ed27228c7fa38a398d60cf46527a3baf75b63",
+     "crc32": "f1d8a819"
+    },
+    "WORLD8.LZS": {
+     "size": 14989,
+     "sha256": "696087230a90766d445c1d946bcc97980961595c837b792870e018c5ced234e2",
+     "crc32": "b576bb32"
+    },
+    "WORLD9.LZS": {
+     "size": 21312,
+     "sha256": "3ea0c840e723fe097d92f84e3747007f662a21eb3ef6e0f532624fc1f9c63178",
+     "crc32": "73c059c0"
+    }
+   },
+   "executables": {},
+   "edition": "en_full"
+  },
+  "dev_fr": {
+   "path": "D:\\Prog\\skyroads_definitive\\external\\skyroads2x\\skyroads\\fr",
+   "kind": "devtree",
+   "note": "French overlay",
+   "structure": {
+    "roads_directory_entries": 31,
+    "roads_present": 31,
+    "roads_playable_full": 30,
+    "roads_preview_stubs_32rows": 0,
+    "road_set_sha256_16": "1769aae0a7779706",
+    "muzax_songs": 14,
+    "helpmenu_pages": 1,
+    "world_files": 10
+   },
+   "files": {
+    "ANIM.LZS": {
+     "size": 44808,
+     "sha256": "6630fcf84f568dd505303ab0dd5f8c79e576ee2c93c585f973c62956ef667afc",
+     "crc32": "5ab60987"
+    },
+    "CARS.LZS": {
+     "size": 8167,
+     "sha256": "86b7832783bde0b67443104eba66196ed8ba31148339192db00c67eaddf9929e",
+     "crc32": "e9f9471c"
+    },
+    "DASHBRD.LZS": {
+     "size": 10710,
+     "sha256": "69d45079bf24f1ef3b61c79cc315f59faefc1cde7007c32d995153242d2512d3",
+     "crc32": "225f56e4"
+    },
+    "DEMO.REC": {
+     "size": 6398,
+     "sha256": "2bb53c6cd62f2cd2a8657cd05bf9e33054570c1e3e98dd89e18587156867016e",
+     "crc32": "f3d17a82"
+    },
+    "FUL_DISP.DAT": {
+     "size": 407,
+     "sha256": "a6f50b73abd0d2ebf97508cf12e2b9f7b29aeff29b794a2ab595ede9c93a12b5",
+     "crc32": "b16e9793"
+    },
+    "GOMENU.LZS": {
+     "size": 28518,
+     "sha256": "1a0d8dfe5dfa02322eccb412d438c62d50f91a0a2588ec694ba282ddd77c28ce",
+     "crc32": "8177c52c"
+    },
+    "HELPMENU.LZS": {
+     "size": 18743,
+     "sha256": "24d9c4dde10d2865c8e2f6c7442a82c395137bbe4c307e5255c331cd9556b1d3",
+     "crc32": "ee712f83"
+    },
+    "INTRO.LZS": {
+     "size": 22262,
+     "sha256": "98079b8c132e7d539c17c5ad4c45eadcf7879084e4d135ad5e829474c2b96f46",
+     "crc32": "30fbeb16"
+    },
+    "INTRO.SND": {
+     "size": 32100,
+     "sha256": "f2eff08cf5ed7986c89232d21468b53c7cce5826f519585d44d97eec58bb510c",
+     "crc32": "de561e9f"
+    },
+    "MAINMENU.LZS": {
+     "size": 1699,
+     "sha256": "040cd6df195cad54196e37f75ba19fefd2e2e733ba0225b85df5f614475fa79e",
+     "crc32": "a3ec7097"
+    },
+    "MUZAX.LZS": {
+     "size": 16821,
+     "sha256": "be741b53f33a1d7a488b1a66d7df4a20ca44c4d7a252a2984e2325f7a8b0d8a4",
+     "crc32": "44372ae3"
+    },
+    "OXY_DISP.DAT": {
+     "size": 395,
+     "sha256": "a5d00c24e3b0d6cb14792926055445fa970e2109e8da2ff4ff2b72fe81ec3d6f",
+     "crc32": "1da51ce6"
+    },
+    "ROADS.LZS": {
+     "size": 17299,
+     "sha256": "055cfe37be0c8d0e94c2a09b646ceaf9238689abe8da0d49629b534c64adf6ae",
+     "crc32": "38c4db8c"
+    },
+    "SETMENU.LZS": {
+     "size": 24264,
+     "sha256": "32ee0f6a929922bb50b814c8354f5bfc7751f71e415a95bf6e5b6d169917c48b",
+     "crc32": "4f3f9c89"
+    },
+    "SFX.SND": {
+     "size": 25807,
+     "sha256": "7c17c601f5e58ef9c286cf9e6c19aa8fd287cfa6836be3920dbb78d904c3ea4e",
+     "crc32": "a7095f0b"
+    },
+    "SKYROADS.EXE": {
+     "size": 30538,
+     "sha256": "3bd5080ffecf8a7feec6df81fbe8c13620b2ceb3ee03b3f7e6672f3dd5d1301b",
+     "crc32": "8e72722f"
+    },
+    "SPEED.DAT": {
+     "size": 3903,
+     "sha256": "97bff2d41fdde4953d986cb2d9011718f302ff46bb8d21abbb267343b086b7fc",
+     "crc32": "f93c0100"
+    },
+    "TREKDAT.LZS": {
+     "size": 98148,
+     "sha256": "513b572fc159f6e8219fd3b53f5f8e51df71ef0df7e4e6c72219b08755f3819b",
+     "crc32": "d12b9673"
+    },
+    "WORLD0.LZS": {
+     "size": 26187,
+     "sha256": "29a15196bdd0a59be5fa0f9c3c075b63ad29e5e9f7e23de5950acdafc1c48717",
+     "crc32": "6750a243"
+    },
+    "WORLD1.LZS": {
+     "size": 26905,
+     "sha256": "b68e86ae8a25a4dcce7c07f8c859e552159606ebb9ac6073deea4ac9cd5aac08",
+     "crc32": "01e9fac2"
+    },
+    "WORLD2.LZS": {
+     "size": 29119,
+     "sha256": "4c194b24a9806c37f167e6355710512cf17eb97136d8c74f8744d851ec34097c",
+     "crc32": "ed2e78db"
+    },
+    "WORLD3.LZS": {
+     "size": 31341,
+     "sha256": "fc125d221b6a713cbce24b9a4fe39bfff2cef564980080e8a981a7c93bb217c1",
+     "crc32": "252f6421"
+    },
+    "WORLD4.LZS": {
+     "size": 26645,
+     "sha256": "e120ca2f8a9fb44c5f921b0f76bfa178ad79b19ba94c9e0627bebf0672b21358",
+     "crc32": "2583ea06"
+    },
+    "WORLD5.LZS": {
+     "size": 27755,
+     "sha256": "bd40edbe99818554749616dd248fa15aef76f4f2da932d5193d91f5fe254426b",
+     "crc32": "5eeb8fe8"
+    },
+    "WORLD6.LZS": {
+     "size": 18642,
+     "sha256": "f96b0ea6f2ddbedc2d4deeeb3b3cd24d457d55ad42a5b5a876d6d384a8410d59",
+     "crc32": "081b247b"
+    },
+    "WORLD7.LZS": {
+     "size": 21312,
+     "sha256": "3ea0c840e723fe097d92f84e3747007f662a21eb3ef6e0f532624fc1f9c63178",
+     "crc32": "73c059c0"
+    },
+    "WORLD8.LZS": {
+     "size": 33056,
+     "sha256": "ae1e26b940dd99583ad2b35acc2b63d4609381cc646d01326e92f18cf11f601c",
+     "crc32": "2f041e13"
+    },
+    "WORLD9.LZS": {
+     "size": 16112,
+     "sha256": "20d51ec0130fddb048dc84656bc4dfa8c983d65d4cf6592f46abf460090a1980",
+     "crc32": "72edcb23"
+    }
+   },
+   "executables": {
+    "SKYROADS.EXE": {
+     "size": 30538,
+     "sha256": "3bd5080ffecf8a7feec6df81fbe8c13620b2ceb3ee03b3f7e6672f3dd5d1301b",
+     "crc32": "8e72722f",
+     "mz_header_paragraphs": 32,
+     "relocations": 2,
+     "entry_cs_ip": "0000:60CE",
+     "initial_ss_sp": "1187:0800",
+     "sig_at_0x1c_hex": "0100ae3a",
+     "lzexe_packed": false,
+     "diet_packed": false,
+     "packed": false,
+     "image_sha256": "4ff76bea183d35a0569c2ff7c432fb9d4c5ff1397c9bb2080a95289347029923",
+     "strings": [
+      "This program requires at least a 286 microprocessor$",
+      "skyroads.cfg",
+      "Pas assez de memoire",
+      "Error code =",
+      "Ce jeu requiert une charte EGA ou VGA",
+      "demo.rec",
+      "roads.lzs"
+     ],
+     "language": "fr",
+     "referenced_files": [
+      "skyroads.cfg",
+      "trekdat.lzs",
+      "intro.lzs",
+      "anim.lzs",
+      "intro.snd",
+      "setmenu.lzs",
+      "helpmenu.lzs",
+      "mainmenu.lzs",
+      "gomenu.lzs",
+      "oxy_disp.dat",
+      "ful_disp.dat",
+      "speed.dat",
+      "demo.rec",
+      "cars.lzs",
+      "dashbrd.lzs",
+      "sfx.snd",
+      "roads.lzs",
+      "muzax.lzs"
+     ],
+     "demo_build_inferred": false,
+     "cdrom_build_inferred": false,
+     "coin_build_inferred": false
+    }
+   },
+   "edition": "fr_full"
+  },
+  "dev_german": {
+   "path": "D:\\Prog\\skyroads_definitive\\external\\skyroads2x\\skyroads\\german",
+   "kind": "devtree",
+   "note": "German overlay",
+   "structure": {
+    "roads_directory_entries": 31,
+    "roads_present": 31,
+    "roads_playable_full": 30,
+    "roads_preview_stubs_32rows": 0,
+    "road_set_sha256_16": "a7e03aaa6179d490",
+    "muzax_songs": 14,
+    "helpmenu_pages": 2,
+    "world_files": 10
+   },
+   "files": {
+    "ANIM.LZS": {
+     "size": 44808,
+     "sha256": "6630fcf84f568dd505303ab0dd5f8c79e576ee2c93c585f973c62956ef667afc",
+     "crc32": "5ab60987"
+    },
+    "CARS.LZS": {
+     "size": 8167,
+     "sha256": "86b7832783bde0b67443104eba66196ed8ba31148339192db00c67eaddf9929e",
+     "crc32": "e9f9471c"
+    },
+    "CO.BAT": {
+     "size": 201,
+     "sha256": "130388a4018d35b6e5fae3b90591291d04f96181d58aaf31ac46325089cc5755",
+     "crc32": "314ecde3"
+    },
+    "DASHBRD.LZS": {
+     "size": 10860,
+     "sha256": "c1ad75492f9d93fa9e40c17b39fbd4c21ee6d9188547fea09fbc41c9e719ea8c",
+     "crc32": "ac917450"
+    },
+    "DE.BAT": {
+     "size": 157,
+     "sha256": "596d8938a032c7c89fb0692ec88fdbf316fd3b099a67f1301ae3693052cd3d07",
+     "crc32": "fe6c236e"
+    },
+    "DEMO.REC": {
+     "size": 6398,
+     "sha256": "2bb53c6cd62f2cd2a8657cd05bf9e33054570c1e3e98dd89e18587156867016e",
+     "crc32": "f3d17a82"
+    },
+    "FUL_DISP.DAT": {
+     "size": 407,
+     "sha256": "a6f50b73abd0d2ebf97508cf12e2b9f7b29aeff29b794a2ab595ede9c93a12b5",
+     "crc32": "b16e9793"
+    },
+    "GOMENU.LZS": {
+     "size": 26695,
+     "sha256": "8852c378ecdb9165183924ca81b3b0ace9ed73b1cca5ac364fbfe18f6abc885f",
+     "crc32": "f701b9ab"
+    },
+    "HELPMENU.LZS": {
+     "size": 37625,
+     "sha256": "8f0db51727dd803580a2573bb43bfaa36ee94ff2382982f505c33a7c3de69ff9",
+     "crc32": "d0be1f59"
+    },
+    "INTRO.LZS": {
+     "size": 21066,
+     "sha256": "5de50dc84abc3143d2fc8334933209518d238ba1559d6f8134a24f09d1b99cca",
+     "crc32": "3a9fe00c"
+    },
+    "INTRO.SND": {
+     "size": 32100,
+     "sha256": "f2eff08cf5ed7986c89232d21468b53c7cce5826f519585d44d97eec58bb510c",
+     "crc32": "de561e9f"
+    },
+    "MAINMENU.LZS": {
+     "size": 1480,
+     "sha256": "2e62c10e2139b0b19f8cf818ac11ff14c784c80718f83f5f9a85a1cf1ce4841c",
+     "crc32": "592f1d00"
+    },
+    "MUZAX.LZS": {
+     "size": 16821,
+     "sha256": "be741b53f33a1d7a488b1a66d7df4a20ca44c4d7a252a2984e2325f7a8b0d8a4",
+     "crc32": "44372ae3"
+    },
+    "ORDER_GE.LZS": {
+     "size": 23229,
+     "sha256": "e278077a18018c838bff6d37faa31d11bca818cf69e9a9265833326f26a27457",
+     "crc32": "39a0f29b"
+    },
+    "OXY_DISP.DAT": {
+     "size": 395,
+     "sha256": "a5d00c24e3b0d6cb14792926055445fa970e2109e8da2ff4ff2b72fe81ec3d6f",
+     "crc32": "1da51ce6"
+    },
+    "ROADS.LZS": {
+     "size": 17102,
+     "sha256": "eae3754bcbf9db20f076e330038d29401b2b5eb400bb148d772edb4ba23442ce",
+     "crc32": "55a81d79"
+    },
+    "SETMENU.LZS": {
+     "size": 24204,
+     "sha256": "7bd58fc2d5ddcd203fdf327b26a89b6a0df6237b824e63738ee58b44f42f5b92",
+     "crc32": "be99eb03"
+    },
+    "SFX.SND": {
+     "size": 25807,
+     "sha256": "7c17c601f5e58ef9c286cf9e6c19aa8fd287cfa6836be3920dbb78d904c3ea4e",
+     "crc32": "a7095f0b"
+    },
+    "SKYROADS.EXE": {
+     "size": 30538,
+     "sha256": "1edd1cfeea48c965e82e50514cbfa8f884831aef1d8fef64f26686188ed8ccef",
+     "crc32": "dca5e8c2"
+    },
+    "SPEED.DAT": {
+     "size": 3903,
+     "sha256": "97bff2d41fdde4953d986cb2d9011718f302ff46bb8d21abbb267343b086b7fc",
+     "crc32": "f93c0100"
+    },
+    "TREKDAT.LZS": {
+     "size": 98148,
+     "sha256": "513b572fc159f6e8219fd3b53f5f8e51df71ef0df7e4e6c72219b08755f3819b",
+     "crc32": "d12b9673"
+    },
+    "WORLD0.LZS": {
+     "size": 26645,
+     "sha256": "e120ca2f8a9fb44c5f921b0f76bfa178ad79b19ba94c9e0627bebf0672b21358",
+     "crc32": "2583ea06"
+    },
+    "WORLD1.LZS": {
+     "size": 15696,
+     "sha256": "c1c41f5730010aa2b4051697ce02d381fdb4f6b4d4ab9cd4d3c80c19353aee91",
+     "crc32": "050d9d5b"
+    },
+    "WORLD2.LZS": {
+     "size": 27755,
+     "sha256": "bd40edbe99818554749616dd248fa15aef76f4f2da932d5193d91f5fe254426b",
+     "crc32": "5eeb8fe8"
+    },
+    "WORLD3.LZS": {
+     "size": 24082,
+     "sha256": "cebeafebd64fab9e68c91aa4a8c1f68e07fe0cec0fa7070ae5c35b65f655b0bc",
+     "crc32": "15cca686"
+    },
+    "WORLD4.LZS": {
+     "size": 31341,
+     "sha256": "fc125d221b6a713cbce24b9a4fe39bfff2cef564980080e8a981a7c93bb217c1",
+     "crc32": "252f6421"
+    },
+    "WORLD5.LZS": {
+     "size": 20047,
+     "sha256": "d64735b3565ece174976ff36f94b2d71cea2abf91be2bde35112f6e61d72f83a",
+     "crc32": "fe02b986"
+    },
+    "WORLD6.LZS": {
+     "size": 18642,
+     "sha256": "f96b0ea6f2ddbedc2d4deeeb3b3cd24d457d55ad42a5b5a876d6d384a8410d59",
+     "crc32": "081b247b"
+    },
+    "WORLD7.LZS": {
+     "size": 29960,
+     "sha256": "1e66a77e5594ab114e285ce4414ed27228c7fa38a398d60cf46527a3baf75b63",
+     "crc32": "f1d8a819"
+    },
+    "WORLD8.LZS": {
+     "size": 14989,
+     "sha256": "696087230a90766d445c1d946bcc97980961595c837b792870e018c5ced234e2",
+     "crc32": "b576bb32"
+    },
+    "WORLD9.LZS": {
+     "size": 21312,
+     "sha256": "3ea0c840e723fe097d92f84e3747007f662a21eb3ef6e0f532624fc1f9c63178",
+     "crc32": "73c059c0"
+    }
+   },
+   "executables": {
+    "SKYROADS.EXE": {
+     "size": 30538,
+     "sha256": "1edd1cfeea48c965e82e50514cbfa8f884831aef1d8fef64f26686188ed8ccef",
+     "crc32": "dca5e8c2",
+     "mz_header_paragraphs": 32,
+     "relocations": 2,
+     "entry_cs_ip": "0000:60C2",
+     "initial_ss_sp": "1187:0800",
+     "sig_at_0x1c_hex": "0100a03a",
+     "lzexe_packed": false,
+     "diet_packed": false,
+     "packed": false,
+     "image_sha256": "77053698b065481d8c74a4717564ff7706e52dca3b80b6a6feb643e1c143783c",
+     "strings": [
+      "This program requires at least a 286 microprocessor$",
+      "skyroads.cfg",
+      "Nicht genug Speicher!",
+      "Error code =",
+      "Dieses Spiel benötigt eine EGA oder VGA Grafikkarte",
+      "demo.rec",
+      "roads.lzs"
+     ],
+     "language": "de",
+     "referenced_files": [
+      "skyroads.cfg",
+      "trekdat.lzs",
+      "intro.lzs",
+      "anim.lzs",
+      "intro.snd",
+      "setmenu.lzs",
+      "helpmenu.lzs",
+      "mainmenu.lzs",
+      "gomenu.lzs",
+      "oxy_disp.dat",
+      "ful_disp.dat",
+      "speed.dat",
+      "demo.rec",
+      "cars.lzs",
+      "dashbrd.lzs",
+      "sfx.snd",
+      "roads.lzs",
+      "muzax.lzs"
+     ],
+     "demo_build_inferred": false,
+     "cdrom_build_inferred": false,
+     "coin_build_inferred": false
+    }
+   },
+   "edition": "de_full"
+  },
+  "dev_german_cdrom": {
+   "path": "D:\\Prog\\skyroads_definitive\\external\\skyroads2x\\skyroads\\german\\cdrom",
+   "kind": "devtree",
+   "note": "German CD-ROM build (EXE only)",
+   "structure": {
+    "world_files": 0
+   },
+   "files": {
+    "SKYROADS.EXE": {
+     "size": 31218,
+     "sha256": "696d533bfc14c453d9bf4065464e6457aa36ebf1b7b7a4ecfc4959b64670854b",
+     "crc32": "4f84df9c"
+    }
+   },
+   "executables": {
+    "SKYROADS.EXE": {
+     "size": 31218,
+     "sha256": "696d533bfc14c453d9bf4065464e6457aa36ebf1b7b7a4ecfc4959b64670854b",
+     "crc32": "4f84df9c",
+     "mz_header_paragraphs": 32,
+     "relocations": 2,
+     "entry_cs_ip": "0000:6264",
+     "initial_ss_sp": "11B2:0800",
+     "sig_at_0x1c_hex": "0100a03a",
+     "lzexe_packed": false,
+     "diet_packed": false,
+     "packed": false,
+     "image_sha256": "07ce3c46d87bde048aba26ce42549365ee1c66d3d08065bf55d18d6563999c7a",
+     "strings": [
+      "This program requires at least a 286 microprocessor$",
+      "skyroads.cfg",
+      "Nicht genug Speicher!",
+      "Error code =",
+      "Dieses Spiel benötigt eine EGA oder VGA Grafikkarte",
+      "demo.rec",
+      "roads.lzs",
+      "c:\\jec\\skyroads\\"
+     ],
+     "language": "de",
+     "referenced_files": [
+      "skyroads.cfg",
+      "trekdat.lzs",
+      "intro.lzs",
+      "anim.lzs",
+      "intro.snd",
+      "setmenu.lzs",
+      "helpmenu.lzs",
+      "mainmenu.lzs",
+      "gomenu.lzs",
+      "oxy_disp.dat",
+      "ful_disp.dat",
+      "speed.dat",
+      "demo.rec",
+      "cars.lzs",
+      "dashbrd.lzs",
+      "sfx.snd",
+      "roads.lzs",
+      "sky.tmp",
+      "muzax.lzs"
+     ],
+     "demo_build_inferred": false,
+     "cdrom_build_inferred": true,
+     "coin_build_inferred": false
+    }
+   },
+   "edition": "de_cdrom(exe-only)"
+  },
+  "dev_german_demo": {
+   "path": "D:\\Prog\\skyroads_definitive\\external\\skyroads2x\\skyroads\\german\\demo",
+   "kind": "devtree",
+   "note": "German demo",
+   "structure": {
+    "roads_directory_entries": 31,
+    "roads_present": 16,
+    "roads_playable_full": 3,
+    "roads_preview_stubs_32rows": 12,
+    "road_set_sha256_16": "0767f522a969bdd4",
+    "muzax_songs": 14,
+    "helpmenu_pages": 2,
+    "world_files": 10
+   },
+   "files": {
+    "ANIM.LZS": {
+     "size": 44808,
+     "sha256": "6630fcf84f568dd505303ab0dd5f8c79e576ee2c93c585f973c62956ef667afc",
+     "crc32": "5ab60987"
+    },
+    "BESTELL.TXT": {
+     "size": 4662,
+     "sha256": "fdf3c88aa8d9e4cd6bd0b858722011a9fdf29d434412a6356ad03d8eea6755ba",
+     "crc32": "df8ae8d2"
+    },
+    "CARS.LZS": {
+     "size": 8167,
+     "sha256": "86b7832783bde0b67443104eba66196ed8ba31148339192db00c67eaddf9929e",
+     "crc32": "e9f9471c"
+    },
+    "CO.BAT": {
+     "size": 189,
+     "sha256": "62034079df458c510bfdb960bb1df5570276794dcb2cef9b3694644d21afdf68",
+     "crc32": "a996ef2f"
+    },
+    "DASHBRD.LZS": {
+     "size": 10860,
+     "sha256": "c1ad75492f9d93fa9e40c17b39fbd4c21ee6d9188547fea09fbc41c9e719ea8c",
+     "crc32": "ac917450"
+    },
+    "DE.BAT": {
+     "size": 126,
+     "sha256": "a37e4c3734e021dcd1dc71e6c0790a7c0e9cd24589d324fd7fdf61f0429e37f5",
+     "crc32": "44d92c38"
+    },
+    "DEMO.REC": {
+     "size": 6398,
+     "sha256": "2bb53c6cd62f2cd2a8657cd05bf9e33054570c1e3e98dd89e18587156867016e",
+     "crc32": "f3d17a82"
+    },
+    "FUL_DISP.DAT": {
+     "size": 407,
+     "sha256": "a6f50b73abd0d2ebf97508cf12e2b9f7b29aeff29b794a2ab595ede9c93a12b5",
+     "crc32": "b16e9793"
+    },
+    "GOMENU.LZS": {
+     "size": 26695,
+     "sha256": "8852c378ecdb9165183924ca81b3b0ace9ed73b1cca5ac364fbfe18f6abc885f",
+     "crc32": "f701b9ab"
+    },
+    "HELPMENU.LZS": {
+     "size": 37625,
+     "sha256": "8f0db51727dd803580a2573bb43bfaa36ee94ff2382982f505c33a7c3de69ff9",
+     "crc32": "d0be1f59"
+    },
+    "INTRO.LZS": {
+     "size": 21066,
+     "sha256": "5de50dc84abc3143d2fc8334933209518d238ba1559d6f8134a24f09d1b99cca",
+     "crc32": "3a9fe00c"
+    },
+    "INTRO.SND": {
+     "size": 32100,
+     "sha256": "f2eff08cf5ed7986c89232d21468b53c7cce5826f519585d44d97eec58bb510c",
+     "crc32": "de561e9f"
+    },
+    "MAINMENU.LZS": {
+     "size": 1480,
+     "sha256": "2e62c10e2139b0b19f8cf818ac11ff14c784c80718f83f5f9a85a1cf1ce4841c",
+     "crc32": "592f1d00"
+    },
+    "MUZAX.LZS": {
+     "size": 16821,
+     "sha256": "be741b53f33a1d7a488b1a66d7df4a20ca44c4d7a252a2984e2325f7a8b0d8a4",
+     "crc32": "44372ae3"
+    },
+    "ORDER_GE.LZS": {
+     "size": 23229,
+     "sha256": "e278077a18018c838bff6d37faa31d11bca818cf69e9a9265833326f26a27457",
+     "crc32": "39a0f29b"
+    },
+    "OXY_DISP.DAT": {
+     "size": 395,
+     "sha256": "a5d00c24e3b0d6cb14792926055445fa970e2109e8da2ff4ff2b72fe81ec3d6f",
+     "crc32": "1da51ce6"
+    },
+    "ROADS.LZS": {
+     "size": 5572,
+     "sha256": "e7312acf4f4980b6eb8ad655e11c0b8f480fd4d59fc4ebc7afbb6d26c6ae8b39",
+     "crc32": "73873e8b"
+    },
+    "SETMENU.LZS": {
+     "size": 24204,
+     "sha256": "7bd58fc2d5ddcd203fdf327b26a89b6a0df6237b824e63738ee58b44f42f5b92",
+     "crc32": "be99eb03"
+    },
+    "SFX.SND": {
+     "size": 25807,
+     "sha256": "7c17c601f5e58ef9c286cf9e6c19aa8fd287cfa6836be3920dbb78d904c3ea4e",
+     "crc32": "a7095f0b"
+    },
+    "SKYROADS.EXE": {
+     "size": 34770,
+     "sha256": "df0c3df0e9f89896aadaa356e99c45105c19a6d4620d908497064f66e3c9fe92",
+     "crc32": "64197345"
+    },
+    "SPEED.DAT": {
+     "size": 3903,
+     "sha256": "97bff2d41fdde4953d986cb2d9011718f302ff46bb8d21abbb267343b086b7fc",
+     "crc32": "f93c0100"
+    },
+    "TREKDAT.LZS": {
+     "size": 98148,
+     "sha256": "513b572fc159f6e8219fd3b53f5f8e51df71ef0df7e4e6c72219b08755f3819b",
+     "crc32": "d12b9673"
+    },
+    "WORLD0.LZS": {
+     "size": 26645,
+     "sha256": "e120ca2f8a9fb44c5f921b0f76bfa178ad79b19ba94c9e0627bebf0672b21358",
+     "crc32": "2583ea06"
+    },
+    "WORLD1.LZS": {
+     "size": 15696,
+     "sha256": "c1c41f5730010aa2b4051697ce02d381fdb4f6b4d4ab9cd4d3c80c19353aee91",
+     "crc32": "050d9d5b"
+    },
+    "WORLD2.LZS": {
+     "size": 27755,
+     "sha256": "bd40edbe99818554749616dd248fa15aef76f4f2da932d5193d91f5fe254426b",
+     "crc32": "5eeb8fe8"
+    },
+    "WORLD3.LZS": {
+     "size": 24082,
+     "sha256": "cebeafebd64fab9e68c91aa4a8c1f68e07fe0cec0fa7070ae5c35b65f655b0bc",
+     "crc32": "15cca686"
+    },
+    "WORLD4.LZS": {
+     "size": 31341,
+     "sha256": "fc125d221b6a713cbce24b9a4fe39bfff2cef564980080e8a981a7c93bb217c1",
+     "crc32": "252f6421"
+    },
+    "WORLD5.LZS": {
+     "size": 20047,
+     "sha256": "d64735b3565ece174976ff36f94b2d71cea2abf91be2bde35112f6e61d72f83a",
+     "crc32": "fe02b986"
+    },
+    "WORLD6.LZS": {
+     "size": 18642,
+     "sha256": "f96b0ea6f2ddbedc2d4deeeb3b3cd24d457d55ad42a5b5a876d6d384a8410d59",
+     "crc32": "081b247b"
+    },
+    "WORLD7.LZS": {
+     "size": 29960,
+     "sha256": "1e66a77e5594ab114e285ce4414ed27228c7fa38a398d60cf46527a3baf75b63",
+     "crc32": "f1d8a819"
+    },
+    "WORLD8.LZS": {
+     "size": 14989,
+     "sha256": "696087230a90766d445c1d946bcc97980961595c837b792870e018c5ced234e2",
+     "crc32": "b576bb32"
+    },
+    "WORLD9.LZS": {
+     "size": 21312,
+     "sha256": "3ea0c840e723fe097d92f84e3747007f662a21eb3ef6e0f532624fc1f9c63178",
+     "crc32": "73c059c0"
+    }
+   },
+   "executables": {
+    "SKYROADS.EXE": {
+     "size": 34770,
+     "sha256": "df0c3df0e9f89896aadaa356e99c45105c19a6d4620d908497064f66e3c9fe92",
+     "crc32": "64197345",
+     "mz_header_paragraphs": 32,
+     "relocations": 2,
+     "entry_cs_ip": "0000:618C",
+     "initial_ss_sp": "12C0:0800",
+     "sig_at_0x1c_hex": "0100d43a",
+     "lzexe_packed": false,
+     "diet_packed": false,
+     "packed": false,
+     "image_sha256": "e826cb865c3423de91518ef0d7ad0b94c9e3e27be93e875e4fe4fd3abb5b35eb",
+     "strings": [
+      "This program requires at least a 286 microprocessor$",
+      "skyroads.cfg",
+      "Nicht genug Speicher!",
+      "Error code =",
+      "Dieses Spiel benötigt eine EGA oder VGA Grafikkarte",
+      "order_ge.lzs",
+      "demo.rec",
+      "roads.lzs"
+     ],
+     "language": "de",
+     "referenced_files": [
+      "skyroads.cfg",
+      "trekdat.lzs",
+      "order_ge.lzs",
+      "intro.lzs",
+      "anim.lzs",
+      "intro.snd",
+      "setmenu.lzs",
+      "helpmenu.lzs",
+      "mainmenu.lzs",
+      "gomenu.lzs",
+      "oxy_disp.dat",
+      "ful_disp.dat",
+      "speed.dat",
+      "demo.rec",
+      "cars.lzs",
+      "dashbrd.lzs",
+      "sfx.snd",
+      "roads.lzs",
+      "muzax.lzs"
+     ],
+     "demo_build_inferred": true,
+     "cdrom_build_inferred": false,
+     "coin_build_inferred": false,
+     "text_mode_screen_strings": [
+      "DEUTSCHE VOLLVERSION von JEC !!!",
+      "by BlueMoon Software",
+      "Jürgen Egeling Computer * Bestellanschrift: Werderstr. 41 76137 Karlsr"
+     ]
+    }
+   },
+   "edition": "de_demo"
+  },
+  "dev_xmas": {
+   "path": "D:\\Prog\\skyroads_definitive\\external\\skyroads2x\\skyroads\\xmas",
+   "kind": "devtree",
+   "note": "Xmas working overlay (partial)",
+   "structure": {
+    "muzax_songs": 14,
+    "helpmenu_pages": 3,
+    "world_files": 2
+   },
+   "files": {
+    "BM_SCR.TXT": {
+     "size": 1968,
+     "sha256": "cc9c9db87ef2e5fe1f1e418d62299b946c9d33da347969a062c516d2ed7c8df6",
+     "crc32": "d53e4770"
+    },
+    "CD_SCR.TXT": {
+     "size": 1968,
+     "sha256": "21a3b9f38408b0d0515e9f78938d43dab9c7367acdc689d60b287cfe6b3a29e3",
+     "crc32": "dc044982"
+    },
+    "CO.BAT": {
+     "size": 163,
+     "sha256": "3e176f2094f0189cb2d9623610d54778af29c4f9fc166ff563e2651111c24363",
+     "crc32": "543eeab4"
+    },
+    "DE.BAT": {
+     "size": 127,
+     "sha256": "9c127d1cf18cb9a6a3088e0ce21c4d674c0dd28481240a638a044acd606dce76",
+     "crc32": "7df0424a"
+    },
+    "FILE_ID.DIZ": {
+     "size": 481,
+     "sha256": "e03c8f73d6142f4486e47ce35564306fae778e65d8da685c08c5b0ca6129a8c0",
+     "crc32": "0fdd03af"
+    },
+    "FOREIGN.TXT": {
+     "size": 430,
+     "sha256": "e8843c9094c3ce741c07c196542481625ac742c48a8a06c998518f108bf49612",
+     "crc32": "bc75b642"
+    },
+    "GOMENU.LZS": {
+     "size": 25678,
+     "sha256": "f1948f47ab712446acdc79fbe0ed68e2cf2864883ccba59fd3cdb26fa9026707",
+     "crc32": "94db9826"
+    },
+    "HELPMENU.LZS": {
+     "size": 60606,
+     "sha256": "f016e6eb479e163dca426b3111b796067eea62dbf9011ba99b65d0f0da1660a8",
+     "crc32": "8202d6c1"
+    },
+    "INTRO.LZS": {
+     "size": 21351,
+     "sha256": "8b13c86dc9a1d249dd9e651c84fda588be869f6543a7381dd924e43213df79ea",
+     "crc32": "5216adcc"
+    },
+    "MAINMENU.LZS": {
+     "size": 1140,
+     "sha256": "146486d65ac0e3cb9b98076b9f41417a5a4c5e16bf6e340618fd9997e9fa199e",
+     "crc32": "5ccd8694"
+    },
+    "MUZAX.LZS": {
+     "size": 16821,
+     "sha256": "be741b53f33a1d7a488b1a66d7df4a20ca44c4d7a252a2984e2325f7a8b0d8a4",
+     "crc32": "44372ae3"
+    },
+    "ORDER.FRM": {
+     "size": 1504,
+     "sha256": "f8d1e60bd7d5d27446c43e678d088de708440830781a0be451326700c2f1cb2f",
+     "crc32": "391b9c6d"
+    },
+    "ORDER_QU.LZS": {
+     "size": 27841,
+     "sha256": "4d67ec09fcd291fc0e9a39f95d4bc6c077a9e42397200bf76c92c2acc4ac8fc1",
+     "crc32": "9dc7eff4"
+    },
+    "ORDER_XM.LZS": {
+     "size": 23343,
+     "sha256": "d34975dd76a94dd221442d433f981c830e519deb75ec700f927797bda9753807",
+     "crc32": "9a464a8c"
+    },
+    "ORDERBXM.LZS": {
+     "size": 23862,
+     "sha256": "35d8d598d24d7a195059d8df398d767a7ca6757f8e15ae2f283066dcf415cccf",
+     "crc32": "cd6f62c8"
+    },
+    "SKYROADS.CFG": {
+     "size": 66,
+     "sha256": "586b9ce32e6505124d6e574cfe1a1684a7fa166ae594759ef08c94cb7bd69712",
+     "crc32": "551ae3a5"
+    },
+    "SKYXMAS.EXE": {
+     "size": 30768,
+     "sha256": "2c74703f7de3c3f97ecb991c0fcfaf83ceff7bb9af0eb5a38def4e0c38d3bf06",
+     "crc32": "ad371a76"
+    },
+    "WORLD0.LZS": {
+     "size": 26187,
+     "sha256": "29a15196bdd0a59be5fa0f9c3c075b63ad29e5e9f7e23de5950acdafc1c48717",
+     "crc32": "6750a243"
+    },
+    "WORLD1.LZS": {
+     "size": 26905,
+     "sha256": "b68e86ae8a25a4dcce7c07f8c859e552159606ebb9ac6073deea4ac9cd5aac08",
+     "crc32": "01e9fac2"
+    }
+   },
+   "executables": {
+    "SKYXMAS.EXE": {
+     "size": 30768,
+     "sha256": "2c74703f7de3c3f97ecb991c0fcfaf83ceff7bb9af0eb5a38def4e0c38d3bf06",
+     "crc32": "ad371a76",
+     "mz_header_paragraphs": 32,
+     "relocations": 2,
+     "entry_cs_ip": "0000:6171",
+     "initial_ss_sp": "11C6:0800",
+     "sig_at_0x1c_hex": "0100bc3a",
+     "lzexe_packed": false,
+     "diet_packed": false,
+     "packed": false,
+     "image_sha256": "bece143e0d3a4b000757366ad5e015947108061a8d623ed2aa1148a560297822",
+     "strings": [
+      "This program requires at least a 286 microprocessor$",
+      "skyroads.cfg",
+      "Not enough memory",
+      "Error loading data files",
+      "Error code =",
+      "This game requires EGA or VGA graphics adapter",
+      "order_xm.lzs",
+      "Road Completed",
+      "order_qu.lzs",
+      "demo.rec",
+      "roads.lzs"
+     ],
+     "language": "en",
+     "referenced_files": [
+      "skyroads.cfg",
+      "trekdat.lzs",
+      "order_xm.lzs",
+      "intro.lzs",
+      "anim.lzs",
+      "intro.snd",
+      "setmenu.lzs",
+      "helpmenu.lzs",
+      "mainmenu.lzs",
+      "order_qu.lzs",
+      "gomenu.lzs",
+      "oxy_disp.dat",
+      "ful_disp.dat",
+      "speed.dat",
+      "demo.rec",
+      "cars.lzs",
+      "dashbrd.lzs",
+      "sfx.snd",
+      "roads.lzs",
+      "muzax.lzs"
+     ],
+     "demo_build_inferred": true,
+     "cdrom_build_inferred": false,
+     "coin_build_inferred": false
+    }
+   },
+   "edition": "en_xmas_shareware(partial overlay)"
+  },
+  "dev_xmas_eng": {
+   "path": "D:\\Prog\\skyroads_definitive\\external\\skyroads2x\\skyroads\\xmas\\eng",
+   "kind": "devtree",
+   "note": "Xmas English packaged",
+   "structure": {
+    "roads_directory_entries": 31,
+    "roads_present": 31,
+    "roads_playable_full": 30,
+    "roads_preview_stubs_32rows": 0,
+    "road_set_sha256_16": "346c636e898bdccc",
+    "muzax_songs": 14,
+    "helpmenu_pages": 3,
+    "world_files": 10
+   },
+   "files": {
+    "ANIM.LZS": {
+     "size": 44808,
+     "sha256": "6630fcf84f568dd505303ab0dd5f8c79e576ee2c93c585f973c62956ef667afc",
+     "crc32": "5ab60987"
+    },
+    "CARS.LZS": {
+     "size": 8167,
+     "sha256": "86b7832783bde0b67443104eba66196ed8ba31148339192db00c67eaddf9929e",
+     "crc32": "e9f9471c"
+    },
+    "DASHBRD.LZS": {
+     "size": 10860,
+     "sha256": "c1ad75492f9d93fa9e40c17b39fbd4c21ee6d9188547fea09fbc41c9e719ea8c",
+     "crc32": "ac917450"
+    },
+    "DEMO.REC": {
+     "size": 6398,
+     "sha256": "a40472ac83d4c3d9c1f89ff83e453d036c57d4e027d38ef425698fcca333c394",
+     "crc32": "53dad77b"
+    },
+    "FUL_DISP.DAT": {
+     "size": 407,
+     "sha256": "a6f50b73abd0d2ebf97508cf12e2b9f7b29aeff29b794a2ab595ede9c93a12b5",
+     "crc32": "b16e9793"
+    },
+    "GOMENU.LZS": {
+     "size": 27141,
+     "sha256": "ea89abe2b52890aa304609f0f26a0198176bc80b8330e3e0ad7f0c219f973262",
+     "crc32": "aa4ab400"
+    },
+    "HELPMENU.LZS": {
+     "size": 60322,
+     "sha256": "5fb1d5b5a50df7dfbd059a5b986c00de017ade223245819b3b3fa30537f5a27e",
+     "crc32": "8cd8a9ff"
+    },
+    "INTRO.LZS": {
+     "size": 21351,
+     "sha256": "8b13c86dc9a1d249dd9e651c84fda588be869f6543a7381dd924e43213df79ea",
+     "crc32": "5216adcc"
+    },
+    "INTRO.SND": {
+     "size": 32100,
+     "sha256": "f2eff08cf5ed7986c89232d21468b53c7cce5826f519585d44d97eec58bb510c",
+     "crc32": "de561e9f"
+    },
+    "MAINMENU.LZS": {
+     "size": 1140,
+     "sha256": "146486d65ac0e3cb9b98076b9f41417a5a4c5e16bf6e340618fd9997e9fa199e",
+     "crc32": "5ccd8694"
+    },
+    "MUZAX.LZS": {
+     "size": 16821,
+     "sha256": "be741b53f33a1d7a488b1a66d7df4a20ca44c4d7a252a2984e2325f7a8b0d8a4",
+     "crc32": "44372ae3"
+    },
+    "OXY_DISP.DAT": {
+     "size": 395,
+     "sha256": "a5d00c24e3b0d6cb14792926055445fa970e2109e8da2ff4ff2b72fe81ec3d6f",
+     "crc32": "1da51ce6"
+    },
+    "ROADS.LZS": {
+     "size": 15502,
+     "sha256": "8f8c126c65b1da3ed4ed3a7af1eb987b613221a12762df6056d4b1899a74f362",
+     "crc32": "91b7e02b"
+    },
+    "SETMENU.LZS": {
+     "size": 24666,
+     "sha256": "86fd9ad57ea787beda20f00b4dce1ed4d1ae0e4b2645cb529b65ae734f6df636",
+     "crc32": "cb539281"
+    },
+    "SFX.SND": {
+     "size": 25807,
+     "sha256": "7c17c601f5e58ef9c286cf9e6c19aa8fd287cfa6836be3920dbb78d904c3ea4e",
+     "crc32": "a7095f0b"
+    },
+    "SKYROADS.CFG": {
+     "size": 66,
+     "sha256": "15e04be68f0b72a1266d48446a32b876d538f94445dd8fa0527f99444ffd5397",
+     "crc32": "f2be7f9f"
+    },
+    "SKYXMAS.EXE": {
+     "size": 30542,
+     "sha256": "9dd8969194d13da20ac8c1005af8ce90254c9d659c7f45a47044d7713c1bfdbe",
+     "crc32": "46f4f71a"
+    },
+    "SPEED.DAT": {
+     "size": 3903,
+     "sha256": "97bff2d41fdde4953d986cb2d9011718f302ff46bb8d21abbb267343b086b7fc",
+     "crc32": "f93c0100"
+    },
+    "TREKDAT.LZS": {
+     "size": 98148,
+     "sha256": "513b572fc159f6e8219fd3b53f5f8e51df71ef0df7e4e6c72219b08755f3819b",
+     "crc32": "d12b9673"
+    },
+    "WORLD0.LZS": {
+     "size": 26187,
+     "sha256": "29a15196bdd0a59be5fa0f9c3c075b63ad29e5e9f7e23de5950acdafc1c48717",
+     "crc32": "6750a243"
+    },
+    "WORLD1.LZS": {
+     "size": 26905,
+     "sha256": "b68e86ae8a25a4dcce7c07f8c859e552159606ebb9ac6073deea4ac9cd5aac08",
+     "crc32": "01e9fac2"
+    },
+    "WORLD2.LZS": {
+     "size": 31341,
+     "sha256": "fc125d221b6a713cbce24b9a4fe39bfff2cef564980080e8a981a7c93bb217c1",
+     "crc32": "252f6421"
+    },
+    "WORLD3.LZS": {
+     "size": 21312,
+     "sha256": "3ea0c840e723fe097d92f84e3747007f662a21eb3ef6e0f532624fc1f9c63178",
+     "crc32": "73c059c0"
+    },
+    "WORLD4.LZS": {
+     "size": 20047,
+     "sha256": "d64735b3565ece174976ff36f94b2d71cea2abf91be2bde35112f6e61d72f83a",
+     "crc32": "fe02b986"
+    },
+    "WORLD5.LZS": {
+     "size": 14989,
+     "sha256": "696087230a90766d445c1d946bcc97980961595c837b792870e018c5ced234e2",
+     "crc32": "b576bb32"
+    },
+    "WORLD6.LZS": {
+     "size": 18642,
+     "sha256": "f96b0ea6f2ddbedc2d4deeeb3b3cd24d457d55ad42a5b5a876d6d384a8410d59",
+     "crc32": "081b247b"
+    },
+    "WORLD7.LZS": {
+     "size": 33056,
+     "sha256": "ae1e26b940dd99583ad2b35acc2b63d4609381cc646d01326e92f18cf11f601c",
+     "crc32": "2f041e13"
+    },
+    "WORLD8.LZS": {
+     "size": 29119,
+     "sha256": "4c194b24a9806c37f167e6355710512cf17eb97136d8c74f8744d851ec34097c",
+     "crc32": "ed2e78db"
+    },
+    "WORLD9.LZS": {
+     "size": 16112,
+     "sha256": "20d51ec0130fddb048dc84656bc4dfa8c983d65d4cf6592f46abf460090a1980",
+     "crc32": "72edcb23"
+    }
+   },
+   "executables": {
+    "SKYXMAS.EXE": {
+     "size": 30542,
+     "sha256": "9dd8969194d13da20ac8c1005af8ce90254c9d659c7f45a47044d7713c1bfdbe",
+     "crc32": "46f4f71a",
+     "mz_header_paragraphs": 32,
+     "relocations": 2,
+     "entry_cs_ip": "0000:60B9",
+     "initial_ss_sp": "1188:0800",
+     "sig_at_0x1c_hex": "0100ae3a",
+     "lzexe_packed": false,
+     "diet_packed": false,
+     "packed": false,
+     "image_sha256": "f892ad6de75942bc35cac137ec10dfac13acb2588da5a9bbc98dc0e26eecd141",
+     "strings": [
+      "This program requires at least a 286 microprocessor$",
+      "skyroads.cfg",
+      "Not enough memory",
+      "Error loading data files",
+      "Error code =",
+      "This game requires EGA or VGA graphics adapter",
+      "Road Completed",
+      "demo.rec",
+      "roads.lzs"
+     ],
+     "language": "en",
+     "referenced_files": [
+      "skyroads.cfg",
+      "trekdat.lzs",
+      "intro.lzs",
+      "anim.lzs",
+      "intro.snd",
+      "setmenu.lzs",
+      "helpmenu.lzs",
+      "mainmenu.lzs",
+      "gomenu.lzs",
+      "oxy_disp.dat",
+      "ful_disp.dat",
+      "speed.dat",
+      "demo.rec",
+      "cars.lzs",
+      "dashbrd.lzs",
+      "sfx.snd",
+      "roads.lzs",
+      "muzax.lzs"
+     ],
+     "demo_build_inferred": false,
+     "cdrom_build_inferred": false,
+     "coin_build_inferred": false
+    }
+   },
+   "edition": "en_xmas_full"
+  },
+  "dev_xmas_germ": {
+   "path": "D:\\Prog\\skyroads_definitive\\external\\skyroads2x\\skyroads\\xmas\\germ",
+   "kind": "devtree",
+   "note": "Xmas German packaged",
+   "structure": {
+    "roads_directory_entries": 31,
+    "roads_present": 31,
+    "roads_playable_full": 30,
+    "roads_preview_stubs_32rows": 0,
+    "road_set_sha256_16": "346c636e898bdccc",
+    "muzax_songs": 14,
+    "helpmenu_pages": 2,
+    "world_files": 10
+   },
+   "files": {
+    "ANIM.LZS": {
+     "size": 44808,
+     "sha256": "6630fcf84f568dd505303ab0dd5f8c79e576ee2c93c585f973c62956ef667afc",
+     "crc32": "5ab60987"
+    },
+    "CARS.LZS": {
+     "size": 8167,
+     "sha256": "86b7832783bde0b67443104eba66196ed8ba31148339192db00c67eaddf9929e",
+     "crc32": "e9f9471c"
+    },
+    "DASHBRD.LZS": {
+     "size": 10860,
+     "sha256": "c1ad75492f9d93fa9e40c17b39fbd4c21ee6d9188547fea09fbc41c9e719ea8c",
+     "crc32": "ac917450"
+    },
+    "DEMO.REC": {
+     "size": 6398,
+     "sha256": "a40472ac83d4c3d9c1f89ff83e453d036c57d4e027d38ef425698fcca333c394",
+     "crc32": "53dad77b"
+    },
+    "FUL_DISP.DAT": {
+     "size": 407,
+     "sha256": "a6f50b73abd0d2ebf97508cf12e2b9f7b29aeff29b794a2ab595ede9c93a12b5",
+     "crc32": "b16e9793"
+    },
+    "GOMENU.LZS": {
+     "size": 27141,
+     "sha256": "ea89abe2b52890aa304609f0f26a0198176bc80b8330e3e0ad7f0c219f973262",
+     "crc32": "aa4ab400"
+    },
+    "HELPMENU.LZS": {
+     "size": 37625,
+     "sha256": "8f0db51727dd803580a2573bb43bfaa36ee94ff2382982f505c33a7c3de69ff9",
+     "crc32": "d0be1f59"
+    },
+    "INTRO.LZS": {
+     "size": 21543,
+     "sha256": "42b5c5efe7a024d1b5a309a3f08208fcde42478c41a319fc928570f351e477d4",
+     "crc32": "fc78e1db"
+    },
+    "INTRO.SND": {
+     "size": 32100,
+     "sha256": "f2eff08cf5ed7986c89232d21468b53c7cce5826f519585d44d97eec58bb510c",
+     "crc32": "de561e9f"
+    },
+    "MAINMENU.LZS": {
+     "size": 1480,
+     "sha256": "2e62c10e2139b0b19f8cf818ac11ff14c784c80718f83f5f9a85a1cf1ce4841c",
+     "crc32": "592f1d00"
+    },
+    "MUZAX.LZS": {
+     "size": 16821,
+     "sha256": "be741b53f33a1d7a488b1a66d7df4a20ca44c4d7a252a2984e2325f7a8b0d8a4",
+     "crc32": "44372ae3"
+    },
+    "OXY_DISP.DAT": {
+     "size": 395,
+     "sha256": "a5d00c24e3b0d6cb14792926055445fa970e2109e8da2ff4ff2b72fe81ec3d6f",
+     "crc32": "1da51ce6"
+    },
+    "ROADS.LZS": {
+     "size": 15502,
+     "sha256": "8f8c126c65b1da3ed4ed3a7af1eb987b613221a12762df6056d4b1899a74f362",
+     "crc32": "91b7e02b"
+    },
+    "SETMENU.LZS": {
+     "size": 24204,
+     "sha256": "7bd58fc2d5ddcd203fdf327b26a89b6a0df6237b824e63738ee58b44f42f5b92",
+     "crc32": "be99eb03"
+    },
+    "SFX.SND": {
+     "size": 25807,
+     "sha256": "7c17c601f5e58ef9c286cf9e6c19aa8fd287cfa6836be3920dbb78d904c3ea4e",
+     "crc32": "a7095f0b"
+    },
+    "SKYROADS.CFG": {
+     "size": 66,
+     "sha256": "bc14f83aa70591e5f06bf16d4238d60d36bd9cc35e96e2b1e426505bba0d54d5",
+     "crc32": "2b19e63b"
+    },
+    "SKYROADS.EXE": {
+     "size": 30538,
+     "sha256": "2a70e10207c1953a176ed80274a4a14e4db229f740e512aa01b5fafa5d4ec0fb",
+     "crc32": "376dc692"
+    },
+    "SPEED.DAT": {
+     "size": 3903,
+     "sha256": "97bff2d41fdde4953d986cb2d9011718f302ff46bb8d21abbb267343b086b7fc",
+     "crc32": "f93c0100"
+    },
+    "TREKDAT.LZS": {
+     "size": 98148,
+     "sha256": "513b572fc159f6e8219fd3b53f5f8e51df71ef0df7e4e6c72219b08755f3819b",
+     "crc32": "d12b9673"
+    },
+    "WORLD0.LZS": {
+     "size": 26187,
+     "sha256": "29a15196bdd0a59be5fa0f9c3c075b63ad29e5e9f7e23de5950acdafc1c48717",
+     "crc32": "6750a243"
+    },
+    "WORLD1.LZS": {
+     "size": 26905,
+     "sha256": "b68e86ae8a25a4dcce7c07f8c859e552159606ebb9ac6073deea4ac9cd5aac08",
+     "crc32": "01e9fac2"
+    },
+    "WORLD2.LZS": {
+     "size": 31341,
+     "sha256": "fc125d221b6a713cbce24b9a4fe39bfff2cef564980080e8a981a7c93bb217c1",
+     "crc32": "252f6421"
+    },
+    "WORLD3.LZS": {
+     "size": 21312,
+     "sha256": "3ea0c840e723fe097d92f84e3747007f662a21eb3ef6e0f532624fc1f9c63178",
+     "crc32": "73c059c0"
+    },
+    "WORLD4.LZS": {
+     "size": 20047,
+     "sha256": "d64735b3565ece174976ff36f94b2d71cea2abf91be2bde35112f6e61d72f83a",
+     "crc32": "fe02b986"
+    },
+    "WORLD5.LZS": {
+     "size": 14989,
+     "sha256": "696087230a90766d445c1d946bcc97980961595c837b792870e018c5ced234e2",
+     "crc32": "b576bb32"
+    },
+    "WORLD6.LZS": {
+     "size": 18642,
+     "sha256": "f96b0ea6f2ddbedc2d4deeeb3b3cd24d457d55ad42a5b5a876d6d384a8410d59",
+     "crc32": "081b247b"
+    },
+    "WORLD7.LZS": {
+     "size": 33056,
+     "sha256": "ae1e26b940dd99583ad2b35acc2b63d4609381cc646d01326e92f18cf11f601c",
+     "crc32": "2f041e13"
+    },
+    "WORLD8.LZS": {
+     "size": 29119,
+     "sha256": "4c194b24a9806c37f167e6355710512cf17eb97136d8c74f8744d851ec34097c",
+     "crc32": "ed2e78db"
+    },
+    "WORLD9.LZS": {
+     "size": 16112,
+     "sha256": "20d51ec0130fddb048dc84656bc4dfa8c983d65d4cf6592f46abf460090a1980",
+     "crc32": "72edcb23"
+    }
+   },
+   "executables": {
+    "SKYROADS.EXE": {
+     "size": 30538,
+     "sha256": "2a70e10207c1953a176ed80274a4a14e4db229f740e512aa01b5fafa5d4ec0fb",
+     "crc32": "376dc692",
+     "mz_header_paragraphs": 32,
+     "relocations": 2,
+     "entry_cs_ip": "0000:60C2",
+     "initial_ss_sp": "1187:0800",
+     "sig_at_0x1c_hex": "0100a03a",
+     "lzexe_packed": false,
+     "diet_packed": false,
+     "packed": false,
+     "image_sha256": "5e7e62318950387495a60d267a20763281ed6864554da5b72873124dc4f6a420",
+     "strings": [
+      "This program requires at least a 286 microprocessor$",
+      "skyroads.cfg",
+      "Nicht genug Speicher!",
+      "Error code =",
+      "Dieses Spiel benötigt eine EGA oder VGA Grafikkarte",
+      "demo.rec",
+      "roads.lzs"
+     ],
+     "language": "de",
+     "referenced_files": [
+      "skyroads.cfg",
+      "trekdat.lzs",
+      "intro.lzs",
+      "anim.lzs",
+      "intro.snd",
+      "setmenu.lzs",
+      "helpmenu.lzs",
+      "mainmenu.lzs",
+      "gomenu.lzs",
+      "oxy_disp.dat",
+      "ful_disp.dat",
+      "speed.dat",
+      "demo.rec",
+      "cars.lzs",
+      "dashbrd.lzs",
+      "sfx.snd",
+      "roads.lzs",
+      "muzax.lzs"
+     ],
+     "demo_build_inferred": false,
+     "cdrom_build_inferred": false,
+     "coin_build_inferred": false
+    }
+   },
+   "edition": "de_xmas_full"
+  },
+  "dev_sony_eng": {
+   "path": "D:\\Prog\\skyroads_definitive\\external\\skyroads2x\\skyroads\\sony\\eng",
+   "kind": "devtree",
+   "note": "Sony bundle English demo",
+   "structure": {
+    "roads_directory_entries": 31,
+    "roads_present": 4,
+    "roads_playable_full": 3,
+    "roads_preview_stubs_32rows": 0,
+    "road_set_sha256_16": "aabb8e68bcb8df43",
+    "muzax_songs": 14,
+    "helpmenu_pages": 3,
+    "world_files": 1
+   },
+   "files": {
+    "ANIM.LZS": {
+     "size": 44808,
+     "sha256": "6630fcf84f568dd505303ab0dd5f8c79e576ee2c93c585f973c62956ef667afc",
+     "crc32": "5ab60987"
+    },
+    "CARS.LZS": {
+     "size": 8167,
+     "sha256": "86b7832783bde0b67443104eba66196ed8ba31148339192db00c67eaddf9929e",
+     "crc32": "e9f9471c"
+    },
+    "DASHBRD.LZS": {
+     "size": 10860,
+     "sha256": "c1ad75492f9d93fa9e40c17b39fbd4c21ee6d9188547fea09fbc41c9e719ea8c",
+     "crc32": "ac917450"
+    },
+    "DEMO.REC": {
+     "size": 6398,
+     "sha256": "2bb53c6cd62f2cd2a8657cd05bf9e33054570c1e3e98dd89e18587156867016e",
+     "crc32": "f3d17a82"
+    },
+    "FUL_DISP.DAT": {
+     "size": 407,
+     "sha256": "a6f50b73abd0d2ebf97508cf12e2b9f7b29aeff29b794a2ab595ede9c93a12b5",
+     "crc32": "b16e9793"
+    },
+    "GOMENU.LZS": {
+     "size": 26695,
+     "sha256": "8852c378ecdb9165183924ca81b3b0ace9ed73b1cca5ac364fbfe18f6abc885f",
+     "crc32": "f701b9ab"
+    },
+    "HELPMENU.LZS": {
+     "size": 60322,
+     "sha256": "5fb1d5b5a50df7dfbd059a5b986c00de017ade223245819b3b3fa30537f5a27e",
+     "crc32": "8cd8a9ff"
+    },
+    "INTRO.LZS": {
+     "size": 20874,
+     "sha256": "f37fa5819914e4f968a7b884fa8c827dcdf4be9e6a567e9b9da4fdd62bd276e5",
+     "crc32": "f30ca64c"
+    },
+    "INTRO.SND": {
+     "size": 32100,
+     "sha256": "f2eff08cf5ed7986c89232d21468b53c7cce5826f519585d44d97eec58bb510c",
+     "crc32": "de561e9f"
+    },
+    "MAINMENU.LZS": {
+     "size": 1140,
+     "sha256": "45b0dbb2866f8b84b0253ca002fab01fba0c53b1f8593b1fb18119e570ae3a07",
+     "crc32": "fb51d4cb"
+    },
+    "MUZAX.LZS": {
+     "size": 16821,
+     "sha256": "be741b53f33a1d7a488b1a66d7df4a20ca44c4d7a252a2984e2325f7a8b0d8a4",
+     "crc32": "44372ae3"
+    },
+    "ORDER.LZS": {
+     "size": 23505,
+     "sha256": "76fe53e0671d705dfebb4987cfa28a26cfc2563b4b2f7f83e2fe0ead26fcd568",
+     "crc32": "1756f27e"
+    },
+    "OXY_DISP.DAT": {
+     "size": 395,
+     "sha256": "a5d00c24e3b0d6cb14792926055445fa970e2109e8da2ff4ff2b72fe81ec3d6f",
+     "crc32": "1da51ce6"
+    },
+    "ROADS.LZS": {
+     "size": 2313,
+     "sha256": "cfec380d201e589e219699b3fab83d9205338775e2bcc42b2842fe253b770178",
+     "crc32": "5146d64b"
+    },
+    "SETMENU.LZS": {
+     "size": 24666,
+     "sha256": "86fd9ad57ea787beda20f00b4dce1ed4d1ae0e4b2645cb529b65ae734f6df636",
+     "crc32": "cb539281"
+    },
+    "SFX.SND": {
+     "size": 25807,
+     "sha256": "7c17c601f5e58ef9c286cf9e6c19aa8fd287cfa6836be3920dbb78d904c3ea4e",
+     "crc32": "a7095f0b"
+    },
+    "SKYROADS.EXE": {
+     "size": 30760,
+     "sha256": "cedaa33a10d62e366a97b6deefa4e16cb4cf9c8a21fe874eb61bc9cdef6bbae3",
+     "crc32": "9204a03d"
+    },
+    "SPEED.DAT": {
+     "size": 3903,
+     "sha256": "97bff2d41fdde4953d986cb2d9011718f302ff46bb8d21abbb267343b086b7fc",
+     "crc32": "f93c0100"
+    },
+    "TREKDAT.LZS": {
+     "size": 98148,
+     "sha256": "513b572fc159f6e8219fd3b53f5f8e51df71ef0df7e4e6c72219b08755f3819b",
+     "crc32": "d12b9673"
+    },
+    "US_CAN.TXT": {
+     "size": 458,
+     "sha256": "d4d2828d2dd36db279291f9fb04954e2ae4a494ca93b7e707137fa8a9c42a234",
+     "crc32": "55055cfd"
+    },
+    "WORLD0.LZS": {
+     "size": 26645,
+     "sha256": "e120ca2f8a9fb44c5f921b0f76bfa178ad79b19ba94c9e0627bebf0672b21358",
+     "crc32": "2583ea06"
+    }
+   },
+   "executables": {
+    "SKYROADS.EXE": {
+     "size": 30760,
+     "sha256": "cedaa33a10d62e366a97b6deefa4e16cb4cf9c8a21fe874eb61bc9cdef6bbae3",
+     "crc32": "9204a03d",
+     "mz_header_paragraphs": 32,
+     "relocations": 2,
+     "entry_cs_ip": "0000:6188",
+     "initial_ss_sp": "11C5:0800",
+     "sig_at_0x1c_hex": "0100bc3a",
+     "lzexe_packed": false,
+     "diet_packed": false,
+     "packed": false,
+     "image_sha256": "f9e1c2b3e7542a69ed9fb9f632d95aa797606cf0757599afdfc4d06a8509fc05",
+     "strings": [
+      "This program requires at least a 286 microprocessor$",
+      "skyroads.cfg",
+      "Not enough memory",
+      "Error loading data files",
+      "Error code =",
+      "This game requires EGA or VGA graphics adapter",
+      "order_xm.lzs",
+      "Road Completed",
+      "order.lzs",
+      "demo.rec",
+      "roads.lzs"
+     ],
+     "language": "en",
+     "referenced_files": [
+      "skyroads.cfg",
+      "trekdat.lzs",
+      "order_xm.lzs",
+      "intro.lzs",
+      "anim.lzs",
+      "intro.snd",
+      "setmenu.lzs",
+      "helpmenu.lzs",
+      "mainmenu.lzs",
+      "order.lzs",
+      "gomenu.lzs",
+      "oxy_disp.dat",
+      "ful_disp.dat",
+      "speed.dat",
+      "demo.rec",
+      "cars.lzs",
+      "dashbrd.lzs",
+      "sfx.snd",
+      "roads.lzs",
+      "muzax.lzs"
+     ],
+     "demo_build_inferred": true,
+     "cdrom_build_inferred": false,
+     "coin_build_inferred": false
+    }
+   },
+   "edition": "en_sony_demo"
+  },
+  "dev_sony_ger": {
+   "path": "D:\\Prog\\skyroads_definitive\\external\\skyroads2x\\skyroads\\sony\\ger",
+   "kind": "devtree",
+   "note": "Sony bundle German demo",
+   "structure": {
+    "roads_directory_entries": 31,
+    "roads_present": 4,
+    "roads_playable_full": 3,
+    "roads_preview_stubs_32rows": 0,
+    "road_set_sha256_16": "aabb8e68bcb8df43",
+    "muzax_songs": 14,
+    "helpmenu_pages": 2,
+    "world_files": 1
+   },
+   "files": {
+    "ANIM.LZS": {
+     "size": 44808,
+     "sha256": "6630fcf84f568dd505303ab0dd5f8c79e576ee2c93c585f973c62956ef667afc",
+     "crc32": "5ab60987"
+    },
+    "BESTELL.TXT": {
+     "size": 4662,
+     "sha256": "fdf3c88aa8d9e4cd6bd0b858722011a9fdf29d434412a6356ad03d8eea6755ba",
+     "crc32": "df8ae8d2"
+    },
+    "CARS.LZS": {
+     "size": 8167,
+     "sha256": "86b7832783bde0b67443104eba66196ed8ba31148339192db00c67eaddf9929e",
+     "crc32": "e9f9471c"
+    },
+    "DASHBRD.LZS": {
+     "size": 10860,
+     "sha256": "c1ad75492f9d93fa9e40c17b39fbd4c21ee6d9188547fea09fbc41c9e719ea8c",
+     "crc32": "ac917450"
+    },
+    "DEMO.REC": {
+     "size": 6398,
+     "sha256": "2bb53c6cd62f2cd2a8657cd05bf9e33054570c1e3e98dd89e18587156867016e",
+     "crc32": "f3d17a82"
+    },
+    "FUL_DISP.DAT": {
+     "size": 407,
+     "sha256": "a6f50b73abd0d2ebf97508cf12e2b9f7b29aeff29b794a2ab595ede9c93a12b5",
+     "crc32": "b16e9793"
+    },
+    "GOMENU.LZS": {
+     "size": 26695,
+     "sha256": "8852c378ecdb9165183924ca81b3b0ace9ed73b1cca5ac364fbfe18f6abc885f",
+     "crc32": "f701b9ab"
+    },
+    "HELPMENU.LZS": {
+     "size": 37625,
+     "sha256": "8f0db51727dd803580a2573bb43bfaa36ee94ff2382982f505c33a7c3de69ff9",
+     "crc32": "d0be1f59"
+    },
+    "INTRO.LZS": {
+     "size": 21066,
+     "sha256": "5de50dc84abc3143d2fc8334933209518d238ba1559d6f8134a24f09d1b99cca",
+     "crc32": "3a9fe00c"
+    },
+    "INTRO.SND": {
+     "size": 32100,
+     "sha256": "f2eff08cf5ed7986c89232d21468b53c7cce5826f519585d44d97eec58bb510c",
+     "crc32": "de561e9f"
+    },
+    "MAINMENU.LZS": {
+     "size": 1480,
+     "sha256": "2e62c10e2139b0b19f8cf818ac11ff14c784c80718f83f5f9a85a1cf1ce4841c",
+     "crc32": "592f1d00"
+    },
+    "MUZAX.LZS": {
+     "size": 16821,
+     "sha256": "be741b53f33a1d7a488b1a66d7df4a20ca44c4d7a252a2984e2325f7a8b0d8a4",
+     "crc32": "44372ae3"
+    },
+    "ORDER_GE.LZS": {
+     "size": 23229,
+     "sha256": "e278077a18018c838bff6d37faa31d11bca818cf69e9a9265833326f26a27457",
+     "crc32": "39a0f29b"
+    },
+    "OXY_DISP.DAT": {
+     "size": 395,
+     "sha256": "a5d00c24e3b0d6cb14792926055445fa970e2109e8da2ff4ff2b72fe81ec3d6f",
+     "crc32": "1da51ce6"
+    },
+    "ROADS.LZS": {
+     "size": 2313,
+     "sha256": "cfec380d201e589e219699b3fab83d9205338775e2bcc42b2842fe253b770178",
+     "crc32": "5146d64b"
+    },
+    "SETMENU.LZS": {
+     "size": 24204,
+     "sha256": "7bd58fc2d5ddcd203fdf327b26a89b6a0df6237b824e63738ee58b44f42f5b92",
+     "crc32": "be99eb03"
+    },
+    "SFX.SND": {
+     "size": 25807,
+     "sha256": "7c17c601f5e58ef9c286cf9e6c19aa8fd287cfa6836be3920dbb78d904c3ea4e",
+     "crc32": "a7095f0b"
+    },
+    "SKYROADS.EXE": {
+     "size": 34786,
+     "sha256": "378803aca3dc8d1b0aa9b56a16aba34db942be9116b219e389ffa8bdb31eaa59",
+     "crc32": "a6c2f6c4"
+    },
+    "SPEED.DAT": {
+     "size": 3903,
+     "sha256": "97bff2d41fdde4953d986cb2d9011718f302ff46bb8d21abbb267343b086b7fc",
+     "crc32": "f93c0100"
+    },
+    "TREKDAT.LZS": {
+     "size": 98148,
+     "sha256": "513b572fc159f6e8219fd3b53f5f8e51df71ef0df7e4e6c72219b08755f3819b",
+     "crc32": "d12b9673"
+    },
+    "WORLD0.LZS": {
+     "size": 26645,
+     "sha256": "e120ca2f8a9fb44c5f921b0f76bfa178ad79b19ba94c9e0627bebf0672b21358",
+     "crc32": "2583ea06"
+    }
+   },
+   "executables": {
+    "SKYROADS.EXE": {
+     "size": 34786,
+     "sha256": "378803aca3dc8d1b0aa9b56a16aba34db942be9116b219e389ffa8bdb31eaa59",
+     "crc32": "a6c2f6c4",
+     "mz_header_paragraphs": 32,
+     "relocations": 2,
+     "entry_cs_ip": "0000:619E",
+     "initial_ss_sp": "12C1:0800",
+     "sig_at_0x1c_hex": "0100e63a",
+     "lzexe_packed": false,
+     "diet_packed": false,
+     "packed": false,
+     "image_sha256": "eec1a481cd63ab70c73518ee21b462e2070e9ef71c970133bfd97c1713aa45bf",
+     "strings": [
+      "This program requires at least a 286 microprocessor$",
+      "skyroads.cfg",
+      "Nicht genug Speicher!",
+      "Error code =",
+      "Dieses Spiel benötigt eine EGA oder VGA Grafikkarte",
+      "order_ge.lzs",
+      "demo.rec",
+      "roads.lzs"
+     ],
+     "language": "de",
+     "referenced_files": [
+      "skyroads.cfg",
+      "trekdat.lzs",
+      "order_ge.lzs",
+      "intro.lzs",
+      "anim.lzs",
+      "intro.snd",
+      "setmenu.lzs",
+      "helpmenu.lzs",
+      "mainmenu.lzs",
+      "gomenu.lzs",
+      "oxy_disp.dat",
+      "ful_disp.dat",
+      "speed.dat",
+      "demo.rec",
+      "cars.lzs",
+      "dashbrd.lzs",
+      "sfx.snd",
+      "roads.lzs",
+      "muzax.lzs"
+     ],
+     "demo_build_inferred": true,
+     "cdrom_build_inferred": false,
+     "coin_build_inferred": false,
+     "text_mode_screen_strings": [
+      "DEUTSCHE VOLLVERSION von JEC !!!",
+      "by BlueMoon Software",
+      "Jürgen Egeling Computer * Bestellanschrift: Werderstr. 41, 76137 Karls"
+     ]
+    }
+   },
+   "edition": "de_sony_demo"
+  },
+  "dev_coin": {
+   "path": "D:\\Prog\\skyroads_definitive\\external\\skyroads2x\\skyroads\\coin",
+   "kind": "devtree",
+   "note": "coin-op variant",
+   "structure": {
+    "world_files": 0
+   },
+   "files": {
+    "CO.BAT": {
+     "size": 179,
+     "sha256": "3e6cd0d627daaf8f366d9830c62acbf8255d5694b770f9aa0d9ebb3b9e3c2f1d",
+     "crc32": "3da2eac7"
+    },
+    "COINHELP.LZS": {
+     "size": 19317,
+     "sha256": "ac38f9131339d09c57718d760f4aadd7bb7ccfdba02cafa675c00f45649a4c00",
+     "crc32": "27b4c0aa"
+    },
+    "DE.BAT": {
+     "size": 139,
+     "sha256": "1c0ffa66acb6b33da846fedaeaddb68a12c1bf2d477887641d83d55f66145e26",
+     "crc32": "29acb79d"
+    },
+    "GOMENU.LZS": {
+     "size": 26874,
+     "sha256": "f391fb5399b84592dd6fc0e671aa251d28f3154d63a806d8296b9b8ad0a841d8",
+     "crc32": "457a6611"
+    },
+    "LIFE_DSH.LZS": {
+     "size": 7322,
+     "sha256": "92c9cc5718a1f9c22c3d6781a232ea42cfaef61225f8c89f9b98ea6df475e2fe",
+     "crc32": "bb67b80b"
+    },
+    "READ_ME.TXT": {
+     "size": 3134,
+     "sha256": "2844a9bdec54ddf8a1ef95f4895d9659caf4960424cf5386e2dddcbd1793e9d9",
+     "crc32": "d8a555db"
+    },
+    "REG.EXE": {
+     "size": 2126,
+     "sha256": "893d9c180b4bf5af5e18faf8963f9f72d6aba38b371953a90adcd13018222f2d",
+     "crc32": "e2e99418"
+    },
+    "SETUP.MNU": {
+     "size": 276,
+     "sha256": "5b99d4e8ae6f9820ac667205b1eed3bd68223abdf4b618f0a82225de37909b9d",
+     "crc32": "7ba73501"
+    },
+    "SKY_COIN.EXE": {
+     "size": 33980,
+     "sha256": "9f685ec25de6db9d15f38aa714f0d8aa87a136c53a11d9181d68c629ea332721",
+     "crc32": "9ce19eb5"
+    },
+    "SKYROADS.HI": {
+     "size": 4,
+     "sha256": "cb46934a16960f3defee5b0a1f239d682094fcd6be123abf76054a80c7e95715",
+     "crc32": "10db3fdb"
+    },
+    "SKYROADS.SET": {
+     "size": 18,
+     "sha256": "d759ba0631acc8337d2984bc86698c4a8bc2fc7dbd61f7c26841aa3e12e79f3a",
+     "crc32": "b7744016"
+    },
+    "TIME_DSH.LZS": {
+     "size": 7324,
+     "sha256": "c9f8b7a666589febe2afeb040e787ef75d66ccda1ef6da35602a45d987fbbe1b",
+     "crc32": "59d4e73f"
+    }
+   },
+   "executables": {
+    "REG.EXE": {
+     "size": 2126,
+     "sha256": "893d9c180b4bf5af5e18faf8963f9f72d6aba38b371953a90adcd13018222f2d",
+     "crc32": "e2e99418",
+     "mz_header_paragraphs": 32,
+     "relocations": 1,
+     "entry_cs_ip": "0000:0000",
+     "initial_ss_sp": "016A:0100",
+     "sig_at_0x1c_hex": "0100fb50",
+     "lzexe_packed": false,
+     "diet_packed": false,
+     "packed": false,
+     "image_sha256": "c0e248422f475112c3ef008786925ed89a1f2caa545e0df66e73bd55ee18a4d6",
+     "strings": [
+      "This program requires at least a 286 CPU$",
+      "This program is used to set BIOS serial number in SkyRoads",
+      "coin machine version (in file SKY_COIN.EXE).",
+      "sky_coin.exe",
+      "can't find file SKY_COIN.EXE!"
+     ],
+     "language": null,
+     "referenced_files": [
+      "sky_coin.exe"
+     ],
+     "demo_build_inferred": false,
+     "cdrom_build_inferred": false,
+     "coin_build_inferred": false
+    },
+    "SKY_COIN.EXE": {
+     "size": 33980,
+     "sha256": "9f685ec25de6db9d15f38aa714f0d8aa87a136c53a11d9181d68c629ea332721",
+     "crc32": "9ce19eb5",
+     "mz_header_paragraphs": 32,
+     "relocations": 2,
+     "entry_cs_ip": "0000:6BD5",
+     "initial_ss_sp": "12A0:0800",
+     "sig_at_0x1c_hex": "0100da3e",
+     "lzexe_packed": false,
+     "diet_packed": false,
+     "packed": false,
+     "image_sha256": "90ddf78357ba78d96d977caa19e4833a7c35b9ba87c89e1b31b9c093763e9c50",
+     "strings": [
+      "This program requires at least a 286 microprocessor$",
+      "Not enough memory",
+      "Error loading data files",
+      "Error code =",
+      "skyroads.hi",
+      "This game requires VGA graphics adapter",
+      "Road Completed",
+      "Insert",
+      "Credits",
+      "coinhelp.lzs",
+      "demo.rec",
+      "roads.lzs",
+      "skyroads.set"
+     ],
+     "language": "en",
+     "referenced_files": [
+      "trekdat.lzs",
+      "skyroads.hi",
+      "intro.lzs",
+      "anim.lzs",
+      "intro.snd",
+      "coinhelp.lzs",
+      "gomenu.lzs",
+      "oxy_disp.dat",
+      "ful_disp.dat",
+      "speed.dat",
+      "demo.rec",
+      "cars.lzs",
+      "time_dsh.lzs",
+      "life_dsh.lzs",
+      "sfx.snd",
+      "roads.lzs",
+      "muzax.lzs",
+      "skyroads.set"
+     ],
+     "demo_build_inferred": false,
+     "cdrom_build_inferred": false,
+     "coin_build_inferred": true
+    }
+   },
+   "edition": "coin_op(overlay)"
+  },
+  "vdev_xmas": {
+   "path": "D:\\Prog\\skyroads_definitive\\external\\skyroads-vanilla\\original\\development\\xmas",
+   "kind": "vanilla-dev",
+   "note": "vanilla copy of dev xmas (text only)",
+   "structure": {
+    "world_files": 0
+   },
+   "files": {
+    "BM_SCR.TXT": {
+     "size": 1968,
+     "sha256": "cc9c9db87ef2e5fe1f1e418d62299b946c9d33da347969a062c516d2ed7c8df6",
+     "crc32": "d53e4770"
+    },
+    "CD_SCR.TXT": {
+     "size": 1968,
+     "sha256": "21a3b9f38408b0d0515e9f78938d43dab9c7367acdc689d60b287cfe6b3a29e3",
+     "crc32": "dc044982"
+    },
+    "CO.BAT": {
+     "size": 163,
+     "sha256": "3e176f2094f0189cb2d9623610d54778af29c4f9fc166ff563e2651111c24363",
+     "crc32": "543eeab4"
+    },
+    "DE.BAT": {
+     "size": 127,
+     "sha256": "9c127d1cf18cb9a6a3088e0ce21c4d674c0dd28481240a638a044acd606dce76",
+     "crc32": "7df0424a"
+    },
+    "FOREIGN.TXT": {
+     "size": 430,
+     "sha256": "e8843c9094c3ce741c07c196542481625ac742c48a8a06c998518f108bf49612",
+     "crc32": "bc75b642"
+    }
+   },
+   "executables": {}
+  },
+  "vdev_german_demo": {
+   "path": "D:\\Prog\\skyroads_definitive\\external\\skyroads-vanilla\\original\\development\\german\\demo",
+   "kind": "vanilla-dev",
+   "note": "vanilla copy of german/demo (text only)",
+   "structure": {
+    "world_files": 0
+   },
+   "files": {
+    "BESTELL.TXT": {
+     "size": 4662,
+     "sha256": "fdf3c88aa8d9e4cd6bd0b858722011a9fdf29d434412a6356ad03d8eea6755ba",
+     "crc32": "df8ae8d2"
+    },
+    "CO.BAT": {
+     "size": 189,
+     "sha256": "62034079df458c510bfdb960bb1df5570276794dcb2cef9b3694644d21afdf68",
+     "crc32": "a996ef2f"
+    },
+    "DE.BAT": {
+     "size": 126,
+     "sha256": "a37e4c3734e021dcd1dc71e6c0790a7c0e9cd24589d324fd7fdf61f0429e37f5",
+     "crc32": "44d92c38"
+    }
+   },
+   "executables": {}
+  },
+  "vdev_sony_eng": {
+   "path": "D:\\Prog\\skyroads_definitive\\external\\skyroads-vanilla\\original\\development\\sony\\eng",
+   "kind": "vanilla-dev",
+   "note": "text only",
+   "structure": {
+    "world_files": 0
+   },
+   "files": {
+    "US_CAN.TXT": {
+     "size": 458,
+     "sha256": "d4d2828d2dd36db279291f9fb04954e2ae4a494ca93b7e707137fa8a9c42a234",
+     "crc32": "55055cfd"
+    }
+   },
+   "executables": {}
+  },
+  "vdev_sony_ger": {
+   "path": "D:\\Prog\\skyroads_definitive\\external\\skyroads-vanilla\\original\\development\\sony\\ger",
+   "kind": "vanilla-dev",
+   "note": "text only",
+   "structure": {
+    "world_files": 0
+   },
+   "files": {
+    "BESTELL.TXT": {
+     "size": 4662,
+     "sha256": "fdf3c88aa8d9e4cd6bd0b858722011a9fdf29d434412a6356ad03d8eea6755ba",
+     "crc32": "df8ae8d2"
+    }
+   },
+   "executables": {}
+  },
+  "vdev_coin": {
+   "path": "D:\\Prog\\skyroads_definitive\\external\\skyroads-vanilla\\original\\development\\coin",
+   "kind": "vanilla-dev",
+   "note": "coin sources (no data)",
+   "structure": {
+    "world_files": 0
+   },
+   "files": {
+    "CO.BAT": {
+     "size": 179,
+     "sha256": "3e6cd0d627daaf8f366d9830c62acbf8255d5694b770f9aa0d9ebb3b9e3c2f1d",
+     "crc32": "3da2eac7"
+    },
+    "DE.BAT": {
+     "size": 139,
+     "sha256": "1c0ffa66acb6b33da846fedaeaddb68a12c1bf2d477887641d83d55f66145e26",
+     "crc32": "29acb79d"
+    },
+    "READ_ME.TXT": {
+     "size": 3134,
+     "sha256": "2844a9bdec54ddf8a1ef95f4895d9659caf4960424cf5386e2dddcbd1793e9d9",
+     "crc32": "d8a555db"
+    }
+   },
+   "executables": {}
+  }
+ },
+ "detection_rules": {
+  "order": [
+   "R1_exe_sha256",
+   "R2_roads_sha256",
+   "R3_language_sha256",
+   "R4_structural",
+   "R5_unknown_compatible"
+  ],
+  "R1_exe_sha256": {
+   "ce1b1ec1688eb853b6fbb11614793d8c4bef563b0d31e5cbd76cd1801832ec0f": "en_cd1993",
+   "3bd5080ffecf8a7feec6df81fbe8c13620b2ceb3ee03b3f7e6672f3dd5d1301b": "fr_full",
+   "1edd1cfeea48c965e82e50514cbfa8f884831aef1d8fef64f26686188ed8ccef": "de_full",
+   "696d533bfc14c453d9bf4065464e6457aa36ebf1b7b7a4ecfc4959b64670854b": "de_cdrom",
+   "df0c3df0e9f89896aadaa356e99c45105c19a6d4620d908497064f66e3c9fe92": "de_demo",
+   "9dd8969194d13da20ac8c1005af8ce90254c9d659c7f45a47044d7713c1bfdbe": "en_xmas_full",
+   "2a70e10207c1953a176ed80274a4a14e4db229f740e512aa01b5fafa5d4ec0fb": "de_xmas_full",
+   "2c74703f7de3c3f97ecb991c0fcfaf83ceff7bb9af0eb5a38def4e0c38d3bf06": "en_xmas_shareware",
+   "cedaa33a10d62e366a97b6deefa4e16cb4cf9c8a21fe874eb61bc9cdef6bbae3": "en_sony_demo",
+   "378803aca3dc8d1b0aa9b56a16aba34db942be9116b219e389ffa8bdb31eaa59": "de_sony_demo",
+   "9f685ec25de6db9d15f38aa714f0d8aa87a136c53a11d9181d68c629ea332721": "coin_op"
+  },
+  "R2_roads_sha256": {
+   "19551b52d5a9e87d62ebea5e98a559f3fe76a98947924f85d2787d00f8333d83": "roadset_1993 (30 roads, older road 16)",
+   "eae3754bcbf9db20f076e330038d29401b2b5eb400bb148d772edb4ba23442ce": "roadset_standard (en_full, de_full)",
+   "055cfe37be0c8d0e94c2a09b646ceaf9238689abe8da0d49629b534c64adf6ae": "roadset_french (standard with roads 5/9/12 = xmas roads 1/2/3)",
+   "8f8c126c65b1da3ed4ed3a7af1eb987b613221a12762df6056d4b1899a74f362": "roadset_xmas (30 xmas roads; en/de xmas)",
+   "e7312acf4f4980b6eb8ad655e11c0b8f480fd4d59fc4ebc7afbb6d26c6ae8b39": "roadset_de_demo (3 full + 12 x 32-row previews)",
+   "cfec380d201e589e219699b3fab83d9205338775e2bcc42b2842fe253b770178": "roadset_sony_demo (3 roads)"
+  },
+  "R3_language_sha256": {
+   "MAINMENU.LZS": {
+    "45b0dbb2866f8b84b0253ca002fab01fba0c53b1f8593b1fb18119e570ae3a07": "en",
+    "146486d65ac0e3cb9b98076b9f41417a5a4c5e16bf6e340618fd9997e9fa199e": "en (xmas: EGA table differs in 2 bytes)",
+    "2e62c10e2139b0b19f8cf818ac11ff14c784c80718f83f5f9a85a1cf1ce4841c": "de",
+    "040cd6df195cad54196e37f75ba19fefd2e2e733ba0225b85df5f614475fa79e": "fr"
+   },
+   "MUZAX.LZS": {
+    "917cb69a9274a9cbed7c30235a61e1f5cf9141957e65edccaf160867ffeda794": "music_1993 (10 songs)",
+    "be741b53f33a1d7a488b1a66d7df4a20ca44c4d7a252a2984e2325f7a8b0d8a4": "music_1994 (14 songs; all later editions)"
+   }
+  },
+  "R4_structural": [
+   "ROADS.LZS: u16[0]==0x7C (31 x 4-byte entries); present = entries with offset!=0; stub = rows==32",
+   "present==31 and no ORDER_*.LZS referenced -> full; present<31 -> demo (16 -> de_demo, 4 -> sony_demo)",
+   "MUZAX.LZS directory: 10 songs -> 1993 family; 14 songs -> 1994 family",
+   "HELPMENU.LZS PICT count: 3 -> en, 2 -> de, 1 -> fr",
+   "DASHBRD.LZS differs only in fr; WORLD0.LZS sha 29a15196... -> xmas-era backgrounds (xmas or fr)",
+   "Xmas road set: archive entry 0 (attract) == entry 1; standard: entry 0 == entry 22"
+  ],
+  "R5_unknown_compatible": {
+   "required_files": [
+    "TREKDAT.LZS",
+    "INTRO.LZS",
+    "ANIM.LZS",
+    "INTRO.SND",
+    "SETMENU.LZS",
+    "HELPMENU.LZS",
+    "MAINMENU.LZS",
+    "GOMENU.LZS",
+    "OXY_DISP.DAT",
+    "FUL_DISP.DAT",
+    "SPEED.DAT",
+    "DEMO.REC",
+    "CARS.LZS",
+    "DASHBRD.LZS",
+    "SFX.SND",
+    "ROADS.LZS",
+    "MUZAX.LZS",
+    "WORLD<n>.LZS for each world with a present road"
+   ],
+   "checks": [
+    "every LZS parses with canonical zero padding",
+    "ROADS directory 31 entries, decoded sizes multiple of 14, palette components <= 63",
+    "DEMO.REC size 6398",
+    "MUZAX songs >= 2 (intro+menu) and each decodes",
+    "picture files are CMAP/PICT (ANIM header for ANIM.LZS)"
+   ],
+   "result": "unknown_compatible with inferred traits (language, demo/full, xmas road set, music family)"
+  }
+ }
+}

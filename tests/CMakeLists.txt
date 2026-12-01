@@ -1,0 +1,308 @@
+# SkyRoads Definitive test suite.
+#
+# C++ tests ported from Forged (skyroads_forged/tests) plus new tests for
+# Definitive-only code. Every test runs through run_test.cmake, which also
+# performs the pinned-input, stdout-record and output-digest checks that
+# Forged's scripts/test_*.py wrappers did.
+#
+# Labels: "unit"   - self-contained, no game data
+#         "assets" - read the original distribution named by
+#                    SKYROADS_TEST_GAME_DIR (skipped, exit 77, if absent)
+#         "gpu"    - additionally needs an ANGLE GLES3 context
+
+set(SKYROADS_TEST_GAME_DIR_DEFAULT "${CMAKE_SOURCE_DIR}/games/skyroads-english")
+if(DEFINED ENV{SKYROADS_TEST_GAME_DIR} AND NOT "$ENV{SKYROADS_TEST_GAME_DIR}" STREQUAL "")
+    set(SKYROADS_TEST_GAME_DIR_DEFAULT "$ENV{SKYROADS_TEST_GAME_DIR}")
+endif()
+set(SKYROADS_TEST_GAME_DIR "${SKYROADS_TEST_GAME_DIR_DEFAULT}" CACHE PATH
+    "Original SkyRoads distribution used by the 'assets' tests")
+option(SKYROADS_TEST_GLES3 "Run the hidden ANGLE GLES3 context smoke test" ON)
+
+set(SKYROADS_TEST_DRIVER "${CMAKE_CURRENT_SOURCE_DIR}/run_test.cmake")
+set(SKYROADS_TEST_EXPECTED "${CMAKE_CURRENT_SOURCE_DIR}/expected")
+set(SKYROADS_TEST_TIMEOUT 600)
+
+add_executable(digest_check digest_check.cpp)
+target_link_libraries(digest_check PRIVATE skyroads-engine)
+skyroads_warnings(digest_check)
+
+# skyroads_test(<name> [SOURCE file] [LIBS ...] [LABEL unit|assets]
+#     [ARGS ...] [REQUIRED_FILES ...] [PINNED_SHA256 ...]
+#     [EXPECT_STDOUT text] [EXPECT_PREFIX text] [EXPECT_CONTAINS ...]
+#     [RUNS n] [DIGEST_SPEC file] [EXECUTABLE target])
+function(skyroads_test name)
+    cmake_parse_arguments(T ""
+        "SOURCE;LABEL;EXPECT_STDOUT;EXPECT_PREFIX;RUNS;DIGEST_SPEC;EXECUTABLE"
+        "LIBS;ARGS;REQUIRED_FILES;PINNED_SHA256;EXPECT_CONTAINS;EXTRA_LABELS"
+        ${ARGN})
+    if(NOT T_EXECUTABLE)
+        set(T_EXECUTABLE ${name})
+        if(NOT T_SOURCE)
+            set(T_SOURCE ${name}.cpp)
+        endif()
+        add_executable(${name} ${T_SOURCE})
+        target_include_directories(${name} PRIVATE ${SKYROADS_SRC}/platform)
+        target_link_libraries(${name} PRIVATE skyroads-engine ${T_LIBS})
+        skyroads_warnings(${name})
+    endif()
+    if(NOT T_LABEL)
+        set(T_LABEL unit)
+    endif()
+    set(T_EXTRA_LABELS_SUFFIX "")
+    foreach(extra IN LISTS T_EXTRA_LABELS)
+        string(APPEND T_EXTRA_LABELS_SUFFIX ";${extra}")
+    endforeach()
+    set(needs_game OFF)
+    if(T_LABEL STREQUAL "assets")
+        set(needs_game ON)
+    endif()
+    string(REPLACE ";" "|" args "${T_ARGS}")
+    string(REPLACE ";" "|" required "${T_REQUIRED_FILES}")
+    string(REPLACE ";" "|" pins "${T_PINNED_SHA256}")
+    string(REPLACE ";" "|" markers "${T_EXPECT_CONTAINS}")
+    set(out_dir "${CMAKE_CURRENT_BINARY_DIR}/out/${name}")
+    set(command
+        "${CMAKE_COMMAND}"
+        "-DTEST_EXE=$<TARGET_FILE:${T_EXECUTABLE}>"
+        "-DTEST_ARGS=${args}"
+        "-DNEEDS_GAME=${needs_game}"
+        "-DREQUIRED_FILES=${required}"
+        "-DPINNED_SHA256=${pins}"
+        "-DEXPECT_CONTAINS=${markers}"
+        "-DOUT_DIR=${out_dir}")
+    if(DEFINED T_EXPECT_STDOUT)
+        list(APPEND command "-DEXPECT_STDOUT=${T_EXPECT_STDOUT}")
+    endif()
+    if(DEFINED T_EXPECT_PREFIX)
+        list(APPEND command "-DEXPECT_PREFIX=${T_EXPECT_PREFIX}")
+    endif()
+    if(T_RUNS)
+        list(APPEND command "-DRUNS=${T_RUNS}")
+    endif()
+    if(T_DIGEST_SPEC)
+        list(APPEND command
+            "-DDIGEST_TOOL=$<TARGET_FILE:digest_check>"
+            "-DDIGEST_SPEC=${SKYROADS_TEST_EXPECTED}/${T_DIGEST_SPEC}")
+    endif()
+    list(APPEND command -P "${SKYROADS_TEST_DRIVER}")
+    add_test(NAME ${name} COMMAND ${command})
+    set_tests_properties(${name} PROPERTIES
+        LABELS "${T_LABEL}${T_EXTRA_LABELS_SUFFIX}"
+        SKIP_RETURN_CODE 77
+        TIMEOUT ${SKYROADS_TEST_TIMEOUT}
+        ENVIRONMENT "SKYROADS_TEST_GAME_DIR=${SKYROADS_TEST_GAME_DIR}")
+endfunction()
+
+# Distribution pins (SHA-256 of the English 1993 release files) asserted by
+# the Forged wrappers before running each binary.
+set(SHA_ANIM      "ANIM.LZS=6630fcf84f568dd505303ab0dd5f8c79e576ee2c93c585f973c62956ef667afc")
+set(SHA_DEMO      "DEMO.REC=2bb53c6cd62f2cd2a8657cd05bf9e33054570c1e3e98dd89e18587156867016e")
+set(SHA_MUZAX     "MUZAX.LZS=917cb69a9274a9cbed7c30235a61e1f5cf9141957e65edccaf160867ffeda794")
+set(SHA_ROADS     "ROADS.LZS=19551b52d5a9e87d62ebea5e98a559f3fe76a98947924f85d2787d00f8333d83")
+set(SHA_SFX       "SFX.SND=7c17c601f5e58ef9c286cf9e6c19aa8fd287cfa6836be3920dbb78d904c3ea4e")
+set(SHA_CFG       "SKYROADS.CFG=3f695c8796b6b89e664fd0f72b8fd2f8e5c7c5b225ebd7df0469ca6b7d9d3d67")
+set(SHA_TREKDAT   "TREKDAT.LZS=513b572fc159f6e8219fd3b53f5f8e51df71ef0df7e4e6c72219b08755f3819b")
+set(SHA_HUD
+    "SPEED.DAT=97bff2d41fdde4953d986cb2d9011718f302ff46bb8d21abbb267343b086b7fc"
+    "OXY_DISP.DAT=a5d00c24e3b0d6cb14792926055445fa970e2109e8da2ff4ff2b72fe81ec3d6f"
+    "FUL_DISP.DAT=a6f50b73abd0d2ebf97508cf12e2b9f7b29aeff29b794a2ab595ede9c93a12b5")
+set(SHA_PICTURES
+    "CARS.LZS=86b7832783bde0b67443104eba66196ed8ba31148339192db00c67eaddf9929e"
+    "DASHBRD.LZS=c1ad75492f9d93fa9e40c17b39fbd4c21ee6d9188547fea09fbc41c9e719ea8c"
+    "WORLD0.LZS=e120ca2f8a9fb44c5f921b0f76bfa178ad79b19ba94c9e0627bebf0672b21358"
+    "WORLD1.LZS=c1c41f5730010aa2b4051697ce02d381fdb4f6b4d4ab9cd4d3c80c19353aee91"
+    "WORLD2.LZS=bd40edbe99818554749616dd248fa15aef76f4f2da932d5193d91f5fe254426b"
+    "WORLD3.LZS=cebeafebd64fab9e68c91aa4a8c1f68e07fe0cec0fa7070ae5c35b65f655b0bc"
+    "WORLD4.LZS=fc125d221b6a713cbce24b9a4fe39bfff2cef564980080e8a981a7c93bb217c1"
+    "WORLD5.LZS=d64735b3565ece174976ff36f94b2d71cea2abf91be2bde35112f6e61d72f83a"
+    "WORLD6.LZS=f96b0ea6f2ddbedc2d4deeeb3b3cd24d457d55ad42a5b5a876d6d384a8410d59"
+    "WORLD7.LZS=1e66a77e5594ab114e285ce4414ed27228c7fa38a398d60cf46527a3baf75b63"
+    "WORLD8.LZS=696087230a90766d445c1d946bcc97980961595c837b792870e018c5ced234e2"
+    "WORLD9.LZS=3ea0c840e723fe097d92f84e3747007f662a21eb3ef6e0f532624fc1f9c63178"
+    "INTRO.LZS=7e470a538a86323f954748fe1852858fefb1af578ed39aa57b3a002a035d7e75"
+    "MAINMENU.LZS=45b0dbb2866f8b84b0253ca002fab01fba0c53b1f8593b1fb18119e570ae3a07"
+    "SETMENU.LZS=86fd9ad57ea787beda20f00b4dce1ed4d1ae0e4b2645cb529b65ae734f6df636"
+    "HELPMENU.LZS=dea84716632272948c8c76626b51d9c0f559494dc5f4c45346eb052f16832049"
+    "GOMENU.LZS=8852c378ecdb9165183924ca81b3b0ace9ed73b1cca5ac364fbfe18f6abc885f")
+# Vendored Nuked OPL3 v1.8 pins (scripts/test_product_music_mixer.py).
+set(OPL "${CMAKE_SOURCE_DIR}/third_party/nuked_opl3")
+set(SHA_NUKED_OPL3
+    "${OPL}/opl3.c=52f921ef63e8d142acda128366dca723d2fa476b3549df7c88b6c188f112d0d1"
+    "${OPL}/opl3.h=aab76cca2732d25a69b8f33601d7ba015d427682e502147edd019156d92e3c72"
+    "${OPL}/README.md=e26e9df85da1b572cb614542c2186ed0b5a9a1df2cfb410b64848bc3be75b57a"
+    "${OPL}/COPYING.LESSER=dda7e476f710f6a88f47ca098754dbc9d6c031e8471c0915efaa53f09c33e4ef")
+set(WORLDS WORLD0.LZS WORLD1.LZS WORLD2.LZS WORLD3.LZS WORLD4.LZS
+           WORLD5.LZS WORLD6.LZS WORLD7.LZS WORLD8.LZS WORLD9.LZS)
+
+# ------------------------------------------------------------ unit tests
+skyroads_test(gameplay_core_test)
+skyroads_test(gameplay_session_test)
+skyroads_test(gameplay_game_test)
+skyroads_test(car_inside_something_test)
+skyroads_test(car_inside_tunnel_test)
+skyroads_test(change_coordinates_test)
+skyroads_test(jump_planning_test)
+skyroads_test(process_slab_test)
+skyroads_test(android_touch_controls_test)
+
+skyroads_test(asset_provider_test
+    ARGS unit "${CMAKE_CURRENT_SOURCE_DIR}/data/provider_deflate.zip" "{OUT}"
+    EXPECT_PREFIX "PASS asset-provider unit ")
+
+# ----------------------------------------------------------- asset tests
+skyroads_test(roads_archive_test LABEL assets
+    ARGS "{GAME}/ROADS.LZS" "{OUT}/roads_archive_decoded.bin"
+    REQUIRED_FILES ROADS.LZS
+    PINNED_SHA256 ${SHA_ROADS}
+    DIGEST_SPEC roads_archive.digests)
+
+skyroads_test(trek_archive_test LABEL assets
+    ARGS "{GAME}/TREKDAT.LZS" "{OUT}/trek_compact.bin"
+         "{OUT}/trek_expanded.bin" "{OUT}/tunnel_profile.bin"
+    REQUIRED_FILES TREKDAT.LZS
+    PINNED_SHA256 ${SHA_TREKDAT}
+    DIGEST_SPEC trek_archive.digests)
+
+skyroads_test(picture_archive_test LABEL assets
+    ARGS "{GAME}"
+    PINNED_SHA256 ${SHA_PICTURES})
+
+skyroads_test(hud_segment_archive_test LABEL assets
+    ARGS "{GAME}"
+    PINNED_SHA256 ${SHA_HUD})
+
+skyroads_test(intro_animation_test LABEL assets
+    ARGS "{GAME}/ANIM.LZS"
+    REQUIRED_FILES ANIM.LZS
+    PINNED_SHA256 ${SHA_ANIM}
+    EXPECT_CONTAINS "PASS intro-animation frames=100 patches=221 colors=102"
+                    "negative_cases=5 detached=yes")
+
+skyroads_test(music_archive_test LABEL assets
+    ARGS "{GAME}/MUZAX.LZS" "{OUT}/music_trace.bin"
+    REQUIRED_FILES MUZAX.LZS
+    PINNED_SHA256 ${SHA_MUZAX}
+    DIGEST_SPEC music_archive.digests)
+
+skyroads_test(demo_recording_test LABEL assets
+    ARGS "{GAME}/DEMO.REC" "{OUT}/demo_recording_actions.bin"
+    REQUIRED_FILES DEMO.REC
+    PINNED_SHA256 ${SHA_DEMO}
+    DIGEST_SPEC demo_recording.digests)
+
+skyroads_test(gameplay_audio_test LABEL assets
+    ARGS "{GAME}"
+    REQUIRED_FILES SFX.SND
+    PINNED_SHA256 ${SHA_SFX})
+
+skyroads_test(gameplay_scene_test LABEL assets
+    ARGS "{GAME}/ROADS.LZS"
+    REQUIRED_FILES ROADS.LZS
+    EXPECT_STDOUT "PASS gameplay-scene levels=30 cells=29316 vocabulary=10336,961,1892,267,984,189 geometry_digest=50af600bdad1f94b midpoint=3.25 read_only=yes negative_cases=5 detached=yes")
+
+skyroads_test(gameplay_visual_assets_test LABEL assets
+    ARGS "{GAME}"
+    REQUIRED_FILES ROADS.LZS CARS.LZS DASHBRD.LZS SPEED.DAT OXY_DISP.DAT
+                   FUL_DISP.DAT ${WORLDS})
+
+skyroads_test(faithful_frame_test LABEL assets
+    ARGS "{GAME}"
+    REQUIRED_FILES TREKDAT.LZS ROADS.LZS CARS.LZS DASHBRD.LZS SPEED.DAT
+                   OXY_DISP.DAT FUL_DISP.DAT ${WORLDS})
+
+skyroads_test(faithful_video_test LABEL assets
+    ARGS "{GAME}/TREKDAT.LZS" "{GAME}/ROADS.LZS" "{GAME}/CARS.LZS"
+    REQUIRED_FILES TREKDAT.LZS ROADS.LZS CARS.LZS)
+
+skyroads_test(product_flow_test LABEL assets
+    ARGS "{GAME}/SKYROADS.CFG"
+    REQUIRED_FILES SKYROADS.CFG
+    PINNED_SHA256 ${SHA_CFG})
+
+skyroads_test(product_platform_test LABEL assets
+    ARGS "{GAME}"
+    REQUIRED_FILES SPEED.DAT SKYROADS.CFG INTRO.SND)
+
+skyroads_test(product_audio_mixer_test LABEL assets
+    LIBS skyroads-audio
+    ARGS "{GAME}"
+    REQUIRED_FILES SFX.SND
+    PINNED_SHA256 ${SHA_SFX}
+    RUNS 2)
+
+skyroads_test(product_music_mixer_test LABEL assets
+    LIBS skyroads-audio
+    ARGS "{GAME}"
+    REQUIRED_FILES MUZAX.LZS SFX.SND
+    PINNED_SHA256 ${SHA_MUZAX} ${SHA_SFX} ${SHA_NUKED_OPL3}
+    RUNS 2
+    EXPECT_CONTAINS "tick_hz=180 songs=10" "cadence_48001=181"
+                    "sfx_spatial=equal-power-q15" "final_mix=saturating"
+                    "callback_allocations=0")
+
+skyroads_test(product_presentation_test LABEL assets
+    LIBS skyroads-gpu
+    ARGS "{GAME}/ROADS.LZS"
+    REQUIRED_FILES ROADS.LZS
+    EXPECT_PREFIX "PASS product-presentation "
+    EXPECT_CONTAINS "meshes=30" "vertices=362532" "indices=543798"
+        "structures=10336,961,1892,267,984,189"
+        "roles=12111,24222,11946,14864,5400,9954,12136"
+        "mesh_digest=70835083244a97b" "mesh_uploads=2" "contexts=2"
+        "viewport=1920x1080+central1440" "tween=continuous/discrete"
+        "faithful_indexed=yes" "negative_cases=5" "detached=yes")
+
+skyroads_test(asset_provider_editions_test LABEL assets
+    EXECUTABLE asset_provider_test
+    ARGS editions "${CMAKE_SOURCE_DIR}/games/skyroads-french"
+         "${CMAKE_SOURCE_DIR}/games/skyroads-french-zipped.zip" "{GAME}"
+    EXPECT_PREFIX "PASS asset-provider editions ")
+
+# Headless product regression (standalone half of Forged
+# scripts/test_detached_product.py; its build-severance half is excluded).
+if(TARGET skyroads-headless)
+    skyroads_test(product_headless_level1_test LABEL assets
+        EXECUTABLE skyroads-headless
+        ARGS --assets "{GAME}" --level 1 --ticks 96 --pattern cruise
+        REQUIRED_FILES ROADS.LZS
+        RUNS 2
+        EXPECT_STDOUT "SKYROADS_HEADLESS_V1 level=1 archive=1 world=0 frames=96 ticks=96 exit=budget crash=7 x=705558 y=32768 z=10240 fuel=28505 oxygen=29536 sfx=0 state_digest=45602bcaeadc316a video_digest=e6201bf6e0854c5f audio_digest=cbf29ce484222325")
+    skyroads_test(product_headless_level30_test LABEL assets
+        EXECUTABLE skyroads-headless
+        ARGS --assets "{GAME}" --level 30 --ticks 8 --pattern idle
+        REQUIRED_FILES ROADS.LZS
+        EXPECT_PREFIX "SKYROADS_HEADLESS_V1 "
+        EXPECT_CONTAINS " archive=30 " " world=9 " " ticks=8 ")
+    # A distribution without its files must fail loudly and name the cause.
+    set(empty_assets "${CMAKE_CURRENT_BINARY_DIR}/empty-assets")
+    file(MAKE_DIRECTORY "${empty_assets}")
+    add_test(NAME product_headless_missing_asset_test
+        COMMAND skyroads-headless --assets "${empty_assets}"
+                --level 1 --ticks 96 --pattern cruise)
+    set_tests_properties(product_headless_missing_asset_test PROPERTIES
+        LABELS unit
+        PASS_REGULAR_EXPRESSION "required product asset is unavailable"
+        TIMEOUT ${SKYROADS_TEST_TIMEOUT})
+endif()
+
+# ------------------------------------------------------------- GPU smoke
+# Real ANGLE EGL pbuffer + GLES3 context (no window), using the same
+# prebuilt ANGLE the SDL product links. Windows-only, as in Forged.
+if(SKYROADS_TEST_GLES3 AND WIN32 AND SKYROADS_GLES_LIBRARY AND SKYROADS_EGL_LIBRARY)
+    skyroads_test(gles3_hidden_context_smoke LABEL assets
+        SOURCE gles3_hidden_context_smoke.cpp
+        LIBS skyroads-gpu "${SKYROADS_EGL_LIBRARY}" "${SKYROADS_GLES_LIBRARY}"
+        EXTRA_LABELS gpu
+        ARGS "{GAME}/ROADS.LZS"
+        REQUIRED_FILES ROADS.LZS
+        EXPECT_CONTAINS "PASS gles3-hidden-context" "gles_major=3"
+            "faithful_center=255,0,0,255" "shader_programs=2"
+            "draws=faithful+enhanced" "gl_errors=0" "pixel_parity_claim=no")
+    target_include_directories(gles3_hidden_context_smoke PRIVATE
+        "${SKYROADS_GLES_INCLUDE_DIR}")
+    # ANGLE's DLLs (and the newer libstdc++/libgcc they were built against)
+    # must precede the toolchain's runtime on PATH, as in the Forged wrapper.
+    file(TO_NATIVE_PATH "${SKYROADS_ANGLE_ROOT}/bin" angle_bin)
+    set_property(TEST gles3_hidden_context_smoke APPEND PROPERTY
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${angle_bin}")
+endif()

@@ -41,6 +41,9 @@ inline constexpr int kR8ui = 0x8232;
 inline constexpr uint32_t kRedInteger = 0x8D94;
 inline constexpr int kRgb8 = 0x8051;
 inline constexpr uint32_t kRgb = 0x1907;
+inline constexpr int kRgba8 = 0x8058;
+inline constexpr uint32_t kRgba = 0x1908;
+inline constexpr int kLinear = 0x2601;
 inline constexpr uint32_t kUnpackAlignment = 0x0CF5;
 inline constexpr uint32_t kColorBufferBit = 0x00004000;
 inline constexpr uint32_t kDepthBufferBit = 0x00000100;
@@ -227,6 +230,13 @@ public:
         const ProductPresentationPacket& packet,
         const ProductEnhancedRasterLayers& layers);
 
+    // Presents a top-down RGBA8 canvas (row 0 = top) covering the whole
+    // output; used by the library browser and editor UI.
+    void draw_rgba_canvas(
+        Gles3Api& api,
+        const uint8_t* rgba, int width, int height,
+        int output_width, int output_height);
+
 private:
     uint32_t build_program(
         Gles3Api& api,
@@ -264,6 +274,8 @@ private:
     uint32_t faithful_program_ = 0;
     uint32_t enhanced_program_ = 0;
     uint32_t ship_program_ = 0;
+    uint32_t canvas_program_ = 0;
+    uint32_t canvas_texture_ = 0;
     uint32_t scene_vao_ = 0;
     uint32_t scene_vbo_ = 0;
     uint32_t scene_ibo_ = 0;

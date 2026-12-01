@@ -37,108 +37,79 @@ namespace {
 // reference/fingerprints/editions.json. Data files (not the EXE) identify a
 // profile so that data-only copies are recognized; the EXE hash is recorded
 // as corroborating evidence in the installation report.
+EditionProfile profile(const char* id, const char* title, const char* edition,
+                       const char* language, int year, EditionFamily family,
+                       const char* exe, int roads,
+                       std::vector<FileFingerprint> fingerprints,
+                       std::vector<std::string> limitations) {
+    EditionProfile e;
+    e.id = id;
+    e.title = title;
+    e.edition = edition;
+    e.version = "";
+    e.language = language;
+    e.year = year;
+    e.family = family;
+    e.executable = exe;
+    e.playable_roads = roads;
+    e.fingerprints = std::move(fingerprints);
+    e.limitations = std::move(limitations);
+    return e;
+}
+
+constexpr const char* kRoads1993 = "19551b52d5a9e87d62ebea5e98a559f3fe76a98947924f85d2787d00f8333d83";
+constexpr const char* kRoadsStandard = "eae3754bcbf9db20f076e330038d29401b2b5eb400bb148d772edb4ba23442ce";
+constexpr const char* kRoadsFrench = "055cfe37be0c8d0e94c2a09b646ceaf9238689abe8da0d49629b534c64adf6ae";
+constexpr const char* kRoadsXmas = "8f8c126c65b1da3ed4ed3a7af1eb987b613221a12762df6056d4b1899a74f362";
+constexpr const char* kRoadsDeDemo = "e7312acf4f4980b6eb8ad655e11c0b8f480fd4d59fc4ebc7afbb6d26c6ae8b39";
+constexpr const char* kRoadsSony = "cfec380d201e589e219699b3fab83d9205338775e2bcc42b2842fe253b770178";
+constexpr const char* kMenuEn = "45b0dbb2866f8b84b0253ca002fab01fba0c53b1f8593b1fb18119e570ae3a07";
+constexpr const char* kMenuEnXmas = "146486d65ac0e3cb9b98076b9f41417a5a4c5e16bf6e340618fd9997e9fa199e";
+constexpr const char* kMenuDe = "2e62c10e2139b0b19f8cf818ac11ff14c784c80718f83f5f9a85a1cf1ce4841c";
+constexpr const char* kMenuFr = "040cd6df195cad54196e37f75ba19fefd2e2e733ba0225b85df5f614475fa79e";
+constexpr const char* kMusic1993 = "917cb69a9274a9cbed7c30235a61e1f5cf9141957e65edccaf160867ffeda794";
+
+// Fingerprints were measured from the distributions recorded in
+// reference/fingerprints/editions.json (see docs/audit/editions.md).
+// Data files (not the EXE) identify a profile so that data-only copies are
+// recognized; the EXE hash is corroborating evidence only.
 std::vector<EditionProfile> make_profiles() {
+    using F = EditionFamily;
+    const std::string not_compared = "edition executable not yet oracle-compared";
     std::vector<EditionProfile> p;
-    {
-        EditionProfile e;
-        e.id = "classic-en";
-        e.title = "SkyRoads";
-        e.edition = "Full release";
-        e.version = "1.0";
-        e.language = "en";
-        e.year = 1993;
-        e.family = EditionFamily::Classic;
-        e.executable = "SKYROADS.EXE";
-        e.fingerprints = {
-            {"ROADS.LZS", "19551b52d5a9e87d62ebea5e98a559f3fe76a98947924f85d2787d00f8333d83"},
-            {"MAINMENU.LZS", "45b0dbb2866f8b84b0253ca002fab01fba0c53b1f8593b1fb18119e570ae3a07"},
-            {"INTRO.LZS", "7e470a538a86323f954748fe1852858fefb1af578ed39aa57b3a002a035d7e75"},
-        };
-        p.push_back(e);
-    }
-    {
-        EditionProfile e;
-        e.id = "classic-fr";
-        e.title = "SkyRoads";
-        e.edition = "Full release";
-        e.version = "1.0";
-        e.language = "fr";
-        e.year = 1993;
-        e.family = EditionFamily::Classic;
-        e.executable = "SKYROADS.EXE";
-        e.limitations = {"French executable behavior not yet oracle-compared"};
-        e.fingerprints = {
-            {"ROADS.LZS", "055cfe37be0c8d0e94c2a09b646ceaf9238689abe8da0d49629b534c64adf6ae"},
-            {"MAINMENU.LZS", "040cd6df195cad54196e37f75ba19fefd2e2e733ba0225b85df5f614475fa79e"},
-            {"INTRO.LZS", "98079b8c132e7d539c17c5ad4c45eadcf7879084e4d135ad5e829474c2b96f46"},
-        };
-        p.push_back(e);
-    }
-    {
-        EditionProfile e;
-        e.id = "classic-de";
-        e.title = "SkyRoads";
-        e.edition = "Full release";
-        e.version = "1.0";
-        e.language = "de";
-        e.year = 1993;
-        e.family = EditionFamily::Classic;
-        e.executable = "SKYROADS.EXE";
-        e.limitations = {"German executable behavior not yet oracle-compared"};
-        e.fingerprints = {
-            {"ROADS.LZS", "eae3754bcbf9db20f076e330038d29401b2b5eb400bb148d772edb4ba23442ce"},
-            {"MAINMENU.LZS", "2e62c10e2139b0b19f8cf818ac11ff14c784c80718f83f5f9a85a1cf1ce4841c"},
-            {"INTRO.LZS", "5de50dc84abc3143d2fc8334933209518d238ba1559d6f8134a24f09d1b99cca"},
-        };
-        p.push_back(e);
-    }
-    {
-        EditionProfile e;
-        e.id = "xmas-en";
-        e.title = "SkyRoads Xmas Special";
-        e.edition = "Xmas Special";
-        e.version = "1.0";
-        e.language = "en";
-        e.year = 1993;
-        e.family = EditionFamily::XmasSpecial;
-        e.executable = "SKYXMAS.EXE";
-        e.limitations = {"Xmas executable behavior not yet oracle-compared"};
-        e.fingerprints = {
-            {"ROADS.LZS", "8f8c126c65b1da3ed4ed3a7af1eb987b613221a12762df6056d4b1899a74f362"},
-            {"MAINMENU.LZS", "146486d65ac0e3cb9b98076b9f41417a5a4c5e16bf6e340618fd9997e9fa199e"},
-            {"INTRO.LZS", "8b13c86dc9a1d249dd9e651c84fda588be869f6543a7381dd924e43213df79ea"},
-        };
-        p.push_back(e);
-    }
-    {
-        EditionProfile e;
-        e.id = "xmas-de";
-        e.title = "SkyRoads Xmas Special";
-        e.edition = "Xmas Special";
-        e.version = "1.0";
-        e.language = "de";
-        e.year = 1993;
-        e.family = EditionFamily::XmasSpecial;
-        e.executable = "SKYROADS.EXE";
-        e.limitations = {"German Xmas executable behavior not yet oracle-compared"};
-        e.fingerprints = {
-            {"ROADS.LZS", "8f8c126c65b1da3ed4ed3a7af1eb987b613221a12762df6056d4b1899a74f362"},
-            {"MAINMENU.LZS", "2e62c10e2139b0b19f8cf818ac11ff14c784c80718f83f5f9a85a1cf1ce4841c"},
-            {"INTRO.LZS", "42b5c5efe7a024d1b5a309a3f08208fcde42478c41a319fc928570f351e477d4"},
-        };
-        p.push_back(e);
-    }
-    {
-        EditionProfile e;
-        e.id = "compatible";
-        e.title = "SkyRoads (unrecognized data)";
-        e.edition = "Compatible data";
-        e.language = "";
-        e.family = EditionFamily::Custom;
-        e.limitations = {
-            "Data set not in the fingerprint table; played with the classic rules"};
-        p.push_back(e);
-    }
+    p.push_back(profile("classic-en-1993", "SkyRoads", "Original release", "en", 1993, F::Classic,
+                        "SKYROADS.EXE", 30,
+                        {{"ROADS.LZS", kRoads1993}, {"MUZAX.LZS", kMusic1993}},
+                        {"Original-executable oracle evidence (Forged) not yet re-established in this project"}));
+    p.push_back(profile("classic-en", "SkyRoads", "Full release", "en", 1994, F::Classic,
+                        "SKYROADS.EXE", 30,
+                        {{"ROADS.LZS", kRoadsStandard}, {"MAINMENU.LZS", kMenuEn}},
+                        {not_compared, "release year inferred from data chronology"}));
+    p.push_back(profile("classic-de", "SkyRoads", "Full release", "de", 1994, F::Classic,
+                        "SKYROADS.EXE", 30,
+                        {{"ROADS.LZS", kRoadsStandard}, {"MAINMENU.LZS", kMenuDe}}, {not_compared}));
+    p.push_back(profile("classic-fr", "SkyRoads", "Full release", "fr", 1994, F::Classic,
+                        "SKYROADS.EXE", 30,
+                        {{"ROADS.LZS", kRoadsFrench}, {"MAINMENU.LZS", kMenuFr}}, {not_compared}));
+    p.push_back(profile("xmas-en", "SkyRoads Xmas Special", "Xmas Special", "en", 1993, F::XmasSpecial,
+                        "SKYXMAS.EXE", 30,
+                        {{"ROADS.LZS", kRoadsXmas}, {"MAINMENU.LZS", kMenuEnXmas}}, {not_compared}));
+    p.push_back(profile("xmas-de", "SkyRoads Xmas Special", "Xmas Special", "de", 1993, F::XmasSpecial,
+                        "SKYROADS.EXE", 30,
+                        {{"ROADS.LZS", kRoadsXmas}, {"MAINMENU.LZS", kMenuDe}}, {not_compared}));
+    p.push_back(profile("demo-de", "SkyRoads", "Shareware demo", "de", 1994, F::Demo,
+                        "SKYROADS.EXE", 3,
+                        {{"ROADS.LZS", kRoadsDeDemo}},
+                        {not_compared, "roads 4-15 are 32-row previews in the original demo"}));
+    p.push_back(profile("sony-en", "SkyRoads", "Sony bundle demo", "en", 1994, F::Demo,
+                        "SKYROADS.EXE", 3,
+                        {{"ROADS.LZS", kRoadsSony}, {"MAINMENU.LZS", kMenuEn}}, {not_compared}));
+    p.push_back(profile("sony-de", "SkyRoads", "Sony bundle demo", "de", 1994, F::Demo,
+                        "SKYROADS.EXE", 3,
+                        {{"ROADS.LZS", kRoadsSony}, {"MAINMENU.LZS", kMenuDe}}, {not_compared}));
+    p.push_back(profile("compatible", "SkyRoads (unrecognized data)", "Compatible data", "", 0, F::Custom,
+                        "", 30, {},
+                        {"Data set not in the fingerprint table; played with the classic rules"}));
     return p;
 }
 

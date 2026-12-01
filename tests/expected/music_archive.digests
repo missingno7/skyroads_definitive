@@ -1,0 +1,4 @@
+# Expected output digests, transcribed from Forged scripts/test_music.py
+file music_trace.bin
+size 681700
+sha256 3ffe8cfc7970b692f558fc639874a1b02431dc980a03ecf9dfa6729723ce424a

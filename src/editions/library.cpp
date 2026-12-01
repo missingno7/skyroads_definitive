@@ -47,7 +47,7 @@ void describe(LibraryEntry& e) {
     if (e.campaign) {
         e.title = e.manifest.name.empty() ? "Untitled campaign" : e.manifest.name;
         e.subtitle = "Campaign" + (e.manifest.author.empty() ? std::string() : " by " + e.manifest.author) +
-                     (e.manifest.version.empty() ? std::string() : " · v" + e.manifest.version);
+                     (e.manifest.version.empty() ? std::string() : ", v" + e.manifest.version);
         return;
     }
     if (p == nullptr) {
@@ -58,8 +58,8 @@ void describe(LibraryEntry& e) {
     e.title = p->title;
     std::string s = p->edition;
     if (!p->version.empty()) s += " " + p->version;
-    s += " · " + language_name(p->language);
-    if (p->year) s += " · " + std::to_string(p->year);
+    s += ", " + language_name(p->language);
+    if (p->year) s += ", " + std::to_string(p->year);
     e.subtitle = s;
 }
 

@@ -56,6 +56,16 @@ void main() {
 }
 )";
 
+const char kCanvasFragment[] = R"(#version 300 es
+precision highp float;
+uniform sampler2D u_canvas;
+in vec2 v_uv;
+layout(location = 0) out vec4 out_color;
+void main() {
+    out_color = vec4(texture(u_canvas, vec2(v_uv.x, 1.0 - v_uv.y)).rgb, 1.0);
+}
+)";
+
 // The player remains target pixel art, but it is a compact CARS.LZS sprite
 // billboard rather than a cropped piece of a faithful framebuffer.  Position
 // and depth are supplied independently by the native presentation packet.
@@ -313,6 +323,17 @@ void Gles3Renderer::create_context_resources(Gles3Api& api) {
             api, kEnhancedVertex, kEnhancedFragment);
         ship_program_ = build_program(
             api, kFaithfulVertex, kShipFragment);
+        canvas_program_ = build_program(
+            api, kFaithfulVertex, kCanvasFragment);
+        canvas_texture_ = api.create_texture();
+        if (canvas_texture_ == 0) {
+            throw std::runtime_error("GLES canvas texture allocation failed");
+        }
+        api.bind_texture(gles3::kTexture2d, canvas_texture_);
+        api.texture_parameter_i(gles3::kTexture2d, gles3::kTextureMinFilter, gles3::kNearest);
+        api.texture_parameter_i(gles3::kTexture2d, gles3::kTextureMagFilter, gles3::kNearest);
+        api.texture_parameter_i(gles3::kTexture2d, gles3::kTextureWrapS, gles3::kClampToEdge);
+        api.texture_parameter_i(gles3::kTexture2d, gles3::kTextureWrapT, gles3::kClampToEdge);
         scene_vao_ = api.create_vertex_array();
         scene_vbo_ = api.create_buffer();
         scene_ibo_ = api.create_buffer();
@@ -360,6 +381,8 @@ void Gles3Renderer::clear_handles() {
     faithful_program_ = 0;
     enhanced_program_ = 0;
     ship_program_ = 0;
+    canvas_program_ = 0;
+    canvas_texture_ = 0;
     scene_vao_ = 0;
     scene_vbo_ = 0;
     scene_ibo_ = 0;
@@ -399,6 +422,12 @@ void Gles3Renderer::destroy_context_resources(Gles3Api& api) {
     if (scene_vao_ != 0) api.delete_vertex_array(scene_vao_);
     if (enhanced_program_ != 0) {
         api.delete_program(enhanced_program_);
+    }
+    if (canvas_program_ != 0) {
+        api.delete_program(canvas_program_);
+    }
+    if (canvas_texture_ != 0) {
+        api.delete_texture(canvas_texture_);
     }
     if (ship_program_ != 0) {
         api.delete_program(ship_program_);
@@ -508,6 +537,31 @@ void Gles3Renderer::draw_faithful_indexed(
     draw_indexed_layer(
         api, indices, nullptr, viewport_layout.content,
         1.0f, false);
+}
+
+void Gles3Renderer::draw_rgba_canvas(
+    Gles3Api& api,
+    const uint8_t* rgba, int width, int height,
+    int output_width, int output_height) {
+    if (!ready_) {
+        throw std::logic_error(
+            "GLES renderer has no current context resources");
+    }
+    api.viewport(0, 0, output_width, output_height);
+    api.disable(gles3::kDepthTest);
+    api.clear_color(0.0f, 0.0f, 0.0f, 1.0f);
+    api.clear(gles3::kColorBufferBit);
+    api.pixel_store_i(gles3::kUnpackAlignment, 1);
+    api.active_texture(gles3::kTexture0);
+    api.bind_texture(gles3::kTexture2d, canvas_texture_);
+    api.texture_image_2d(
+        gles3::kTexture2d, gles3::kRgba8, width, height,
+        gles3::kRgba, gles3::kUnsignedByte, rgba);
+    api.use_program(canvas_program_);
+    api.bind_vertex_array(scene_vao_);
+    api.uniform_1i(api.uniform_location(canvas_program_, "u_canvas"), 0);
+    api.uniform_1f(api.uniform_location(canvas_program_, "u_clip_depth"), 0.0f);
+    api.draw_arrays(gles3::kTriangles, 0, 3);
 }
 
 void Gles3Renderer::draw_indexed_layer(

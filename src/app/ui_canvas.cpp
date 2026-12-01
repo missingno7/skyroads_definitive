@@ -1,0 +1,118 @@
+#include "ui_canvas.hpp"
+
+#include "../../third_party/font8x8/vga_rom_8x8.h"
+
+namespace skyroads {
+
+namespace {
+std::uint8_t vga8(std::uint8_t six) { return std::uint8_t((six & 63u) * 255u / 63u); }
+} // namespace
+
+void UiCanvas::resize(int width, int height) {
+    width_ = std::max(1, width);
+    height_ = std::max(1, height);
+    pixels_.assign(std::size_t(width_) * std::size_t(height_) * 4u, 0);
+}
+
+void UiCanvas::clear(Rgba c) {
+    for (std::size_t i = 0; i < pixels_.size(); i += 4) {
+        pixels_[i] = c.r; pixels_[i + 1] = c.g; pixels_[i + 2] = c.b; pixels_[i + 3] = 255;
+    }
+}
+
+void UiCanvas::fill(UiRect r, Rgba c) {
+    const int x0 = std::max(0, r.x), y0 = std::max(0, r.y);
+    const int x1 = std::min(width_, r.x + r.w), y1 = std::min(height_, r.y + r.h);
+    for (int y = y0; y < y1; ++y) {
+        for (int x = x0; x < x1; ++x) put(x, y, c);
+    }
+}
+
+void UiCanvas::frame(UiRect r, Rgba c, int t) {
+    fill({r.x, r.y, r.w, t}, c);
+    fill({r.x, r.y + r.h - t, r.w, t}, c);
+    fill({r.x, r.y + t, t, r.h - 2 * t}, c);
+    fill({r.x + r.w - t, r.y + t, t, r.h - 2 * t}, c);
+}
+
+void UiCanvas::vertical_gradient(UiRect r, Rgba top, Rgba bottom) {
+    for (int y = 0; y < r.h; ++y) {
+        const int k = r.h > 1 ? y * 255 / (r.h - 1) : 0;
+        const Rgba c{std::uint8_t((top.r * (255 - k) + bottom.r * k) / 255),
+                     std::uint8_t((top.g * (255 - k) + bottom.g * k) / 255),
+                     std::uint8_t((top.b * (255 - k) + bottom.b * k) / 255), 255};
+        fill({r.x, r.y + y, r.w, 1}, c);
+    }
+}
+
+int UiCanvas::text(int x, int y, const std::string& s, Rgba color, int scale) {
+    int cx = x;
+    for (const char ch : s) {
+        const unsigned code = static_cast<unsigned char>(ch);
+        for (int row = 0; row < 8; ++row) {
+            const std::uint8_t bits = sky_vga_rom_font_8x8[code][row];
+            if (!bits) continue;
+            for (int col = 0; col < 8; ++col) {
+                if (!(bits & (0x80u >> col))) continue;
+                for (int dy = 0; dy < scale; ++dy) {
+                    for (int dx = 0; dx < scale; ++dx) put(cx + col * scale + dx, y + row * scale + dy, color);
+                }
+            }
+        }
+        cx += 8 * scale;
+    }
+    return cx - x;
+}
+
+void UiCanvas::text_clipped(int x, int y, const std::string& s, Rgba color, int scale, int max_width) {
+    const int max_chars = max_width / (8 * scale);
+    if (max_chars <= 0) return;
+    if (int(s.size()) <= max_chars) {
+        text(x, y, s, color, scale);
+    } else if (max_chars > 3) {
+        text(x, y, s.substr(0, std::size_t(max_chars - 3)) + "...", color, scale);
+    } else {
+        text(x, y, s.substr(0, std::size_t(max_chars)), color, scale);
+    }
+}
+
+void UiCanvas::blit_indexed(UiRect d, const IndexedFrame& pixels, const GameplayPalette& palette) {
+    if (d.w <= 0 || d.h <= 0) return;
+    for (int y = std::max(0, d.y); y < std::min(height_, d.y + d.h); ++y) {
+        const int sy = (y - d.y) * int(kFaithfulHeight) / d.h;
+        for (int x = std::max(0, d.x); x < std::min(width_, d.x + d.w); ++x) {
+            const int sx = (x - d.x) * int(kFaithfulWidth) / d.w;
+            const auto& c = palette[pixels[std::size_t(sy) * kFaithfulWidth + std::size_t(sx)]];
+            put(x, y, {vga8(c.red), vga8(c.green), vga8(c.blue), 255});
+        }
+    }
+}
+
+void UiCanvas::blit_rgba(UiRect d, const std::vector<std::uint8_t>& rgba, int sw, int sh) {
+    if (d.w <= 0 || d.h <= 0 || sw <= 0 || sh <= 0 ||
+        rgba.size() < std::size_t(sw) * std::size_t(sh) * 4u) {
+        return;
+    }
+    for (int y = std::max(0, d.y); y < std::min(height_, d.y + d.h); ++y) {
+        const int sy = (y - d.y) * sh / d.h;
+        for (int x = std::max(0, d.x); x < std::min(width_, d.x + d.w); ++x) {
+            const int sx = (x - d.x) * sw / d.w;
+            const std::uint8_t* p = &rgba[(std::size_t(sy) * std::size_t(sw) + std::size_t(sx)) * 4];
+            put(x, y, {p[0], p[1], p[2], p[3]});
+        }
+    }
+}
+
+std::vector<std::uint8_t> indexed_to_rgba(const IndexedFrame& pixels, const GameplayPalette& palette) {
+    std::vector<std::uint8_t> out(pixels.size() * 4);
+    for (std::size_t i = 0; i < pixels.size(); ++i) {
+        const auto& c = palette[pixels[i]];
+        out[i * 4] = vga8(c.red);
+        out[i * 4 + 1] = vga8(c.green);
+        out[i * 4 + 2] = vga8(c.blue);
+        out[i * 4 + 3] = 255;
+    }
+    return out;
+}
+
+} // namespace skyroads
