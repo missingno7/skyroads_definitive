@@ -1,0 +1,10 @@
+/build*/
+/out/
+/third_party/prebuilt/
+/games/*
+!/games/README.md
+/external/
+/artifacts/
+/userdata/
+*.ppm
+__pycache__/

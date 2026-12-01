@@ -1,0 +1,222 @@
+// Detached SkyRoads product shell.
+//
+// This is a clean application boundary over the authored gameplay, level,
+// TREK, and indexed-picture models.  It deliberately has no PortForge,
+// executable-image, CPU, guest-memory, generated-block, or oracle dependency.
+// Presentation, input, and audio are product adapters; a headless adapter is
+// supplied by app_headless.cpp while faithful and GPU adapters can bind the
+// same immutable state later.
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <string>
+#include <utility>
+
+#include "gameplay_game.hpp"
+#include "gameplay_visual_assets.hpp"
+#include "product_asset_reader.hpp"
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+#include "native_import_state.hpp"
+#endif
+#include "roads_archive.hpp"
+#include "trek_archive.hpp"
+#include "tunnel_profile.hpp"
+
+namespace skyroads {
+
+class ProductResources {
+public:
+    static ProductResources load(
+        const std::filesystem::path& asset_directory);
+    static ProductResources load(ProductAssetReader& assets);
+
+    const RoadsArchive& roads() const {
+        return roads_;
+    }
+
+    const TrekArchive& trek() const {
+        return trek_;
+    }
+
+    const GameplayVisualAssets& visuals() const {
+        return visuals_;
+    }
+
+private:
+    ProductResources(
+        RoadsArchive roads,
+        TrekArchive trek,
+        GameplayVisualAssets visuals)
+        : roads_(std::move(roads)),
+          trek_(std::move(trek)),
+          visuals_(std::move(visuals)) {}
+
+    RoadsArchive roads_;
+    TrekArchive trek_;
+    GameplayVisualAssets visuals_;
+};
+
+// Input owns semantic actions only.  Device key codes and event APIs belong
+// in concrete platform adapters.
+class AppInputAdapter {
+public:
+    virtual ~AppInputAdapter() = default;
+
+    virtual InputActions read_actions(
+        std::uint64_t simulation_tick) = 0;
+
+    virtual bool escape_requested(
+        std::uint64_t displayed_frames) {
+        (void)displayed_frames;
+        return false;
+    }
+
+    virtual bool pause_requested() {
+        return false;
+    }
+
+    virtual bool any_key_pressed() {
+        return false;
+    }
+
+    virtual void center_pointer(uint16_t x, uint16_t y) {
+        (void)x;
+        (void)y;
+    }
+};
+
+// Indexed presentation owns the complete frame lifecycle.  Level resources
+// passed to begin_level() remain valid until run_product_level() returns, but
+// are immutable and product-owned.  They give a faithful adapter the decoded
+// road, projection shapes, sprites/HUD, bootstrap frame, and palette without
+// exposing a file format or machine address.  draw_gameplay_frame receives the
+// sole authoritative native GameplayState; adapters must not mutate it or
+// maintain a second simulation.
+class AppVideoAdapter {
+public:
+    virtual ~AppVideoAdapter() = default;
+
+    // TimCnt is a global divider owned by the original IRQ0 handler and is
+    // intentionally not reset on entry to game().  Product hosts that share
+    // the real application clock override this seam; deterministic unit
+    // adapters retain the zero-initialized boot phase.
+    virtual int gameplay_timer_count_phase() const { return 0; }
+    // The SDL product enters the first session frame with the opening page
+    // already exposed by the fade.  Its first newly rendered page therefore
+    // observes two outer timer intervals; isolated semantic adapters use one.
+    virtual uint32_t initial_gameplay_timer_intervals() const { return 1; }
+
+    virtual void begin_level(
+        std::size_t playable_level,
+        std::size_t archive_index,
+        std::size_t world,
+        const DecodedRoadLevel& level,
+        const TrekArchive& trek,
+        const GameplayVisualAssets& visuals,
+        const IndexedFrame& bootstrap,
+        const GameplayPalette& palette) = 0;
+
+    virtual void begin_game_scratch() = 0;
+    virtual void reset_dashboard(
+        const GameplayDashboardReset& reset) = 0;
+    virtual void reset_page() = 0;
+    virtual void restore_background(
+        const GameplayBackgroundRestore& restore) = 0;
+    virtual void draw_gravity_indicator(
+        const GameplayGravityIndicator& indicator) = 0;
+
+    virtual uint16_t select_jump_pose(
+        int16_t vertical_velocity, uint16_t height) = 0;
+    virtual uint16_t select_turn_pose(
+        uint16_t cross_road_coordinate) = 0;
+    virtual void draw_opening_ship(
+        const GameplayOpeningShip& opening) = 0;
+
+    virtual void palette_transition(
+        GameplayPaletteTransition transition,
+        uint16_t ticks) = 0;
+    virtual void draw_gameplay_frame(
+        const GameplayState& state, bool sticky) = 0;
+    virtual void draw_gameplay_controls(
+        const GameplayState& state) = 0;
+    virtual void begin_road_end() {}
+    virtual uint16_t road_end_clock_advance(
+        uint16_t current) const {
+        (void)current;
+        return 1;
+    }
+    virtual void switch_pages(uint16_t visible_page) = 0;
+
+    virtual void initialize_completion_screen() = 0;
+    virtual void draw_completion_message(
+        const GameplayCompletionDisplay& display,
+        const char* text) = 0;
+    virtual void delay_ticks(uint16_t ticks) = 0;
+};
+
+// Audio receives ordered semantic SFX events.  It may answer whether a sound
+// is still active, but it cannot alter gameplay state.
+class AppAudioAdapter {
+public:
+    virtual ~AppAudioAdapter() = default;
+
+    virtual bool sound_busy(
+        const GameplayState& state) const = 0;
+    virtual void emit_sfx(
+        const GameplaySfxEmission& emission) = 0;
+    // Advances product-owned canonical sampled audio. Host callbacks only
+    // consume the resulting frames and never advance gameplay audio state.
+    virtual void advance_by(uint32_t logical_ticks) {
+        (void)logical_ticks;
+    }
+};
+
+struct ProductRunRequest {
+    // Zero-based playable selector.  ROADS.LZS archive entry zero is the
+    // attract road, so playable selector N resolves to archive entry N + 1.
+    std::size_t playable_level = 0;
+    // Attract mode selects archive road zero/world zero while retaining the
+    // same gameplay/session authority.  playable_level is ignored.
+    bool attract = false;
+    std::uint64_t maximum_displayed_frames = 600;
+    GameplayControlDevice control_device =
+        GameplayControlDevice::Keyboard;
+    bool adjust_jumps = false;
+    GameplaySessionEntryWords entry_words{};
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+    // Development-only, one-way import. The shipping build does not expose
+    // an importer or checkpoint/replay format.
+    const NativeImportState* import_state = nullptr;
+#endif
+};
+
+struct ProductRunResult {
+    GameplayGameOutcome game{};
+    std::size_t archive_index = 0;
+    std::size_t world = 0;
+    std::uint64_t displayed_frames = 0;
+    std::uint64_t simulation_ticks = 0;
+    std::uint64_t emitted_sfx = 0;
+};
+
+std::size_t product_world_for_level(
+    std::size_t playable_level);
+
+GameplayConfig product_gameplay_config(
+    const DecodedRoadLevel& level,
+    bool adjust_jumps);
+
+uint16_t product_road_word(
+    const DecodedRoadLevel& level,
+    const RoadCellResult& cell);
+
+ProductRunResult run_product_level(
+    const ProductResources& resources,
+    const ProductRunRequest& request,
+    AppInputAdapter& input,
+    AppVideoAdapter& video,
+    AppAudioAdapter& audio);
+
+} // namespace skyroads

@@ -1,0 +1,5543 @@
+// Single interactive SDL3/OpenGL ES product shell.
+#ifndef SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+#define SKYROADS_ENABLE_DEVELOPMENT_VERIFY 0
+#endif
+
+#include "app_product.hpp"
+#include "android_touch_controls.hpp"
+
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h>
+#include <GLES3/gl3.h>
+
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <cmath>
+#include <cstdint>
+#include <cstdlib>
+#include <exception>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <iostream>
+#include <limits>
+#include <memory>
+#include <optional>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+
+#include "car_inside_tunnel.hpp"
+#include "demo_controller.hpp"
+#include "faithful_frame.hpp"
+#include "gameplay_audio.hpp"
+#include "gameplay_completion_raster.hpp"
+#include "gameplay_scene.hpp"
+#include "intro_animation.hpp"
+#include "music_archive.hpp"
+#include "picture_archive.hpp"
+#include "product_flow.hpp"
+#include "product_input.hpp"
+#include "product_intro_pcm.hpp"
+#include "product_music_mixer.hpp"
+#include "product_platform_defaults.hpp"
+#include "product_presentation.hpp"
+#include "product_runtime_settings.hpp"
+#include "product_scene_mesh.hpp"
+#include "product_ui.hpp"
+#include "sdl_gles3_api.hpp"
+#include "sfx_archive.hpp"
+
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+#include "product_cold_replay.hpp"
+#include "product_snapshot.hpp"
+#endif
+
+namespace {
+
+using skyroads::ProductAction;
+using skyroads::ProductInputSource;
+
+[[noreturn]] void fail_sdl(const std::string& operation) {
+    throw std::runtime_error(
+        operation + " failed: " + SDL_GetError());
+}
+
+void trace(const char* message) {
+    if (std::getenv("SKYROADS_TRACE") != nullptr) {
+        std::cerr << "skyroads-trace: "
+                  << message << std::endl;
+    }
+}
+
+void trace_song(const char* phase, std::size_t song) {
+    if (std::getenv("SKYROADS_TRACE") != nullptr) {
+        std::cerr << "skyroads-trace: music-" << phase
+                  << " song=" << song << std::endl;
+    }
+}
+
+std::uint64_t parse_unsigned(
+    const std::string& text, const char* option) {
+    std::size_t consumed = 0;
+    unsigned long long value = 0;
+    try {
+        value = std::stoull(text, &consumed, 10);
+    } catch (const std::exception&) {
+        throw std::invalid_argument(
+            std::string(option) +
+            " requires an unsigned decimal integer");
+    }
+    if (consumed != text.size()) {
+        throw std::invalid_argument(
+            std::string(option) +
+            " requires an unsigned decimal integer");
+    }
+    return static_cast<std::uint64_t>(value);
+}
+
+struct ProductOptions {
+    std::string asset_directory;
+    std::uint64_t smoke_frames = 0;
+    std::size_t smoke_level = 0;
+    bool hidden = false;
+    bool no_audio = false;
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+    bool replay_realtime = false;
+    std::string oracle_replay_tape;
+    std::string native_snapshot;
+    std::uint64_t snapshot_frames = 0;
+#endif
+    bool force_enhanced = false;
+    bool force_faithful = false;
+    bool force_no_interpolation = false;
+    bool force_no_performance_overlay = false;
+    bool original_resolution = false;
+    bool force_no_widescreen = false;
+    bool force_vga_aspect = false;
+    std::string capture_frame;
+};
+
+void print_usage(const char* executable) {
+    std::cout
+        << "usage: " << executable
+        << " [--assets <directory>] [--hidden] [--no-audio]\n"
+           "       "
+        << executable
+        << " --smoke-frames N [--smoke-level 1..30]"
+           " [--assets <directory>] [--hidden] [--no-audio]\n";
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+    std::cout
+        << "\n       "
+        << executable
+        << " --oracle-replay <detached.srcold>"
+           " [--replay-realtime] [--assets <directory>] [--no-audio]\n\n"
+           "       "
+        << executable
+        << " --native-snapshot <detached.srsnapshot>"
+           " [--snapshot-frames N]"
+           " [--enhanced|--faithful] [--original-resolution]"
+           " [--no-interpolation] [--no-performance-overlay]"
+           " [--no-widescreen] [--vga-aspect]"
+           " [--capture-frame <output.ppm>]"
+           " [--assets <directory>] [--no-audio]\n";
+#endif
+    std::cout
+        << "\nWithout smoke options, boots the product-owned intro and menus.\n"
+           "F1/Start opens the central presentation/audio settings overlay.\n";
+}
+
+ProductOptions parse_options(int argc, char** argv) {
+    ProductOptions result;
+    for (int index = 1; index < argc; ++index) {
+        const std::string option = argv[index];
+        if (option == "--help" || option == "-h") {
+            print_usage(argv[0]);
+            std::exit(0);
+        }
+        if (option == "--hidden") {
+            result.hidden = true;
+            continue;
+        }
+        if (option == "--no-audio") {
+            result.no_audio = true;
+            continue;
+        }
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+        if (option == "--replay-realtime") {
+            result.replay_realtime = true;
+            continue;
+        }
+#endif
+        if (option == "--enhanced") {
+            result.force_enhanced = true;
+            continue;
+        }
+        if (option == "--faithful") {
+            result.force_faithful = true;
+            continue;
+        }
+        if (option == "--no-interpolation") {
+            result.force_no_interpolation = true;
+            continue;
+        }
+        if (option == "--no-performance-overlay") {
+            result.force_no_performance_overlay = true;
+            continue;
+        }
+        if (option == "--original-resolution") {
+            result.original_resolution = true;
+            continue;
+        }
+        if (option == "--no-widescreen") {
+            result.force_no_widescreen = true;
+            continue;
+        }
+        if (option == "--vga-aspect") {
+            result.force_vga_aspect = true;
+            continue;
+        }
+        if (option == "--assets" ||
+            option == "--smoke-frames" ||
+            option == "--smoke-level" ||
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+            option == "--oracle-replay" ||
+            option == "--native-snapshot" ||
+            option == "--snapshot-frames" ||
+#endif
+            option == "--capture-frame") {
+            if (index + 1 >= argc) {
+                throw std::invalid_argument(
+                    option + " requires a value");
+            }
+            const std::string value = argv[++index];
+            if (option == "--assets") {
+                result.asset_directory = value;
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+            } else if (option == "--oracle-replay") {
+                result.oracle_replay_tape = value;
+            } else if (option == "--native-snapshot") {
+                result.native_snapshot = value;
+            } else if (option == "--snapshot-frames") {
+                result.snapshot_frames =
+                    parse_unsigned(value, "--snapshot-frames");
+                if (result.snapshot_frames == 0) {
+                    throw std::out_of_range(
+                        "--snapshot-frames must be positive");
+                }
+#endif
+            } else if (option == "--capture-frame") {
+                result.capture_frame = value;
+            } else if (option == "--smoke-frames") {
+                result.smoke_frames =
+                    parse_unsigned(value, "--smoke-frames");
+                if (result.smoke_frames == 0) {
+                    throw std::out_of_range(
+                        "--smoke-frames must be positive");
+                }
+            } else {
+                const std::uint64_t parsed =
+                    parse_unsigned(value, "--smoke-level");
+                if (parsed < 1 ||
+                    parsed > skyroads::kPlayableLevelCount) {
+                    throw std::out_of_range(
+                        "--smoke-level must be between 1 and 30");
+                }
+                result.smoke_level =
+                    static_cast<std::size_t>(parsed - 1u);
+            }
+            continue;
+        }
+        throw std::invalid_argument(
+            "unknown option: " + option);
+    }
+    if (result.smoke_frames != 0) {
+        result.hidden = true;
+    } else if (result.smoke_level != 0) {
+        throw std::invalid_argument(
+            "--smoke-level requires --smoke-frames");
+    }
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+    if (result.smoke_frames != 0 &&
+        !result.oracle_replay_tape.empty()) {
+        throw std::invalid_argument(
+            "--smoke-frames and --oracle-replay are mutually exclusive");
+    }
+    if (result.replay_realtime &&
+        result.oracle_replay_tape.empty()) {
+        throw std::invalid_argument(
+            "--replay-realtime requires --oracle-replay");
+    }
+    const unsigned exclusive_modes =
+        static_cast<unsigned>(result.smoke_frames != 0) +
+        static_cast<unsigned>(
+            !result.oracle_replay_tape.empty()) +
+        static_cast<unsigned>(
+            !result.native_snapshot.empty());
+    if (exclusive_modes > 1u) {
+        throw std::invalid_argument(
+            "--smoke-frames, --oracle-replay, and "
+            "--native-snapshot are mutually exclusive");
+    }
+    if (result.snapshot_frames != 0 &&
+        result.native_snapshot.empty()) {
+        throw std::invalid_argument(
+            "--snapshot-frames requires --native-snapshot");
+    }
+#endif
+    if (result.force_enhanced && result.force_faithful) {
+        throw std::invalid_argument(
+            "--enhanced and --faithful are mutually exclusive");
+    }
+    return result;
+}
+
+class SdlAssetReader final
+    : public skyroads::ProductAssetReader {
+public:
+    explicit SdlAssetReader(std::string directory)
+        : directory_(std::move(directory)) {}
+
+    std::vector<uint8_t> read_required(
+        const std::string& logical_name) override {
+        validate_name(logical_name);
+        const std::string path = make_path(logical_name);
+        SDL_IOStream* stream =
+            SDL_IOFromFile(path.c_str(), "rb");
+        if (stream == nullptr) {
+            throw std::runtime_error(
+                "required product asset is unavailable: " +
+                path + " (" + SDL_GetError() + ")");
+        }
+        const Sint64 signed_size = SDL_GetIOSize(stream);
+        if (signed_size < 0) {
+            const std::string error = SDL_GetError();
+            SDL_CloseIO(stream);
+            throw std::runtime_error(
+                "cannot determine product asset size: " +
+                path + " (" + error + ")");
+        }
+        const std::uint64_t wide_size =
+            static_cast<std::uint64_t>(signed_size);
+        if (wide_size >
+            std::numeric_limits<std::size_t>::max()) {
+            SDL_CloseIO(stream);
+            throw std::runtime_error(
+                "product asset is too large: " + path);
+        }
+        std::vector<uint8_t> bytes(
+            static_cast<std::size_t>(wide_size));
+        const std::size_t read =
+            bytes.empty()
+            ? 0
+            : SDL_ReadIO(stream, bytes.data(), bytes.size());
+        const bool closed = SDL_CloseIO(stream);
+        if (read != bytes.size() || !closed) {
+            throw std::runtime_error(
+                "cannot read complete product asset: " +
+                path + " (" + SDL_GetError() + ")");
+        }
+        return bytes;
+    }
+
+    bool read_optional(
+        const std::string& logical_name,
+        std::vector<uint8_t>& output) override {
+        validate_name(logical_name);
+        const std::string path = make_path(logical_name);
+        SDL_IOStream* stream =
+            SDL_IOFromFile(path.c_str(), "rb");
+        if (stream == nullptr) {
+            output.clear();
+            return false;
+        }
+        SDL_CloseIO(stream);
+        output = read_required(logical_name);
+        return true;
+    }
+
+private:
+    static void validate_name(const std::string& name) {
+        if (name.empty() ||
+            name.find('/') != std::string::npos ||
+            name.find('\\') != std::string::npos ||
+            name == "." || name == "..") {
+            throw std::invalid_argument(
+                "product asset name is not a flat logical name");
+        }
+    }
+
+    std::string make_path(const std::string& name) const {
+        if (directory_.empty()) return name;
+        const char last = directory_.back();
+        if (last == '/' || last == '\\') {
+            return directory_ + name;
+        }
+        return directory_ + "/" + name;
+    }
+
+    std::string directory_;
+};
+
+std::string default_asset_directory() {
+#if defined(SKYROADS_PRODUCT_PACKAGED_ASSETS)
+    // SDL_IOFromFile transparently resolves a platform asset manager.
+    return {};
+#else
+    const char* base = SDL_GetBasePath();
+    if (base == nullptr || *base == '\0') {
+        throw std::runtime_error(
+            "SDL could not resolve the executable base path");
+    }
+    return (std::filesystem::path(base) / "assets").string();
+#endif
+}
+
+constexpr skyroads::ProductRuntimePlatform
+compiled_product_runtime_platform() {
+#if defined(SKYROADS_PRODUCT_DEFAULT_ENHANCED)
+    return skyroads::ProductRuntimePlatform::Android;
+#else
+    return skyroads::ProductRuntimePlatform::Desktop;
+#endif
+}
+
+struct ProductUiAssets {
+    std::vector<skyroads::PictureArchive> intro;
+    std::vector<
+        std::vector<skyroads::PicturePaletteColor>>
+        intro_palettes;
+    std::vector<skyroads::PictureArchive> main_menu;
+    std::vector<skyroads::PictureArchive> settings;
+    std::vector<skyroads::PictureArchive> help;
+    std::vector<skyroads::PictureArchive> level_select;
+};
+
+class ProductContent {
+public:
+    static ProductContent load(SdlAssetReader& assets) {
+        skyroads::ProductResources gameplay =
+            skyroads::ProductResources::load(assets);
+        ProductUiAssets ui{
+            skyroads::decode_picture_archive_sequence(
+                assets.read_required("INTRO.LZS")),
+            skyroads::decode_picture_palette_sequence(
+                assets.read_required("INTRO.LZS")),
+            skyroads::decode_picture_archive_sequence(
+                assets.read_required("MAINMENU.LZS")),
+            skyroads::decode_picture_archive_sequence(
+                assets.read_required("SETMENU.LZS")),
+            skyroads::decode_picture_archive_sequence(
+                assets.read_required("HELPMENU.LZS")),
+            skyroads::decode_picture_archive_sequence(
+                assets.read_required("GOMENU.LZS")),
+        };
+        skyroads::SfxArchive sfx =
+            skyroads::decode_sfx_archive(
+                assets.read_required("SFX.SND"));
+        skyroads::MusicArchive music =
+            skyroads::MusicArchive::parse(
+                assets.read_required("MUZAX.LZS"));
+
+        skyroads::IntroAnimation animation =
+            skyroads::decode_intro_animation(
+                assets.read_required("ANIM.LZS"));
+        std::vector<uint8_t> intro_sample =
+            assets.read_required("INTRO.SND");
+        std::vector<uint8_t> demo_bytes =
+            assets.read_required("DEMO.REC");
+        if (intro_sample.size() != 32'100u ||
+            demo_bytes.empty()) {
+            throw std::runtime_error(
+                "startup sample/recording shape differs");
+        }
+        skyroads::DemoController demo(
+            skyroads::DemoRecording::parse(
+                std::move(demo_bytes)));
+        return ProductContent(
+            std::move(gameplay), std::move(ui),
+            std::move(sfx), std::move(music),
+            std::move(animation), std::move(intro_sample),
+            std::move(demo));
+    }
+
+    const skyroads::ProductResources& gameplay() const {
+        return gameplay_;
+    }
+    const ProductUiAssets& ui() const { return ui_; }
+    const skyroads::SfxArchive& sfx() const { return sfx_; }
+    const skyroads::MusicArchive& music() const { return music_; }
+    const skyroads::IntroAnimation& animation() const {
+        return animation_;
+    }
+    const std::vector<uint8_t>& intro_sample() const {
+        return intro_sample_;
+    }
+    const skyroads::DemoController& demo() const { return demo_; }
+
+private:
+    ProductContent(
+        skyroads::ProductResources gameplay,
+        ProductUiAssets ui,
+        skyroads::SfxArchive sfx,
+        skyroads::MusicArchive music,
+        skyroads::IntroAnimation animation,
+        std::vector<uint8_t> intro_sample,
+        skyroads::DemoController demo)
+        : gameplay_(std::move(gameplay)),
+          ui_(std::move(ui)),
+          sfx_(std::move(sfx)),
+          music_(std::move(music)),
+          animation_(std::move(animation)),
+          intro_sample_(std::move(intro_sample)),
+          demo_(std::move(demo)) {}
+
+    skyroads::ProductResources gameplay_;
+    ProductUiAssets ui_;
+    skyroads::SfxArchive sfx_;
+    skyroads::MusicArchive music_;
+    skyroads::IntroAnimation animation_;
+    std::vector<uint8_t> intro_sample_;
+    skyroads::DemoController demo_;
+};
+
+std::vector<uint8_t> read_optional_file(
+    const std::filesystem::path& path) {
+    std::ifstream input(path, std::ios::binary);
+    if (!input) return {};
+    input.seekg(0, std::ios::end);
+    const std::streamoff end = input.tellg();
+    if (end < 0) {
+        throw std::runtime_error(
+            "cannot determine user file size: " + path.string());
+    }
+    input.seekg(0, std::ios::beg);
+    std::vector<uint8_t> bytes(
+        static_cast<std::size_t>(end));
+    if (!bytes.empty()) {
+        input.read(
+            reinterpret_cast<char*>(bytes.data()),
+            static_cast<std::streamsize>(bytes.size()));
+    }
+    if (!input) {
+        throw std::runtime_error(
+            "cannot read complete user file: " + path.string());
+    }
+    return bytes;
+}
+
+void write_user_file(
+    const std::filesystem::path& path,
+    const std::vector<uint8_t>& bytes) {
+    std::filesystem::create_directories(path.parent_path());
+    const std::filesystem::path temporary =
+        path.string() + ".tmp";
+    {
+        std::ofstream output(
+            temporary,
+            std::ios::binary | std::ios::trunc);
+        if (!output) {
+            throw std::runtime_error(
+                "cannot create user file: " +
+                temporary.string());
+        }
+        if (!bytes.empty()) {
+            output.write(
+                reinterpret_cast<const char*>(bytes.data()),
+                static_cast<std::streamsize>(bytes.size()));
+        }
+        if (!output) {
+            throw std::runtime_error(
+                "cannot write complete user file: " +
+                temporary.string());
+        }
+    }
+    std::error_code error;
+    std::filesystem::rename(temporary, path, error);
+    if (error) {
+        std::filesystem::remove(path, error);
+        error.clear();
+        std::filesystem::rename(temporary, path, error);
+    }
+    if (error) {
+        throw std::runtime_error(
+            "cannot replace user file: " +
+            path.string() + " (" + error.message() + ")");
+    }
+}
+
+class ProductPersistence {
+public:
+    ProductPersistence() {
+        char* path = SDL_GetPrefPath(
+            "SkyRoadsForged", "SkyRoads");
+        if (path == nullptr) {
+            fail_sdl("SDL_GetPrefPath");
+        }
+        directory_ = path;
+        SDL_free(path);
+    }
+
+    skyroads::ProductConfig load_config(
+        SdlAssetReader& assets) const {
+        std::vector<uint8_t> bytes =
+            read_optional_file(config_path());
+        if (bytes.empty()) {
+            (void)assets.read_optional(
+                "SKYROADS.CFG", bytes);
+        }
+        const skyroads::ProductConfigLoad load =
+            bytes.empty()
+            ? skyroads::load_product_config(nullptr, 0)
+            : skyroads::load_product_config(bytes);
+        return load.accepted()
+            ? load.value
+            : skyroads::ProductConfig{};
+    }
+
+    skyroads::ProductRuntimeSettings
+    load_runtime_settings(
+        skyroads::ProductRuntimePlatform platform) const {
+        const std::vector<uint8_t> bytes =
+            read_optional_file(runtime_path());
+        const skyroads::ProductRuntimeSettingsLoad load =
+            bytes.empty()
+            ? skyroads::load_product_runtime_settings(nullptr, 0)
+            : skyroads::load_product_runtime_settings(bytes);
+        return skyroads::product_runtime_settings_or_default(
+            load, platform);
+    }
+
+    void save_config(
+        const skyroads::ProductConfig& config) const {
+        write_user_file(
+            config_path(),
+            skyroads::encode_product_config(config));
+    }
+
+    void save_runtime_settings(
+        const skyroads::ProductRuntimeSettings& settings) const {
+        write_user_file(
+            runtime_path(),
+            skyroads::encode_product_runtime_settings(settings));
+    }
+
+    const std::filesystem::path& directory() const {
+        return directory_;
+    }
+
+private:
+    std::filesystem::path config_path() const {
+        return directory_ / "SKYROADS.CFG";
+    }
+    std::filesystem::path runtime_path() const {
+        return directory_ / "SKYROADS.PORT.CFG";
+    }
+
+    std::filesystem::path directory_;
+};
+
+class SdlAudioOutput {
+public:
+    SdlAudioOutput(
+        const skyroads::SfxArchive& sfx,
+        const skyroads::MusicArchive& music,
+        const std::vector<uint8_t>& intro_sample,
+        bool enabled)
+        : mixer_(sfx, music),
+          sfx_timeline_(sfx),
+          intro_player_(intro_sample),
+          enabled_(enabled) {
+        if (!enabled_) return;
+        trace("audio-open-begin");
+        const SDL_AudioSpec spec{
+            SDL_AUDIO_S16,
+            static_cast<int>(
+                skyroads::kProductAudioChannelCount),
+            static_cast<int>(
+                skyroads::kProductAudioSampleRateHz),
+        };
+        stream_ = SDL_OpenAudioDeviceStream(
+            SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK,
+            &spec, nullptr, nullptr);
+        if (stream_ == nullptr) {
+            fail_sdl("SDL_OpenAudioDeviceStream");
+        }
+        trace("audio-opened");
+    }
+
+    ~SdlAudioOutput() {
+        if (stream_ != nullptr) {
+            // Setting a null callback takes the stream lock and waits for an
+            // in-progress callback.  No callback can touch this object after
+            // this synchronization point.
+            (void)SDL_SetAudioStreamGetCallback(
+                stream_, nullptr, nullptr);
+            (void)SDL_PauseAudioStreamDevice(stream_);
+            SDL_DestroyAudioStream(stream_);
+        }
+    }
+
+    SdlAudioOutput(const SdlAudioOutput&) = delete;
+    SdlAudioOutput& operator=(const SdlAudioOutput&) = delete;
+
+    void start() {
+        if (!enabled_) return;
+        if (!SDL_SetAudioStreamGetCallback(
+                stream_, &SdlAudioOutput::audio_requested, this)) {
+            fail_sdl("SDL_SetAudioStreamGetCallback");
+        }
+        if (!SDL_ResumeAudioStreamDevice(stream_)) {
+            (void)SDL_SetAudioStreamGetCallback(
+                stream_, nullptr, nullptr);
+            fail_sdl("SDL_ResumeAudioStreamDevice");
+        }
+        trace("audio-resumed");
+    }
+
+    void set_muted(bool muted) {
+        muted_.store(muted, std::memory_order_release);
+    }
+
+    bool muted() const {
+        return muted_.load(std::memory_order_acquire);
+    }
+
+    void play_intro_sample() {
+        intro_desired_.store(true, std::memory_order_release);
+        intro_command_.fetch_add(1, std::memory_order_release);
+    }
+
+    void stop_intro_sample() {
+        intro_desired_.store(false, std::memory_order_release);
+        intro_command_.fetch_add(1, std::memory_order_release);
+    }
+
+    skyroads::ProductMusicSubmitResult start_song(
+        std::size_t song) {
+        if (!enabled_) {
+            return skyroads::ProductMusicSubmitResult::Accepted;
+        }
+        // The original play_song() stops the OPL output before loading a
+        // different score.  SDL may already hold rendered frames from the
+        // previous score in its stream, so merely queueing the new sequencer
+        // command can leave intro music audible after the main menu opens.
+        // Serialize against the callback, submit the new command, then drop
+        // only the stale queued PCM.  Repeated play_song(n) calls retain the
+        // original no-restart behaviour.
+        if (requested_song_ == static_cast<int>(song)) {
+            trace_song("duplicate", song);
+            return skyroads::ProductMusicSubmitResult::Accepted;
+        }
+        if (!SDL_LockAudioStream(stream_)) {
+            fail_sdl("SDL_LockAudioStream");
+        }
+        const auto result = mixer_.start_song(song);
+        if (result == skyroads::ProductMusicSubmitResult::Accepted) {
+            if (!SDL_ClearAudioStream(stream_)) {
+                (void)SDL_UnlockAudioStream(stream_);
+                fail_sdl("SDL_ClearAudioStream");
+            }
+            requested_song_ = static_cast<int>(song);
+            trace_song("queued", song);
+        }
+        if (!SDL_UnlockAudioStream(stream_)) {
+            fail_sdl("SDL_UnlockAudioStream");
+        }
+        return result;
+    }
+
+    skyroads::ProductAudioSubmitResult submit_sfx(
+        const skyroads::GameplayAudioCommandTape& tape,
+        const skyroads::ProductSfxPlaybackOptions& options) {
+        if (!enabled_) {
+            return skyroads::ProductAudioSubmitResult::Accepted;
+        }
+        return sfx_timeline_.submit(tape, options);
+    }
+
+    void begin_sfx_timeline() {
+        if (enabled_) sfx_timeline_.begin_level();
+    }
+
+    void advance_sfx_timeline(std::uint32_t logical_ticks) {
+        if (enabled_) sfx_timeline_.advance_by(logical_ticks);
+    }
+
+    bool enabled() const { return enabled_; }
+
+    std::uint64_t render_batches() const {
+        return render_batches_.load(std::memory_order_acquire);
+    }
+
+    bool callback_failed() const {
+        return callback_failed_.load(std::memory_order_acquire);
+    }
+
+    void set_suspended(bool suspended) {
+        const bool previous =
+            suspended_.exchange(
+                suspended, std::memory_order_acq_rel);
+        if (previous == suspended) return;
+        suspension_transitions_.fetch_add(
+            1, std::memory_order_release);
+        if (!enabled_) return;
+        const bool succeeded =
+            suspended
+            ? SDL_PauseAudioStreamDevice(stream_)
+            : SDL_ResumeAudioStreamDevice(stream_);
+        if (!succeeded) {
+            fail_sdl(
+                suspended
+                ? "SDL_PauseAudioStreamDevice"
+                : "SDL_ResumeAudioStreamDevice");
+        }
+    }
+
+    bool suspended() const {
+        return suspended_.load(std::memory_order_acquire);
+    }
+
+    std::uint64_t suspension_transitions() const {
+        return suspension_transitions_.load(
+            std::memory_order_acquire);
+    }
+
+    std::uint64_t intro_frames_rendered() const {
+        return intro_frames_rendered_.load(
+            std::memory_order_acquire);
+    }
+
+private:
+    static void SDLCALL audio_requested(
+        void* userdata,
+        SDL_AudioStream* stream,
+        int additional_amount,
+        int total_amount) {
+        (void)total_amount;
+        static_cast<SdlAudioOutput*>(userdata)->render_requested(
+            stream, additional_amount);
+    }
+
+    void render_requested(
+        SDL_AudioStream* stream,
+        int additional_amount) {
+        if (additional_amount <= 0) return;
+        constexpr std::size_t kFrames =
+            skyroads::kProductMixScratchFrames;
+        std::array<skyroads::ProductAudioFrame, kFrames> samples{};
+        std::array<skyroads::ProductAudioFrame, kFrames> sfx{};
+        std::size_t frames_remaining =
+            (static_cast<std::size_t>(additional_amount) +
+             sizeof(skyroads::ProductAudioFrame) - 1u) /
+            sizeof(skyroads::ProductAudioFrame);
+        while (frames_remaining != 0) {
+            const std::size_t requested_frames =
+                std::min<std::size_t>(
+                    kFrames, frames_remaining);
+            mixer_.render(samples.data(), requested_frames);
+            (void)sfx_timeline_.drain(sfx.data(), requested_frames);
+            for (std::size_t index = 0;
+                 index != requested_frames; ++index) {
+                samples[index].left =
+                    skyroads::product_saturating_add_s16(
+                        samples[index].left, sfx[index].left);
+                samples[index].right =
+                    skyroads::product_saturating_add_s16(
+                        samples[index].right, sfx[index].right);
+            }
+            mix_intro_sample(samples.data(), requested_frames);
+            if (muted_.load(std::memory_order_acquire)) {
+                for (std::size_t index = 0;
+                     index < requested_frames; ++index) {
+                    samples[index] = {};
+                }
+            }
+            const std::size_t produced_bytes =
+                requested_frames *
+                sizeof(skyroads::ProductAudioFrame);
+            if (!SDL_PutAudioStreamData(
+                    stream, samples.data(),
+                    static_cast<int>(produced_bytes))) {
+                callback_failed_.store(
+                    true, std::memory_order_release);
+                return;
+            }
+            frames_remaining -= requested_frames;
+            render_batches_.fetch_add(
+                1, std::memory_order_release);
+        }
+    }
+
+    void mix_intro_sample(
+        skyroads::ProductAudioFrame* output,
+        std::size_t frame_count) {
+        const std::uint64_t command =
+            intro_command_.load(std::memory_order_acquire);
+        if (command != intro_seen_command_) {
+            intro_seen_command_ = command;
+            if (intro_desired_.load(
+                    std::memory_order_acquire)) {
+                intro_player_.restart();
+            } else {
+                intro_player_.stop();
+            }
+        }
+        const std::size_t mixed =
+            intro_player_.mix(output, frame_count);
+        intro_frames_rendered_.fetch_add(
+            mixed, std::memory_order_release);
+    }
+
+    skyroads::ProductAudibleMixer mixer_;
+    skyroads::ProductSfxTimeline sfx_timeline_;
+    skyroads::ProductIntroPcmPlayer intro_player_;
+    bool enabled_ = false;
+    SDL_AudioStream* stream_ = nullptr;
+    std::atomic<bool> muted_{false};
+    std::atomic<bool> callback_failed_{false};
+    std::atomic<std::uint64_t> render_batches_{0};
+    std::atomic<bool> intro_desired_{false};
+    std::atomic<std::uint64_t> intro_command_{0};
+    std::atomic<std::uint64_t> intro_frames_rendered_{0};
+    std::atomic<bool> suspended_{false};
+    std::atomic<std::uint64_t> suspension_transitions_{0};
+    std::uint64_t intro_seen_command_ = 0;
+    // Accessed only by the application's control thread.  The callback owns
+    // mixer_ consumption and is excluded during a score transition above.
+    int requested_song_ = -1;
+};
+
+class ProductPlatform {
+public:
+    ProductPlatform(
+        bool hidden, bool smoke,
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+        const std::string& oracle_replay_tape,
+        bool replay_realtime,
+#endif
+        bool force_enhanced,
+        bool force_faithful,
+        bool force_no_interpolation,
+        bool force_no_performance_overlay,
+        bool original_resolution,
+        bool force_no_widescreen,
+        bool force_vga_aspect,
+        std::string capture_frame,
+        skyroads::ProductRuntimeSettings& settings,
+        std::function<void()> settings_changed,
+        std::function<void(bool)> suspension_changed)
+        : smoke_(smoke),
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+          replay_realtime_(replay_realtime),
+#endif
+          capture_frame_(std::move(capture_frame)),
+          settings_(&settings),
+          settings_changed_(std::move(settings_changed)),
+          suspension_changed_(std::move(suspension_changed)) {
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+        if (!oracle_replay_tape.empty()) {
+            cold_replay_ =
+                skyroads::load_product_cold_replay_tape(
+                    oracle_replay_tape);
+            skyroads::product_force_oracle_runtime_settings(*settings_);
+        }
+#endif
+        if (force_enhanced) {
+            settings_->presentation =
+                skyroads::ProductPresentationMode::EnhancedGeometry;
+        }
+        if (force_faithful) {
+            settings_->presentation =
+                skyroads::ProductPresentationMode::FaithfulIndexed;
+        }
+        if (force_no_interpolation) {
+            settings_->interpolation = false;
+        }
+        if (force_no_performance_overlay) {
+            settings_->performance_overlay = false;
+        }
+        if (original_resolution) {
+            settings_->pixel_aspect =
+                skyroads::ProductPixelAspect::Square;
+            settings_->widescreen = false;
+        }
+        if (force_no_widescreen) {
+            settings_->widescreen = false;
+        }
+        if (force_vga_aspect) {
+            settings_->pixel_aspect =
+                skyroads::ProductPixelAspect::VgaCorrected4x3;
+        }
+        SDL_Log(
+            "SkyRoads Forged presentation=%s widescreen=%d interpolation=%d",
+            settings_->presentation ==
+                    skyroads::ProductPresentationMode::EnhancedGeometry
+                ? "enhanced"
+                : "faithful",
+            settings_->widescreen ? 1 : 0,
+            settings_->interpolation ? 1 : 0);
+        if (!SDL_GL_SetAttribute(
+                SDL_GL_CONTEXT_PROFILE_MASK,
+                SDL_GL_CONTEXT_PROFILE_ES) ||
+            !SDL_GL_SetAttribute(
+                SDL_GL_CONTEXT_MAJOR_VERSION, 3) ||
+            !SDL_GL_SetAttribute(
+                SDL_GL_CONTEXT_MINOR_VERSION, 0) ||
+            !SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1) ||
+            !SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 16)) {
+            fail_sdl("SDL_GL_SetAttribute");
+        }
+        const SDL_WindowFlags flags =
+            SDL_WINDOW_OPENGL |
+            SDL_WINDOW_RESIZABLE |
+            (hidden ? SDL_WINDOW_HIDDEN : 0);
+        window_ = SDL_CreateWindow(
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+            cold_replay_
+                ? "SkyRoads Forged - ORACLE COLD REPLAY"
+                :
+#endif
+            "SkyRoads Forged",
+            original_resolution ? 320 : 1280,
+            original_resolution ? 200 : 800,
+            flags);
+        if (window_ == nullptr) {
+            fail_sdl("SDL_CreateWindow");
+        }
+        create_context(false);
+        display_refresh_hz_ = detect_display_refresh_hz();
+        if (!SDL_AddEventWatch(
+                &ProductPlatform::lifecycle_watch, this)) {
+            fail_sdl("SDL_AddEventWatch");
+        }
+        watch_installed_ = true;
+        int gamepad_count = 0;
+        SDL_JoystickID* gamepad_ids =
+            SDL_GetGamepads(&gamepad_count);
+        if (gamepad_ids != nullptr) {
+            for (int index = 0; index < gamepad_count; ++index) {
+                open_gamepad(gamepad_ids[index]);
+            }
+            SDL_free(gamepad_ids);
+        } else {
+            // A controller is optional. Hotplug events can still add one
+            // later if initial enumeration is unavailable.
+            SDL_ClearError();
+        }
+        next_tick_ns_ = SDL_GetTicksNS();
+        next_render_ns_ = next_tick_ns_;
+        replay_start_ns_ = next_tick_ns_;
+    }
+
+    ~ProductPlatform() {
+        trace("platform-destroy-begin");
+        if (watch_installed_) {
+            SDL_RemoveEventWatch(
+                &ProductPlatform::lifecycle_watch, this);
+        }
+        for (const OpenGamepad& gamepad : gamepads_) {
+            SDL_CloseGamepad(gamepad.handle);
+        }
+        gamepads_.clear();
+        destroy_context();
+        trace("platform-context-destroyed");
+        if (window_ != nullptr) {
+            SDL_DestroyWindow(window_);
+        }
+        trace("platform-window-destroyed");
+    }
+
+    ProductPlatform(const ProductPlatform&) = delete;
+    ProductPlatform& operator=(const ProductPlatform&) = delete;
+
+    skyroads::ProductSemanticInput& input() {
+        return input_;
+    }
+
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+    void set_import_frame_expectation(
+        const skyroads::ProductSnapshotFixture* expectation) {
+        if (expectation == nullptr &&
+            import_frame_expectation_ != nullptr &&
+            !import_frame_verified_) {
+            throw std::runtime_error(
+                "native import ended before its exact initial frame "
+                "was presented");
+        }
+        import_frame_expectation_ = expectation;
+        import_frame_verified_ = false;
+    }
+#endif
+
+    bool cold_replay_active() const {
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+        return cold_replay_.has_value();
+#else
+        return false;
+#endif
+    }
+
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+    skyroads::ProductReplayBootstrap replay_bootstrap() const {
+        if (!cold_replay_) {
+            throw std::logic_error(
+                "replay bootstrap requested outside replay");
+        }
+        return cold_replay_->bootstrap;
+    }
+#endif
+
+    bool cold_replay_level_select() const {
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+        return cold_replay_ &&
+            cold_replay_->bootstrap ==
+                skyroads::ProductReplayBootstrap::LevelSelect;
+#else
+        return false;
+#endif
+    }
+
+    bool cold_replay_main_menu() const {
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+        return cold_replay_ &&
+            cold_replay_->bootstrap ==
+                skyroads::ProductReplayBootstrap::MainMenu;
+#else
+        return false;
+#endif
+    }
+
+    uint16_t replay_bootstrap_level() const {
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+        if (!cold_replay_) {
+            throw std::logic_error(
+                "replay bootstrap level requested outside replay");
+        }
+        return cold_replay_->bootstrap_level;
+#else
+        return 0;
+#endif
+    }
+
+    uint16_t replay_bootstrap_menu_cursor() const {
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+        if (!cold_replay_) {
+            throw std::logic_error(
+                "replay bootstrap cursor requested outside replay");
+        }
+        return cold_replay_->bootstrap_menu_cursor;
+#else
+        return 0;
+#endif
+    }
+
+    uint64_t cold_replay_ordinal() const {
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+        if (!cold_replay_) {
+            throw std::logic_error(
+                "cold replay ordinal requested outside replay");
+        }
+        return replay_ordinal();
+#else
+        return 0;
+#endif
+    }
+
+    uint64_t cold_replay_input_ordinal() const {
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+        if (!cold_replay_ || !replay_last_event_ordinal_) {
+            throw std::logic_error(
+                "cold replay input ordinal is unavailable");
+        }
+        return *replay_last_event_ordinal_;
+#else
+        return 0;
+#endif
+    }
+
+    int gameplay_timer_count_phase() const {
+        // Smoke mode is a deterministic product seam, so it must not inherit
+        // an arbitrary PIT phase from host-side asset loading and process
+        // scheduling before the first road starts.
+        if (smoke_) {
+            return 0;
+        }
+        uint64_t timer_irqs = 0;
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+        if (cold_replay_) {
+            const uint64_t recorded_boundaries =
+                replay_ordinal() +
+                (cold_replay_->bootstrap ==
+                         skyroads::ProductReplayBootstrap::LevelSelect
+                     ? 1u
+                     : 0u);
+            timer_irqs = recorded_boundaries *
+                skyroads::kProductTimerIrqsPerOuterFrame;
+            return static_cast<int>(
+                (static_cast<uint64_t>(
+                     cold_replay_->bootstrap_timer_count) +
+                 10u - timer_irqs % 10u) %
+                10u);
+        } else
+#endif
+        {
+            const uint64_t elapsed =
+                SDL_GetTicksNS() - replay_start_ns_;
+            timer_irqs = elapsed *
+                skyroads::kProductTimerIrqsPerSecond /
+                UINT64_C(1000000000);
+        }
+        return static_cast<int>((10u - timer_irqs % 10u) % 10u);
+    }
+
+    void wait_for_cold_replay_ordinal(uint64_t target) {
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+        if (!cold_replay_) {
+            throw std::logic_error(
+                "cold replay wait requested outside replay");
+        }
+        if (replay_realtime_) {
+            while (!quitting_ && replay_ordinal() < target) {
+                pump_events();
+                SDL_Delay(1);
+            }
+        } else if (!quitting_ && replay_ordinal() < target) {
+            // Cold verification is an ordinal-driven simulation, not a
+            // wall-clock benchmark.  Advance its clock exactly to the
+            // requested boundary; a host scheduler delay must never skip
+            // one of the target's observable 30 Hz frames.
+            const uint64_t elapsed =
+                (target * UINT64_C(1000000000) +
+                 skyroads::kProductOuterFramesPerSecond - 1u) /
+                skyroads::kProductOuterFramesPerSecond;
+            replay_start_ns_ = SDL_GetTicksNS() - elapsed;
+        }
+        pump_events();
+#else
+        (void)target;
+#endif
+    }
+
+    bool quitting() const { return quitting_; }
+
+    bool smoke() const { return smoke_; }
+
+    bool enhanced_presentation() const {
+        return settings_->presentation ==
+            skyroads::ProductPresentationMode::EnhancedGeometry;
+    }
+
+    std::uint64_t enhanced_gameplay_presentations() const {
+        return enhanced_gameplay_presentations_;
+    }
+
+    std::uint64_t context_generation() const {
+        return renderer_.context_generation();
+    }
+
+    bool consume_intro_fade_interruption() {
+        const bool result = intro_fade_interrupted_;
+        intro_fade_interrupted_ = false;
+        return result;
+    }
+
+    std::size_t mesh_upload_count() const {
+        return renderer_.mesh_upload_count();
+    }
+
+    void set_gameplay_active(bool active) {
+        if (active && !gameplay_active_) {
+            cold_gameplay_present_started_ = false;
+            reset_performance_metrics();
+            display_refresh_hz_ = detect_display_refresh_hz();
+            next_render_ns_ = SDL_GetTicksNS();
+        }
+        gameplay_active_ = active;
+        if (!active) {
+            release_all_touches();
+        }
+    }
+
+    void pump_events() {
+        release_due_touch_actions();
+        pump_replay_timeline();
+        apply_lifecycle_requests();
+        SDL_Event event;
+        while (SDL_PollEvent(&event)) {
+            switch (event.type) {
+            case SDL_EVENT_QUIT:
+            case SDL_EVENT_TERMINATING:
+            case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
+                release_all_touches();
+                quitting_ = true;
+                break;
+            case SDL_EVENT_WINDOW_FOCUS_LOST:
+                input_.release_source(
+                    ProductInputSource::Keyboard);
+                input_.release_source(
+                    ProductInputSource::Gamepad);
+                release_all_touches();
+                break;
+            case SDL_EVENT_KEY_DOWN:
+            case SDL_EVENT_KEY_UP:
+                if (!cold_replay_active()) {
+                    handle_key(
+                        event.key.scancode,
+                        event.type == SDL_EVENT_KEY_DOWN,
+                        event.key.repeat);
+                }
+                break;
+            case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+            case SDL_EVENT_GAMEPAD_BUTTON_UP:
+                handle_gamepad_button(
+                    event.gbutton.button,
+                    event.type ==
+                        SDL_EVENT_GAMEPAD_BUTTON_DOWN);
+                break;
+            case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+                handle_gamepad_axis(
+                    event.gaxis.axis, event.gaxis.value);
+                break;
+            case SDL_EVENT_GAMEPAD_ADDED:
+                open_gamepad(event.gdevice.which);
+                break;
+            case SDL_EVENT_GAMEPAD_REMOVED:
+                close_gamepad(event.gdevice.which);
+                break;
+            case SDL_EVENT_FINGER_DOWN:
+                handle_touch_down(
+                    event.tfinger.fingerID,
+                    event.tfinger.x,
+                    event.tfinger.y);
+                break;
+            case SDL_EVENT_FINGER_MOTION:
+                handle_touch_move(
+                    event.tfinger.fingerID,
+                    event.tfinger.x,
+                    event.tfinger.y);
+                break;
+            case SDL_EVENT_FINGER_UP:
+                handle_touch_up(
+                    event.tfinger.fingerID,
+                    event.tfinger.x,
+                    event.tfinger.y);
+                break;
+            case SDL_EVENT_FINGER_CANCELED:
+                handle_touch_cancel(event.tfinger.fingerID);
+                break;
+            default:
+                break;
+            }
+        }
+        pump_replay_timeline();
+        apply_lifecycle_requests();
+        release_due_touch_actions();
+    }
+
+    void present_indexed(
+        const skyroads::IndexedFrame& pixels,
+        const skyroads::GameplayPalette& palette,
+        bool observe = true) {
+        if (suspended_) return;
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+        if (observe) verify_import_frame(pixels, palette);
+#endif
+        if (observe) record_replay_frame(pixels, palette);
+        make_current();
+        int width = 0;
+        int height = 0;
+        if (!SDL_GetWindowSizeInPixels(
+                window_, &width, &height)) {
+            fail_sdl("SDL_GetWindowSizeInPixels");
+        }
+        const skyroads::ProductViewportLayout viewport =
+            skyroads::make_product_viewport_layout({
+                width, height,
+                skyroads::ProductPresentationMode::FaithfulIndexed,
+                settings_->pixel_aspect,
+                false,
+            });
+        renderer_.draw_faithful_indexed(
+            api_, pixels, palette, viewport);
+        finish_present();
+    }
+
+    void fade_indexed(
+        const skyroads::ProductUiSurface& surface,
+        bool fade_in,
+        std::uint16_t logical_ticks = 18) {
+        const std::size_t steps = smoke_
+            ? 1u
+            : std::max<std::size_t>(1u, logical_ticks);
+        if (cold_replay_active() &&
+            !cold_intro_boot_hold_done_ &&
+            fade_in &&
+            logical_ticks == 36u) {
+            constexpr uint64_t base = 0;
+            auto palette_at = [&](std::size_t step) {
+                const int percentage = static_cast<int>(
+                    step * 100u / steps);
+                skyroads::GameplayPalette palette =
+                    surface.palette;
+                for (auto& color : palette) {
+                    color.red = static_cast<uint8_t>(
+                        static_cast<int>(color.red) *
+                        percentage / 100);
+                    color.green = static_cast<uint8_t>(
+                        static_cast<int>(color.green) *
+                        percentage / 100);
+                    color.blue = static_cast<uint8_t>(
+                        static_cast<int>(color.blue) *
+                        percentage / 100);
+                }
+                return palette;
+            };
+
+            // The original clears mode 13h for frames 0..7, installs the
+            // intro indices under the black DAC at frame 8, and exposes
+            // fade Time=1 at frame 9.  Schedule those observable writes by
+            // replay ordinal so host timing cannot move two palette values
+            // into one 30 Hz frame.
+            const skyroads::GameplayPalette black = palette_at(0);
+            const skyroads::IndexedFrame cleared{};
+            present_indexed(cleared, black);
+            wait_for_cold_replay_ordinal(base + 8u);
+            present_indexed(surface.pixels, black);
+            for (std::size_t step = 1; step <= steps; ++step) {
+                if (step % 6u == 3u) continue;
+                const uint64_t target =
+                    base + 8u + step - (step + 3u) / 6u;
+                wait_for_cold_replay_ordinal(target);
+                // intro.c:fade_palette promotes the interpolation to its
+                // final value as soon as Esc is observed.  A replay key can
+                // arrive while this verifier-owned ordinal scheduler is
+                // waiting; do not continue publishing intermediate DAC
+                // steps after that key.  Leave the edge intact so show_intro
+                // subsequently takes its ordinary skipped-intro path.
+                // The replay event belongs to the frame that has just
+                // become visible.  The target sees Esc on the *following*
+                // palette update, so retain that current frame before
+                // promoting the DAC to its final value.
+                if (input_.any_held_or_pressed() &&
+                    cold_replay_ordinal() >
+                        cold_replay_input_ordinal()) {
+                    intro_fade_interrupted_ = true;
+                    present_indexed(
+                        surface.pixels, palette_at(steps));
+                    return;
+                }
+                const skyroads::GameplayPalette palette =
+                    palette_at(step);
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+                if (std::getenv("SKYROADS_REPLAY_TRACE") != nullptr) {
+                    std::cerr << "intro-fade step=" << step
+                              << " target=" << target
+                              << " current="
+                              << cold_replay_ordinal()
+                              << " palette=0x" << std::hex
+                              << skyroads::product_palette_digest(palette)
+                              << std::dec << '\n';
+                }
+#endif
+                present_indexed(surface.pixels, palette);
+            }
+            cold_intro_boot_hold_done_ = true;
+            return;
+        }
+        std::uint64_t next_step_ns = SDL_GetTicksNS();
+        for (std::size_t step = 0;
+             step <= steps && !quitting_; ++step) {
+            // intro.c:fade_palette first quantizes Time to an integer
+            // percentage and then performs signed component interpolation.
+            // Keep both divisions: component*step/steps is observably
+            // different during the first dark VGA frames.
+            const int percentage = static_cast<int>(
+                step * 100u / steps);
+            skyroads::GameplayPalette palette =
+                surface.palette;
+            for (auto& color : palette) {
+                auto interpolate = [fade_in, percentage](
+                                       uint8_t component) {
+                    const int first =
+                        fade_in ? 0 : static_cast<int>(component);
+                    const int second =
+                        fade_in ? static_cast<int>(component) : 0;
+                    return static_cast<uint8_t>(
+                        first +
+                        (second - first) * percentage / 100);
+                };
+                color.red = interpolate(color.red);
+                color.green = interpolate(color.green);
+                color.blue = interpolate(color.blue);
+            }
+            // A 36 Hz palette producer is observed at the PortForge/original
+            // 30 Hz frame boundary.  With the recovered cold-boot PIT phase,
+            // Time values 3, 9, 15, ... fall wholly between two observable
+            // frames.  Do not turn those transient writes into an extra
+            // native presentation.
+            const bool between_oracle_frames =
+                cold_replay_active() && step % 6u == 3u;
+            if (!between_oracle_frames) {
+                if (cold_replay_active() &&
+                    !cold_intro_boot_hold_done_ &&
+                    fade_in && step == 0) {
+                    const skyroads::IndexedFrame cleared{};
+                    present_indexed(cleared, palette);
+                } else {
+                    present_indexed(surface.pixels, palette);
+                }
+            }
+            pump_events();
+            if (!smoke_ && step != steps) {
+                std::uint64_t nanoseconds =
+                    UINT64_C(1000000000) *
+                    logical_ticks /
+                    skyroads::kProductLogicalTicksPerSecond /
+                    steps;
+                const bool cold_boot_indices =
+                    cold_replay_active() &&
+                    !cold_intro_boot_hold_done_ &&
+                    fade_in && step == 0;
+                if (cold_boot_indices) {
+                    // The original cold boot leaves seven complete 30 Hz
+                    // intervals on the cleared mode-13h page, then installs
+                    // the intro indices (still under a black DAC) at frame 8.
+                    // Its first palette step follows at frame 9.  Resource
+                    // loading in the native host occurs before its window
+                    // clock starts, so preserve both writes explicitly.
+                    // The first cleared frame has already consumed the
+                    // initial replay ordinal.  Eight additional intervals
+                    // place the next write at ordinal 9; waiting nine would
+                    // incorrectly hold the black palette through frame 9.
+                    nanoseconds =
+                        UINT64_C(8) * UINT64_C(1000000000) /
+                        skyroads::kProductOuterFramesPerSecond;
+                    cold_intro_boot_hold_done_ = true;
+                }
+                next_step_ns += nanoseconds;
+                bool cold_boot_indices_installed = false;
+                while (!quitting_) {
+                    if (cold_boot_indices &&
+                        !cold_boot_indices_installed &&
+                        replay_ordinal() >= 8u) {
+                        present_indexed(surface.pixels, palette);
+                        cold_boot_indices_installed = true;
+                    }
+                    const std::uint64_t now = SDL_GetTicksNS();
+                    if (now >= next_step_ns) break;
+                    const std::uint64_t remaining =
+                        next_step_ns - now;
+                    SDL_DelayNS(
+                        std::min<std::uint64_t>(
+                            remaining,
+                            UINT64_C(2000000)));
+                }
+            }
+        }
+    }
+
+    bool present_gameplay(
+        const skyroads::IndexedFrame& pixels,
+        const skyroads::GameplayPalette& palette,
+        const std::shared_ptr<const skyroads::ProductSceneMesh>& mesh,
+        const skyroads::GameplayScene& previous,
+        const skyroads::GameplayScene& current,
+        const skyroads::ProductEnhancedRasterLayers& raster_layers,
+        double alpha) {
+        if (suspended_) return false;
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+        // The exact imported indexed frame remains the proof baseline even
+        // when the user selects enhanced presentation.
+        verify_import_frame(pixels, palette);
+#endif
+        int width = 0;
+        int height = 0;
+        if (!SDL_GetWindowSizeInPixels(
+                window_, &width, &height)) {
+            fail_sdl("SDL_GetWindowSizeInPixels");
+        }
+        // The enhanced policy has an exact compatibility point.  At the
+        // original logical resolution it presents the deterministic indexed
+        // raster, not a merely similar hardware-triangle reconstruction.
+        if (skyroads::product_uses_faithful_indexed_compatibility({
+                width,
+                height,
+                settings_->presentation,
+                settings_->pixel_aspect,
+                settings_->widescreen,
+            })) {
+            if (show_performance_overlay()) {
+                skyroads::ProductUiSurface display{pixels, palette};
+                draw_performance_overlay(display);
+                present_indexed(
+                    display.pixels, display.palette, false);
+            } else {
+                present_indexed(pixels, palette);
+            }
+            note_performance_frame();
+            return false;
+        }
+        make_current();
+        const double effective_alpha =
+            settings_->interpolation ? alpha : 1.0;
+        auto packet =
+            skyroads::make_product_presentation_packet(
+                mesh, previous, current,
+                effective_alpha,
+                {
+                    width, height,
+                    skyroads::ProductPresentationMode::EnhancedGeometry,
+                    settings_->pixel_aspect,
+                    settings_->widescreen,
+                });
+        // Palette fades are presentation state. Keep the enhanced geometry
+        // active while applying the exact palette supplied by the game.
+        packet.sample.palette = palette;
+        const skyroads::ProductEnhancedRasterLayers* display_layers =
+            &raster_layers;
+        if (show_performance_overlay()) {
+            // The diagnostics variant retains several full indexed frame
+            // buffers. It is optional, so never reserve it on SDL's mobile
+            // entry-thread stack merely to render the normal path.
+            auto decorated_layers =
+                std::make_unique<skyroads::ProductEnhancedRasterLayers>(
+                    raster_layers);
+            skyroads::ProductUiSurface display{
+                decorated_layers->foreground,
+                packet.sample.palette,
+            };
+            draw_performance_overlay(display);
+            decorated_layers->foreground = display.pixels;
+            packet.sample.palette = display.palette;
+            for (std::size_t y = 3; y < 27; ++y) {
+                for (std::size_t x = 3; x < 82; ++x) {
+                    decorated_layers->overlay_mask[
+                        y * skyroads::kFaithfulWidth + x] = 1;
+                }
+            }
+            decorated_layers->overlay_visible = true;
+            display_layers = decorated_layers.get();
+            renderer_.draw_enhanced(api_, packet, *display_layers);
+        } else {
+            renderer_.draw_enhanced(api_, packet, *display_layers);
+        }
+        ++enhanced_gameplay_presentations_;
+        if (!enhanced_gameplay_diagnostic_reported_) {
+            SDL_Log(
+                "SkyRoads Forged enhanced gameplay renderer active "
+                "size=%dx%d interpolation=%d",
+                width, height, settings_->interpolation ? 1 : 0);
+            enhanced_gameplay_diagnostic_reported_ = true;
+        }
+        finish_present();
+        note_performance_frame();
+        return true;
+    }
+
+    void present_enhanced_for_smoke(
+        const std::shared_ptr<const skyroads::ProductSceneMesh>& mesh,
+        const skyroads::GameplayScene& previous,
+        const skyroads::GameplayScene& current,
+        const skyroads::ProductEnhancedRasterLayers& raster_layers) {
+        if (suspended_) return;
+        make_current();
+        int width = 0;
+        int height = 0;
+        if (!SDL_GetWindowSizeInPixels(
+                window_, &width, &height)) {
+            fail_sdl("SDL_GetWindowSizeInPixels");
+        }
+        const auto packet =
+            skyroads::make_product_presentation_packet(
+                mesh, previous, current, 0.5,
+                {
+                    width, height,
+                    skyroads::ProductPresentationMode::EnhancedGeometry,
+                    settings_->pixel_aspect,
+                    true,
+                });
+        renderer_.draw_enhanced(api_, packet, raster_layers);
+        finish_present();
+    }
+
+    void wait_until_next_outer_frame(
+        const std::function<void(double)>& present) {
+        if (smoke_) {
+            pump_events();
+            present(1.0);
+            return;
+        }
+        if (cold_replay_active()) {
+            /*
+             * The DOS display routine publishes a completed page at the
+             * outer-frame boundary.  The first gameplay page is exceptional:
+             * the palette fade has already made it visible, so it must remain
+             * latched for the following capture interval before simulation
+             * may replace it.  Thereafter, wait for the next boundary before
+             * publishing the page just drawn by the gameplay loop.
+             *
+             * This is deliberately driven by the independently recorded
+             * oracle clock.  Candidate state is never copied from the tape.
+             */
+            if (!cold_gameplay_present_started_) {
+                present(1.0);
+                if (cold_replay_level_select()) {
+                    cold_gameplay_present_started_ = true;
+                    return;
+                }
+                const uint64_t target = replay_ordinal() + 1u;
+                wait_for_cold_replay_ordinal(target);
+                if (!quitting_) {
+                    present(1.0);
+                }
+                cold_gameplay_present_started_ = true;
+                return;
+            }
+            const uint64_t target = replay_ordinal() + 1u;
+            wait_for_cold_replay_ordinal(target);
+            if (!quitting_) {
+                present(1.0);
+            }
+            return;
+        }
+        note_gameplay_tick();
+        constexpr std::uint64_t second =
+            UINT64_C(1000000000);
+        constexpr std::uint64_t frame_floor =
+            second / skyroads::kProductOuterFramesPerSecond;
+        constexpr std::uint64_t frame_remainder =
+            second % skyroads::kProductOuterFramesPerSecond;
+        std::uint64_t start = next_tick_ns_;
+        next_tick_ns_ += frame_floor;
+        tick_remainder_ += frame_remainder;
+        if (tick_remainder_ >=
+            skyroads::kProductOuterFramesPerSecond) {
+            ++next_tick_ns_;
+            tick_remainder_ -=
+                skyroads::kProductOuterFramesPerSecond;
+        }
+        while (!quitting_) {
+            pump_events();
+            if (input_.consume_pressed(
+                    ProductAction::Overlay)) {
+                run_settings_overlay_from_game();
+                start = SDL_GetTicksNS();
+                next_tick_ns_ = start + frame_floor;
+                tick_remainder_ = 0;
+                next_render_ns_ = start;
+            }
+            const std::uint64_t now = SDL_GetTicksNS();
+            if (now >= next_tick_ns_) break;
+            if (enhanced_presentation()) {
+                const double cap_hz =
+                    skyroads::product_frame_limit_hz(
+                        settings_->frame_limit,
+                        display_refresh_hz_);
+                if (cap_hz <= 0.0 || now >= next_render_ns_) {
+                    const double alpha =
+                        next_tick_ns_ <= start
+                        ? 1.0
+                        : std::clamp(
+                            static_cast<double>(now - start) /
+                                static_cast<double>(
+                                    next_tick_ns_ - start),
+                            0.0, 1.0);
+                    present(alpha);
+                    if (cap_hz <= 0.0) {
+                        next_render_ns_ = SDL_GetTicksNS();
+                        continue;
+                    }
+                    const std::uint64_t interval =
+                        std::max<std::uint64_t>(
+                            1u,
+                            static_cast<std::uint64_t>(
+                                std::llround(
+                                    static_cast<double>(second) /
+                                    cap_hz)));
+                    do {
+                        next_render_ns_ += interval;
+                    } while (next_render_ns_ <= now);
+                }
+            }
+            const std::uint64_t deadline =
+                enhanced_presentation()
+                ? std::min(next_tick_ns_, next_render_ns_)
+                : next_tick_ns_;
+            const std::uint64_t after_present = SDL_GetTicksNS();
+            if (after_present >= deadline) continue;
+            const std::uint64_t remaining = deadline - after_present;
+            if (remaining > UINT64_C(2000000)) {
+                SDL_DelayNS(
+                    std::min<std::uint64_t>(
+                        remaining - UINT64_C(1000000),
+                        UINT64_C(4000000)));
+            }
+        }
+        const std::uint64_t now = SDL_GetTicksNS();
+        if (now > next_tick_ns_ + frame_floor) {
+            // A stalled window or debugger must not produce a catch-up burst.
+            next_tick_ns_ = now;
+            tick_remainder_ = 0;
+            next_render_ns_ = now;
+        }
+        if (enhanced_presentation()) return;
+        const double alpha =
+            next_tick_ns_ <= start
+            ? 1.0
+            : std::clamp(
+                static_cast<double>(now - start) /
+                    static_cast<double>(next_tick_ns_ - start),
+                0.0, 1.0);
+        present(alpha);
+    }
+
+    void set_overlay_base(
+        const skyroads::IndexedFrame& pixels,
+        const skyroads::GameplayPalette& palette) {
+        overlay_base_.pixels = pixels;
+        overlay_base_.palette = palette;
+        has_overlay_base_ = true;
+    }
+
+    void run_settings_overlay(
+        const skyroads::ProductUiSurface& base) {
+        overlay_base_ = base;
+        has_overlay_base_ = true;
+        run_settings_overlay_from_game();
+    }
+
+    void smoke_recreate_context() {
+        if (!smoke_) {
+            throw std::logic_error(
+                "context recreation seam is smoke-only");
+        }
+        enter_background();
+        enter_foreground();
+    }
+
+private:
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+    void verify_import_frame(
+        const skyroads::IndexedFrame& pixels,
+        const skyroads::GameplayPalette& palette) {
+        if (import_frame_expectation_ == nullptr ||
+            import_frame_verified_) {
+            return;
+        }
+        const auto& expected = *import_frame_expectation_;
+        for (std::size_t index = 0;
+             index < pixels.size(); ++index) {
+            if (pixels[index] == expected.oracle_pixels[index]) {
+                continue;
+            }
+            std::ostringstream message;
+            message
+                << "native import framebuffer mismatch at source frame "
+                << expected.source_frame_ordinal
+                << ", pixel " << index
+                << " (x=" << (index % 320u)
+                << ",y=" << (index / 320u)
+                << "): oracle="
+                << static_cast<unsigned>(
+                       expected.oracle_pixels[index])
+                << " native="
+                << static_cast<unsigned>(pixels[index]);
+            throw std::runtime_error(message.str());
+        }
+        for (std::size_t color = 0;
+             color < palette.size(); ++color) {
+            const std::array<std::uint8_t, 3> actual{{
+                static_cast<std::uint8_t>(
+                    (palette[color].red << 2u) |
+                    (palette[color].red >> 4u)),
+                static_cast<std::uint8_t>(
+                    (palette[color].green << 2u) |
+                    (palette[color].green >> 4u)),
+                static_cast<std::uint8_t>(
+                    (palette[color].blue << 2u) |
+                    (palette[color].blue >> 4u)),
+            }};
+            for (std::size_t component = 0;
+                 component < actual.size(); ++component) {
+                const std::size_t byte = color * 3u + component;
+                if (actual[component] ==
+                    expected.oracle_palette[byte]) {
+                    continue;
+                }
+                std::ostringstream message;
+                message
+                    << "native import palette mismatch at source frame "
+                    << expected.source_frame_ordinal
+                    << ", byte " << byte
+                    << " (color=" << color
+                    << ",component=" << component
+                    << "): oracle="
+                    << static_cast<unsigned>(
+                           expected.oracle_palette[byte])
+                    << " native="
+                    << static_cast<unsigned>(actual[component]);
+                throw std::runtime_error(message.str());
+            }
+        }
+        import_frame_verified_ = true;
+        std::cout
+            << "PASS native-import-frame"
+            << " source_frame=" << expected.source_frame_ordinal
+            << " pixels=" << pixels.size()
+            << " palette_bytes=" << expected.oracle_palette.size()
+            << '\n';
+    }
+
+    uint64_t replay_ordinal() const {
+        if (!cold_replay_) return 0;
+        const uint64_t elapsed =
+            SDL_GetTicksNS() - replay_start_ns_;
+        // The original frame driver samples after delivering the first of
+        // the six 180 Hz IRQs in its 30 Hz boundary.  Preserve that one-IRQ
+        // phase instead of pretending the SDL construction instant is also
+        // a PIT/frame boundary.
+        constexpr uint64_t irq_phase_ns =
+            UINT64_C(1000000000) / 180u;
+        return std::min<uint64_t>(
+            cold_replay_->end_ordinal,
+            (elapsed + irq_phase_ns) *
+                skyroads::kProductOuterFramesPerSecond /
+                UINT64_C(1000000000));
+    }
+
+    static std::optional<ProductAction>
+    replay_scancode_action(uint8_t base) {
+        switch (base) {
+        case 1: return ProductAction::Back;
+        case 28: return ProductAction::Confirm;
+        case 57: return ProductAction::Jump;
+        case 59: return ProductAction::Overlay;
+        case 72: return ProductAction::Up;
+        case 75: return ProductAction::Left;
+        case 77: return ProductAction::Right;
+        case 80: return ProductAction::Down;
+        default: return std::nullopt;
+        }
+    }
+
+    void apply_replay_event(
+        const skyroads::ProductColdReplayEvent& event) {
+        replay_last_event_ordinal_ = event.ordinal;
+        if (event.kind ==
+            skyroads::ProductColdReplayEventKind::Keys) {
+            for (uint8_t scan : event.scancodes) {
+                const bool down = (scan & 0x80u) == 0;
+                const auto action = replay_scancode_action(
+                    static_cast<uint8_t>(scan & 0x7Fu));
+                if (action) {
+                    input_.set(
+                        ProductInputSource::Replay,
+                        *action, down);
+                }
+            }
+            return;
+        }
+        if (!gameplay_active_) {
+            // gomenu()/xgetch() is keyboard-only in the target. Recorded
+            // pointer motion remains observable input provenance but cannot
+            // move the level cursor.
+            input_.release_source(ProductInputSource::ReplayMouse);
+            return;
+        }
+        constexpr double dead_zone = 0.02;
+        input_.set(
+            ProductInputSource::ReplayMouse,
+            ProductAction::Left,
+            event.mouse_u < 0.5 - dead_zone);
+        input_.set(
+            ProductInputSource::ReplayMouse,
+            ProductAction::Right,
+            event.mouse_u > 0.5 + dead_zone);
+        input_.set(
+            ProductInputSource::ReplayMouse,
+            ProductAction::Up,
+            event.mouse_v < 0.5 - dead_zone);
+        input_.set(
+            ProductInputSource::ReplayMouse,
+            ProductAction::Down,
+            event.mouse_v > 0.5 + dead_zone);
+        input_.set(
+            ProductInputSource::ReplayMouse,
+            ProductAction::Jump,
+            (event.mouse_buttons & 1u) != 0);
+    }
+
+    void verify_stored_replay_frame(uint64_t next_ordinal) {
+        if (!cold_replay_ || !replay_presented_) return;
+        const uint64_t ordinal = replay_presented_ordinal_;
+        const uint64_t last = std::min<uint64_t>(
+            next_ordinal,
+            cold_replay_->end_ordinal);
+        for (uint64_t frame = ordinal;
+             frame < last; ++frame) {
+            const uint64_t expected =
+                cold_replay_->frame_rgb_digests.at(
+                    static_cast<std::size_t>(frame));
+            const uint64_t expected_index =
+                cold_replay_->frame_index_digests.at(
+                    static_cast<std::size_t>(frame));
+            const uint64_t expected_palette =
+                cold_replay_->frame_palette_digests.at(
+                    static_cast<std::size_t>(frame));
+            const bool indexed_mismatch =
+                expected_index != 0 &&
+                replay_presented_index_digest_ != expected_index;
+            const bool palette_mismatch =
+                expected_palette != 0 &&
+                replay_presented_palette_digest_ != expected_palette;
+            const bool strict_vga =
+                std::getenv("SKYROADS_REPLAY_STRICT_VGA") != nullptr;
+            if (replay_presented_digest_ != expected ||
+                (strict_vga &&
+                 (indexed_mismatch || palette_mismatch))) {
+                if (std::getenv("SKYROADS_REPLAY_DUMP") != nullptr) {
+                    std::ofstream dump(
+                        "native-replay-mismatch.ppm",
+                        std::ios::binary | std::ios::trunc);
+                    dump << "P6\n320 200\n255\n";
+                    for (uint8_t index : replay_presented_pixels_) {
+                        const auto& color =
+                            replay_presented_palette_[index];
+                        for (uint8_t component :
+                             {color.red, color.green, color.blue}) {
+                            const uint8_t expanded =
+                                static_cast<uint8_t>(
+                                    (component << 2) |
+                                    (component >> 4));
+                            dump.put(static_cast<char>(expanded));
+                        }
+                    }
+                }
+                std::ostringstream message;
+                message
+                    << "cold replay framebuffer mismatch at target frame "
+                    << frame << ": expected 0x"
+                    << std::hex << expected << " native 0x"
+                    << replay_presented_digest_;
+                if (expected_index != 0 ||
+                    expected_palette != 0) {
+                    message
+                        << " index(expected=0x" << expected_index
+                        << ",native=0x"
+                        << replay_presented_index_digest_
+                        << ") palette(expected=0x"
+                        << expected_palette
+                        << ",native=0x"
+                        << replay_presented_palette_digest_
+                        << ')';
+                }
+                SDL_SetWindowTitle(
+                    window_,
+                    "SkyRoads Forged - REPLAY FRAME MISMATCH");
+                throw std::runtime_error(message.str());
+            }
+        }
+        const std::string title =
+            "SkyRoads Forged - ORACLE REPLAY frame " +
+            std::to_string(ordinal) + " MATCH";
+        SDL_SetWindowTitle(window_, title.c_str());
+        replay_presented_ = false;
+    }
+
+    void pump_replay_timeline() {
+        if (!cold_replay_) return;
+        const uint64_t ordinal = replay_ordinal();
+        if (replay_presented_ &&
+            ordinal > replay_presented_ordinal_) {
+            verify_stored_replay_frame(ordinal);
+        }
+        // A PortForge event at ordinal N is delivered before the original
+        // executes the work that publishes gameplay page N.  Our product
+        // loop draws that page before waiting on boundary N, so gameplay
+        // input must be latched while it is still preparing that page.
+        // Menu code publishes directly at the boundary and keeps the
+        // ordinary, non-lookahead event ordering.
+        const uint64_t event_ordinal =
+            gameplay_active_ &&
+                ordinal < cold_replay_->end_ordinal
+            ? ordinal + 1u
+            : ordinal;
+        while (replay_event_cursor_ <
+                   cold_replay_->events.size() &&
+               cold_replay_->events[replay_event_cursor_].ordinal <=
+                   event_ordinal) {
+            apply_replay_event(
+                cold_replay_->events[replay_event_cursor_++]);
+        }
+        if (ordinal >= cold_replay_->end_ordinal) {
+            if (replay_presented_) {
+                verify_stored_replay_frame(ordinal);
+            }
+            if (!replay_finished_reported_) {
+                SDL_SetWindowTitle(
+                    window_,
+                    "SkyRoads Forged - ORACLE COLD REPLAY PASS");
+                std::cout
+                    << "PASS oracle-cold-replay frames="
+                    << cold_replay_->end_ordinal
+                    << " target="
+                    << cold_replay_->target_sha256 << '\n';
+                replay_finished_reported_ = true;
+            }
+            quitting_ = true;
+        }
+    }
+
+    void record_replay_frame(
+        const skyroads::IndexedFrame& pixels,
+        const skyroads::GameplayPalette& palette) {
+        if (!cold_replay_) return;
+        const uint64_t ordinal = replay_ordinal();
+        if (ordinal >= cold_replay_->end_ordinal) return;
+        if (replay_presented_ &&
+            replay_presented_ordinal_ != ordinal) {
+            verify_stored_replay_frame(ordinal);
+        }
+        replay_presented_ = true;
+        replay_presented_ordinal_ = ordinal;
+        replay_presented_digest_ =
+            skyroads::product_indexed_rgb_digest(
+                pixels, palette);
+        replay_presented_index_digest_ =
+            skyroads::product_index_digest(pixels);
+        replay_presented_palette_digest_ =
+            skyroads::product_palette_digest(palette);
+        replay_presented_pixels_ = pixels;
+        replay_presented_palette_ = palette;
+    }
+#else
+    uint64_t replay_ordinal() const {
+        return 0;
+    }
+
+    void pump_replay_timeline() {}
+
+    void record_replay_frame(
+        const skyroads::IndexedFrame&,
+        const skyroads::GameplayPalette&) {}
+#endif
+
+    struct OpenGamepad {
+        SDL_JoystickID id = 0;
+        SDL_Gamepad* handle = nullptr;
+    };
+
+    void open_gamepad(SDL_JoystickID id) {
+        const auto existing = std::find_if(
+            gamepads_.begin(), gamepads_.end(),
+            [id](const OpenGamepad& gamepad) {
+                return gamepad.id == id;
+            });
+        if (existing != gamepads_.end()) return;
+        SDL_Gamepad* handle = SDL_OpenGamepad(id);
+        if (handle == nullptr) {
+            SDL_ClearError();
+            return;
+        }
+        gamepads_.push_back({id, handle});
+    }
+
+    void close_gamepad(SDL_JoystickID id) {
+        const auto found = std::find_if(
+            gamepads_.begin(), gamepads_.end(),
+            [id](const OpenGamepad& gamepad) {
+                return gamepad.id == id;
+            });
+        if (found == gamepads_.end()) return;
+        SDL_CloseGamepad(found->handle);
+        gamepads_.erase(found);
+        input_.release_source(ProductInputSource::Gamepad);
+    }
+
+    static bool SDLCALL lifecycle_watch(
+        void* userdata, SDL_Event* event) {
+        ProductPlatform* self =
+            static_cast<ProductPlatform*>(userdata);
+        switch (event->type) {
+        case SDL_EVENT_TERMINATING:
+            self->terminate_requested_.store(
+                true, std::memory_order_release);
+            break;
+        case SDL_EVENT_WILL_ENTER_BACKGROUND:
+        case SDL_EVENT_DID_ENTER_BACKGROUND:
+            self->background_requested_.store(
+                true, std::memory_order_release);
+            break;
+        case SDL_EVENT_WILL_ENTER_FOREGROUND:
+        case SDL_EVENT_DID_ENTER_FOREGROUND:
+            self->foreground_requested_.store(
+                true, std::memory_order_release);
+            break;
+        default:
+            break;
+        }
+        return true;
+    }
+
+    void apply_lifecycle_requests() {
+        if (terminate_requested_.exchange(
+                false, std::memory_order_acq_rel)) {
+            enter_background();
+            quitting_ = true;
+        }
+        if (background_requested_.exchange(
+                false, std::memory_order_acq_rel)) {
+            enter_background();
+        }
+        if (foreground_requested_.exchange(
+                false, std::memory_order_acq_rel) &&
+            !quitting_) {
+            enter_foreground();
+        }
+    }
+
+    void enter_background() {
+        if (suspended_) return;
+        release_all_touches();
+        suspended_ = true;
+        suspension_changed_(true);
+    }
+
+    void enter_foreground() {
+        if (!suspended_) return;
+        recreate_context();
+        // Discard elapsed wall time while the app was suspended.  The next
+        // simulation deadline starts now; no burst of catch-up ticks can
+        // occur after an Android foreground transition.
+        next_tick_ns_ = SDL_GetTicksNS();
+        next_render_ns_ = next_tick_ns_;
+        tick_remainder_ = 0;
+        suspended_ = false;
+        suspension_changed_(false);
+    }
+
+    void create_context(bool lost) {
+        context_ = SDL_GL_CreateContext(window_);
+        if (context_ == nullptr) {
+            fail_sdl("SDL_GL_CreateContext (OpenGL ES 3)");
+        }
+        make_current();
+        if (!SDL_GL_SetSwapInterval(0)) {
+            // The product owns both the recovered 30 Hz tick and the
+            // independent enhanced presentation cadence.
+            SDL_ClearError();
+        }
+        if (lost) {
+            renderer_.abandon_lost_context();
+        }
+        renderer_.create_context_resources(api_);
+        GLint major = 0;
+        glGetIntegerv(GL_MAJOR_VERSION, &major);
+        if (major < 3) {
+            throw std::runtime_error(
+                "SDL created an OpenGL ES context older than 3.0");
+        }
+    }
+
+    double detect_display_refresh_hz() const {
+        if (window_ == nullptr) return 60.0;
+        const SDL_DisplayID display =
+            SDL_GetDisplayForWindow(window_);
+        if (display == 0) {
+            SDL_ClearError();
+            return 60.0;
+        }
+        const SDL_DisplayMode* mode =
+            SDL_GetCurrentDisplayMode(display);
+        if (mode == nullptr) {
+            SDL_ClearError();
+            return 60.0;
+        }
+        if (mode->refresh_rate_numerator > 0 &&
+            mode->refresh_rate_denominator > 0) {
+            return static_cast<double>(
+                       mode->refresh_rate_numerator) /
+                static_cast<double>(
+                    mode->refresh_rate_denominator);
+        }
+        return mode->refresh_rate > 1.0f
+            ? static_cast<double>(mode->refresh_rate)
+            : 60.0;
+    }
+
+    bool show_performance_overlay() const {
+        return settings_->performance_overlay &&
+            !cold_replay_active();
+    }
+
+    void draw_performance_overlay(
+        skyroads::ProductUiSurface& display) const {
+        const skyroads::ProductUiOverlayColors colors =
+            skyroads::product_ui_overlay_colors(display);
+        skyroads::product_ui_rect(
+            display, 3, 3, 79, 24, colors.background);
+        const int fps = std::max(
+            0, static_cast<int>(std::lround(measured_fps_)));
+        const int tps_tenths = std::max(
+            0, static_cast<int>(std::lround(measured_tps_ * 10.0)));
+        skyroads::product_ui_text(
+            display, 8, 7,
+            "FPS " + std::to_string(fps), colors.foreground);
+        skyroads::product_ui_text(
+            display, 8, 17,
+            "TPS " + std::to_string(tps_tenths / 10) + "." +
+                std::to_string(tps_tenths % 10),
+            colors.accent);
+    }
+
+    void reset_performance_metrics() {
+        performance_window_start_ns_ = SDL_GetTicksNS();
+        performance_window_frames_ = 0;
+        performance_window_ticks_ = 0;
+        measured_fps_ = 0.0;
+        measured_tps_ = 0.0;
+    }
+
+    void update_performance_metrics(std::uint64_t now) {
+        if (performance_window_start_ns_ == 0) {
+            performance_window_start_ns_ = now;
+            return;
+        }
+        const std::uint64_t elapsed =
+            now - performance_window_start_ns_;
+        if (elapsed < UINT64_C(500000000)) return;
+        measured_fps_ =
+            static_cast<double>(performance_window_frames_) *
+            1.0e9 / static_cast<double>(elapsed);
+        measured_tps_ =
+            static_cast<double>(performance_window_ticks_) *
+            1.0e9 / static_cast<double>(elapsed);
+        performance_window_start_ns_ = now;
+        performance_window_frames_ = 0;
+        performance_window_ticks_ = 0;
+    }
+
+    void note_performance_frame() {
+        ++performance_window_frames_;
+        update_performance_metrics(SDL_GetTicksNS());
+    }
+
+    void note_gameplay_tick() {
+        ++performance_window_ticks_;
+        update_performance_metrics(SDL_GetTicksNS());
+    }
+
+    void destroy_context() {
+        if (context_ == nullptr) return;
+        trace("context-destroy-begin");
+        if (SDL_GL_MakeCurrent(window_, context_)) {
+            glFinish();
+            if (renderer_.ready()) {
+                renderer_.destroy_context_resources(api_);
+                // ANGLE may defer object deletion.  Complete that work while
+                // the EGL surface/context are unquestionably live.
+                glFinish();
+            }
+            trace("context-resources-destroyed");
+        } else {
+            // A genuinely lost platform context cannot accept deletion
+            // commands.  The renderer's tested loss seam discards names.
+            renderer_.abandon_lost_context();
+            SDL_ClearError();
+        }
+        (void)SDL_GL_MakeCurrent(window_, nullptr);
+        trace("context-unbound");
+        SDL_GL_DestroyContext(context_);
+        trace("context-handle-destroyed");
+        context_ = nullptr;
+    }
+
+    void recreate_context() {
+        if (context_ == nullptr) {
+            create_context(false);
+            return;
+        }
+
+        // Do not tear down ANGLE's last live context between generations.
+        // In particular, that can race D3D11 backend work on Windows.  SDL
+        // makes a newly-created context current, so create the replacement
+        // while the old one is still current and share its object namespace
+        // solely for the handoff.
+        if (!SDL_GL_MakeCurrent(window_, context_)) {
+            // Mobile platforms may invalidate the old handle while
+            // backgrounded. There is no object namespace to hand off.
+            const SDL_GLContext lost = context_;
+            context_ = nullptr;
+            renderer_.abandon_lost_context();
+            SDL_ClearError();
+            (void)SDL_GL_DestroyContext(lost);
+            create_context(false);
+            return;
+        }
+        glFinish();
+        const SDL_GLContext previous = context_;
+        if (!SDL_GL_SetAttribute(
+                SDL_GL_SHARE_WITH_CURRENT_CONTEXT, 1)) {
+            fail_sdl("SDL_GL_SetAttribute (share context)");
+        }
+        SDL_GLContext replacement =
+            SDL_GL_CreateContext(window_);
+        (void)SDL_GL_SetAttribute(
+            SDL_GL_SHARE_WITH_CURRENT_CONTEXT, 0);
+        if (replacement == nullptr) {
+            fail_sdl("SDL_GL_CreateContext (replacement)");
+        }
+        context_ = replacement;
+        if (!SDL_GL_SetSwapInterval(0)) {
+            SDL_ClearError();
+        }
+
+        // The old object names belong to the previous renderer generation.
+        // Drop them without issuing deletes through the new context, then
+        // retire the old handle while the replacement keeps EGL/ANGLE alive.
+        renderer_.abandon_lost_context();
+        if (!SDL_GL_DestroyContext(previous)) {
+            fail_sdl("SDL_GL_DestroyContext (previous)");
+        }
+        renderer_.create_context_resources(api_);
+
+        GLint major = 0;
+        glGetIntegerv(GL_MAJOR_VERSION, &major);
+        if (major < 3) {
+            throw std::runtime_error(
+                "replacement OpenGL ES context is older than 3.0");
+        }
+    }
+
+    void make_current() {
+        if (context_ == nullptr ||
+            !SDL_GL_MakeCurrent(window_, context_)) {
+            fail_sdl("SDL_GL_MakeCurrent");
+        }
+    }
+
+    void finish_present() {
+        const GLenum error = glGetError();
+        if (error != GL_NO_ERROR) {
+            throw std::runtime_error(
+                "OpenGL ES presentation failed with error " +
+                std::to_string(static_cast<unsigned>(error)));
+        }
+        if (!capture_frame_.empty() && !capture_written_) {
+            int width = 0;
+            int height = 0;
+            if (!SDL_GetWindowSizeInPixels(
+                    window_, &width, &height)) {
+                fail_sdl("SDL_GetWindowSizeInPixels");
+            }
+            std::vector<uint8_t> rgba(
+                static_cast<std::size_t>(width) *
+                static_cast<std::size_t>(height) * 4u);
+            glReadPixels(
+                0, 0, width, height,
+                GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+            if (glGetError() != GL_NO_ERROR) {
+                throw std::runtime_error(
+                    "OpenGL ES frame capture failed");
+            }
+            std::ofstream output(
+                capture_frame_,
+                std::ios::binary | std::ios::trunc);
+            if (!output) {
+                throw std::runtime_error(
+                    "cannot create frame capture: " +
+                    capture_frame_);
+            }
+            output << "P6\n" << width << ' ' << height
+                   << "\n255\n";
+            for (int y = height - 1; y >= 0; --y) {
+                const uint8_t* row = rgba.data() +
+                    static_cast<std::size_t>(y) *
+                    static_cast<std::size_t>(width) * 4u;
+                for (int x = 0; x < width; ++x) {
+                    output.write(
+                        reinterpret_cast<const char*>(
+                            row + static_cast<std::size_t>(x) * 4u),
+                        3);
+                }
+            }
+            if (!output) {
+                throw std::runtime_error(
+                    "cannot write complete frame capture");
+            }
+            capture_written_ = true;
+        }
+        SDL_GL_SwapWindow(window_);
+    }
+
+    static std::optional<ProductAction> keyboard_action(
+        SDL_Scancode code) {
+        switch (code) {
+        case SDL_SCANCODE_UP:
+        case SDL_SCANCODE_W:
+            return ProductAction::Up;
+        case SDL_SCANCODE_DOWN:
+        case SDL_SCANCODE_S:
+            return ProductAction::Down;
+        case SDL_SCANCODE_LEFT:
+        case SDL_SCANCODE_A:
+            return ProductAction::Left;
+        case SDL_SCANCODE_RIGHT:
+        case SDL_SCANCODE_D:
+            return ProductAction::Right;
+        case SDL_SCANCODE_SPACE:
+            return ProductAction::Jump;
+        case SDL_SCANCODE_RETURN:
+        case SDL_SCANCODE_KP_ENTER:
+            return ProductAction::Confirm;
+        case SDL_SCANCODE_ESCAPE:
+            return ProductAction::Back;
+        case SDL_SCANCODE_F1:
+        case SDL_SCANCODE_TAB:
+        case SDL_SCANCODE_P:
+            return ProductAction::Overlay;
+        default:
+            return std::nullopt;
+        }
+    }
+
+    void handle_key(
+        SDL_Scancode code, bool down, bool repeat) {
+        const auto action = keyboard_action(code);
+        if (!action || (repeat && down)) return;
+        input_.set(
+            ProductInputSource::Keyboard,
+            *action, down);
+    }
+
+    void handle_gamepad_button(uint8_t button, bool down) {
+        std::optional<ProductAction> action;
+        switch (button) {
+        case SDL_GAMEPAD_BUTTON_DPAD_UP:
+            action = ProductAction::Up;
+            break;
+        case SDL_GAMEPAD_BUTTON_DPAD_DOWN:
+            action = ProductAction::Down;
+            break;
+        case SDL_GAMEPAD_BUTTON_DPAD_LEFT:
+            action = ProductAction::Left;
+            break;
+        case SDL_GAMEPAD_BUTTON_DPAD_RIGHT:
+            action = ProductAction::Right;
+            break;
+        case SDL_GAMEPAD_BUTTON_SOUTH:
+            action = gameplay_active_
+                ? ProductAction::Jump
+                : ProductAction::Confirm;
+            break;
+        case SDL_GAMEPAD_BUTTON_EAST:
+            action = ProductAction::Back;
+            break;
+        case SDL_GAMEPAD_BUTTON_START:
+            action = ProductAction::Overlay;
+            break;
+        default:
+            break;
+        }
+        if (action) {
+            input_.set(
+                ProductInputSource::Gamepad,
+                *action, down);
+        }
+    }
+
+    void handle_gamepad_axis(uint8_t axis, Sint16 value) {
+        constexpr Sint16 threshold = 12000;
+        if (axis == SDL_GAMEPAD_AXIS_LEFTX) {
+            input_.set(
+                ProductInputSource::Gamepad,
+                ProductAction::Left,
+                value < -threshold);
+            input_.set(
+                ProductInputSource::Gamepad,
+                ProductAction::Right,
+                value > threshold);
+        } else if (axis == SDL_GAMEPAD_AXIS_LEFTY) {
+            input_.set(
+                ProductInputSource::Gamepad,
+                ProductAction::Up,
+                value < -threshold);
+            input_.set(
+                ProductInputSource::Gamepad,
+                ProductAction::Down,
+                value > threshold);
+        }
+    }
+
+    void handle_touch_down(
+        SDL_FingerID finger, float x, float y) {
+        update_android_touch_overlay_bounds();
+        apply_touch_changes(android_touch_.down(
+            static_cast<int64_t>(finger), x, y,
+            SDL_GetTicksNS() / UINT64_C(1000000), gameplay_active_));
+    }
+
+    void handle_touch_move(
+        SDL_FingerID finger, float x, float y) {
+        apply_touch_changes(android_touch_.move(
+            static_cast<int64_t>(finger), x, y,
+            SDL_GetTicksNS() / UINT64_C(1000000)));
+    }
+
+    void update_android_touch_overlay_bounds() {
+#if defined(SKYROADS_PRODUCT_DEFAULT_ENHANCED)
+        int width = 0;
+        int height = 0;
+        if (!SDL_GetWindowSizeInPixels(window_, &width, &height) ||
+            width <= 0 || height <= 0) return;
+        const skyroads::ProductViewportLayout viewport =
+            skyroads::make_product_viewport_layout({
+                width, height,
+                skyroads::ProductPresentationMode::EnhancedGeometry,
+                settings_->pixel_aspect,
+                settings_->widescreen,
+            });
+        constexpr float left = 288.0f;
+        constexpr float top = 4.0f;
+        constexpr float size = 28.0f;
+        const auto& central = viewport.central_logical;
+        android_touch_.set_overlay_bounds(
+            (static_cast<float>(central.x) +
+             left * static_cast<float>(central.width) / 320.0f) /
+                static_cast<float>(viewport.output.width),
+            (static_cast<float>(central.x) +
+             (left + size) * static_cast<float>(central.width) / 320.0f) /
+                static_cast<float>(viewport.output.width),
+            (static_cast<float>(central.y) +
+             (top + size) * static_cast<float>(central.height) / 200.0f) /
+                static_cast<float>(viewport.output.height));
+#endif
+    }
+
+    void handle_touch_up(SDL_FingerID finger, float x, float y) {
+        apply_touch_changes(android_touch_.up(
+            static_cast<int64_t>(finger), x, y,
+            SDL_GetTicksNS() / UINT64_C(1000000)));
+    }
+
+    void handle_touch_cancel(SDL_FingerID finger) {
+        apply_touch_changes(android_touch_.cancel(
+            static_cast<int64_t>(finger)));
+    }
+
+    void apply_touch_changes(
+        const std::vector<skyroads::AndroidTouchActionChange>& changes) {
+        for (const auto& change : changes) {
+            const std::size_t index = static_cast<std::size_t>(change.action);
+            if (change.down) {
+                ++touch_counts_[index];
+                touch_release_deadline_ns_[index] = 0;
+            } else if (touch_counts_[index] != 0) {
+                if (change.action == ProductAction::Jump) {
+                    touch_release_deadline_ns_[index] = SDL_GetTicksNS() +
+                        UINT64_C(120000000);
+                    continue;
+                }
+                --touch_counts_[index];
+            }
+            input_.set(
+                ProductInputSource::Touch,
+                change.action, touch_counts_[index] != 0);
+        }
+    }
+
+    void release_all_touches() {
+        apply_touch_changes(android_touch_.cancel_all());
+        input_.release_source(ProductInputSource::Touch);
+        touch_counts_.fill(0);
+        touch_release_deadline_ns_.fill(0);
+    }
+
+    void release_due_touch_actions() {
+        const std::uint64_t now = SDL_GetTicksNS();
+        for (std::size_t index = 0;
+             index < touch_release_deadline_ns_.size(); ++index) {
+            if (touch_release_deadline_ns_[index] == 0 ||
+                now < touch_release_deadline_ns_[index]) continue;
+            touch_release_deadline_ns_[index] = 0;
+            touch_counts_[index] = 0;
+            input_.set(ProductInputSource::Touch,
+                static_cast<ProductAction>(index), false);
+        }
+    }
+
+    void run_settings_overlay_from_game() {
+        if (!has_overlay_base_) return;
+        std::size_t cursor = 0;
+        input_.clear_edges();
+        for (;;) {
+            skyroads::ProductUiSurface screen = overlay_base_;
+            const skyroads::ProductUiOverlayColors colors =
+                skyroads::product_ui_overlay_colors(screen);
+            skyroads::product_ui_rect(
+                screen, 38, 21, 244, 169, colors.background);
+            skyroads::product_ui_text(
+                screen, 74, 29, "PRESENTATION AND AUDIO",
+                colors.foreground);
+            std::string frame_limit;
+            switch (settings_->frame_limit) {
+            case skyroads::ProductFrameLimit::Display:
+                frame_limit = "DISPLAY " + std::to_string(
+                    std::max(
+                        1,
+                        static_cast<int>(std::lround(
+                            display_refresh_hz_))));
+                break;
+            case skyroads::ProductFrameLimit::Fps60:
+                frame_limit = "60";
+                break;
+            case skyroads::ProductFrameLimit::Fps120:
+                frame_limit = "120";
+                break;
+            case skyroads::ProductFrameLimit::Fps144:
+                frame_limit = "144";
+                break;
+            case skyroads::ProductFrameLimit::Fps240:
+                frame_limit = "240";
+                break;
+            case skyroads::ProductFrameLimit::Unrestricted:
+                frame_limit = "UNRESTRICTED";
+                break;
+            }
+            const std::array<std::string, 7> values{{
+                settings_->presentation ==
+                        skyroads::ProductPresentationMode::
+                            FaithfulIndexed
+                    ? "FAITHFUL" : "ENHANCED",
+                settings_->widescreen ? "ON" : "OFF",
+                settings_->interpolation ? "ON" : "OFF",
+                frame_limit,
+                settings_->performance_overlay ? "ON" : "OFF",
+                settings_->stereo ? "ON" : "CENTERED",
+                settings_->muted ? "ON" : "OFF",
+            }};
+            constexpr std::array<const char*, 7> labels{{
+                "MODE",
+                "WIDESCREEN",
+                "TWEEN",
+                "FRAME CAP",
+                "FPS TPS",
+                "STEREO",
+                "MUTE",
+            }};
+            for (std::size_t index = 0;
+                index < labels.size(); ++index) {
+                const int y =
+                    45 + static_cast<int>(index) * 17;
+                skyroads::product_ui_text(
+                    screen, 58, y,
+                    index == cursor ? ">" : " ",
+                    colors.accent);
+                skyroads::product_ui_text(
+                    screen, 70, y, labels[index], colors.foreground);
+                skyroads::product_ui_text(
+                    screen, 174, y, values[index], colors.accent);
+            }
+            skyroads::product_ui_text(
+                screen, 48, 171,
+                "F1 ESC CLOSE - ARROWS CHANGE",
+                colors.foreground);
+            present_indexed(screen.pixels, screen.palette);
+            pump_events();
+            if (quitting_ ||
+                input_.consume_pressed(ProductAction::Overlay) ||
+                input_.consume_pressed(ProductAction::Back)) {
+                break;
+            }
+            if (input_.consume_pressed(ProductAction::Up)) {
+                cursor =
+                    cursor == 0 ? 6 : cursor - 1u;
+            }
+            if (input_.consume_pressed(ProductAction::Down)) {
+                cursor = (cursor + 1u) % 7u;
+            }
+            const bool confirm =
+                input_.consume_pressed(ProductAction::Confirm);
+            const bool left =
+                input_.consume_pressed(ProductAction::Left);
+            const bool right =
+                input_.consume_pressed(ProductAction::Right);
+            const bool toggle = confirm || left || right;
+            if (toggle) {
+                switch (cursor) {
+                case 0:
+                    settings_->presentation =
+                        settings_->presentation ==
+                                skyroads::ProductPresentationMode::
+                                    FaithfulIndexed
+                        ? skyroads::ProductPresentationMode::
+                              EnhancedGeometry
+                        : skyroads::ProductPresentationMode::
+                              FaithfulIndexed;
+                    break;
+                case 1:
+                    settings_->widescreen =
+                        !settings_->widescreen;
+                    break;
+                case 2:
+                    settings_->interpolation =
+                        !settings_->interpolation;
+                    break;
+                case 3:
+                    {
+                        constexpr int count = 6;
+                        int value = static_cast<int>(
+                            settings_->frame_limit);
+                        const int direction = left ? -1 : 1;
+                        value = (value + direction + count) % count;
+                        settings_->frame_limit =
+                            static_cast<skyroads::ProductFrameLimit>(value);
+                        next_render_ns_ = SDL_GetTicksNS();
+                    }
+                    break;
+                case 4:
+                    settings_->performance_overlay =
+                        !settings_->performance_overlay;
+                    break;
+                case 5:
+                    settings_->stereo = !settings_->stereo;
+                    break;
+                case 6:
+                    settings_->muted = !settings_->muted;
+                    break;
+                }
+                settings_changed_();
+            }
+            SDL_Delay(8);
+        }
+        input_.clear_edges();
+        settings_changed_();
+    }
+
+    bool smoke_ = false;
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+    bool replay_realtime_ = false;
+#endif
+    std::string capture_frame_;
+    bool capture_written_ = false;
+    bool quitting_ = false;
+    bool suspended_ = false;
+    bool gameplay_active_ = false;
+    std::uint64_t enhanced_gameplay_presentations_ = 0;
+    bool enhanced_gameplay_diagnostic_reported_ = false;
+    bool watch_installed_ = false;
+    bool has_overlay_base_ = false;
+    SDL_Window* window_ = nullptr;
+    SDL_GLContext context_ = nullptr;
+    skyroads::SdlGles3Api api_;
+    skyroads::Gles3Renderer renderer_;
+    skyroads::ProductSemanticInput input_;
+    skyroads::ProductRuntimeSettings* settings_ = nullptr;
+    std::function<void()> settings_changed_;
+    std::function<void(bool)> suspension_changed_;
+    skyroads::ProductUiSurface overlay_base_{};
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+    std::optional<skyroads::ProductColdReplayTape> cold_replay_;
+    const skyroads::ProductSnapshotFixture*
+        import_frame_expectation_ = nullptr;
+    bool import_frame_verified_ = false;
+    std::size_t replay_event_cursor_ = 0;
+    std::optional<uint64_t> replay_last_event_ordinal_;
+    bool replay_presented_ = false;
+    bool replay_finished_reported_ = false;
+    uint64_t replay_presented_ordinal_ = 0;
+    uint64_t replay_presented_digest_ = 0;
+    uint64_t replay_presented_index_digest_ = 0;
+    uint64_t replay_presented_palette_digest_ = 0;
+    skyroads::IndexedFrame replay_presented_pixels_{};
+    skyroads::GameplayPalette replay_presented_palette_{};
+#endif
+    uint64_t replay_start_ns_ = 0;
+    bool cold_gameplay_present_started_ = false;
+    bool cold_intro_boot_hold_done_ = false;
+    skyroads::AndroidTouchControls android_touch_;
+    std::vector<OpenGamepad> gamepads_;
+    std::array<
+        std::size_t,
+        static_cast<std::size_t>(ProductAction::Count)>
+        touch_counts_{};
+    std::array<
+        std::uint64_t,
+        static_cast<std::size_t>(ProductAction::Count)>
+        touch_release_deadline_ns_{};
+    std::uint64_t next_tick_ns_ = 0;
+    std::uint64_t tick_remainder_ = 0;
+    std::uint64_t next_render_ns_ = 0;
+    double display_refresh_hz_ = 60.0;
+    std::uint64_t performance_window_start_ns_ = 0;
+    std::uint64_t performance_window_frames_ = 0;
+    std::uint64_t performance_window_ticks_ = 0;
+    double measured_fps_ = 0.0;
+    double measured_tps_ = 0.0;
+    bool intro_fade_interrupted_ = false;
+    std::atomic<bool> terminate_requested_{false};
+    std::atomic<bool> background_requested_{false};
+    std::atomic<bool> foreground_requested_{false};
+};
+
+struct GameplayBridgeState {
+    skyroads::GameplayState state{};
+    bool has_state = false;
+};
+
+class SdlGameplayInput final
+    : public skyroads::AppInputAdapter {
+public:
+    SdlGameplayInput(
+        ProductPlatform& platform,
+        const skyroads::DemoController& demo,
+        GameplayBridgeState& bridge)
+        : platform_(&platform),
+          demo_(&demo),
+          bridge_(&bridge) {}
+
+    void set_demo_mode(bool enabled) {
+        demo_mode_ = enabled;
+    }
+
+    skyroads::InputActions read_actions(
+        std::uint64_t simulation_tick) override {
+        (void)simulation_tick;
+        platform_->pump_events();
+        if (demo_mode_) {
+            return demo_->sample(
+                bridge_->has_state
+                ? bridge_->state.position.x
+                : skyroads::kGameplayStart);
+        }
+        return platform_->input().gameplay_actions();
+    }
+
+    bool escape_requested(
+        std::uint64_t displayed_frames) override {
+        (void)displayed_frames;
+        platform_->pump_events();
+        if (platform_->quitting()) return true;
+        if (demo_mode_) {
+            return
+                platform_->input().consume_pressed(
+                    ProductAction::Back) ||
+                platform_->input().consume_pressed(
+                    ProductAction::Confirm) ||
+                platform_->input().consume_pressed(
+                    ProductAction::Jump);
+        }
+        return platform_->input().held(ProductAction::Back);
+    }
+
+    bool pause_requested() override {
+        // The central overlay is modal inside the presentation adapter.
+        // Returning true here would enter the target's key-poll busy loop.
+        return false;
+    }
+
+    bool any_key_pressed() override {
+        return
+            platform_->input().held(ProductAction::Up) ||
+            platform_->input().held(ProductAction::Down) ||
+            platform_->input().held(ProductAction::Left) ||
+            platform_->input().held(ProductAction::Right) ||
+            platform_->input().held(ProductAction::Jump) ||
+            platform_->input().held(ProductAction::Confirm) ||
+            platform_->input().held(ProductAction::Back);
+    }
+
+private:
+    ProductPlatform* platform_;
+    const skyroads::DemoController* demo_;
+    GameplayBridgeState* bridge_;
+    bool demo_mode_ = false;
+};
+
+class SdlGameplayAudio final
+    : public skyroads::AppAudioAdapter {
+public:
+    SdlGameplayAudio(
+        const skyroads::SfxArchive& archive,
+        SdlAudioOutput& output,
+        const skyroads::ProductRuntimeSettings& settings)
+        : gameplay_(archive),
+          output_(&output),
+          settings_(&settings) {
+        gameplay_.set_backend(
+            skyroads::GameplayAudioBackend::SoundBlaster);
+    }
+
+    bool sound_busy(
+        const skyroads::GameplayState& state) const override {
+        // Busy/not-busy is gameplay authority and is already represented by
+        // the imported state's clock and sound_started_at.  Host mixer cursor
+        // state must never change a bounce or SFX decision.
+        return skyroads::gameplay_detail::timer_sound_playing(state);
+    }
+
+    void begin_level() {
+        gameplay_.begin_level();
+        output_->begin_sfx_timeline();
+    }
+
+    void advance_by(std::uint32_t logical_ticks) override {
+        output_->advance_sfx_timeline(logical_ticks);
+    }
+
+    void emit_sfx(
+        const skyroads::GameplaySfxEmission& emission) override {
+        gameplay_.set_silence(settings_->muted);
+        const skyroads::GameplayAudioCommandTape tape =
+            gameplay_.dispatch(emission.event, emission.clock);
+        skyroads::ProductSfxPlaybackOptions options;
+        if (settings_->stereo) {
+            options.spatial_mode =
+                skyroads::ProductSfxSpatialMode::EqualPowerStereo;
+            const std::int32_t centered =
+                static_cast<std::int32_t>(emission.position.y) -
+                0x8000;
+            options.semantic_pan = std::clamp<std::int32_t>(
+                centered, -skyroads::kProductSfxSemanticPanLimit,
+                skyroads::kProductSfxSemanticPanLimit);
+        }
+        const skyroads::ProductAudioSubmitResult result =
+            output_->submit_sfx(tape, options);
+        if (result !=
+            skyroads::ProductAudioSubmitResult::Accepted) {
+            throw std::runtime_error(
+                "SDL product audio rejected gameplay command tape: " +
+                std::to_string(static_cast<unsigned>(result)));
+        }
+    }
+
+private:
+    skyroads::GameplayAudio gameplay_;
+    SdlAudioOutput* output_;
+    const skyroads::ProductRuntimeSettings* settings_;
+};
+
+std::vector<uint8_t> serialize_road(
+    const skyroads::DecodedRoadLevel& level) {
+    std::vector<uint8_t> bytes;
+    bytes.reserve(level.decoded_byte_count());
+    for (const skyroads::RoadRow& row : level.rows) {
+        for (uint16_t word : row) {
+            bytes.push_back(static_cast<uint8_t>(word));
+            bytes.push_back(static_cast<uint8_t>(word >> 8));
+        }
+    }
+    return bytes;
+}
+
+class SdlGameplayVideo final
+    : public skyroads::AppVideoAdapter {
+public:
+    SdlGameplayVideo(
+        ProductPlatform& platform,
+        GameplayBridgeState& bridge)
+        : platform_(&platform),
+          bridge_(&bridge) {}
+
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+    void set_import_presentation(
+        const skyroads::NativeImportState* state_import) {
+        snapshot_hud_pending_ = state_import != nullptr;
+        snapshot_hud_active_ = false;
+        import_frame_pending_ = state_import != nullptr;
+        presentation_ = {};
+        if (state_import == nullptr) return;
+        presentation_ = state_import->faithful_vga;
+        if (!presentation_.initialized) {
+            throw std::runtime_error(
+                "native import has no faithful VGA presentation state");
+        }
+        snapshot_speed_ = state_import->displayed_speed;
+        snapshot_oxygen_ = state_import->displayed_oxygen;
+        snapshot_fuel_ = state_import->displayed_fuel;
+    }
+#endif
+
+    int gameplay_timer_count_phase() const override {
+        return platform_->gameplay_timer_count_phase();
+    }
+
+    uint32_t initial_gameplay_timer_intervals() const override {
+        if (platform_->smoke()) {
+            return 1u;
+        }
+        return platform_->cold_replay_level_select()
+            ? 1u
+            : 2u;
+    }
+
+    void begin_level(
+        std::size_t playable_level,
+        std::size_t archive_index,
+        std::size_t world,
+        const skyroads::DecodedRoadLevel& level,
+        const skyroads::TrekArchive& trek,
+        const skyroads::GameplayVisualAssets& visuals,
+        const skyroads::IndexedFrame& bootstrap,
+        const skyroads::GameplayPalette& palette) override {
+        playable_level_ = playable_level;
+        archive_index_ = archive_index;
+        world_ = world;
+        level_ = level;
+        trek_ = &trek;
+        visuals_ = &visuals;
+        frame_ = bootstrap;
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+        if (snapshot_hud_pending_) {
+            std::copy_n(
+                presentation_.visible_pixels.begin(),
+                snapshot_hud_frame_.size(),
+                snapshot_hud_frame_.begin());
+            frame_ = snapshot_hud_frame_;
+            snapshot_hud_active_ = true;
+            snapshot_hud_pending_ = false;
+        } else {
+            snapshot_hud_active_ = false;
+            presentation_ = {};
+        }
+#else
+        presentation_ = {};
+#endif
+        palette_ = palette;
+        game_palette_ = palette;
+        road_bytes_ = serialize_road(level_);
+        config_ = skyroads::product_gameplay_config(
+            level_, true);
+        geometry_ =
+            skyroads::DecodedLevelGeometry::decode(
+                level_, playable_level_);
+        mesh_ =
+            skyroads::build_product_scene_mesh(geometry_);
+        scene_builder_ =
+            std::make_unique<skyroads::GameplaySceneBuilder>(
+                geometry_, palette_, config_);
+        previous_scene_.reset();
+        current_scene_.reset();
+        has_ship_position_ = false;
+        // Road-end page pacing belongs only to the completed level.  Leaving
+        // this set makes every normal page flip in the next level render an
+        // extra frame and wait at the 36 Hz road-end cadence.
+        road_end_active_ = false;
+        road_end_base_ordinal_ = 0;
+        scene_tick_ = 0;
+        platform_->set_gameplay_active(true);
+        platform_->set_overlay_base(frame_, palette_);
+    }
+
+    void begin_game_scratch() override {}
+
+    void reset_dashboard(
+        const skyroads::GameplayDashboardReset& reset) override {
+        (void)reset;
+    }
+
+    void reset_page() override {}
+
+    void restore_background(
+        const skyroads::GameplayBackgroundRestore& restore) override {
+        (void)restore;
+        if (visuals_ != nullptr) {
+            frame_ = visuals_->base_frame(world_);
+        }
+    }
+
+    void draw_gravity_indicator(
+        const skyroads::GameplayGravityIndicator& indicator) override {
+        (void)indicator;
+    }
+
+    uint16_t select_jump_pose(
+        int16_t vertical_velocity,
+        uint16_t height) override {
+        return jump_pose(vertical_velocity, height);
+    }
+
+    uint16_t select_turn_pose(
+        uint16_t cross_road_coordinate) override {
+        return turn_pose(cross_road_coordinate);
+    }
+
+    void draw_opening_ship(
+        const skyroads::GameplayOpeningShip& opening) override {
+        frame_ = visuals_->base_frame(world_);
+        palette_ =
+            visuals_->palette(level_.palette, world_);
+        const skyroads::IndexedShipFrame ship =
+            visuals_->ship_frame(opening.sprite_index);
+        const skyroads::FaithfulVideoInput video{
+            opening.screen_x,
+            opening.screen_y,
+            opening.screen_z,
+            0,
+            true,
+            frame_.data(),
+            skyroads::kFaithfulVideoBytes,
+            {
+                road_bytes_.data(),
+                road_bytes_.size(),
+                0,
+            },
+            ship.pixels.data(),
+            ship.pixels.size(),
+        };
+        const skyroads::FaithfulVideoResult playfield =
+            skyroads::render_faithful_video_presented(
+                *trek_, video, presentation_);
+        std::copy(
+            playfield.pixels.begin(),
+            playfield.pixels.end(),
+            frame_.begin());
+        skyroads::faithful_frame_detail::draw_number(
+            frame_, 96, 156,
+            static_cast<uint16_t>(
+                static_cast<uint16_t>(
+                    level_.config.gravity - uint16_t{3}) *
+                uint16_t{100}),
+            4);
+        skyroads::FaithfulFrameResult result;
+        result.pixels = frame_;
+        result.palette = palette_;
+        result.playfield = playfield;
+        result.ship_frame = opening.sprite_index;
+        set_native_billboard_positions(
+            result,
+            static_cast<int>(opening.screen_x),
+            opening.screen_z,
+            0);
+        skyroads::commit_faithful_presented_frame(
+            presentation_, result.pixels);
+        const skyroads::GameplayState opening_state =
+            skyroads::initial_gameplay_state(config_);
+        update_enhanced_presentation(
+            opening_state, result, false);
+        if (!platform_->cold_replay_active()) {
+            if (!platform_->enhanced_presentation()) {
+                platform_->present_indexed(frame_, palette_);
+            }
+        }
+    }
+
+    void palette_transition(
+        skyroads::GameplayPaletteTransition transition,
+        uint16_t ticks) override {
+        skyroads::ProductUiSurface screen{
+            frame_, palette_,
+        };
+        if (platform_->cold_replay_active() &&
+            transition ==
+                skyroads::GameplayPaletteTransition::FadeIn &&
+            ticks == 36u) {
+            const bool first_cold_gameplay_fade =
+                cold_gameplay_fade_ins_++ == 0u;
+            const uint64_t base =
+                platform_->cold_replay_ordinal();
+            auto surface_at = [&](std::size_t time) {
+                skyroads::ProductUiSurface faded = screen;
+                const int percentage =
+                    static_cast<int>(time * 100u / 36u);
+                for (auto& color : faded.palette) {
+                    color.red = static_cast<uint8_t>(
+                        static_cast<int>(color.red) *
+                        percentage / 100);
+                    color.green = static_cast<uint8_t>(
+                        static_cast<int>(color.green) *
+                        percentage / 100);
+                    color.blue = static_cast<uint8_t>(
+                        static_cast<int>(color.blue) *
+                        percentage / 100);
+                }
+                return faded;
+            };
+            if (first_cold_gameplay_fade) {
+                platform_->wait_for_cold_replay_ordinal(base + 1u);
+            }
+            skyroads::ProductUiSurface faded = surface_at(0);
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+            if (std::getenv("SKYROADS_REPLAY_TRACE") != nullptr) {
+                std::cerr << "game-fade time=0 palette=0x"
+                          << std::hex
+                          << skyroads::product_palette_digest(
+                                 faded.palette)
+                          << std::dec << '\n';
+            }
+#endif
+            platform_->present_indexed(
+                faded.pixels, faded.palette);
+            for (std::size_t time = 1; time <= 36; ++time) {
+                const bool restored_selector =
+                    first_cold_gameplay_fade &&
+                    platform_->cold_replay_level_select();
+                if (restored_selector) {
+                    if (time < 2u || time % 6u == 1u) continue;
+                } else if (first_cold_gameplay_fade) {
+                    if (time % 6u == 5u) continue;
+                } else if (time % 6u == 2u) {
+                    continue;
+                }
+                const uint64_t target = restored_selector
+                    ? base + time - (time - 1u) / 6u
+                    : first_cold_gameplay_fade
+                        ? base + 1u + time - (time + 1u) / 6u
+                        : base + time - (time + 4u) / 6u;
+                platform_->wait_for_cold_replay_ordinal(target);
+                faded = surface_at(time);
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+                if (std::getenv("SKYROADS_REPLAY_TRACE") != nullptr) {
+                    std::cerr << "game-fade time=" << time
+                              << " palette=0x" << std::hex
+                              << skyroads::product_palette_digest(
+                                     faded.palette)
+                              << std::dec << '\n';
+                }
+#endif
+                platform_->present_indexed(
+                    faded.pixels, faded.palette);
+            }
+            return;
+        }
+        if (platform_->cold_replay_active() &&
+            transition ==
+                skyroads::GameplayPaletteTransition::FadeOut &&
+            ticks == 36u) {
+            const uint64_t base =
+                platform_->cold_replay_ordinal();
+            auto surface_at = [&](std::size_t time) {
+                skyroads::ProductUiSurface faded = screen;
+                // game.c calls fade(game_palette, 0, 36), not fade() on
+                // the crash-effect palette left by the final display().
+                faded.palette = game_palette_;
+                const int percentage =
+                    static_cast<int>(time * 100u / 36u);
+                for (auto& color : faded.palette) {
+                    color.red = static_cast<uint8_t>(
+                        static_cast<int>(color.red) +
+                        (-static_cast<int>(color.red)) *
+                            percentage / 100);
+                    color.green = static_cast<uint8_t>(
+                        static_cast<int>(color.green) +
+                        (-static_cast<int>(color.green)) *
+                            percentage / 100);
+                    color.blue = static_cast<uint8_t>(
+                        static_cast<int>(color.blue) +
+                        (-static_cast<int>(color.blue)) *
+                            percentage / 100);
+                }
+                return faded;
+            };
+            if (platform_->cold_replay_level_select()) {
+                platform_->wait_for_cold_replay_ordinal(base + 1u);
+                platform_->present_indexed(
+                    screen.pixels, game_palette_);
+                for (std::size_t time = 2; time <= 36; ++time) {
+                    if (time % 6u == 1u) continue;
+                    const uint64_t target =
+                        base + time - (time - 1u) / 6u;
+                    platform_->wait_for_cold_replay_ordinal(target);
+                    const skyroads::ProductUiSurface faded =
+                        surface_at(time);
+                    platform_->present_indexed(
+                        faded.pixels, faded.palette);
+                }
+                return;
+            }
+            for (std::size_t time = 1; time <= 36; ++time) {
+                // At this cold-replay phase Time values 2,8,14,... are
+                // overwritten between two recorded 30 Hz boundaries.  The
+                // first nonzero fade value becomes observable two
+                // boundaries after the final gameplay page.
+                if (time % 6u == 2u) continue;
+                const uint64_t target =
+                    base + 1u + time - (time + 4u) / 6u;
+                platform_->wait_for_cold_replay_ordinal(target);
+                const skyroads::ProductUiSurface faded =
+                    surface_at(time);
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+                if (std::getenv("SKYROADS_REPLAY_TRACE") != nullptr) {
+                    std::cerr << "game-fade-out time=" << time
+                              << " target=" << target
+                              << " palette=0x" << std::hex
+                              << skyroads::product_palette_digest(
+                                     faded.palette)
+                              << std::dec << '\n';
+                }
+#endif
+                platform_->present_indexed(
+                    faded.pixels, faded.palette);
+            }
+            return;
+        }
+        if (!platform_->cold_replay_active() &&
+            platform_->enhanced_presentation() &&
+            previous_scene_ && current_scene_) {
+            const std::size_t steps =
+                std::max<std::size_t>(1u, ticks);
+            std::uint64_t next_step_ns = SDL_GetTicksNS();
+            for (std::size_t step = 0;
+                 step <= steps && !platform_->quitting();
+                 ++step) {
+                const int percentage = static_cast<int>(
+                    step * 100u / steps);
+                skyroads::GameplayPalette faded = game_palette_;
+                const int gain =
+                    transition ==
+                        skyroads::GameplayPaletteTransition::FadeIn
+                    ? percentage
+                    : 100 - percentage;
+                for (auto& color : faded) {
+                    color.red = static_cast<uint8_t>(
+                        static_cast<int>(color.red) *
+                        gain / 100);
+                    color.green = static_cast<uint8_t>(
+                        static_cast<int>(color.green) *
+                        gain / 100);
+                    color.blue = static_cast<uint8_t>(
+                        static_cast<int>(color.blue) *
+                        gain / 100);
+                }
+                platform_->present_gameplay(
+                    frame_, faded, mesh_,
+                    *previous_scene_, *current_scene_,
+                    *enhanced_raster_layers_, 1.0);
+                platform_->pump_events();
+                if (step != steps) {
+                    next_step_ns +=
+                        UINT64_C(1000000000) /
+                        skyroads::kProductLogicalTicksPerSecond;
+                    while (!platform_->quitting() &&
+                           SDL_GetTicksNS() < next_step_ns) {
+                        SDL_Delay(1);
+                        platform_->pump_events();
+                    }
+                }
+            }
+            return;
+        }
+        platform_->fade_indexed(
+            screen,
+            transition ==
+                skyroads::GameplayPaletteTransition::FadeIn,
+            ticks);
+    }
+
+    void draw_gameplay_frame(
+        const skyroads::GameplayState& state,
+        bool sticky) override {
+        sticky_ = sticky;
+        bridge_->state = state;
+        bridge_->has_state = true;
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+        skyroads::FaithfulFrameResult result;
+        if (import_frame_pending_) {
+            result.pixels = presentation_.visible_pixels;
+            result.palette = palette_;
+            std::copy_n(
+                presentation_.visible_pixels.begin(),
+                result.playfield.pixels.size(),
+                result.playfield.pixels.begin());
+            result.playfield.car_offset =
+                presentation_.last_car_offset;
+            result.playfield.shadow_offset =
+                presentation_.last_shadow_offset;
+            std::copy_n(
+                presentation_.last_car_mask.begin(),
+                presentation_.last_car_mask.size() - 1u,
+                result.playfield.car_mask.begin());
+            result.playfield.car_mask.back() =
+                presentation_.current_car_mask_tail;
+            uint16_t ignored_screen_height =
+                static_cast<uint16_t>(
+                    (state.position.z -
+                     (sticky ? uint16_t{128} : uint16_t{0})) /
+                    128u);
+            result.ship_frame = ship_frame(
+                state,
+                inside_tunnel(state),
+                ignored_screen_height);
+            const int imported_screen_x =
+                static_cast<int>(state.position.y / 128u) +
+                std::array<int, 7>{{-1, -1, -1, 0, 1, 2, 4}}[
+                    turn_pose(state.position.y)];
+            const bool imported_inside = inside_tunnel(state);
+            const uint16_t imported_left = static_cast<uint16_t>(
+                state.position.y - 7u * 128u);
+            const uint16_t imported_right = static_cast<uint16_t>(
+                state.position.y + 7u * 128u);
+            const uint16_t imported_surface = std::max(
+                surface_height(state, imported_left, imported_inside),
+                surface_height(state, imported_right, imported_inside));
+            const uint16_t imported_shadow =
+                state.burning_time != 0
+                ? UINT16_C(0x7FFF)
+                : static_cast<uint16_t>(
+                      static_cast<uint16_t>(
+                          state.position.z - imported_surface) /
+                      128u);
+            set_native_billboard_positions(
+                result, imported_screen_x,
+                ignored_screen_height, imported_shadow);
+            import_frame_pending_ = false;
+        } else {
+            result = render_state(state, sticky);
+        }
+#else
+        const skyroads::FaithfulFrameResult result =
+            render_state(state, sticky);
+#endif
+        update_enhanced_presentation(state, result, sticky);
+    }
+
+    void draw_gameplay_controls(
+        const skyroads::GameplayState& state) override {
+        (void)state;
+        platform_->wait_until_next_outer_frame(
+            [&](double alpha) {
+                present(alpha);
+            });
+    }
+
+    void begin_road_end() override {
+        road_end_active_ = true;
+        road_end_base_ordinal_ =
+            platform_->cold_replay_active()
+            ? platform_->cold_replay_ordinal()
+            : 0;
+    }
+
+    uint16_t road_end_clock_advance(
+        uint16_t current) const override {
+        if (platform_->cold_replay_level_select() &&
+            static_cast<uint16_t>(current + 1u) % 6u == 4u) {
+            return 2;
+        }
+        return 1;
+    }
+
+    void switch_pages(uint16_t visible_page) override {
+        visible_page_ = visible_page;
+        if (!road_end_active_) return;
+        if (platform_->cold_replay_active()) {
+            const std::size_t time = bridge_->state.clock;
+            const uint64_t target =
+                road_end_base_ordinal_ + time + 1u -
+                (time + 2u) / 6u;
+            platform_->wait_for_cold_replay_ordinal(target);
+            present(1.0);
+            return;
+        }
+        present(1.0);
+        SDL_DelayNS(
+            UINT64_C(1000000000) /
+            skyroads::kProductLogicalTicksPerSecond);
+        platform_->pump_events();
+    }
+
+    void initialize_completion_screen() override {
+        // ega_init() changes no framebuffer pixels in the original VGA path.
+        // Keep the final gameplay page intact beneath the message.
+    }
+
+    void draw_completion_message(
+        const skyroads::GameplayCompletionDisplay& display,
+        const char* text) override {
+        (void)display;
+        (void)text;
+        // The recorded VGA target leaves the final road-end page unchanged.
+        // Its parent text call does not produce an observable A000 page
+        // change in this executable/path.
+        platform_->set_overlay_base(frame_, palette_);
+        // Completion is still the final gameplay page.  Route it through the
+        // same presentation selector as road-end frames so enhanced mode
+        // keeps its geometry, HUD, ship, and palette transition alive until
+        // the product flow actually takes ownership of the next menu.
+        completion_enhanced_presentations_ +=
+            present(1.0) ? 1u : 0u;
+    }
+
+    void delay_ticks(uint16_t ticks) override {
+        if (platform_->smoke()) {
+            platform_->pump_events();
+            return;
+        }
+        if (platform_->cold_replay_level_select() &&
+            ticks == skyroads::kGameplayCompletionDelayTicks) {
+            const uint64_t target =
+                platform_->cold_replay_ordinal() + 23u;
+            while (!platform_->quitting() &&
+                   platform_->cold_replay_ordinal() < target) {
+                platform_->wait_for_cold_replay_ordinal(
+                    platform_->cold_replay_ordinal() + 1u);
+                completion_enhanced_presentations_ +=
+                    present(1.0) ? 1u : 0u;
+            }
+            return;
+        }
+        const std::uint64_t deadline =
+            SDL_GetTicksNS() +
+            UINT64_C(1000000000) * ticks /
+                skyroads::kProductLogicalTicksPerSecond;
+        while (!platform_->quitting() &&
+               SDL_GetTicksNS() < deadline) {
+            platform_->pump_events();
+            completion_enhanced_presentations_ +=
+                present(1.0) ? 1u : 0u;
+            SDL_Delay(8);
+        }
+    }
+
+    void end_level() {
+        platform_->set_gameplay_active(false);
+    }
+
+    std::uint64_t completion_enhanced_presentations() const {
+        return completion_enhanced_presentations_;
+    }
+
+    void smoke_draw_both_paths() {
+        if (!current_scene_ || !previous_scene_) {
+            throw std::logic_error(
+                "SDL smoke has no gameplay scene");
+        }
+        platform_->present_indexed(frame_, palette_);
+        platform_->present_enhanced_for_smoke(
+            mesh_, *previous_scene_, *current_scene_,
+            *enhanced_raster_layers_);
+    }
+
+private:
+    void update_enhanced_presentation(
+        const skyroads::GameplayState& state,
+        const skyroads::FaithfulFrameResult& result,
+        bool sticky) {
+        frame_ = result.pixels;
+        palette_ = result.palette;
+        if (!enhanced_raster_layers_) {
+            enhanced_raster_layers_ =
+                std::make_unique<skyroads::ProductEnhancedRasterLayers>();
+        }
+        make_enhanced_raster_layers(
+            result, *enhanced_raster_layers_);
+        const float ship_x = result.native_ship_x;
+        const float ship_y = result.native_ship_y;
+        const float shadow_x = result.native_shadow_x;
+        const float shadow_y = result.native_shadow_y;
+        if (!has_ship_position_) {
+            previous_ship_x_ = ship_x;
+            previous_ship_y_ = ship_y;
+            previous_shadow_x_ = shadow_x;
+            previous_shadow_y_ = shadow_y;
+            has_ship_position_ = true;
+        } else {
+            previous_ship_x_ = current_ship_x_;
+            previous_ship_y_ = current_ship_y_;
+            previous_shadow_x_ = current_shadow_x_;
+            previous_shadow_y_ = current_shadow_y_;
+        }
+        current_ship_x_ = ship_x;
+        current_ship_y_ = ship_y;
+        current_shadow_x_ = shadow_x;
+        current_shadow_y_ = shadow_y;
+        enhanced_raster_layers_->previous_ship_x =
+            previous_ship_x_;
+        enhanced_raster_layers_->previous_ship_y =
+            previous_ship_y_;
+        enhanced_raster_layers_->current_ship_x =
+            current_ship_x_;
+        enhanced_raster_layers_->current_ship_y =
+            current_ship_y_;
+        enhanced_raster_layers_->previous_shadow_x =
+            previous_shadow_x_;
+        enhanced_raster_layers_->previous_shadow_y =
+            previous_shadow_y_;
+        enhanced_raster_layers_->current_shadow_x =
+            current_shadow_x_;
+        enhanced_raster_layers_->current_shadow_y =
+            current_shadow_y_;
+
+        skyroads::GameplayPersistent presentation_persistent{};
+        presentation_persistent.on_ground =
+            state.position.z <= skyroads::kGameplayGround ? 1u : 0u;
+        presentation_persistent.sticky = sticky ? 1u : 0u;
+        skyroads::SceneTransition transition;
+        transition.visible_page = visible_page_;
+        const skyroads::GameplayScene next =
+            scene_builder_->build(
+                state, presentation_persistent,
+                scene_tick_++, transition);
+        if (current_scene_) {
+            previous_scene_ = *current_scene_;
+        } else {
+            previous_scene_ = next;
+        }
+        current_scene_ = next;
+        platform_->set_overlay_base(frame_, palette_);
+    }
+    void make_enhanced_raster_layers(
+        const skyroads::FaithfulFrameResult& frame,
+        skyroads::ProductEnhancedRasterLayers& layers) const {
+        layers = {};
+        layers.background = visuals_->world_frame(world_);
+        layers.foreground = frame.pixels;
+
+        // DASHBRD starts at row 129. Its first nine rows use the asset's
+        // local index zero as a colour key over the world; below row 138 the
+        // cockpit has an opaque black backing. Never infer this alpha from
+        // the already-composited WORLD or VGA frame.
+        const skyroads::IndexedPicture& dashboard =
+            visuals_->dashboard().pictures.front();
+        for (std::size_t y = 129; y < skyroads::kFaithfulHeight; ++y) {
+            for (std::size_t x = 0;
+                 x < skyroads::kFaithfulWidth; ++x) {
+                const std::size_t at =
+                    y * skyroads::kFaithfulWidth + x;
+                const std::size_t source =
+                    (y - 129u) * skyroads::kFaithfulWidth + x;
+                if (y >= skyroads::kFaithfulDashboardY ||
+                    dashboard.pixels[source] != 0) {
+                    layers.cockpit_mask[at] = 1;
+                }
+            }
+        }
+
+        // Keep the enhanced ship as the compact, native CARS.LZS sprite.
+        // Its original frame remains discrete, while the renderer places the
+        // billboard at an independently interpolated position and lets the
+        // native terrain depth buffer handle tunnel occlusion.
+        layers.ship_pixels =
+            visuals_->ship_raster(frame.ship_frame);
+        layers.ship_visible = std::any_of(
+            layers.ship_pixels.begin(), layers.ship_pixels.end(),
+            [](uint8_t pixel) { return pixel != 0; });
+
+        // 33FD is the exact 29x9 shadow admission stencil. Preserve that
+        // compact shape and let the GPU darken the native road below it.
+        // Sampling frame.pixels here would leak ship colours whenever the
+        // shadow and ship rectangles overlap.
+        for (std::size_t row = 0;
+             row < skyroads::kFaithfulShadowHeight; ++row) {
+            for (std::size_t column = 0;
+                 column < skyroads::kFaithfulCarWidth; ++column) {
+                const std::size_t mask_at =
+                    (skyroads::kFaithfulCarHeight + row) *
+                        skyroads::kFaithfulCarWidth +
+                    column;
+                if (frame.playfield.car_mask[mask_at] == 2) {
+                    layers.shadow_pixels[
+                        row * skyroads::kFaithfulCarWidth +
+                        column] = 1;
+                }
+            }
+        }
+        layers.shadow_visible = std::any_of(
+            layers.shadow_pixels.begin(),
+            layers.shadow_pixels.end(),
+            [](uint8_t pixel) { return pixel != 0; });
+#if defined(SKYROADS_PRODUCT_DEFAULT_ENHANCED)
+        // A discoverable Android-only replacement for the former invisible
+        // top-screen F1 zone.  It is a 40 logical-pixel (>48 dp on the
+        // supported landscape layouts) top-right button drawn above the HUD.
+        constexpr std::size_t left = 288;
+        constexpr std::size_t top = 4;
+        constexpr std::size_t size = 28;
+        for (std::size_t y = top; y < top + size; ++y) {
+            for (std::size_t x = left; x < left + size; ++x) {
+                const bool border = x == left || y == top ||
+                    x + 1 == left + size || y + 1 == top + size;
+                const bool menu_line =
+                    x >= left + 6 && x < left + size - 6 &&
+                    ((y >= top + 7 && y < top + 10) ||
+                     (y >= top + 13 && y < top + 16) ||
+                     (y >= top + 19 && y < top + 22));
+                const std::size_t at = y * skyroads::kFaithfulWidth + x;
+                layers.foreground[at] = border ? 67 : menu_line ? 61 : 64;
+                layers.overlay_mask[at] = 1;
+            }
+        }
+        layers.overlay_visible = true;
+#endif
+    }
+
+    static uint16_t jump_pose(
+        int16_t vertical_velocity, uint16_t height) {
+        constexpr int16_t threshold = 355;
+        if (vertical_velocity <= -threshold ||
+            height < skyroads::kGameplayGround) {
+            return 2;
+        }
+        if (vertical_velocity >= threshold) return 1;
+        return 0;
+    }
+
+    static void set_native_billboard_positions(
+        skyroads::FaithfulFrameResult& result,
+        int screen_x, uint16_t screen_z,
+        uint16_t shadow_height) {
+        result.native_ship_x = static_cast<float>(
+            screen_x - skyroads::kFaithfulMinX);
+        result.native_ship_y = static_cast<float>(
+            skyroads::kFaithfulMaxZ -
+            static_cast<int>(screen_z));
+        result.native_shadow_x = result.native_ship_x;
+        result.native_shadow_y = result.native_ship_y +
+            static_cast<float>(
+                skyroads::kFaithfulCarHeight -
+                skyroads::kFaithfulShadowZDifference +
+                shadow_height);
+    }
+
+    static uint16_t turn_pose(uint16_t cross) {
+        const int pixel =
+            static_cast<int>(cross / 128u);
+        const int raw = (pixel - 95) / 46;
+        return static_cast<uint16_t>(
+            std::clamp(raw, 0, 6));
+    }
+
+    bool inside_tunnel(
+        const skyroads::GameplayState& state) const {
+        const skyroads::CarInsideTunnelInput input{
+            static_cast<uint16_t>(state.position.x),
+            static_cast<uint16_t>(state.position.x >> 16),
+            state.position.y,
+            state.position.z,
+        };
+        return skyroads::car_inside_tunnel(
+            input,
+            [&](const skyroads::RoadCellResult& cell) {
+                return skyroads::product_road_word(level_, cell);
+            },
+            [](uint16_t segment) {
+                return skyroads::CarInsideTunnelClipBounds{
+                    skyroads::kTargetTunnelProfile.minimum(segment),
+                    skyroads::kTargetTunnelProfile.maximum(segment),
+                };
+            }).inside_tunnel;
+    }
+
+    uint16_t surface_height(
+        const skyroads::GameplayState& state,
+        uint16_t cross,
+        bool car_is_inside) const {
+        const skyroads::RoadCellResult cell =
+            skyroads::road_cell_offset(
+                static_cast<uint16_t>(state.position.x),
+                static_cast<uint16_t>(state.position.x >> 16),
+                cross);
+        const uint16_t word =
+            skyroads::product_road_word(level_, cell);
+        const uint16_t kind =
+            static_cast<uint16_t>((word >> 8) & 0x0Fu);
+        if (kind != 0 && !car_is_inside) {
+            if (kind == 1) return 0;
+            return kind >= 4
+                ? skyroads::kGameplayDoubleRoof
+                : skyroads::kGameplayRoof;
+        }
+        return (word & 0x000Fu) != 0
+            ? skyroads::kGameplayGround
+            : 0;
+    }
+
+    std::size_t ship_frame(
+        const skyroads::GameplayState& state,
+        bool car_is_inside,
+        uint16_t& screen_height) const {
+        if (state.burning_time != 0) {
+            const uint16_t explosion =
+                static_cast<uint16_t>(
+                    state.burning_time / 3u);
+            if (explosion >= 14) {
+                screen_height = 0;
+                return 0;
+            }
+            return explosion;
+        }
+        constexpr std::array<uint16_t, 4> animation{{
+            0, 1, 2, 1,
+        }};
+        const uint16_t turn = turn_pose(state.position.y);
+        const uint16_t jump =
+            car_is_inside
+            ? 0
+            : jump_pose(
+                  state.vertical_velocity,
+                  state.position.z);
+        const uint16_t phase =
+            state.crash == skyroads::CrashType::FuelOut
+            ? 0
+            : animation[
+                  (state.clock / 2u) % animation.size()];
+        return static_cast<std::size_t>(
+            14u + 3u * (turn * 3u + jump) + phase);
+    }
+
+    void apply_snapshot_hud(
+        skyroads::FaithfulFrameResult& result) {
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+        if (!snapshot_hud_active_) return;
+        const auto update = [&](
+                                uint16_t& displayed,
+                                uint16_t current,
+                                const auto& paint) {
+            const uint16_t low = std::min(displayed, current);
+            const uint16_t high = std::max(displayed, current);
+            const bool on = current > displayed;
+            for (uint16_t division = low;
+                 division < high; ++division) {
+                paint(division, on);
+            }
+            displayed = current;
+        };
+        update(
+            snapshot_speed_, result.speed_divisions,
+            [&](std::size_t division, bool on) {
+                visuals_->paint_speed(
+                    snapshot_hud_frame_, division, on);
+            });
+        update(
+            snapshot_oxygen_, result.oxygen_divisions,
+            [&](std::size_t division, bool on) {
+                visuals_->paint_oxygen(
+                    snapshot_hud_frame_, division, on);
+            });
+        update(
+            snapshot_fuel_, result.fuel_divisions,
+            [&](std::size_t division, bool on) {
+                visuals_->paint_fuel(
+                    snapshot_hud_frame_, division, on);
+            });
+        const auto restore_masks = [&](
+                                       const skyroads::HudSegmentArchive&
+                                           archive) {
+            for (const auto& segment : archive.segments) {
+                for (std::size_t row = 0;
+                     row < segment.height; ++row) {
+                    for (std::size_t column = 0;
+                         column < segment.width; ++column) {
+                        if (segment.mask[
+                                row * segment.width + column] == 0) {
+                            continue;
+                        }
+                        const std::size_t destination =
+                            static_cast<std::size_t>(
+                                segment.destination_offset) +
+                            row * skyroads::kFaithfulWidth + column;
+                        result.pixels[destination] =
+                            snapshot_hud_frame_[destination];
+                    }
+                }
+            }
+        };
+        restore_masks(visuals_->speed());
+        restore_masks(visuals_->oxygen());
+        restore_masks(visuals_->fuel());
+#else
+        (void)result;
+#endif
+    }
+
+    skyroads::FaithfulFrameResult render_state(
+        const skyroads::GameplayState& state,
+        bool sticky) {
+        const bool car_is_inside = inside_tunnel(state);
+        uint16_t display_height =
+            static_cast<uint16_t>(
+                state.position.z -
+                (sticky ? uint16_t{128} : uint16_t{0}));
+        uint16_t screen_height =
+            static_cast<uint16_t>(display_height / 128u);
+        const std::size_t car =
+            ship_frame(state, car_is_inside, screen_height);
+        constexpr std::array<int, 7> hotspots{{
+            -1, -1, -1, 0, 1, 2, 4,
+        }};
+        const uint16_t turn = turn_pose(state.position.y);
+        const int screen_x =
+            static_cast<int>(state.position.y / 128u) +
+            hotspots[turn];
+        const uint16_t left =
+            static_cast<uint16_t>(
+                state.position.y - 7u * 128u);
+        const uint16_t right =
+            static_cast<uint16_t>(
+                state.position.y + 7u * 128u);
+        const uint16_t surface = std::max(
+            surface_height(
+                state, left, car_is_inside),
+            surface_height(
+                state, right, car_is_inside));
+        const uint16_t shadow =
+            state.burning_time != 0
+            ? UINT16_C(0x7FFF)
+            : static_cast<uint16_t>(
+                  static_cast<uint16_t>(
+                      state.position.z - surface) /
+                  128u);
+
+        skyroads::FaithfulFrameInput input;
+        input.world = world_;
+        input.road_palette = level_.palette;
+        input.screen_x = static_cast<uint16_t>(
+            std::clamp(screen_x, 0, 65535));
+        input.road_phase = static_cast<uint16_t>(
+            state.position.x / UINT32_C(0x2000));
+        input.screen_z = screen_height;
+        input.shadow_height = shadow;
+        input.all_screen = false;
+        input.road = {
+            road_bytes_.data(), road_bytes_.size(), 0,
+        };
+        input.ship_frame = car;
+        input.hud.forward_velocity =
+            state.forward_velocity;
+        input.hud.jump_velocity_adjustment =
+            state.jump_velocity_adjustment;
+        input.hud.oxygen = state.oxygen;
+        input.hud.fuel = state.fuel;
+        input.hud.track_position = state.position.x;
+        input.hud.road_length =
+            static_cast<uint16_t>(level_.rows.size());
+        input.hud.gravity = level_.config.gravity;
+        input.hud.current_jump_adjusted =
+            state.current_jump_adjusted;
+        input.hud.crash = state.crash;
+        input.hud.clock = state.clock;
+        skyroads::FaithfulFrameResult result =
+            skyroads::render_faithful_frame_presented(
+                *trek_, *visuals_, input, presentation_);
+        set_native_billboard_positions(
+            result, screen_x, screen_height, shadow);
+        apply_snapshot_hud(result);
+        skyroads::commit_faithful_presented_frame(
+            presentation_, result.pixels);
+        return result;
+    }
+
+    bool present(double alpha) {
+        if (current_scene_ && previous_scene_) {
+            return platform_->present_gameplay(
+                frame_, palette_, mesh_,
+                *previous_scene_, *current_scene_,
+                *enhanced_raster_layers_, alpha);
+        }
+        platform_->present_indexed(frame_, palette_);
+        return false;
+    }
+
+    ProductPlatform* platform_;
+    GameplayBridgeState* bridge_;
+    std::size_t playable_level_ = 0;
+    std::size_t archive_index_ = 0;
+    std::size_t world_ = 0;
+    skyroads::DecodedRoadLevel level_{};
+    const skyroads::TrekArchive* trek_ = nullptr;
+    const skyroads::GameplayVisualAssets* visuals_ = nullptr;
+    skyroads::GameplayConfig config_{};
+    std::vector<uint8_t> road_bytes_;
+    skyroads::IndexedFrame frame_{};
+    skyroads::GameplayPalette palette_{};
+    skyroads::GameplayPalette game_palette_{};
+    skyroads::FaithfulVgaPresentationState presentation_{};
+    std::unique_ptr<skyroads::ProductEnhancedRasterLayers>
+        enhanced_raster_layers_;
+    std::shared_ptr<const skyroads::DecodedLevelGeometry> geometry_;
+    std::shared_ptr<const skyroads::ProductSceneMesh> mesh_;
+    std::unique_ptr<skyroads::GameplaySceneBuilder> scene_builder_;
+    std::optional<skyroads::GameplayScene> previous_scene_;
+    std::optional<skyroads::GameplayScene> current_scene_;
+    bool road_end_active_ = false;
+    std::uint64_t completion_enhanced_presentations_ = 0;
+    uint64_t road_end_base_ordinal_ = 0;
+    std::uint64_t scene_tick_ = 0;
+    std::size_t cold_gameplay_fade_ins_ = 0;
+    uint16_t visible_page_ = 0;
+    bool sticky_ = false;
+    bool has_ship_position_ = false;
+    float previous_ship_x_ = 0.0f;
+    float previous_ship_y_ = 0.0f;
+    float current_ship_x_ = 0.0f;
+    float current_ship_y_ = 0.0f;
+    float previous_shadow_x_ = 0.0f;
+    float previous_shadow_y_ = 0.0f;
+    float current_shadow_x_ = 0.0f;
+    float current_shadow_y_ = 0.0f;
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+    bool snapshot_hud_pending_ = false;
+    bool snapshot_hud_active_ = false;
+    bool import_frame_pending_ = false;
+    skyroads::IndexedFrame snapshot_hud_frame_{};
+    uint16_t snapshot_speed_ = 0;
+    uint16_t snapshot_oxygen_ = 0;
+    uint16_t snapshot_fuel_ = 0;
+#endif
+};
+
+skyroads::ProductUiSurface make_intro_animation_surface(
+    const ProductUiAssets& assets,
+    const skyroads::IntroAnimation& animation) {
+    if (assets.intro.size() != 9) {
+        throw std::runtime_error(
+            "INTRO.LZS decoded stream count differs");
+    }
+    // Do not compose this through make_intro_background_surface(): that
+    // briefly nests two 320x200 surfaces on the SDL entry thread's stack.
+    skyroads::ProductUiSurface surface;
+    skyroads::product_ui_draw_archive(
+        surface, assets.intro[0], 0, false);
+    if (animation.palette.size() > surface.palette.size()) {
+        throw std::runtime_error(
+            "ANIM.LZS palette exceeds indexed output");
+    }
+    surface.palette.fill({});
+    for (std::size_t index = 0;
+         index < animation.palette.size(); ++index) {
+        surface.palette[index] = animation.palette[index];
+    }
+    return surface;
+}
+
+skyroads::ProductUiSurface make_intro_card_surface(
+    const ProductUiAssets& assets,
+    std::size_t stream_index) {
+    if (assets.intro.size() != 9 ||
+        stream_index == 0 || stream_index >= assets.intro.size()) {
+        throw std::out_of_range(
+            "intro card stream is out of range");
+    }
+    skyroads::ProductUiSurface surface;
+    skyroads::product_ui_draw_archive(
+        surface, assets.intro[0], 0, false);
+    skyroads::product_ui_draw_archive(
+        surface, assets.intro[stream_index],
+        stream_index == 1 ? 50 : 160, true);
+    return surface;
+}
+
+void install_ui_palette_band(
+    skyroads::ProductUiSurface& surface,
+    const std::vector<skyroads::PicturePaletteColor>& palette,
+    std::size_t base) {
+    if (base > surface.palette.size() ||
+        palette.size() > surface.palette.size() - base) {
+        throw std::out_of_range(
+            "product UI raw palette band exceeds 256 entries");
+    }
+    for (std::size_t index = 0; index < palette.size(); ++index) {
+        surface.palette[base + index] = palette[index];
+    }
+}
+
+skyroads::ProductUiSurface make_main_menu_fade_surface(
+    const ProductUiAssets& assets,
+    const skyroads::IntroAnimation& animation,
+    std::size_t time,
+    std::optional<std::size_t> cursor = std::nullopt) {
+    if (assets.intro.size() != 9 ||
+        assets.intro_palettes.size() != 17 ||
+        assets.main_menu.size() != 1 ||
+        assets.main_menu[0].pictures.size() != 3 ||
+        time > 50 ||
+        (cursor && *cursor >= 3)) {
+        throw std::runtime_error(
+            "main-menu source asset geometry differs");
+    }
+    skyroads::ProductUiSurface surface =
+        make_intro_animation_surface(
+            assets, animation);
+    // Recreate the background left by the completed/skipped ANIM stream.
+    // The final authored patch restores the original background while
+    // ANIM's complete live DAC remains installed.
+    for (const auto& frame : animation.frames) {
+        skyroads::paint_intro_animation_frame(
+            surface.pixels.data(), surface.pixels.size(), frame);
+    }
+    skyroads::product_ui_draw_picture(
+        surface, assets.intro[1].pictures[0], 50, true);
+    install_ui_palette_band(
+        surface, assets.intro_palettes[2], 50);
+    // SDL's Android entry thread has a materially smaller stack than the
+    // desktop process. Keep this optional full-screen saved background off
+    // that stack; it is only needed when restoring a cursor's transparent
+    // pixels and does not affect the indexed composition itself.
+    std::unique_ptr<skyroads::IndexedFrame> menu_background;
+    if (cursor) {
+        menu_background = std::make_unique<skyroads::IndexedFrame>(
+            surface.pixels);
+    }
+    skyroads::product_ui_draw_picture(
+        surface, assets.intro[2].pictures[0], 160, true);
+    skyroads::product_ui_install_palette(
+        surface, assets.main_menu[0], 190);
+
+    const int percentage =
+        static_cast<int>(time * 100u / 50u);
+    const auto& from = assets.intro_palettes[3];
+    const auto& to = assets.intro_palettes[4];
+    if (from.size() != to.size()) {
+        throw std::runtime_error(
+            "main-menu fade palette pair differs");
+    }
+    for (std::size_t index = 0; index < from.size(); ++index) {
+        auto interpolate = [percentage](
+                               uint8_t first,
+                               uint8_t second) {
+            return static_cast<uint8_t>(
+                static_cast<int>(first) +
+                (static_cast<int>(second) -
+                 static_cast<int>(first)) *
+                    percentage / 100);
+        };
+        surface.palette[160u + index] = {
+            interpolate(from[index].red, to[index].red),
+            interpolate(from[index].green, to[index].green),
+            interpolate(from[index].blue, to[index].blue),
+        };
+    }
+    if (cursor) {
+        // main_menu() does not alpha-composite a new cursor over the
+        // previous VGA image.  Its init_mix(bkgrpic, VGA, 1, 0) copies the
+        // private background wherever the selected PICT contains local
+        // index zero.  This erases portions of fadepic that lie inside the
+        // cursor rectangle; ordinary transparent drawing is only
+        // accidentally equivalent for the first menu item.
+        const skyroads::IndexedPicture& picture =
+            assets.main_menu[0].pictures[*cursor];
+        for (std::size_t row = 0; row < picture.lines; ++row) {
+            const std::size_t destination =
+                static_cast<std::size_t>(
+                    picture.destination_offset) +
+                row * skyroads::kFaithfulWidth;
+            if (destination > surface.pixels.size() ||
+                picture.line_length >
+                    surface.pixels.size() - destination) {
+                throw std::out_of_range(
+                    "main-menu cursor exceeds 320x200");
+            }
+            const std::size_t source =
+                row * picture.line_length;
+            for (std::size_t column = 0;
+                 column < picture.line_length; ++column) {
+                const uint8_t local =
+                    picture.pixels[source + column];
+                surface.pixels[destination + column] =
+                    local == 0u
+                    ? (*menu_background)[destination + column]
+                    : static_cast<uint8_t>(190u + local);
+            }
+        }
+    }
+    return surface;
+}
+
+skyroads::ProductUiSurface make_main_menu_surface(
+    const ProductUiAssets& assets,
+    const skyroads::IntroAnimation& animation,
+    std::size_t cursor) {
+    return make_main_menu_fade_surface(
+        assets, animation, 50, cursor);
+}
+
+skyroads::ProductUiSurface make_main_menu_exit_surface(
+    const ProductUiAssets& assets,
+    const skyroads::IntroAnimation& animation,
+    std::size_t cursor,
+    std::size_t time) {
+    if (time > 36) {
+        throw std::out_of_range(
+            "main-menu exit fade time exceeds FADE_TIME");
+    }
+    skyroads::ProductUiSurface surface =
+        make_main_menu_surface(assets, animation, cursor);
+    // menu_palette is initialized from ANIM's complete palette before
+    // main_menu() loads its background, flash, and cursor bands.  The
+    // separately allocated text-fade palettes affect the live DAC only; they
+    // do not replace menu_palette[160..189], which fade(menu_palette, ...)
+    // restores on exit.
+    surface.palette.fill({});
+    for (std::size_t index = 0;
+         index < animation.palette.size(); ++index) {
+        surface.palette[index] = animation.palette[index];
+    }
+    install_ui_palette_band(
+        surface, assets.intro_palettes[0], 0);
+    install_ui_palette_band(
+        surface, assets.intro_palettes[2], 50);
+    skyroads::product_ui_install_palette(
+        surface, assets.main_menu[0], 190);
+    const int percentage =
+        static_cast<int>(time * 100u / 36u);
+    for (auto& color : surface.palette) {
+        auto fade = [percentage](uint8_t component) {
+            return static_cast<uint8_t>(
+                static_cast<int>(component) +
+                -static_cast<int>(component) *
+                    percentage / 100);
+        };
+        color.red = fade(color.red);
+        color.green = fade(color.green);
+        color.blue = fade(color.blue);
+    }
+    return surface;
+}
+
+skyroads::ProductUiSurface make_settings_surface(
+    const ProductUiAssets& assets,
+    const skyroads::ProductFlow& flow) {
+    if (assets.settings.size() != 2) {
+        throw std::runtime_error(
+            "SETMENU.LZS decoded stream count differs");
+    }
+    skyroads::ProductUiSurface surface;
+    skyroads::product_ui_draw_archive(
+        surface, assets.settings[0], 200, false);
+    skyroads::product_ui_install_palette(
+        surface, assets.settings[1], 250);
+    const std::size_t cursor = flow.settings_cursor();
+    if (assets.settings[1].pictures.size() != 10 ||
+        cursor >= 5) {
+        throw std::runtime_error(
+            "SETMENU.LZS cursor picture geometry differs");
+    }
+    for (std::size_t index = 0; index < 5; ++index) {
+        const bool selected =
+            index == std::min<std::size_t>(
+                flow.config().control_device, 2u) ||
+            index == std::min<std::size_t>(
+                flow.config().silence, 1u) + 3u;
+        if (selected) {
+            skyroads::product_ui_draw_picture(
+                surface,
+                assets.settings[1].pictures[index + 5u],
+                250, true);
+        }
+    }
+    skyroads::product_ui_draw_picture(
+        surface, assets.settings[1].pictures[cursor],
+        250, true);
+    return surface;
+}
+
+skyroads::ProductUiSurface make_help_surface(
+    const ProductUiAssets& assets,
+    std::size_t page) {
+    if (page >= assets.help.size()) {
+        throw std::out_of_range(
+            "help page is out of range");
+    }
+    skyroads::ProductUiSurface surface;
+    skyroads::product_ui_draw_archive(
+        surface, assets.help[page], 200, false);
+    return surface;
+}
+
+skyroads::ProductUiSurface make_level_surface(
+    const ProductUiAssets& assets,
+    const skyroads::ProductFlow& flow,
+    bool draw_cursor = true) {
+    if (assets.level_select.size() != 2) {
+        throw std::runtime_error(
+            "GOMENU.LZS decoded stream count differs");
+    }
+    skyroads::ProductUiSurface surface;
+    skyroads::product_ui_draw_archive(
+        surface, assets.level_select[0], 0, false);
+    skyroads::product_ui_install_palette(
+        surface, assets.level_select[1], 240);
+    if (assets.level_select[1].pictures.size() != 1) {
+        throw std::runtime_error(
+            "GOMENU.LZS completion marker geometry differs");
+    }
+    const std::size_t selected = flow.selected_level();
+    for (std::size_t level = 0;
+         level < skyroads::kProductLevelCount; ++level) {
+        const std::size_t within = level % 15u;
+        const uint32_t marker_x =
+            112u + (level >= 15u ? 160u : 0u);
+        const uint32_t marker_y =
+            14u + static_cast<uint32_t>(within / 3u) * 39u +
+            static_cast<uint32_t>(within % 3u) * 9u;
+        const uint16_t completions =
+            std::min<uint16_t>(
+                flow.config().road_completed[level], 7u);
+        for (uint16_t count = 0;
+             count < completions; ++count) {
+            skyroads::product_ui_draw_picture_at(
+                surface,
+                assets.level_select[1].pictures[0],
+                marker_y * 320u + marker_x +
+                    static_cast<uint32_t>(count) * 7u,
+                240, false);
+        }
+    }
+
+    if (draw_cursor) {
+        // Original draw_road_cursor: a 48x9 hollow border positioned over
+        // the selected road slot.  Palette index WORLD_COLOR+1 is index 1.
+        const std::size_t within = selected % 15u;
+        const int x = 62 + (selected >= 15u ? 160 : 0);
+        const int y =
+            12 + static_cast<int>(within / 3u) * 39 +
+            static_cast<int>(within % 3u) * 9;
+        skyroads::product_ui_rect(surface, x, y, 48, 1, 1);
+        skyroads::product_ui_rect(surface, x, y + 8, 48, 1, 1);
+        skyroads::product_ui_rect(surface, x, y + 1, 1, 7, 1);
+        skyroads::product_ui_rect(surface, x + 47, y + 1, 1, 7, 1);
+    }
+    return surface;
+}
+
+skyroads::ProductUiSurface make_level_fade_surface(
+    const ProductUiAssets& assets,
+    const skyroads::ProductFlow& flow,
+    std::size_t time,
+    bool draw_cursor = false) {
+    if (time > 36) {
+        throw std::out_of_range(
+            "level-select fade time exceeds FADE_TIME");
+    }
+    skyroads::ProductUiSurface surface =
+        make_level_surface(assets, flow, draw_cursor);
+    const int percentage =
+        static_cast<int>(time * 100u / 36u);
+    for (auto& color : surface.palette) {
+        color.red = static_cast<uint8_t>(
+            static_cast<int>(color.red) * percentage / 100);
+        color.green = static_cast<uint8_t>(
+            static_cast<int>(color.green) * percentage / 100);
+        color.blue = static_cast<uint8_t>(
+            static_cast<int>(color.blue) * percentage / 100);
+    }
+    return surface;
+}
+
+skyroads::ProductUiSurface make_level_exit_surface(
+    const ProductUiAssets& assets,
+    const skyroads::ProductFlow& flow,
+    std::size_t time) {
+    if (time > 36) {
+        throw std::out_of_range(
+            "level-select exit time exceeds FADE_TIME");
+    }
+    skyroads::ProductUiSurface surface =
+        make_level_surface(assets, flow, true);
+    const int percentage =
+        static_cast<int>(time * 100u / 36u);
+    for (auto& color : surface.palette) {
+        auto fade = [percentage](uint8_t component) {
+            return static_cast<uint8_t>(
+                static_cast<int>(component) +
+                -static_cast<int>(component) *
+                    percentage / 100);
+        };
+        color.red = fade(color.red);
+        color.green = fade(color.green);
+        color.blue = fade(color.blue);
+    }
+    return surface;
+}
+
+skyroads::ProductGameResult product_game_result(
+    const skyroads::ProductRunResult& result) {
+    const uint16_t value =
+        result.game.result.target_return_value();
+    if (value > static_cast<uint16_t>(
+                    skyroads::ProductGameResult::Abort)) {
+        throw std::runtime_error(
+            "gameplay returned an unknown product result");
+    }
+    return static_cast<skyroads::ProductGameResult>(value);
+}
+
+class ProductApplication {
+public:
+    ProductApplication(
+        const ProductOptions& options,
+        ProductPersistence& persistence,
+        ProductContent content,
+        skyroads::ProductConfig config,
+        skyroads::ProductRuntimeSettings settings)
+        : options_(options),
+          persistence_(&persistence),
+          content_(std::move(content)),
+          settings_(settings),
+          platform_(
+              options.hidden,
+              options.smoke_frames != 0,
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+              options.oracle_replay_tape,
+              options.replay_realtime,
+#endif
+              options.force_enhanced,
+              options.force_faithful,
+              options.force_no_interpolation,
+              options.force_no_performance_overlay,
+              options.original_resolution,
+              options.force_no_widescreen,
+              options.force_vga_aspect,
+              options.capture_frame,
+              settings_,
+              [&]() { settings_changed(); },
+              [&](bool suspended) {
+                  audio_.set_suspended(suspended);
+              }),
+          input_(
+              platform_, content_.demo(), bridge_),
+          video_(platform_, bridge_),
+          audio_(
+              content_.sfx(), content_.music(),
+              content_.intro_sample(),
+              !options.no_audio),
+          gameplay_audio_(
+              content_.sfx(), audio_, settings_),
+          flow_(
+              config, content_.ui().help.size(),
+              content_.music().song_count()) {
+        audio_.set_muted(settings_.muted);
+        // The callback receives this as userdata, so install it only after
+        // the complete application member graph has been constructed.
+        audio_.start();
+    }
+
+    int run() {
+        if (options_.smoke_frames != 0) {
+            return run_smoke();
+        }
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+        if (!options_.native_snapshot.empty() &&
+            !resume_imported_flow_) {
+            return run_snapshot();
+        }
+#endif
+        const bool imported_flow_resume = resume_imported_flow_;
+        resume_imported_flow_ = false;
+        const bool restored_level_select =
+            !imported_flow_resume &&
+            platform_.cold_replay_level_select();
+        const bool restored_main_menu =
+            !imported_flow_resume &&
+            platform_.cold_replay_main_menu();
+        if (imported_flow_resume) {
+            // run_snapshot has already restored PlayerGameplay and consumed
+            // its native result through ProductFlow::finish_game().
+        } else if (restored_level_select) {
+            apply_effects(flow_.restore_level_select(
+                platform_.replay_bootstrap_level()));
+        } else if (restored_main_menu) {
+            apply_effects(flow_.restore_main_menu(
+                platform_.replay_bootstrap_menu_cursor()));
+        } else {
+            apply_effects(flow_.start());
+        }
+        const bool restored_menu =
+            restored_level_select || restored_main_menu;
+        bool has_last_screen =
+            imported_flow_resume ? false : restored_menu;
+        skyroads::ProductFlowScreen last_screen =
+            imported_flow_resume
+            ? flow_.screen()
+            : restored_level_select
+            ? skyroads::ProductFlowScreen::LevelSelect
+            : restored_main_menu
+            ? skyroads::ProductFlowScreen::MainMenu
+            : skyroads::ProductFlowScreen::Intro;
+        while (!platform_.quitting() &&
+               flow_.screen() !=
+                   skyroads::ProductFlowScreen::Exit) {
+            const skyroads::ProductFlowScreen screen =
+                flow_.screen();
+            if (screen ==
+                skyroads::ProductFlowScreen::Intro) {
+                const bool skipped = show_intro();
+                main_menu_entry_pending_ = skipped;
+                apply_effects(flow_.finish_intro(skipped));
+                has_last_screen = false;
+                continue;
+            }
+            if (screen ==
+                skyroads::ProductFlowScreen::AttractGameplay) {
+                const auto result = run_road(
+                    true, 0,
+                    std::numeric_limits<std::uint64_t>::max());
+                apply_effects(flow_.finish_game(
+                    product_game_result(result)));
+                has_last_screen = false;
+                continue;
+            }
+            if (screen ==
+                skyroads::ProductFlowScreen::PlayerGameplay) {
+                const auto result = run_road(
+                    false, flow_.selected_level(),
+                    std::numeric_limits<std::uint64_t>::max());
+                apply_effects(flow_.finish_game(
+                    product_game_result(result)));
+                level_select_game_return_pending_ = true;
+                has_last_screen = false;
+                continue;
+            }
+
+            skyroads::ProductUiSurface surface =
+                surface_for_screen(screen);
+            platform_.set_overlay_base(
+                surface.pixels, surface.palette);
+            if (screen ==
+                    skyroads::ProductFlowScreen::MainMenu &&
+                main_menu_entry_pending_) {
+                show_main_menu_entry();
+                main_menu_entry_pending_ = false;
+                last_screen = screen;
+                has_last_screen = true;
+                continue;
+            } else if (screen ==
+                           skyroads::ProductFlowScreen::LevelSelect &&
+                       level_select_game_return_pending_) {
+                show_level_select_game_return();
+                level_select_game_return_pending_ = false;
+                last_screen = screen;
+                has_last_screen = true;
+                continue;
+            } else if (screen ==
+                           skyroads::ProductFlowScreen::LevelSelect &&
+                       level_select_entry_pending_) {
+                show_level_select_entry();
+                level_select_entry_pending_ = false;
+                last_screen = screen;
+                has_last_screen = true;
+                continue;
+            } else if (!has_last_screen || last_screen != screen) {
+                platform_.fade_indexed(surface, true, 9);
+                last_screen = screen;
+                has_last_screen = true;
+            } else {
+                platform_.present_indexed(
+                    surface.pixels, surface.palette);
+            }
+            platform_.pump_events();
+            if (platform_.input().consume_pressed(
+                    ProductAction::Overlay)) {
+                platform_.run_settings_overlay(surface);
+                settings_changed();
+            }
+            const skyroads::ProductTickInput command =
+                platform_.input().consume_flow_input();
+            if (command.pressed) {
+                if (screen ==
+                        skyroads::ProductFlowScreen::MainMenu &&
+                    command.command ==
+                        skyroads::ProductFlowInput::Confirm &&
+                    flow_.main_menu_cursor() == 0) {
+                    if (platform_.cold_replay_active()) {
+                        level_select_transition_ordinal_ =
+                            platform_.cold_replay_input_ordinal();
+                    }
+                    show_main_menu_exit();
+                    level_select_entry_pending_ = true;
+                }
+                if (screen ==
+                        skyroads::ProductFlowScreen::LevelSelect &&
+                    command.command ==
+                        skyroads::ProductFlowInput::Confirm) {
+                    show_level_select_exit();
+                }
+                const auto effects =
+                    flow_.input(command, next_random());
+                apply_effects(effects);
+                if (screen ==
+                    skyroads::ProductFlowScreen::Settings) {
+                    settings_.muted =
+                        flow_.config().muted();
+                    settings_changed();
+                }
+                has_last_screen = flow_.screen() == screen;
+                if (has_last_screen) {
+                    last_screen = screen;
+                }
+            }
+            SDL_Delay(8);
+        }
+        if (persistent_writes_enabled()) {
+            persistence_->save_config(flow_.config());
+            persistence_->save_runtime_settings(settings_);
+        }
+        return 0;
+    }
+
+private:
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+    int run_snapshot() {
+        const skyroads::ProductSnapshotFixture fixture =
+            skyroads::load_product_snapshot_fixture(
+                options_.native_snapshot);
+        const skyroads::NativeImportState& state_import =
+            fixture.import_state;
+        platform_.set_import_frame_expectation(&fixture);
+        const skyroads::ProductRunResult result =
+            run_road(
+                false,
+                state_import.playable_level,
+                options_.snapshot_frames != 0
+                ? options_.snapshot_frames
+                : std::numeric_limits<std::uint64_t>::max(),
+                &state_import);
+        platform_.set_import_frame_expectation(nullptr);
+        std::cout
+            << "SKYROADS_NATIVE_IMPORT_V3"
+            << " level=" << (state_import.playable_level + 1u)
+            << " source=" << fixture.source_memory_sha256
+            << " oracle_frame=" << fixture.oracle_frame_sha256
+            << " frames=" << result.displayed_frames
+            << " ticks=" << result.simulation_ticks
+            << " enhanced_requested="
+            << static_cast<unsigned>(
+                platform_.enhanced_presentation())
+            << " enhanced_gameplay_presents="
+            << platform_.enhanced_gameplay_presentations()
+            << " completion_enhanced_presents="
+            << video_.completion_enhanced_presentations()
+            << std::endl;
+        if (options_.snapshot_frames == 0) {
+            // Preserve the native gameplay result, then enter the ordinary
+            // clean ProductFlow return path.  This is the semantic handoff
+            // the old snapshot launcher omitted, which made a replay appear
+            // to stop at the level boundary.
+            apply_effects(flow_.restore_player_gameplay(
+                state_import.playable_level));
+            apply_effects(flow_.finish_game(
+                product_game_result(result)));
+            level_select_game_return_pending_ =
+                flow_.screen() ==
+                skyroads::ProductFlowScreen::LevelSelect;
+            resume_imported_flow_ = true;
+            options_.native_snapshot.clear();
+            return run();
+        }
+        return 0;
+    }
+#endif
+
+    void show_level_select_game_return() {
+        skyroads::ProductUiSurface surface =
+            make_level_fade_surface(
+                content_.ui(), flow_, 0, false);
+        if (platform_.cold_replay_level_select()) {
+            const uint64_t base =
+                platform_.cold_replay_ordinal();
+            for (std::size_t time = 1; time <= 36; ++time) {
+                if (time % 6u == 5u) continue;
+                const uint64_t target =
+                    base + 1u + time - (time + 1u) / 6u;
+                (void)wait_intro_replay_until(surface, target);
+                surface = make_level_fade_surface(
+                    content_.ui(), flow_, time, time == 36u);
+                platform_.present_indexed(
+                    surface.pixels, surface.palette);
+            }
+        } else {
+            platform_.fade_indexed(
+                make_level_surface(content_.ui(), flow_),
+                true, 36);
+            surface = make_level_surface(content_.ui(), flow_);
+        }
+        platform_.set_overlay_base(
+            surface.pixels, surface.palette);
+    }
+
+    void show_level_select_exit() {
+        skyroads::ProductUiSurface surface =
+            make_level_exit_surface(
+                content_.ui(), flow_, 0);
+        platform_.present_indexed(
+            surface.pixels, surface.palette);
+        if (platform_.cold_replay_active()) {
+            const uint64_t transition_ordinal =
+                platform_.cold_replay_input_ordinal();
+            if (platform_.cold_replay_level_select()) {
+                // The natural selector snapshot carries a different 180 Hz
+                // divider phase from the canonical cold boot. At 30 Hz the
+                // 36 Hz fade exposes Time 1,3..7,9.. rather than 2..6,8...
+                for (std::size_t time = 1; time <= 36; ++time) {
+                    if (time % 6u == 2u) continue;
+                    const uint64_t target =
+                        transition_ordinal + time -
+                        (time + 4u) / 6u;
+                    (void)wait_intro_replay_until(surface, target);
+                    surface = make_level_exit_surface(
+                        content_.ui(), flow_, time);
+                    platform_.present_indexed(
+                        surface.pixels, surface.palette);
+                }
+                return;
+            }
+            for (std::size_t time = 2; time <= 36; ++time) {
+                if (time % 6u == 1u) continue;
+                const uint64_t target =
+                    transition_ordinal + 1u + (time - 2u) -
+                    (time - 1u) / 6u;
+                (void)wait_intro_replay_until(surface, target);
+                surface = make_level_exit_surface(
+                    content_.ui(), flow_, time);
+                platform_.present_indexed(
+                    surface.pixels, surface.palette);
+            }
+        } else {
+            std::uint64_t deadline = SDL_GetTicksNS();
+            for (std::size_t time = 1; time <= 36; ++time) {
+                deadline += UINT64_C(1000000000) /
+                    skyroads::kProductLogicalTicksPerSecond;
+                while (!platform_.quitting() &&
+                       SDL_GetTicksNS() < deadline) {
+                    platform_.pump_events();
+                    SDL_Delay(1);
+                }
+                surface = make_level_exit_surface(
+                    content_.ui(), flow_, time);
+                platform_.present_indexed(
+                    surface.pixels, surface.palette);
+            }
+        }
+    }
+
+    void show_level_select_entry() {
+        skyroads::ProductUiSurface surface =
+            make_main_menu_exit_surface(
+                content_.ui(), content_.animation(), 0, 36);
+        if (platform_.cold_replay_active()) {
+            if (!level_select_transition_ordinal_) {
+                throw std::logic_error(
+                    "level-select replay transition has no "
+                    "trigger ordinal");
+            }
+            const uint64_t input_ordinal =
+                *level_select_transition_ordinal_;
+            (void)wait_intro_replay_until(
+                surface, input_ordinal + 32u);
+            surface = make_level_fade_surface(
+                content_.ui(), flow_, 0, false);
+            platform_.present_indexed(
+                surface.pixels, surface.palette);
+            for (std::size_t time = 1; time <= 36; ++time) {
+                // Return remained held across the prior main-menu fade in
+                // this replay. That shifts the 36 Hz selector fade by one
+                // visible phase; the ordinary released-key path retains the
+                // original Time 4,10,... suppression.
+                if (main_menu_confirm_held_
+                    ? time % 6u == 3u
+                    : time % 6u == 4u) {
+                    continue;
+                }
+                const uint64_t target =
+                    input_ordinal + 33u + (time - 1u) -
+                    (time + 2u) / 6u;
+                (void)wait_intro_replay_until(surface, target);
+                const bool cursor = time == 36u;
+                surface = make_level_fade_surface(
+                    content_.ui(), flow_, time, cursor);
+                platform_.present_indexed(
+                    surface.pixels, surface.palette);
+            }
+            level_select_transition_ordinal_.reset();
+        } else {
+            std::uint64_t deadline = SDL_GetTicksNS();
+            for (std::size_t time = 0; time <= 36; ++time) {
+                surface = make_level_fade_surface(
+                    content_.ui(), flow_, time, time == 36u);
+                platform_.present_indexed(
+                    surface.pixels, surface.palette);
+                deadline += UINT64_C(1000000000) /
+                    skyroads::kProductLogicalTicksPerSecond;
+                while (!platform_.quitting() &&
+                       SDL_GetTicksNS() < deadline) {
+                    platform_.pump_events();
+                    SDL_Delay(1);
+                }
+            }
+        }
+        platform_.set_overlay_base(
+            surface.pixels, surface.palette);
+    }
+
+    void show_main_menu_exit() {
+        skyroads::ProductUiSurface surface =
+            make_main_menu_exit_surface(
+                content_.ui(), content_.animation(),
+                flow_.main_menu_cursor(), 0);
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+        if (std::getenv("SKYROADS_REPLAY_TRACE") != nullptr) {
+            std::cerr << "main-exit palette=0x" << std::hex
+                      << skyroads::product_palette_digest(
+                             surface.palette)
+                      << std::dec << '\n';
+        }
+#endif
+        platform_.present_indexed(
+            surface.pixels, surface.palette);
+        if (platform_.cold_replay_active()) {
+            const uint64_t transition_ordinal =
+                platform_.cold_replay_input_ordinal();
+            // Source xgetch returns while the key's held/released state is
+            // still observable to the immediate fade loop. Preserve it so
+            // replay timing is derived from the recorded input, not host
+            // scheduling.
+            const bool confirm_held = platform_.input().held(
+                ProductAction::Confirm);
+            main_menu_confirm_held_ = confirm_held;
+            const std::size_t first_time = confirm_held ? 1u : 2u;
+            for (std::size_t time = first_time;
+                 time <= 36; ++time) {
+                if (confirm_held
+                    ? time % 6u == 5u
+                    : time % 6u == 1u) {
+                    continue;
+                }
+                const uint64_t target = confirm_held
+                    ? transition_ordinal + time -
+                        (time + 1u) / 6u
+                    : transition_ordinal + 1u + (time - 2u) -
+                        (time - 1u) / 6u;
+                (void)wait_intro_replay_until(surface, target);
+                surface = make_main_menu_exit_surface(
+                    content_.ui(), content_.animation(),
+                    flow_.main_menu_cursor(), time);
+                platform_.present_indexed(
+                    surface.pixels, surface.palette);
+            }
+        } else {
+            std::uint64_t deadline = SDL_GetTicksNS();
+            for (std::size_t time = 1; time <= 36; ++time) {
+                deadline += UINT64_C(1000000000) /
+                    skyroads::kProductLogicalTicksPerSecond;
+                while (!platform_.quitting() &&
+                       SDL_GetTicksNS() < deadline) {
+                    platform_.pump_events();
+                    SDL_Delay(1);
+                }
+                surface = make_main_menu_exit_surface(
+                    content_.ui(), content_.animation(),
+                    flow_.main_menu_cursor(), time);
+                platform_.present_indexed(
+                    surface.pixels, surface.palette);
+            }
+        }
+    }
+
+    void show_main_menu_entry() {
+        skyroads::ProductUiSurface surface =
+            make_main_menu_fade_surface(
+                content_.ui(), content_.animation(), 0);
+        if (platform_.cold_replay_active()) {
+            // The skipped intro's flash settles at frame 251.  Loading the
+            // menu then replaces the narrow fade-picture indices at 252
+            // without changing RGB.
+            const uint64_t logo_ordinal =
+                platform_.cold_replay_input_ordinal() + 1u;
+            skyroads::ProductUiSurface logo =
+                make_main_menu_fade_surface(
+                    content_.ui(), content_.animation(), 0);
+            // Remove the fade picture again, leaving precisely the flash
+            // composite and its live palette.
+            logo = make_intro_animation_surface(
+                content_.ui(), content_.animation());
+            for (const auto& frame : content_.animation().frames) {
+                skyroads::paint_intro_animation_frame(
+                    logo.pixels.data(), logo.pixels.size(), frame);
+            }
+            skyroads::product_ui_draw_picture(
+                logo, content_.ui().intro[1].pictures[0],
+                50, true);
+            install_ui_palette_band(
+                logo, content_.ui().intro_palettes[2], 50);
+            platform_.present_indexed(
+                logo.pixels, logo.palette);
+            (void)wait_intro_replay_until(
+                logo, logo_ordinal + 1u);
+
+            platform_.present_indexed(
+                surface.pixels, surface.palette);
+            for (std::size_t time = 1; time <= 50; ++time) {
+                // 36 Hz fade_palette sampled at 30 Hz; Time values
+                // 4,10,16,... occur wholly between outer frames.
+                if (time % 6u == 4u) continue;
+                const uint64_t target =
+                    logo_ordinal + 2u + (time - 1u) -
+                    (time + 2u) / 6u;
+                (void)wait_intro_replay_until(surface, target);
+                surface = make_main_menu_fade_surface(
+                    content_.ui(), content_.animation(), time);
+                platform_.present_indexed(
+                    surface.pixels, surface.palette);
+            }
+        } else {
+            std::uint64_t deadline = SDL_GetTicksNS();
+            for (std::size_t time = 0; time <= 50; ++time) {
+                surface = make_main_menu_fade_surface(
+                    content_.ui(), content_.animation(), time);
+                platform_.present_indexed(
+                    surface.pixels, surface.palette);
+                deadline += UINT64_C(1000000000) /
+                    skyroads::kProductLogicalTicksPerSecond;
+                while (!platform_.quitting() &&
+                       SDL_GetTicksNS() < deadline) {
+                    platform_.pump_events();
+                    SDL_Delay(1);
+                }
+            }
+        }
+        surface = make_main_menu_surface(
+            content_.ui(), content_.animation(),
+            flow_.main_menu_cursor());
+        platform_.set_overlay_base(
+            surface.pixels, surface.palette);
+        platform_.present_indexed(
+            surface.pixels, surface.palette);
+    }
+
+    bool wait_intro_replay_until(
+        const skyroads::ProductUiSurface& surface,
+        uint64_t target_ordinal) {
+        while (!platform_.quitting() &&
+               platform_.cold_replay_ordinal() < target_ordinal) {
+            platform_.present_indexed(
+                surface.pixels, surface.palette);
+            platform_.pump_events();
+            if (platform_.input().consume_pressed(
+                    ProductAction::Overlay)) {
+                platform_.run_settings_overlay(surface);
+                continue;
+            }
+            if (platform_.input().consume_flow_input().pressed) {
+                return true;
+            }
+            SDL_Delay(1);
+        }
+        platform_.pump_events();
+        return platform_.input().consume_flow_input().pressed ||
+            platform_.quitting();
+    }
+
+    bool wait_intro_ticks(
+        const skyroads::ProductUiSurface& surface,
+        uint16_t ticks) {
+        const std::uint64_t duration =
+            UINT64_C(1000000000) * ticks /
+            skyroads::kProductLogicalTicksPerSecond;
+        const std::uint64_t deadline =
+            SDL_GetTicksNS() + duration;
+        while (!platform_.quitting() &&
+               SDL_GetTicksNS() < deadline) {
+            platform_.present_indexed(
+                surface.pixels, surface.palette);
+            platform_.pump_events();
+            if (platform_.input().consume_pressed(
+                    ProductAction::Overlay)) {
+                platform_.run_settings_overlay(surface);
+                continue;
+            }
+            if (platform_.input().consume_flow_input().pressed) {
+                return true;
+            }
+            SDL_Delay(2);
+        }
+        return platform_.quitting();
+    }
+
+    bool leave_intro(
+        const skyroads::ProductUiSurface& surface,
+        bool skipped) {
+        audio_.stop_intro_sample();
+        // intro.c preserves the live animation/background framebuffer when
+        // Esc is set and main_menu(draw=0) composites directly over it.
+        // Only the uninterrupted intro takes the full palette fade-out.
+        if (skipped && platform_.cold_replay_active()) {
+            // A key observed inside intro.c:fade_palette first promotes the
+            // DAC to its final palette and the target exposes that palette
+            // for one further 30 Hz boundary before the main-menu setup
+            // touches the indexed page.
+            const uint64_t held_boundaries =
+                platform_.consume_intro_fade_interruption() ? 2u : 1u;
+            const uint64_t next =
+                platform_.cold_replay_ordinal() + held_boundaries;
+            (void)wait_intro_replay_until(surface, next);
+        } else if (!skipped) {
+            platform_.fade_indexed(surface, false, 36);
+        }
+        return skipped;
+    }
+
+    bool show_intro() {
+        skyroads::ProductUiSurface surface =
+            make_intro_animation_surface(
+                content_.ui(), content_.animation());
+        platform_.set_overlay_base(
+            surface.pixels, surface.palette);
+        // intro.c uses FADE_TIME (36 timer ticks) here.
+        platform_.fade_indexed(surface, true, 36);
+        if (wait_intro_ticks(surface, 24)) {
+            return leave_intro(surface, true);
+        }
+        audio_.play_intro_sample();
+        if (wait_intro_ticks(surface, 64 - 18 - 9)) {
+            return leave_intro(surface, true);
+        }
+
+        // The recovered source advances each of the 100 ANIM frames every
+        // two 36 Hz timer ticks.  Patches paint into one persistent 320x200
+        // canvas with a fixed VGA pitch.
+        std::size_t patch_frame_index = 0;
+        for (std::size_t frame_index = 0;
+             frame_index < content_.animation().frames.size();
+             ++frame_index) {
+            const auto& animation_frame =
+                content_.animation().frames[frame_index];
+            // intro.c flattens only loaded pictures into ani[].  Authored
+            // frame numbers with zero patches therefore consume no
+            // FRAME_TIME interval.
+            if (animation_frame.patches.empty()) continue;
+            // intro.c waits for FRAME_TIME before drawing the first patch of
+            // each new animation frame, including frame zero.
+            bool skipped = false;
+            uint64_t replay_target_ordinal = 0;
+            if (platform_.cold_replay_active()) {
+                // ANIM is a recovered 18 Hz producer (FRAME_TIME=2 on the
+                // 36 Hz Time counter), observed by the 30 Hz replay frame
+                // driver.  ceil(index*30/18) gives the original 2,2,1
+                // sequence of held outer frames.  The canonical cold-start
+                // phase reaches the first animation paint at ordinal 91.
+                replay_target_ordinal =
+                    91u + (patch_frame_index * 5u + 2u) / 3u;
+                skipped = wait_intro_replay_until(
+                    surface, replay_target_ordinal);
+            } else {
+                skipped = wait_intro_ticks(surface, 2);
+            }
+            if (skipped) {
+                return leave_intro(surface, true);
+            }
+            skyroads::paint_intro_animation_frame(
+                surface.pixels.data(),
+                surface.pixels.size(),
+                animation_frame);
+            platform_.set_overlay_base(
+                surface.pixels, surface.palette);
+            if (platform_.cold_replay_active()) {
+                platform_.present_indexed(
+                    surface.pixels, surface.palette);
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+                if (std::getenv("SKYROADS_REPLAY_TRACE") != nullptr &&
+                    replay_target_ordinal >= 215u &&
+                    replay_target_ordinal <= 230u) {
+                    std::cerr
+                        << "anim patch=" << patch_frame_index
+                        << " target=" << replay_target_ordinal
+                        << " index=0x" << std::hex
+                        << skyroads::product_index_digest(
+                               surface.pixels)
+                        << std::dec << '\n';
+                }
+#endif
+            }
+            ++patch_frame_index;
+        }
+        // intro.c leaves the restored background visible for 36*2 ticks
+        // before beginning the scan-line logo flash.
+        if (wait_intro_ticks(surface, 36 * 2)) {
+            return leave_intro(surface, true);
+        }
+
+        // INTRO.LZS carries one flash and seven title/fade cards.  Keep the
+        // target record order and a short 36 Hz fade/hold cadence; the
+        // original scanline mix is deliberately represented as indexed
+        // whole-frame fades at this portable presentation boundary.
+        for (std::size_t stream = 1;
+             stream < content_.ui().intro.size(); ++stream) {
+            surface = make_intro_card_surface(
+                content_.ui(), stream);
+            platform_.set_overlay_base(
+                surface.pixels, surface.palette);
+            platform_.fade_indexed(surface, true, 9);
+            if (wait_intro_ticks(surface, 18)) {
+                return leave_intro(surface, true);
+            }
+            platform_.fade_indexed(surface, false, 9);
+        }
+        audio_.stop_intro_sample();
+        return platform_.quitting();
+    }
+
+    skyroads::ProductUiSurface surface_for_screen(
+        skyroads::ProductFlowScreen screen) const {
+        switch (screen) {
+        case skyroads::ProductFlowScreen::MainMenu:
+            return make_main_menu_surface(
+                content_.ui(), content_.animation(),
+                flow_.main_menu_cursor());
+        case skyroads::ProductFlowScreen::Settings:
+            return make_settings_surface(
+                content_.ui(), flow_);
+        case skyroads::ProductFlowScreen::Help:
+            return make_help_surface(
+                content_.ui(), flow_.help_page());
+        case skyroads::ProductFlowScreen::LevelSelect:
+            return make_level_surface(
+                content_.ui(), flow_);
+        default:
+            throw std::logic_error(
+                "product screen has no static menu surface");
+        }
+    }
+
+    void apply_effects(
+        const skyroads::ProductFlowEffects& effects) {
+        for (const auto& effect : effects) {
+            switch (effect.kind) {
+            case skyroads::ProductFlowEffectKind::PlaySong: {
+                trace_song("flow", effect.value);
+                const auto result =
+                    audio_.start_song(effect.value);
+                if (result !=
+                    skyroads::ProductMusicSubmitResult::Accepted) {
+                    throw std::runtime_error(
+                        "product music command queue rejected song");
+                }
+                break;
+            }
+            case skyroads::ProductFlowEffectKind::SaveConfig:
+                if (persistent_writes_enabled()) {
+                    persistence_->save_config(flow_.config());
+                }
+                break;
+            case skyroads::ProductFlowEffectKind::Quit:
+                return;
+            default:
+                // Drawing and gameplay effects are represented by the flow's
+                // typed current screen and handled by the outer product loop.
+                break;
+            }
+        }
+    }
+
+    skyroads::ProductRunResult run_road(
+        bool attract,
+        std::size_t playable_level,
+        std::uint64_t maximum_frames
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+        , const skyroads::NativeImportState* state_import = nullptr
+#endif
+        ) {
+        platform_.input().clear_edges();
+        gameplay_audio_.begin_level();
+        input_.set_demo_mode(attract);
+        bridge_.has_state = false;
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+        video_.set_import_presentation(state_import);
+#endif
+        skyroads::ProductRunRequest request;
+        request.playable_level = playable_level;
+        request.attract = attract;
+        request.maximum_displayed_frames = maximum_frames;
+        // sky2.c enables the original mid-air jump correction globally
+        // before entering the product loop.  Leaving ProductRunRequest's
+        // test-friendly default here disabled a real part of player motion.
+        request.adjust_jumps =
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+            state_import != nullptr
+            ? state_import->config.adjust_jumps
+            :
+#endif
+            true;
+        request.control_device =
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+            state_import != nullptr
+            ? state_import->control_device
+            :
+#endif
+            attract
+            ? skyroads::GameplayControlDevice::Demo
+            : gameplay_control_device();
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+        request.import_state = state_import;
+#endif
+        const skyroads::ProductRunResult result =
+            skyroads::run_product_level(
+                content_.gameplay(), request,
+                input_, video_, gameplay_audio_);
+        video_.end_level();
+        platform_.input().clear_edges();
+        return result;
+    }
+
+    skyroads::GameplayControlDevice
+    gameplay_control_device() const {
+        switch (flow_.config().control_device) {
+        case 1:
+            return skyroads::GameplayControlDevice::Joystick;
+        case 2:
+            return skyroads::GameplayControlDevice::Mouse;
+        default:
+            return skyroads::GameplayControlDevice::Keyboard;
+        }
+    }
+
+    void settings_changed() {
+        audio_.set_muted(settings_.muted);
+        if (persistent_writes_enabled()) {
+            persistence_->save_runtime_settings(settings_);
+        }
+    }
+
+    bool persistent_writes_enabled() const {
+        return options_.smoke_frames == 0
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+            && options_.oracle_replay_tape.empty()
+            && options_.native_snapshot.empty()
+#endif
+            ;
+    }
+
+    uint16_t next_random() {
+        random_ = random_ * UINT32_C(1103515245) + 12345u;
+        return static_cast<uint16_t>(random_ >> 16);
+    }
+
+    int run_smoke() {
+        trace("smoke-begin");
+        if (content_.animation().frames.size() != 100u ||
+            content_.animation().patch_count() != 221u) {
+            throw std::runtime_error(
+                "intro animation smoke shape differs");
+        }
+        skyroads::ProductUiSurface intro =
+            make_intro_animation_surface(
+                content_.ui(), content_.animation());
+        for (const auto& frame : content_.animation().frames) {
+            skyroads::paint_intro_animation_frame(
+                intro.pixels.data(), intro.pixels.size(), frame);
+        }
+        trace("smoke-intro-painted");
+        audio_.play_intro_sample();
+        const auto music_result = audio_.start_song(1);
+        trace("smoke-music-started");
+        if (music_result !=
+            skyroads::ProductMusicSubmitResult::Accepted) {
+            throw std::runtime_error(
+                "smoke music command was rejected");
+        }
+        constexpr std::uint64_t attract_frames = 8;
+        const skyroads::ProductRunResult attract =
+            run_road(true, 0, attract_frames);
+        trace("smoke-attract-done");
+        const skyroads::ProductRunResult player =
+            run_road(
+                false, options_.smoke_level,
+                options_.smoke_frames);
+        trace("smoke-player-done");
+        video_.smoke_draw_both_paths();
+        trace("smoke-draws-one");
+        platform_.smoke_recreate_context();
+        trace("smoke-context-recreated");
+        if (audio_.suspension_transitions() != 2 ||
+            audio_.suspended()) {
+            throw std::runtime_error(
+                "background/foreground audio lifecycle differs");
+        }
+        video_.smoke_draw_both_paths();
+        trace("smoke-draws-two");
+
+        skyroads::ProductOuterFrameCadence smoke_cadence;
+        std::uint64_t expected_attract_ticks = 0;
+        for (std::uint64_t frame = 0;
+             frame < attract_frames; ++frame) {
+            expected_attract_ticks +=
+                smoke_cadence.advance_outer_frame();
+        }
+        if (attract.archive_index != 0 ||
+            attract.world != 0 ||
+            attract.simulation_ticks != expected_attract_ticks) {
+            throw std::runtime_error(
+                "deterministic attract smoke differs: archive=" +
+                std::to_string(attract.archive_index) +
+                " world=" + std::to_string(attract.world) +
+                " ticks=" +
+                std::to_string(attract.simulation_ticks) +
+                " expected_ticks=" +
+                std::to_string(expected_attract_ticks));
+        }
+        if (player.archive_index !=
+                options_.smoke_level + 1u ||
+            player.displayed_frames != options_.smoke_frames) {
+            throw std::runtime_error(
+                "deterministic player smoke differs");
+        }
+        if (audio_.enabled()) {
+            const std::uint64_t deadline =
+                SDL_GetTicksNS() + UINT64_C(500000000);
+            while ((audio_.render_batches() == 0 ||
+                    audio_.intro_frames_rendered() == 0) &&
+                   !audio_.callback_failed() &&
+                   SDL_GetTicksNS() < deadline) {
+                platform_.pump_events();
+                SDL_Delay(2);
+            }
+            trace("smoke-audio-checked");
+            if (audio_.callback_failed()) {
+                throw std::runtime_error(
+                    "SDL audio stream callback failed");
+            }
+            if (audio_.render_batches() == 0) {
+                throw std::runtime_error(
+                    "SDL audio callback was not requested");
+            }
+            if (audio_.intro_frames_rendered() == 0) {
+                throw std::runtime_error(
+                    "intro PCM did not reach the SDL audio callback");
+            }
+        }
+        audio_.stop_intro_sample();
+        trace("smoke-before-record");
+        std::cout
+            << "SKYROADS_SDL_SMOKE_V1"
+            << " level=" << (options_.smoke_level + 1u)
+            << " archive=" << player.archive_index
+            << " frames=" << player.displayed_frames
+            << " ticks=" << player.simulation_ticks
+            << " attract_archive=" << attract.archive_index
+            << " attract_ticks=" << attract.simulation_ticks
+            << " draws=faithful+enhanced"
+            << " context_generations="
+            << platform_.context_generation()
+            << " audio="
+            << (audio_.enabled() ? "stream" : "disabled")
+            << " assets=27"
+            << std::endl;
+        trace("smoke-after-record");
+        return 0;
+    }
+
+    ProductOptions options_;
+    ProductPersistence* persistence_;
+    ProductContent content_;
+    skyroads::ProductRuntimeSettings settings_;
+    ProductPlatform platform_;
+    GameplayBridgeState bridge_;
+    SdlGameplayInput input_;
+    SdlGameplayVideo video_;
+    SdlAudioOutput audio_;
+    SdlGameplayAudio gameplay_audio_;
+    skyroads::ProductFlow flow_;
+    uint32_t random_ = UINT32_C(0x534B5952);
+    bool main_menu_entry_pending_ = false;
+    bool main_menu_confirm_held_ = false;
+    bool level_select_entry_pending_ = false;
+    bool level_select_game_return_pending_ = false;
+    bool resume_imported_flow_ = false;
+    std::optional<uint64_t> level_select_transition_ordinal_;
+};
+
+class SdlLifetime {
+public:
+    explicit SdlLifetime(bool audio) {
+#if defined(_WIN32)
+        SDL_SetHint(SDL_HINT_OPENGL_ES_DRIVER, "1");
+        SDL_SetHint(SDL_HINT_VIDEO_FORCE_EGL, "1");
+#endif
+        SDL_InitFlags flags =
+            SDL_INIT_VIDEO | SDL_INIT_GAMEPAD;
+        if (audio) flags |= SDL_INIT_AUDIO;
+        if (!SDL_Init(flags)) {
+            fail_sdl("SDL_Init");
+        }
+#if defined(_WIN32)
+        // ANGLE loads D3D11 dynamically.  Keep the backend module resident
+        // for the process lifetime so late driver-worker completion cannot
+        // jump into an unloaded d3d11.dll while SDL releases EGL.
+        d3d11_process_pin_ = SDL_LoadObject("d3d11.dll");
+        if (d3d11_process_pin_ == nullptr) {
+            fail_sdl("SDL_LoadObject (d3d11.dll)");
+        }
+#endif
+    }
+
+    ~SdlLifetime() {
+        SDL_Quit();
+        // d3d11_process_pin_ is intentionally not unloaded.  Windows releases
+        // the process-lifetime reference after every SDL/ANGLE worker is gone.
+    }
+
+private:
+#if defined(_WIN32)
+    void* d3d11_process_pin_ = nullptr;
+#endif
+};
+
+} // namespace
+
+int main(int argc, char** argv) {
+    try {
+        const ProductOptions options =
+            parse_options(argc, argv);
+        SdlLifetime sdl(!options.no_audio);
+        trace("sdl-initialized");
+        const std::string asset_directory =
+            options.asset_directory.empty()
+            ? default_asset_directory()
+            : options.asset_directory;
+        SdlAssetReader assets(asset_directory);
+        ProductPersistence persistence;
+        skyroads::ProductConfig config;
+#if SKYROADS_ENABLE_DEVELOPMENT_VERIFY
+        if (!options.oracle_replay_tape.empty()) {
+            // The initial DOS config is external cold-start state.  V3 tapes
+            // carry the exact bytes so a detached release does not depend on
+            // the recovery asset directory or mutable native progress.
+            const skyroads::ProductColdReplayTape replay =
+                skyroads::load_product_cold_replay_tape(
+                    options.oracle_replay_tape);
+            std::vector<uint8_t> bytes = replay.initial_config;
+            if (bytes.empty()) {
+                // Backward compatibility for development-only V1/V2 tapes.
+                (void)assets.read_optional("SKYROADS.CFG", bytes);
+            }
+            const auto load = bytes.empty()
+                ? skyroads::load_product_config(nullptr, 0)
+                : skyroads::load_product_config(bytes);
+            config = load.accepted()
+                ? load.value
+                : skyroads::ProductConfig{};
+        } else {
+            config = persistence.load_config(assets);
+        }
+        skyroads::ProductRuntimeSettings settings =
+            options.oracle_replay_tape.empty()
+            ? persistence.load_runtime_settings(
+                compiled_product_runtime_platform())
+            : skyroads::ProductRuntimeSettings{};
+#else
+        config = persistence.load_config(assets);
+        skyroads::ProductRuntimeSettings settings =
+            persistence.load_runtime_settings(
+                compiled_product_runtime_platform());
+#endif
+        if (!settings.muted && config.muted()) {
+            settings.muted = true;
+        }
+        ProductContent content =
+            ProductContent::load(assets);
+        trace("content-loaded");
+        ProductApplication application(
+            options, persistence,
+            std::move(content), config, settings);
+        trace("application-constructed");
+        return application.run();
+    } catch (const std::exception& error) {
+        std::cerr
+            << "skyroads: " << error.what() << '\n';
+        return 1;
+    }
+}
