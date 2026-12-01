@@ -144,7 +144,7 @@ std::string palette_entry_role(std::uint8_t i) {
     if (i <= 45) return slab_name(i - 30u) + " right side";
     if (i <= 60) return slab_name(i - 45u) + " left side";
     switch (i) {
-    case kWallColour: return "block top (default roof)";
+    case kWallColour: return "block top (default)";
     case kWallFront: return "block front";
     case kWallRight: return "block right side";
     case kWallLeft: return "block left side";

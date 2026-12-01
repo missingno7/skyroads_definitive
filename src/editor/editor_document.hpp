@@ -159,7 +159,9 @@ public:
     // validate_road() plus original-DOS compatibility warnings (editor
     // bounds, 500-row converter buffer, 64 KiB archive, tunnel roofs that
     // convroad clears, trailing empty rows, start position without deck).
-    std::vector<RoadIssue> validate() const;
+    // `packed_bytes` (optional) receives packed_size(), or 0 when the road
+    // has errors and was not packed.
+    std::vector<RoadIssue> validate(std::size_t* packed_bytes = nullptr) const;
     // Size of this road's ROADS.LZS record (header + LZS stream). Slow on
     // long roads: cache by revision().
     std::size_t packed_size() const;
@@ -225,7 +227,10 @@ private:
     bool set_cell_raw(std::size_t row, std::size_t lane, std::uint16_t word, const std::string& label);
     bool splice_rows(std::size_t at, std::vector<RoadRow> removed_check, std::vector<RoadRow> inserted,
                      const std::string& label);
-    std::uint64_t top_id() const { return undo_.empty() ? 0 : undo_.back().id; }
+    void trim_history();
+    // Id of the step whose result is the current state (base_id_ when the
+    // undo stack is empty: the oldest reachable state).
+    std::uint64_t top_id() const { return undo_.empty() ? base_id_ : undo_.back().id; }
 
     RoadDocument road_;
     DocumentSource source_;
@@ -239,6 +244,7 @@ private:
     int group_depth_ = 0;
     std::size_t history_limit_ = kDefaultHistoryLimit;
     std::uint64_t next_id_ = 1;
+    std::uint64_t base_id_ = 0;
     std::uint64_t saved_id_ = 0;  // top step id when last saved
     std::uint64_t revision_ = 0;
 };

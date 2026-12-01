@@ -1,0 +1,1390 @@
+#include "editor_view.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+
+namespace skyroads {
+
+namespace {
+
+const Rgba kBgTop = rgb(0x05061a);
+const Rgba kBgBottom = rgb(0x120a26);
+const Rgba kPanel = rgb(0x11133a);
+const Rgba kPanelEdge = rgb(0x2a2f7a);
+const Rgba kHeader = rgb(0x1b1f55);
+const Rgba kButton = rgb(0x1f2358);
+const Rgba kButtonHot = rgb(0x2d3380);
+const Rgba kAccent = rgb(0x3fd0ff);
+const Rgba kAccent2 = rgb(0xff4fd8);
+const Rgba kText = rgb(0xf2f2ff);
+const Rgba kDim = rgb(0x9ea3d6);
+const Rgba kFaint = rgb(0x5d6299);
+const Rgba kWarn = rgb(0xffc24f);
+const Rgba kBad = rgb(0xff5f5f);
+const Rgba kGood = rgb(0x6fff9a);
+const Rgba kGridBg = rgb(0x07081c);
+
+constexpr int kZoomLevels[] = {3, 4, 6, 8, 10, 12, 16, 20, 24};
+constexpr int kZoomCount = int(sizeof(kZoomLevels) / sizeof(kZoomLevels[0]));
+
+// CP437 glyphs of the VGA font used for the surface overlay.
+constexpr char kGlyphHole = char(0xFA);     // middle dot
+constexpr char kGlyphOk = char(0xFB);       // check mark
+constexpr char kGlyphSlippery = char(0xF7); // approximately equal
+
+char effect_glyph(SurfaceEffect e) {
+    switch (e) {
+    case SurfaceEffect::Supplies: return '\x04';  // diamond
+    case SurfaceEffect::SpeedUp: return '\x1E';   // up triangle
+    case SurfaceEffect::Sticky: return '\x1F';    // down triangle
+    case SurfaceEffect::Slippery: return kGlyphSlippery;
+    case SurfaceEffect::Burning: return '\x0F';   // sun
+    case SurfaceEffect::Normal: break;
+    }
+    return 0;
+}
+
+Rgba mix(Rgba a, Rgba b, int k) {  // k/255 of b
+    return {std::uint8_t((a.r * (255 - k) + b.r * k) / 255), std::uint8_t((a.g * (255 - k) + b.g * k) / 255),
+            std::uint8_t((a.b * (255 - k) + b.b * k) / 255), 255};
+}
+
+Rgba with_alpha(Rgba c, std::uint8_t a) {
+    c.a = a;
+    return c;
+}
+
+int luminance(Rgba c) { return (c.r * 30 + c.g * 59 + c.b * 11) / 100; }
+
+std::string hex4(unsigned v) {
+    char b[8];
+    std::snprintf(b, sizeof b, "%04X", v & 0xFFFFu);
+    return b;
+}
+
+const char* const kConfigNames[3] = {"Grav +/-", "Fuel [/]", "Oxy  {/}"};  // editor.c legend
+
+} // namespace
+
+const char* editor_tool_name(EditorView::Tool t) {
+    switch (t) {
+    case EditorView::Tool::Paint: return "paint";
+    case EditorView::Tool::Select: return "select";
+    case EditorView::Tool::Fill: return "fill";
+    case EditorView::Tool::Pick: return "pick";
+    case EditorView::Tool::Erase: return "erase";
+    }
+    return "";
+}
+
+EditorView::EditorView() : EditorView(EditorDocument()) {}
+
+EditorView::EditorView(EditorDocument document) : doc_(std::move(document)) { reset_view_state(); }
+
+void EditorView::set_document(EditorDocument document) {
+    doc_ = std::move(document);
+    reset_view_state();
+}
+
+void EditorView::reset_view_state() {
+    loaded_palette_ = doc_.road().palette;
+    brush_ = CellBrush{};
+    brush_.set_slab = true;
+    brush_.slab = 1;
+    cursor_ = {0, 3};
+    anchor_ = cursor_;
+    has_selection_ = false;
+    scroll_row_ = 0;
+    drag_ = Drag::None;
+    field_ = Field::None;
+    issues_revision_ = ~std::uint64_t(0);
+    issues_time_ = -1e9;
+    issue_cursor_ = 0;
+    palette_index_ = 1;
+    status_.clear();
+}
+
+void EditorView::set_status(std::string message, bool error) {
+    status_ = std::move(message);
+    status_error_ = error;
+    status_time_ = now_;
+}
+
+void EditorView::set_cursor(CellPos p) {
+    const std::size_t max_row = std::max<std::size_t>(1, doc_.rows()) - 1;
+    cursor_ = {std::min(p.row, max_row), std::min<std::size_t>(p.lane, kRoadLanes - 1)};
+    anchor_ = cursor_;
+    ensure_cursor_visible();
+}
+
+void EditorView::set_selection(const CellRect& r) {
+    selection_ = r;
+    has_selection_ = !r.empty();
+}
+
+void EditorView::set_zoom(int z) {
+    const std::size_t focus = cursor_.row;
+    zoom_ = std::clamp(z, 0, kZoomCount - 1);
+    zoom_chosen_ = true;
+    if (width_ > 0) {
+        layout(width_, height_);
+        const std::size_t vis = visible_rows();
+        scroll_to_row(focus > vis / 2 ? focus - vis / 2 : 0);
+    }
+}
+
+void EditorView::select_palette_entry(std::uint8_t index) {
+    if (index < kRoadsPaletteColorCount) palette_index_ = index;
+}
+
+std::size_t EditorView::visible_rows() const { return cell_h_ > 0 ? std::size_t(std::max(1, grid_.h / cell_h_)) : 1; }
+
+void EditorView::scroll_to_row(std::size_t bottom_row) {
+    const std::size_t vis = visible_rows();
+    const std::size_t total = doc_.rows() + 8;  // a little air past the end
+    const std::size_t max_scroll = total > vis ? total - vis : 0;
+    scroll_row_ = std::min(bottom_row, max_scroll);
+}
+
+void EditorView::ensure_cursor_visible() {
+    const std::size_t vis = visible_rows();
+    const std::size_t margin = std::min<std::size_t>(2, vis / 4);
+    if (cursor_.row < scroll_row_ + margin) {
+        scroll_to_row(cursor_.row > margin ? cursor_.row - margin : 0);
+    } else if (cursor_.row + margin >= scroll_row_ + vis) {
+        scroll_to_row(cursor_.row + margin + 1 - vis);
+    }
+}
+
+// ------------------------------------------------------------------ layout
+
+void EditorView::layout(int width, int height) {
+    width_ = width;
+    height_ = height;
+    s_ = std::max(1, std::min(width / 640, height / 400));
+    const int s = s_;
+    top_ = {0, 0, width, 18 * s};
+    status_bar_ = {0, height - 26 * s, width, 26 * s};
+    const int body_y = top_.h;
+    const int body_h = std::max(1, status_bar_.y - body_y);
+    tools_ = {0, body_y, 160 * s, body_h};
+    right_ = {width - 184 * s, body_y, 184 * s, body_h};
+    grid_area_ = {tools_.w, body_y, std::max(1, right_.x - tools_.w), body_h};
+    preview_ = {right_.x + 6 * s, right_.y + 16 * s, right_.w - 12 * s, (right_.w - 12 * s) * 9 / 16};
+
+    const int gutter_w = 30 * s;
+    const int mini_w = 7 * 2 * s + 2 * s;
+    const int avail_w = grid_area_.w - gutter_w - mini_w - 16 * s;
+    const int full_h = grid_area_.h - 30 * s;  // zoom buttons above, lane labels below
+    if (!zoom_chosen_) {
+        // First layout: the largest zoom that still shows about 36 rows.
+        zoom_ = 0;
+        for (int z = 0; z < kZoomCount; ++z) {
+            if (kZoomLevels[z] * s * 36 <= full_h) zoom_ = z;
+        }
+        zoom_chosen_ = true;
+    }
+    cell_h_ = kZoomLevels[std::clamp(zoom_, 0, kZoomCount - 1)] * s;
+    // Lanes are wider than rows are long; use spare width up to 3:1.
+    cell_w_ = std::clamp(avail_w / int(kRoadLanes), std::max(cell_h_ * 2, 10 * s), std::max(cell_h_ * 3, 12 * s));
+    cell_w_ = std::max(4 * s, std::min(cell_w_, avail_w / int(kRoadLanes)));
+    const int grid_w = cell_w_ * int(kRoadLanes);
+    const int grid_x = grid_area_.x + gutter_w + 4 * s + std::max(0, (avail_w - grid_w) / 2);
+    const int rows = std::max(1, full_h / cell_h_);
+    const int grid_h = rows * cell_h_;
+    grid_ = {grid_x, grid_area_.y + 18 * s + (full_h - grid_h), grid_w, grid_h};
+    gutter_ = {grid_x - gutter_w - 2 * s, grid_.y, gutter_w, grid_.h};
+    minimap_ = {grid_area_.x + grid_area_.w - mini_w - 6 * s, grid_area_.y + 6 * s, mini_w, grid_area_.h - 12 * s};
+}
+
+UiRect EditorView::cell_rect(std::size_t row, std::size_t lane) const {
+    const long rel = long(row) - long(scroll_row_);
+    return {grid_.x + int(lane) * cell_w_, grid_.y + grid_.h - int(rel + 1) * cell_h_, cell_w_, cell_h_};
+}
+
+bool EditorView::cell_at(float x, float y, CellPos& out) const {
+    if (!grid_.contains(int(x), int(y)) || cell_w_ <= 0 || cell_h_ <= 0) return false;
+    const int lane = (int(x) - grid_.x) / cell_w_;
+    const int rel = (grid_.y + grid_.h - 1 - int(y)) / cell_h_;
+    out = {scroll_row_ + std::size_t(std::max(0, rel)), std::size_t(std::clamp(lane, 0, int(kRoadLanes) - 1))};
+    return true;
+}
+
+// ------------------------------------------------------------------- edits
+
+CellRect EditorView::target_rect() const {
+    if (has_selection_) return selection_;
+    return {cursor_.row, cursor_.lane, 1, 1};
+}
+
+void EditorView::apply_at_cursor(const CellBrush& b, const std::string& label) {
+    const CellRect r = target_rect();
+    doc_.begin_group(label);
+    doc_.fill(r, b);
+    doc_.end_group();
+}
+
+void EditorView::move_cursor(long drow, long dlane, bool extend) {
+    if (extend && !has_selection_) anchor_ = cursor_;
+    const long max_row = long(std::max<std::size_t>(1, doc_.rows())) - 1;
+    const long r = std::clamp(long(cursor_.row) + drow, 0L, max_row);
+    const long l = std::clamp(long(cursor_.lane) + dlane, 0L, long(kRoadLanes) - 1);
+    cursor_ = {std::size_t(r), std::size_t(l)};
+    if (extend) {
+        set_selection(CellRect::span(anchor_, cursor_));
+    } else {
+        has_selection_ = false;
+        anchor_ = cursor_;
+    }
+    const std::uint8_t e = editable_palette_entry(doc_.cell(cursor_.row, cursor_.lane));
+    if (e != kNoPaletteEntry && e != 0) palette_index_ = e;
+    ensure_cursor_visible();
+}
+
+void EditorView::nudge_config(int field, int delta) {
+    LevelConfig c = doc_.road().config;
+    auto step = [&](std::uint16_t& v, int lo, int hi) { v = std::uint16_t(std::clamp(int(v) + delta, lo, hi)); };
+    if (field == 0) step(c.gravity, kEditorGravityMin, kEditorGravityMax);
+    if (field == 1) step(c.fuel_distance, kEditorFuelMin, kEditorFuelMax);
+    if (field == 2) step(c.oxygen_time, kEditorOxygenMin, kEditorOxygenMax);
+    doc_.set_config(c);
+}
+
+void EditorView::nudge_channel(std::uint8_t entry, int channel, int delta) {
+    if (entry >= kRoadsPaletteColorCount) return;
+    VgaColor c = doc_.road().palette[entry];
+    std::uint8_t* ch = channel == 0 ? &c.red : channel == 1 ? &c.green : &c.blue;
+    *ch = std::uint8_t(std::clamp(int(*ch) + delta, 0, 63));
+    doc_.set_palette_entry(entry, c, derive_shades);
+}
+
+void EditorView::pick(CellPos p) {
+    const std::uint16_t w = doc_.cell(p.row, p.lane);
+    brush_ = CellBrush::word(w);
+    brush_.erase = false;
+    brush_.set_roof = decode_cell(w).structure != 0;
+    set_status("picked " + describe_cell(w));
+}
+
+void EditorView::commit_field() {
+    if (field_ == Field::None) return;
+    if (field_ == Field::Name) {
+        doc_.set_name(field_text_);
+    } else if (!field_text_.empty()) {
+        const long v = std::clamp(std::strtol(field_text_.c_str(), nullptr, 10), 0L, 65535L);
+        if (field_ == Field::Gravity) doc_.set_gravity(std::uint16_t(v));
+        if (field_ == Field::Fuel) doc_.set_fuel_distance(std::uint16_t(v));
+        if (field_ == Field::Oxygen) doc_.set_oxygen_time(std::uint16_t(v));
+    }
+    field_ = Field::None;
+    field_text_.clear();
+}
+
+void EditorView::minimap_scroll(float y) {
+    if (minimap_.h <= 2 || doc_.rows() == 0) return;
+    const double ppr = std::min(double(minimap_.h - 2) / double(doc_.rows()), double(2 * s_));
+    const double k = std::max(0.0, double(minimap_.y + minimap_.h - 1) - double(y)) / ppr;
+    const std::size_t row = std::min(doc_.rows(), std::size_t(k));
+    const std::size_t vis = visible_rows();
+    scroll_to_row(row > vis / 2 ? row - vis / 2 : 0);
+}
+
+// ------------------------------------------------------------------- input
+
+EditorCommand EditorView::handle(const EditorInput& in) {
+    using K = EditorInput::Kind;
+    switch (in.kind) {
+    case K::Key: return on_key(in);
+    case K::Text:
+        if (field_ == Field::Name) {
+            field_text_ += in.text;
+            if (field_text_.size() > 40) field_text_.resize(40);
+        } else if (field_ != Field::None) {
+            for (const char c : in.text) {
+                if (c >= '0' && c <= '9' && field_text_.size() < 5) field_text_ += c;
+            }
+        }
+        return {};
+    case K::PointerDown: return on_pointer_down(in);
+    case K::PointerMotion: on_pointer_motion(in); return {};
+    case K::PointerUp: on_pointer_up(in); return {};
+    case K::Wheel: {
+        const int steps = int(std::lround(in.wheel_y));
+        if (in.ctrl && grid_area_.contains(int(in.x), int(in.y))) {
+            set_zoom(zoom_ + (steps > 0 ? 1 : steps < 0 ? -1 : 0));
+        } else if (grid_area_.contains(int(in.x), int(in.y))) {
+            const long delta = long(steps) * std::max<long>(1, long(visible_rows()) / 8);
+            scroll_to_row(std::size_t(std::max(0L, long(scroll_row_) + delta)));
+        }
+        return {};
+    }
+    }
+    return {};
+}
+
+EditorCommand EditorView::on_key(const EditorInput& in) {
+    using Key = EditorInput::Key;
+    EditorCommand cmd;
+    if (field_ != Field::None) {
+        if (in.key == Key::Enter || in.key == Key::Tab) {
+            commit_field();
+        } else if (in.key == Key::Escape) {
+            field_ = Field::None;
+        } else if (in.key == Key::Backspace) {
+            if (!field_text_.empty()) field_text_.pop_back();
+        }
+        return cmd;
+    }
+    if (drag_ != Drag::None) return cmd;
+    const CellRect target = target_rect();
+    switch (in.key) {
+    case Key::Up: move_cursor(in.ctrl ? 10 : 1, 0, in.shift); return cmd;
+    case Key::Down: move_cursor(in.ctrl ? -10 : -1, 0, in.shift); return cmd;
+    case Key::Left: move_cursor(0, -1, in.shift); return cmd;
+    case Key::Right: move_cursor(0, 1, in.shift); return cmd;
+    case Key::PageUp: move_cursor(long(visible_rows()) - 1, 0, in.shift); return cmd;
+    case Key::PageDown: move_cursor(-(long(visible_rows()) - 1), 0, in.shift); return cmd;
+    case Key::Home: move_cursor(-long(cursor_.row), 0, in.shift); return cmd;
+    case Key::End: move_cursor(long(doc_.stage_length()) - 1 - long(cursor_.row), 0, in.shift); return cmd;
+    case Key::Insert: {
+        const std::size_t n = has_selection_ ? target.rows : 1;
+        if (doc_.insert_rows(target.row, n)) {
+            set_status("inserted " + std::to_string(n) + " row(s) at " + std::to_string(target.row));
+        }
+        return cmd;
+    }
+    case Key::Delete: {
+        const std::size_t n = has_selection_ ? target.rows : 1;
+        if (doc_.rows() <= n) {
+            set_status("a road needs at least one row", true);
+        } else if (doc_.delete_rows(target.row, n)) {
+            set_status("deleted " + std::to_string(n) + " row(s) at " + std::to_string(target.row));
+            has_selection_ = false;
+            set_cursor(cursor_);
+        }
+        return cmd;
+    }
+    case Key::Backspace: doc_.clear(target); return cmd;
+    case Key::Enter:
+    case Key::F5:
+        cmd.kind = EditorCommand::Kind::Playtest;
+        cmd.row = in.shift ? cursor_.row : 0;
+        return cmd;
+    case Key::Escape:
+        if (has_selection_) has_selection_ = false;
+        else cmd.kind = EditorCommand::Kind::Quit;
+        return cmd;
+    case Key::Tab: tool_ = Tool((int(tool_) + 1) % 5); return cmd;
+    case Key::F1: show_structures = !show_structures; return cmd;
+    case Key::F2: show_grid = !show_grid; return cmd;
+    case Key::F3: show_specials = !show_specials; return cmd;
+    case Key::F4: show_row_numbers = !show_row_numbers; return cmd;
+    case Key::F6: cmd.kind = EditorCommand::Kind::Preview3D; return cmd;
+    case Key::F8:
+        if (!issues_.empty()) {
+            issue_cursor_ = (issue_cursor_ + 1) % issues_.size();
+            set_cursor({issues_[issue_cursor_].row, issues_[issue_cursor_].lane});
+        }
+        return cmd;
+    case Key::F10: cmd.kind = EditorCommand::Kind::Save; return cmd;
+    default: break;
+    }
+    if (in.key != Key::Char) return cmd;
+    const char c = in.ch;
+    if (in.ctrl) {
+        switch (c) {
+        case 'z':
+            if (in.shift ? doc_.redo() : doc_.undo()) set_status(in.shift ? "redo" : "undo");
+            return cmd;
+        case 'y':
+            if (doc_.redo()) set_status("redo");
+            return cmd;
+        case 'c':
+            doc_.copy_to_clipboard(target);
+            set_status("copied " + std::to_string(target.rows) + "x" + std::to_string(target.lanes));
+            return cmd;
+        case 'x':
+            doc_.cut(target);
+            set_status("cut " + std::to_string(target.rows) + "x" + std::to_string(target.lanes));
+            return cmd;
+        case 'v':
+            if (doc_.paste_clipboard(target.row, target.lane, in.shift)) {
+                const CellBlock& b = doc_.clipboard();
+                set_selection({target.row, target.lane, b.rows, std::min(b.lanes, kRoadLanes - target.lane)});
+                set_status(in.shift ? "pasted (transparent)" : "pasted");
+            }
+            return cmd;
+        case 'd':
+            if (doc_.duplicate_rows(target.row, target.rows)) {
+                set_selection({target.row + target.rows, target.lane, target.rows, target.lanes});
+                set_status("duplicated " + std::to_string(target.rows) + " row(s)");
+            }
+            return cmd;
+        case 'a': set_selection(CellRect::whole_rows(0, doc_.rows())); return cmd;
+        case 'f': doc_.fill(target, brush_); return cmd;
+        case 's': cmd.kind = in.shift ? EditorCommand::Kind::SaveAs : EditorCommand::Kind::Save; return cmd;
+        case 'e': cmd.kind = EditorCommand::Kind::ExportRoads; return cmd;
+        case 'p': cmd.kind = EditorCommand::Kind::PublishCampaign; return cmd;
+        default: break;
+        }
+    }
+    if ((in.ctrl || in.alt) && (c == 'r' || c == 'g' || c == 'b')) {
+        // editor.c: Ctrl+R/G/B decrement, Alt+R/G/B increment the palette
+        // entry of the cell under the cursor, wrapping at 6 bits (& 63).
+        const std::uint8_t e = editable_palette_entry(doc_.cell(cursor_.row, cursor_.lane));
+        if (e == kNoPaletteEntry || e == 0) {
+            set_status(e == 0 ? "no deck under the cursor" : "special-surface colours are fixed", true);
+            return cmd;
+        }
+        VgaColor col = doc_.road().palette[e];
+        std::uint8_t& ch = c == 'r' ? col.red : c == 'g' ? col.green : col.blue;
+        ch = std::uint8_t((ch + (in.alt ? 1 : -1)) & 63);
+        doc_.set_palette_entry(e, col, true);
+        palette_index_ = e;
+        return cmd;
+    }
+    if (in.ctrl || in.alt) return cmd;
+    // Original editor keys.
+    if (c >= '1' && c <= '6') {
+        CellBrush b;
+        b.set_structure = true;
+        b.structure = CellStructure(c - '1');
+        apply_at_cursor(b, "structure");
+        return cmd;
+    }
+    if (c == ' ' && in.shift) {
+        CellBrush b;
+        b.set_roof = true;
+        b.roof = 0;
+        apply_at_cursor(b, "clear top");
+        return cmd;
+    }
+    if (in.shift) {
+        // Keys arrive unshifted: '=' is '+', '[' is '{', ']' is '}', '8' is '*'.
+        switch (c) {
+        case '=': nudge_config(0, 1); return cmd;
+        case '[': nudge_config(2, -1); return cmd;
+        case ']': nudge_config(2, 1); return cmd;
+        case '8': doc_.set_palette(EditorDocument::blank_road(1).palette, "default palette"); return cmd;
+        case 'z': set_zoom(zoom_ - 1); return cmd;
+        default: break;
+        }
+        const char upper = (c >= 'a' && c <= 'z') ? char(c - 'a' + 'A') : c == ';' ? ':' : c;
+        const int roof = roof_colour_for_key(upper);
+        if (roof > 0) {
+            CellBrush b;
+            b.set_roof = true;
+            b.roof = std::uint8_t(roof);
+            apply_at_cursor(b, "top colour");
+        }
+        return cmd;
+    }
+    switch (c) {
+    case '+':
+    case '=': nudge_config(0, 1); return cmd;
+    case '-': nudge_config(0, -1); return cmd;
+    case '[': nudge_config(1, -1); return cmd;
+    case ']': nudge_config(1, 1); return cmd;
+    case '{': nudge_config(2, -1); return cmd;
+    case '}': nudge_config(2, 1); return cmd;
+    case '*': doc_.set_palette(EditorDocument::blank_road(1).palette, "default palette"); return cmd;
+    case '/': doc_.set_palette(loaded_palette_, "restore palette"); return cmd;
+    case 'b': tool_ = Tool::Paint; return cmd;
+    case 'm': tool_ = Tool::Select; return cmd;
+    case 'u': tool_ = Tool::Fill; return cmd;
+    case 'i': tool_ = Tool::Pick; return cmd;
+    case 'x': tool_ = Tool::Erase; return cmd;
+    case 'z': set_zoom(zoom_ + 1); return cmd;
+    case 'c': {
+        const std::size_t vis = visible_rows();
+        scroll_to_row(cursor_.row > vis / 2 ? cursor_.row - vis / 2 : 0);
+        return cmd;
+    }
+    default: break;
+    }
+    const int slab = slab_colour_for_key(c);
+    if (slab >= 0) {
+        CellBrush b;
+        b.set_slab = true;
+        b.slab = std::uint8_t(slab);
+        apply_at_cursor(b, "deck colour");
+    }
+    return cmd;
+}
+
+EditorCommand EditorView::activate(const Hit& h, const EditorInput& in) {
+    EditorCommand cmd;
+    auto paint_tool = [&] {
+        if (tool_ == Tool::Erase || tool_ == Tool::Pick) tool_ = Tool::Paint;
+    };
+    switch (h.action) {
+    case Action::Tool: tool_ = Tool(h.arg); break;
+    case Action::Structure:
+        brush_.erase = false;
+        brush_.set_structure = true;
+        brush_.structure = CellStructure(h.arg);
+        paint_tool();
+        break;
+    case Action::BrushStructureToggle: brush_.set_structure = !brush_.set_structure; break;
+    case Action::DeckColour:
+    case Action::Special:
+        brush_.erase = false;
+        brush_.set_slab = true;
+        brush_.slab = std::uint8_t(h.arg);
+        paint_tool();
+        if (!is_special_colour(std::uint8_t(h.arg)) && h.arg != 0) palette_index_ = std::uint8_t(h.arg);
+        break;
+    case Action::BrushDeckToggle: brush_.set_slab = !brush_.set_slab; break;
+    case Action::TopColour:
+        brush_.erase = false;
+        brush_.set_roof = true;
+        brush_.roof = std::uint8_t(h.arg);
+        paint_tool();
+        break;
+    case Action::BrushTopToggle: brush_.set_roof = !brush_.set_roof; break;
+    case Action::PaletteEntry: palette_index_ = std::uint8_t(h.arg); break;
+    case Action::ChannelMinus: nudge_channel(palette_index_, h.arg, in.shift ? -8 : -1); break;
+    case Action::ChannelPlus: nudge_channel(palette_index_, h.arg, in.shift ? 8 : 1); break;
+    case Action::ChannelBar: {
+        const int v = std::clamp((int(in.x) - h.rect.x) * 64 / std::max(1, h.rect.w), 0, 63);
+        VgaColor c = doc_.road().palette[palette_index_];
+        (h.arg == 0 ? c.red : h.arg == 1 ? c.green : c.blue) = std::uint8_t(v);
+        doc_.set_palette_entry(palette_index_, c, derive_shades);
+        drag_ = Drag::Channel;
+        drag_channel_ = h.arg;
+        break;
+    }
+    case Action::DeriveToggle: derive_shades = !derive_shades; break;
+    case Action::DeriveAll:
+        doc_.rederive_all_shades();
+        set_status("shades re-derived (editor.c ray_trace)");
+        break;
+    case Action::PaletteRestore: doc_.set_palette(loaded_palette_, "restore palette"); break;
+    case Action::ConfigMinus: nudge_config(h.arg, in.shift ? -10 : -1); break;
+    case Action::ConfigPlus: nudge_config(h.arg, in.shift ? 10 : 1); break;
+    case Action::ConfigEdit: {
+        field_ = h.arg == 0 ? Field::Gravity : h.arg == 1 ? Field::Fuel : Field::Oxygen;
+        const LevelConfig& c = doc_.road().config;
+        field_text_ = std::to_string(h.arg == 0 ? c.gravity : h.arg == 1 ? c.fuel_distance : c.oxygen_time);
+        break;
+    }
+    case Action::NameEdit:
+        field_ = Field::Name;
+        field_text_ = doc_.road().name;
+        break;
+    case Action::Overlay:
+        if (h.arg == 0) show_grid = !show_grid;
+        if (h.arg == 1) show_row_numbers = !show_row_numbers;
+        if (h.arg == 2) show_specials = !show_specials;
+        if (h.arg == 3) show_structures = !show_structures;
+        break;
+    case Action::Command:
+        cmd.kind = EditorCommand::Kind(h.arg);
+        cmd.row = cmd.kind == EditorCommand::Kind::Playtest && in.shift ? cursor_.row : 0;
+        break;
+    case Action::Undo:
+        if (doc_.undo()) set_status("undo");
+        break;
+    case Action::Redo:
+        if (doc_.redo()) set_status("redo");
+        break;
+    case Action::Issue:
+        if (!issues_.empty()) {
+            issue_cursor_ = std::size_t(h.arg) % issues_.size();
+            set_cursor({issues_[issue_cursor_].row, issues_[issue_cursor_].lane});
+        }
+        break;
+    case Action::ZoomIn: set_zoom(zoom_ + 1); break;
+    case Action::ZoomOut: set_zoom(zoom_ - 1); break;
+    case Action::None: break;
+    }
+    return cmd;
+}
+
+EditorCommand EditorView::on_pointer_down(const EditorInput& in) {
+    pointer_x_ = in.x;
+    pointer_y_ = in.y;
+    if (field_ != Field::None) commit_field();
+    if (drag_ != Drag::None) return {};
+    for (auto it = hits_.rbegin(); it != hits_.rend(); ++it) {
+        if (it->rect.contains(int(in.x), int(in.y))) return activate(*it, in);
+    }
+    if (minimap_.contains(int(in.x), int(in.y))) {
+        drag_ = Drag::Minimap;
+        minimap_scroll(in.y);
+        return {};
+    }
+    CellPos p;
+    if (!cell_at(in.x, in.y, p)) return {};
+    if (in.button == 2) {
+        drag_ = Drag::Pan;
+        pan_origin_y_ = in.y;
+        pan_origin_row_ = scroll_row_;
+        return {};
+    }
+    if (in.button == 3) {
+        if (p.row < doc_.rows()) pick(p);
+        return {};
+    }
+    // Paint and Fill may reach past the end (the road grows); the others clamp.
+    if (p.row >= doc_.rows() && (tool_ == Tool::Select || tool_ == Tool::Pick)) p.row = doc_.rows() - 1;
+    cursor_ = {std::min(p.row, doc_.rows() ? doc_.rows() - 1 : 0), p.lane};
+    drag_start_ = drag_last_ = p;
+    switch (tool_) {
+    case Tool::Paint:
+    case Tool::Erase: {
+        doc_.begin_group(tool_ == Tool::Paint ? "paint" : "erase");
+        if (p.row >= doc_.rows()) doc_.resize_rows(p.row + 1);
+        CellBrush b = brush_;
+        if (tool_ == Tool::Erase) b.erase = true;
+        doc_.paint(p.row, p.lane, b);
+        drag_ = Drag::Paint;
+        break;
+    }
+    case Tool::Select:
+        if (in.shift && has_selection_) {
+            set_selection(CellRect::span(anchor_, p));
+        } else {
+            anchor_ = p;
+            set_selection(CellRect::span(p, p));
+        }
+        drag_ = Drag::Select;
+        break;
+    case Tool::Fill:
+        anchor_ = p;
+        set_selection(CellRect::span(p, p));
+        drag_ = Drag::Fill;
+        break;
+    case Tool::Pick:
+        pick(p);
+        tool_ = Tool::Paint;
+        break;
+    }
+    return {};
+}
+
+void EditorView::on_pointer_motion(const EditorInput& in) {
+    pointer_x_ = in.x;
+    pointer_y_ = in.y;
+    CellPos p;
+    hover_valid_ = cell_at(in.x, in.y, p);
+    if (hover_valid_) hover_ = p;
+    switch (drag_) {
+    case Drag::None: return;
+    case Drag::Minimap: minimap_scroll(in.y); return;
+    case Drag::Pan: {
+        const long rows = long(std::lround((in.y - pan_origin_y_) / float(std::max(1, cell_h_))));
+        scroll_to_row(std::size_t(std::max(0L, long(pan_origin_row_) + rows)));
+        return;
+    }
+    case Drag::Channel:
+        for (const auto& h : hits_) {
+            if (h.action == Action::ChannelBar && h.arg == drag_channel_) {
+                const int v = std::clamp((int(in.x) - h.rect.x) * 64 / std::max(1, h.rect.w), 0, 63);
+                VgaColor c = doc_.road().palette[palette_index_];
+                (drag_channel_ == 0 ? c.red : drag_channel_ == 1 ? c.green : c.blue) = std::uint8_t(v);
+                doc_.set_palette_entry(palette_index_, c, derive_shades);
+            }
+        }
+        return;
+    default: break;
+    }
+    if (!hover_valid_) {
+        // Clamp drags that leave the grid to its edge.
+        const float cx = std::clamp(in.x, float(grid_.x), float(grid_.x + grid_.w - 1));
+        const float cy = std::clamp(in.y, float(grid_.y), float(grid_.y + grid_.h - 1));
+        if (!cell_at(cx, cy, p)) return;
+    }
+    if (drag_ == Drag::Paint) {
+        CellBrush b = brush_;
+        if (tool_ == Tool::Erase) b.erase = true;
+        // Walk the cells between the last and the current pointer cell.
+        const long r0 = long(drag_last_.row), l0 = long(drag_last_.lane);
+        const long r1 = long(p.row), l1 = long(p.lane);
+        const long n = std::max(std::labs(r1 - r0), std::labs(l1 - l0));
+        for (long i = 1; i <= n; ++i) {
+            const long r = r0 + (r1 - r0) * i / n;
+            const long l = l0 + (l1 - l0) * i / n;
+            if (std::size_t(r) >= doc_.rows()) doc_.resize_rows(std::size_t(r) + 1);
+            doc_.paint(std::size_t(r), std::size_t(l), b);
+        }
+        drag_last_ = p;
+        cursor_ = {std::min(p.row, doc_.rows() - 1), p.lane};
+    } else if (drag_ == Drag::Select || drag_ == Drag::Fill) {
+        if (drag_ == Drag::Select && p.row >= doc_.rows()) p.row = doc_.rows() - 1;
+        set_selection(CellRect::span(anchor_, p));
+        cursor_ = {std::min(p.row, doc_.rows() - 1), p.lane};
+    }
+    // Auto-scroll while dragging near the grid's top or bottom edge.
+    if (in.y < float(grid_.y + cell_h_)) scroll_to_row(scroll_row_ + 1);
+    if (in.y > float(grid_.y + grid_.h - cell_h_) && scroll_row_ > 0) scroll_to_row(scroll_row_ - 1);
+}
+
+void EditorView::on_pointer_up(const EditorInput& in) {
+    const Drag was = drag_;
+    if (was == Drag::Paint || was == Drag::Select || was == Drag::Fill) on_pointer_motion(in);
+    switch (was) {
+    case Drag::Paint: doc_.end_group(); break;
+    case Drag::Fill: {
+        const CellRect r = selection_;
+        doc_.begin_group("fill");
+        if (r.row + r.rows > doc_.rows()) doc_.resize_rows(r.row + r.rows);
+        const std::size_t n = doc_.fill(r, brush_);
+        doc_.end_group();
+        set_status("filled " + std::to_string(n) + " cell(s)");
+        break;
+    }
+    default: break;
+    }
+    drag_ = Drag::None;
+}
+
+// ------------------------------------------------------------------ drawing
+
+Rgba EditorView::pal(std::uint8_t index) const {
+    const Rgb8 c = palette_rgb(doc_.road().palette, index);
+    return {c.r, c.g, c.b, 255};
+}
+
+int EditorView::button(UiCanvas& cv, UiRect r, const std::string& label, bool active, Action a, int arg,
+                       bool enabled) {
+    const bool hot = enabled && r.contains(int(pointer_x_), int(pointer_y_));
+    cv.fill(r, active ? mix(kButtonHot, kAccent, 70) : hot ? kButtonHot : kButton);
+    if (active) cv.frame(r, kAccent, 1);
+    const int tw = UiCanvas::text_width(label, s_);
+    cv.text_clipped(r.x + std::max(2 * s_, (r.w - tw) / 2), r.y + (r.h - 8 * s_) / 2, label,
+                    enabled ? (active ? kText : kDim) : kFaint, s_, r.w - 2 * s_);
+    if (enabled) hit(r, a, arg);
+    return r.w;
+}
+
+void EditorView::refresh_validation(double t) {
+    if (issues_revision_ == doc_.revision()) return;
+    if (issues_time_ > -1e8 && t >= issues_time_ && t - issues_time_ < 0.3) return;
+    issues_ = doc_.validate(&packed_bytes_);
+    std::stable_sort(issues_.begin(), issues_.end(), [](const RoadIssue& a, const RoadIssue& b) {
+        return a.severity == RoadIssue::Severity::Error && b.severity != RoadIssue::Severity::Error;
+    });
+    issues_revision_ = doc_.revision();
+    issues_time_ = t;
+    if (issue_cursor_ >= issues_.size()) issue_cursor_ = 0;
+}
+
+void EditorView::draw(UiCanvas& cv, double t) {
+    now_ = t;
+    layout(cv.width(), cv.height());
+    hits_.clear();
+    refresh_validation(t);
+    cv.vertical_gradient({0, 0, cv.width(), cv.height()}, kBgTop, kBgBottom);
+    draw_grid(cv, t);
+    draw_minimap(cv);
+    draw_tools(cv);
+    draw_right(cv, t);
+    draw_top_bar(cv, t);
+    draw_status(cv, t);
+}
+
+void EditorView::draw_top_bar(UiCanvas& cv, double) {
+    const int s = s_;
+    cv.fill(top_, rgb(0x000000, 150));
+    cv.fill({0, top_.y + top_.h - s, top_.w, s}, with_alpha(kAccent, 90));
+    // Right-aligned command buttons first, so the name can use what is left.
+    struct Btn {
+        const char* label;
+        EditorCommand::Kind kind;
+    };
+    const Btn btns[] = {
+        {"PLAY", EditorCommand::Kind::Playtest},      {"3D", EditorCommand::Kind::Preview3D},
+        {"SAVE", EditorCommand::Kind::Save},          {"SAVE AS", EditorCommand::Kind::SaveAs},
+        {"EXPORT", EditorCommand::Kind::ExportRoads}, {"PUBLISH", EditorCommand::Kind::PublishCampaign},
+    };
+    int bx = top_.w - 6 * s;
+    for (int i = int(sizeof(btns) / sizeof(btns[0])) - 1; i >= 0; --i) {
+        const int w = UiCanvas::text_width(btns[i].label, s) + 10 * s;
+        bx -= w;
+        const bool active = btns[i].kind == EditorCommand::Kind::Preview3D && preview_active_;
+        button(cv, {bx, 3 * s, w, 12 * s}, btns[i].label, active, Action::Command, int(btns[i].kind));
+        bx -= 3 * s;
+    }
+    const int uw = UiCanvas::text_width("REDO", s) + 10 * s;
+    bx -= uw + 6 * s;
+    button(cv, {bx, 3 * s, uw, 12 * s}, "REDO", false, Action::Redo, 0, doc_.can_redo());
+    bx -= uw + 3 * s;
+    button(cv, {bx, 3 * s, uw, 12 * s}, "UNDO", false, Action::Undo, 0, doc_.can_undo());
+
+    int x = 8 * s;
+    x += cv.text(x, 5 * s, "SKYROADS", kAccent, s);
+    x += cv.text(x + 4 * s, 5 * s, "EDITOR", kAccent2, s) + 14 * s;
+    const int room = bx - 8 * s - x;
+    if (room <= 0) return;
+    if (field_ == Field::Name) {
+        const std::string shown = field_text_ + ((int(now_ * 2) % 2) ? "_" : " ");
+        const UiRect r{x - 2 * s, 3 * s, std::min(room, UiCanvas::text_width(shown, s) + 4 * s), 12 * s};
+        cv.fill(r, rgb(0x000000));
+        cv.frame(r, kAccent, 1);
+        cv.text_clipped(x, 5 * s, shown, kText, s, r.w - 2 * s);
+    } else {
+        const std::string name = doc_.road().name.empty() ? std::string("untitled") : doc_.road().name;
+        const std::string shown = name + (doc_.dirty() ? " *" : "");
+        cv.text_clipped(x, 5 * s, shown, doc_.dirty() ? kWarn : kText, s, room);
+        hit({x - 2 * s, 2 * s, std::min(room, UiCanvas::text_width(shown, s)) + 4 * s, 14 * s}, Action::NameEdit);
+    }
+}
+
+void EditorView::draw_tools(UiCanvas& cv) {
+    const int s = s_;
+    const UiRect p = tools_;
+    cv.fill(p, with_alpha(kPanel, 235));
+    cv.fill({p.x + p.w - s, p.y, s, p.h}, kPanelEdge);
+    int y = p.y + 4 * s;
+    const int x0 = p.x + 6 * s, w = p.w - 12 * s;
+    auto header = [&](const std::string& title, Action toggle, bool on) {
+        cv.fill({x0 - 2 * s, y, w + 4 * s, 10 * s}, kHeader);
+        cv.text(x0, y + s, title, kAccent, s);
+        if (toggle != Action::None) {
+            const UiRect box{x0 + w - 9 * s, y + s, 8 * s, 8 * s};
+            cv.frame(box, on ? kAccent : kFaint, 1);
+            if (on) cv.fill({box.x + 2 * s, box.y + 2 * s, box.w - 4 * s, box.h - 4 * s}, kAccent);
+            hit({x0, y, w, 10 * s}, toggle);
+        }
+        y += 12 * s;
+    };
+    const int half = (w - 2 * s) / 2;
+
+    header("TOOL", Action::None, false);
+    const char* tool_labels[5] = {"PAINT b", "SELECT m", "FILL u", "PICK i", "ERASE x"};
+    for (int i = 0; i < 5; ++i) {
+        button(cv, {x0 + (i % 2) * (half + 2 * s), y + (i / 2) * 13 * s, half, 11 * s}, tool_labels[i],
+               int(tool_) == i, Action::Tool, i);
+    }
+    y += 3 * 13 * s + 2 * s;
+
+    header("STRUCTURE", Action::BrushStructureToggle, brush_.set_structure);
+    for (std::size_t i = 0; i < kCellStructureCount; ++i) {
+        const auto& info = structure_catalog()[i];
+        const UiRect r{x0 + int(i % 2) * (half + 2 * s), y + int(i / 2) * 15 * s, half, 13 * s};
+        const bool active = brush_.set_structure && brush_.structure == info.type;
+        const bool hot = r.contains(int(pointer_x_), int(pointer_y_));
+        cv.fill(r, active ? mix(kButtonHot, kAccent, 70) : hot ? kButtonHot : kButton);
+        if (active) cv.frame(r, kAccent, 1);
+        // Mini cell icon drawn with the road's own colours.
+        RoadCellFields f;
+        f.slab = brush_.set_slab && brush_.slab ? brush_.slab : 1;
+        f.structure = std::uint8_t(i);
+        const UiRect icon{r.x + 2 * s, r.y + 2 * s, 12 * s, 9 * s};
+        cv.fill(icon, pal(f.slab));
+        const CellPaletteRoles roles = cell_palette_roles(encode_cell(f));
+        if (roles.top != kNoPaletteEntry) {
+            const UiRect top{icon.x + s, icon.y + s, icon.w - 2 * s, icon.h - 3 * s};
+            cv.fill(top, pal(roles.top));
+            cv.fill({top.x, top.y + top.h, top.w, s}, pal(roles.front));
+            if (structure_is_open(info.type)) {
+                cv.fill({top.x + top.w / 3, top.y + top.h / 2, top.w / 3, top.h - top.h / 2 + s}, pal(roles.inside));
+            }
+            if (structure_height(info.type) == 2) cv.frame(top, mix(pal(roles.top), kText, 110), 1);
+        }
+        cv.text(icon.x + icon.w + 2 * s, r.y + 3 * s, std::string(1, info.key), kAccent2, s);
+        cv.text_clipped(icon.x + icon.w + 11 * s, r.y + 3 * s, info.name, active ? kText : kDim, s,
+                        r.x + r.w - (icon.x + icon.w + 11 * s));
+        hit(r, Action::Structure, int(i));
+    }
+    y += 3 * 15 * s + 2 * s;
+
+    auto swatches = [&](bool top) {
+        const int sw = w / 8;
+        for (int i = 0; i < 16; ++i) {
+            const UiRect r{x0 + (i % 8) * sw, y + (i / 8) * 13 * s, sw - s, 12 * s};
+            const bool active = top ? (brush_.set_roof && brush_.roof == i) : (brush_.set_slab && brush_.slab == i);
+            if (!top && i == 0) {
+                cv.fill(r, kGridBg);
+                cv.text(r.x + (r.w - 8 * s) / 2, r.y + 2 * s, std::string(1, kGlyphHole), kFaint, s);
+            } else {
+                const Rgba c = pal(top && i == 0 ? kWallColour : std::uint8_t(i));
+                cv.fill(r, c);
+                const Rgba ink = luminance(c) > 120 ? rgb(0x000000) : rgb(0xffffff);
+                char glyph = 0;
+                if (top && i == 0) glyph = 'D';
+                else if (is_special_colour(std::uint8_t(i))) glyph = effect_glyph(surface_effect(std::uint8_t(i)));
+                if (glyph) cv.text(r.x + (r.w - 8 * s) / 2, r.y + 2 * s, std::string(1, glyph), ink, s);
+            }
+            if (active) cv.frame({r.x - s, r.y - s, r.w + 2 * s, r.h + 2 * s}, kText, s);
+            hit(r, top ? Action::TopColour : Action::DeckColour, i);
+        }
+        y += 26 * s + 2 * s;
+    };
+    header("DECK COLOUR", Action::BrushDeckToggle, brush_.set_slab);
+    swatches(false);
+    header("TOP COLOUR", Action::BrushTopToggle, brush_.set_roof);
+    swatches(true);
+
+    header("SURFACES", Action::None, false);
+    for (const auto& info : special_surface_catalog()) {
+        const UiRect r{x0, y, w, 10 * s};
+        const bool active = brush_.set_slab && brush_.slab == info.colour;
+        if (active || r.contains(int(pointer_x_), int(pointer_y_))) {
+            cv.fill(r, active ? mix(kButtonHot, kAccent, 70) : kButtonHot);
+        }
+        const Rgba c = pal(info.colour);
+        cv.fill({r.x + s, r.y + s, 12 * s, 8 * s}, c);
+        cv.text(r.x + 3 * s, r.y + s, std::string(1, effect_glyph(info.effect)),
+                luminance(c) > 120 ? rgb(0x000000) : rgb(0xffffff), s);
+        cv.text(r.x + 16 * s, r.y + s, std::string(1, info.key), kAccent2, s);
+        cv.text_clipped(r.x + 28 * s, r.y + s, info.name, active ? kText : kDim, s, r.w - 28 * s);
+        hit(r, Action::Special, info.colour);
+        y += 11 * s;
+    }
+    y += 2 * s;
+
+    // Brush summary.
+    if (y + 32 * s <= p.y + p.h) {
+        header("BRUSH", Action::None, false);
+        const std::uint16_t sample = brush_.apply(0);
+        const UiRect r{x0, y, 24 * s, 16 * s};
+        cv.fill(r, kGridBg);
+        const RoadCellFields f = decode_cell(sample);
+        if (f.slab && tool_ != Tool::Erase) cv.fill(r, pal(f.slab));
+        const CellPaletteRoles roles = cell_palette_roles(sample);
+        if (roles.top != kNoPaletteEntry && tool_ != Tool::Erase) {
+            cv.fill({r.x + 3 * s, r.y + 3 * s, r.w - 6 * s, r.h - 7 * s}, pal(roles.top));
+            cv.fill({r.x + 3 * s, r.y + r.h - 4 * s, r.w - 6 * s, s}, pal(roles.front));
+        }
+        cv.frame(r, kFaint, 1);
+        std::string d;
+        if (tool_ == Tool::Erase) {
+            d = "erase";
+        } else {
+            if (brush_.set_structure) d += structure_name(std::uint8_t(brush_.structure));
+            if (brush_.set_slab) d += (d.empty() ? "" : " ") + std::string("deck ") + std::to_string(brush_.slab);
+            if (brush_.set_roof) d += (d.empty() ? "" : " ") + std::string("top ") + std::to_string(brush_.roof);
+            if (d.empty()) d = "(nothing)";
+        }
+        cv.text_clipped(r.x + r.w + 4 * s, y + 4 * s, d, kDim, s, w - r.w - 4 * s);
+        y += 20 * s;
+    }
+
+    if (y + 38 * s <= p.y + p.h) {
+        header("VIEW", Action::None, false);
+        const char* names[4] = {"GRID F2", "ROWS F4", "FX F3", "BLOCK F1"};
+        const bool on[4] = {show_grid, show_row_numbers, show_specials, show_structures};
+        for (int i = 0; i < 4; ++i) {
+            button(cv, {x0 + (i % 2) * (half + 2 * s), y + (i / 2) * 13 * s, half, 11 * s}, names[i], on[i],
+                   Action::Overlay, i);
+        }
+    }
+}
+
+void EditorView::draw_cell(UiCanvas& cv, UiRect r, std::size_t row, std::size_t lane) {
+    const int s = s_;
+    const std::uint16_t w = doc_.cell(row, lane);
+    if (w == 0) return;
+    const RoadCellFields f = decode_cell(w);
+    const int edge = std::max(1, std::min(r.h, r.w) / 7);
+    if (f.slab) {
+        cv.fill(r, pal(f.slab));
+        // Exposed faces, as the game draws them (front faces the ship).
+        if (row == 0 || (doc_.cell(row - 1, lane) & 0xFu) == 0) {
+            cv.fill({r.x, r.y + r.h - edge, r.w, edge}, pal(std::uint8_t(f.slab + kSlabFrontBase)));
+        }
+        const int side = std::max(1, edge / 2);
+        if (lane == 0 || (doc_.cell(row, lane - 1) & 0xFu) == 0) {
+            cv.fill({r.x, r.y, side, r.h}, pal(std::uint8_t(f.slab + kSlabLeftBase)));
+        }
+        if (lane + 1 >= kRoadLanes || (doc_.cell(row, lane + 1) & 0xFu) == 0) {
+            cv.fill({r.x + r.w - side, r.y, side, r.h}, pal(std::uint8_t(f.slab + kSlabRightBase)));
+        }
+    }
+    if (!f.structure_valid() || f.unused) {
+        // Words the engine rejects (T >= 6 or bits 12..15): flag them.
+        cv.fill(r, with_alpha(kBad, 140));
+        if (r.h >= 8 * s) cv.text(r.x + (r.w - 8 * s) / 2, r.y + (r.h - 8 * s) / 2, "?", kText, s);
+        return;
+    }
+    SurfaceEffect fx = deck_effect(w);
+    if (show_structures && f.structure) {
+        const CellPaletteRoles roles = cell_palette_roles(w);
+        const CellStructure st = f.structure_type();
+        const int m = std::max(1, std::min(r.w, r.h) / 10);
+        const UiRect in{r.x + m, r.y + m, r.w - 2 * m, r.h - 2 * m};
+        const std::uint16_t below = row ? doc_.cell(row - 1, lane) : 0;
+        const RoadCellFields bf = decode_cell(below);
+        const bool front_exposed =
+            bf.structure == 0 || !bf.structure_valid() || structure_height(bf.structure_type()) < structure_height(st) ||
+            (st == CellStructure::Tunnel) != (bf.structure_type() == CellStructure::Tunnel);
+        if (st == CellStructure::Tunnel) {
+            // A tube along the road: darker flanks, a highlight down the middle.
+            const int band = std::max(1, in.w / 5);
+            cv.fill(in, pal(kTunnelColour));
+            cv.fill({in.x, in.y, band, in.h}, pal(kTunnelSide3));
+            cv.fill({in.x + in.w - band, in.y, band, in.h}, pal(kTunnelSide3));
+            cv.fill({in.x + band, in.y, std::max(1, band / 2), in.h}, pal(kTunnelSide2));
+            cv.fill({in.x + in.w / 2 - std::max(1, band / 4), in.y, std::max(1, band / 2), in.h},
+                    mix(pal(kTunnelColour), rgb(0xffffff), 70));
+            if (front_exposed) {
+                const int ow = in.w / 2, oh = std::max(1, in.h / 3);
+                cv.fill({in.x + (in.w - ow) / 2, in.y + in.h - oh, ow, oh}, pal(kTunnelInside));
+                cv.fill({in.x, in.y + in.h - std::max(1, edge / 2), in.w, std::max(1, edge / 2)}, pal(kTunnelFront));
+            }
+            fx = SurfaceEffect::Normal;  // tunnel tops are plain (norm_road)
+        } else {
+            cv.fill(in, pal(roles.top));
+            if (structure_is_open(st)) {
+                const int cw = std::max(1, in.w / 3);
+                cv.fill({in.x + (in.w - cw) / 2, in.y, cw, in.h}, with_alpha(pal(kWallInside), 110));
+            }
+            if (front_exposed) {
+                cv.fill({in.x, in.y + in.h - edge, in.w, edge}, pal(kWallFront));
+                if (structure_is_open(st)) {
+                    const int ow = in.w / 3, oh = std::max(1, in.h / 2);
+                    cv.fill({in.x + (in.w - ow) / 2, in.y + in.h - oh, ow, oh}, pal(kWallInside));
+                }
+            }
+            if (structure_height(st) == 2) {
+                const int t = std::max(1, s);
+                cv.frame({in.x + t, in.y + t, in.w - 2 * t, in.h - 2 * t - (front_exposed ? edge : 0)},
+                         mix(pal(roles.top), rgb(0xffffff), 120), t);
+            }
+            fx = top_effect(w);
+        }
+    }
+    if (!show_specials || fx == SurfaceEffect::Normal) return;
+    if (r.h >= 7 * s) {
+        const int sc = std::max(1, std::min((r.h - 2) / 8, 2 * s));
+        const char g = effect_glyph(fx);
+        const int gx = r.x + (r.w - 8 * sc) / 2, gy = r.y + (r.h - 8 * sc) / 2;
+        cv.text(gx + std::max(1, sc / 2), gy + std::max(1, sc / 2), std::string(1, g), rgb(0x000000, 160), sc);
+        cv.text(gx, gy, std::string(1, g), fx == SurfaceEffect::Burning ? rgb(0xffe080) : rgb(0xffffff), sc);
+    } else {
+        cv.fill({r.x + r.w / 2 - s, r.y + r.h / 2 - s / 2, 2 * s, std::max(1, s)}, rgb(0xffffff, 200));
+    }
+}
+
+void EditorView::draw_grid(UiCanvas& cv, double t) {
+    const int s = s_;
+    cv.fill({grid_.x - 2 * s, grid_.y - 2 * s, grid_.w + 4 * s, grid_.h + 4 * s}, kGridBg);
+    // A faint deterministic star field behind the road.
+    for (int i = 0; i < 70; ++i) {
+        const unsigned h = unsigned(i + 1) * 2654435761u;
+        const int x = grid_.x + int(h % unsigned(std::max(1, grid_.w)));
+        const int y = grid_.y + int((h >> 11) % unsigned(std::max(1, grid_.h)));
+        cv.fill({x, y, s, s}, rgb(0x8088cc, std::uint8_t(40 + (h >> 24) % 90)));
+    }
+    const std::size_t vis = visible_rows();
+    for (std::size_t k = 0; k < vis; ++k) {
+        const std::size_t row = scroll_row_ + k;
+        if (row >= doc_.rows()) break;
+        for (std::size_t lane = 0; lane < kRoadLanes; ++lane) draw_cell(cv, cell_rect(row, lane), row, lane);
+    }
+    if (show_grid) {
+        for (std::size_t l = 1; l < kRoadLanes; ++l) {
+            cv.fill({grid_.x + int(l) * cell_w_, grid_.y, 1, grid_.h}, rgb(0xffffff, 26));
+        }
+        for (std::size_t k = 0; k <= vis; ++k) {
+            const std::size_t row = scroll_row_ + k;
+            if (cell_h_ < 6 * s && row % 10 != 0) continue;
+            const int y = grid_.y + grid_.h - int(k) * cell_h_;
+            cv.fill({grid_.x, y, grid_.w, 1}, rgb(0xffffff, row % 10 == 0 ? 60 : 18));
+        }
+    }
+    // End-of-road marker.
+    if (doc_.rows() >= scroll_row_ && doc_.rows() < scroll_row_ + vis) {
+        const UiRect r = cell_rect(doc_.rows(), 0);
+        const int y = r.y + r.h;
+        for (int x = grid_.x; x < grid_.x + grid_.w; x += 6 * s) cv.fill({x, y - s, 3 * s, 2 * s}, kAccent2);
+        if (y - 11 * s >= grid_.y) cv.text(grid_.x + 2 * s, y - 11 * s, "END", kAccent2, s);
+    }
+    // Row numbers.
+    cv.fill(gutter_, rgb(0x000000, 90));
+    const int label_every = cell_h_ >= 12 * s ? 1 : cell_h_ >= 8 * s ? 2 : cell_h_ >= 4 * s ? 5 : 10;
+    for (std::size_t k = 0; k < vis; ++k) {
+        const std::size_t row = scroll_row_ + k;
+        const UiRect r = cell_rect(row, 0);
+        if (row == cursor_.row) cv.fill({gutter_.x, r.y, gutter_.w, r.h}, with_alpha(kAccent2, 70));
+        if (!show_row_numbers || row % std::size_t(label_every) != 0) continue;
+        const std::string n = std::to_string(row);
+        const int ty = r.y + r.h / 2 - 4 * s;
+        if (ty < grid_.y - 4 * s || ty + 8 * s > grid_.y + grid_.h + 4 * s) continue;
+        const Rgba col = row == cursor_.row ? kText : row >= doc_.rows() ? kFaint : row % 10 == 0 ? kDim : kFaint;
+        cv.text(gutter_.x + gutter_.w - UiCanvas::text_width(n, s) - 3 * s, ty, n, col, s);
+    }
+    // Selection with marching dashes.
+    if (has_selection_) {
+        const CellRect c = selection_;
+        const long rel_top = long(c.row + c.rows) - long(scroll_row_);
+        const long rel_bot = long(c.row) - long(scroll_row_);
+        const int y0 = std::max(grid_.y, grid_.y + grid_.h - int(rel_top) * cell_h_);
+        const int y1 = std::min(grid_.y + grid_.h, grid_.y + grid_.h - int(rel_bot) * cell_h_);
+        const UiRect r{grid_.x + int(c.lane) * cell_w_, y0, int(c.lanes) * cell_w_, y1 - y0};
+        if (r.h > 0) {
+            cv.fill(r, rgb(0x3fd0ff, drag_ == Drag::Fill ? 80 : 45));
+            const int phase = int(t * 12.0) % 6;
+            for (int x = r.x - phase * s; x < r.x + r.w; x += 6 * s) {
+                const int a = std::max(x, r.x), b = std::min(x + 3 * s, r.x + r.w);
+                if (b <= a) continue;
+                cv.fill({a, r.y, b - a, s}, kAccent);
+                cv.fill({a, r.y + r.h - s, b - a, s}, kAccent);
+            }
+            for (int y = r.y - phase * s; y < r.y + r.h; y += 6 * s) {
+                const int a = std::max(y, r.y), b = std::min(y + 3 * s, r.y + r.h);
+                if (b <= a) continue;
+                cv.fill({r.x, a, s, b - a}, kAccent);
+                cv.fill({r.x + r.w - s, a, s, b - a}, kAccent);
+            }
+        }
+    }
+    // Hover and cursor.
+    if (hover_valid_ && drag_ == Drag::None) cv.frame(cell_rect(hover_.row, hover_.lane), rgb(0xffffff, 120), 1);
+    if (cursor_.row >= scroll_row_ && cursor_.row < scroll_row_ + vis) {
+        const UiRect r = cell_rect(cursor_.row, cursor_.lane);
+        const double pulse = 0.5 + 0.5 * std::sin(t * 5.0);
+        cv.frame({r.x - s, r.y - s, r.w + 2 * s, r.h + 2 * s}, rgb(0xff4fd8, std::uint8_t(150 + 100 * pulse)), 2 * s);
+    }
+    // Lane labels under the grid, zoom buttons above it.
+    for (std::size_t l = 0; l < kRoadLanes; ++l) {
+        cv.text(grid_.x + int(l) * cell_w_ + (cell_w_ - 8 * s) / 2, grid_.y + grid_.h + 4 * s,
+                std::to_string(l + 1), l == cursor_.lane ? kAccent2 : kFaint, s);
+    }
+    const int by = grid_area_.y + 4 * s;
+    cv.text(gutter_.x, by + 2 * s, "ZOOM", kFaint, s);
+    button(cv, {gutter_.x + 36 * s, by, 12 * s, 11 * s}, "-", false, Action::ZoomOut, 0, zoom_ > 0);
+    button(cv, {gutter_.x + 50 * s, by, 12 * s, 11 * s}, "+", false, Action::ZoomIn, 0, zoom_ < kZoomCount - 1);
+    const std::string range = "rows " + std::to_string(scroll_row_) + "-" +
+                              std::to_string(std::min(doc_.rows(), scroll_row_ + vis)) + " of " +
+                              std::to_string(doc_.rows());
+    cv.text_clipped(gutter_.x + 68 * s, by + 2 * s, range, kFaint, s, minimap_.x - (gutter_.x + 68 * s) - 4 * s);
+}
+
+void EditorView::draw_minimap(UiCanvas& cv) {
+    const int s = s_;
+    const UiRect m = minimap_;
+    cv.fill(m, kGridBg);
+    cv.frame(m, kPanelEdge, 1);
+    const std::size_t n = doc_.rows();
+    if (n == 0 || m.h <= 2) return;
+    const int lane_w = std::max(1, (m.w - 2 * s) / int(kRoadLanes));
+    const int inner_h = m.h - 2;
+    // At most 2*s pixels per row, so short roads are not stretched; long
+    // roads are compressed to fit.
+    const double ppr = std::min(double(inner_h) / double(n), double(2 * s));
+    const int used_h = std::min(inner_h, int(std::ceil(ppr * double(n))));
+    for (int py = 0; py < used_h; ++py) {
+        const std::size_t row = std::size_t(double(py) / ppr);
+        if (row >= n) break;
+        const int y = m.y + m.h - 2 - py;
+        for (std::size_t l = 0; l < kRoadLanes; ++l) {
+            const std::uint16_t w = doc_.cell(row, l);
+            if (w == 0) continue;
+            const CellPaletteRoles roles = cell_palette_roles(w);
+            const std::uint8_t idx = roles.top != kNoPaletteEntry ? roles.top : roles.deck;
+            if (idx == kNoPaletteEntry) continue;
+            cv.fill({m.x + s + int(l) * lane_w, y, lane_w, 1}, pal(idx));
+        }
+    }
+    const std::size_t vis = visible_rows();
+    const auto ypos = [&](std::size_t row) {
+        return m.y + m.h - 1 - int(double(std::min(n, row)) * ppr);
+    };
+    const int y0 = ypos(scroll_row_ + vis), y1 = ypos(scroll_row_);
+    cv.frame({m.x, y0, m.w, std::max(2, y1 - y0)}, kAccent, 1);
+    cv.fill({m.x - 3 * s, ypos(cursor_.row), 3 * s, s}, kAccent2);
+}
+
+void EditorView::draw_right(UiCanvas& cv, double t) {
+    const int s = s_;
+    const UiRect p = right_;
+    cv.fill(p, with_alpha(kPanel, 235));
+    cv.fill({p.x, p.y, s, p.h}, kPanelEdge);
+    const int x0 = p.x + 6 * s, w = p.w - 12 * s;
+    int y = p.y + 4 * s;
+    auto header = [&](const std::string& title) {
+        cv.fill({x0 - 2 * s, y, w + 4 * s, 10 * s}, kHeader);
+        cv.text_clipped(x0, y + s, title, kAccent, s, w);
+        y += 12 * s;
+    };
+
+    // ---- 3D preview slot (the shell paints into preview_rect()).
+    header("3D PREVIEW");
+    if (!preview_active_) {
+        cv.vertical_gradient(preview_, rgb(0x0a0c2a), rgb(0x1a0b2e));
+        const int hy = preview_.y + preview_.h * 2 / 5;
+        const int cx = preview_.x + preview_.w / 2;
+        for (int k = 0; k < 10; ++k) {
+            const double z = std::fmod(k + t * 1.5, 10.0) / 10.0;
+            const int yy = hy + int(z * z * (preview_.h - (hy - preview_.y)));
+            cv.fill({preview_.x + 4 * s, yy, preview_.w - 8 * s, 1}, rgb(0x3fd0ff, 30));
+        }
+        for (int i = -3; i <= 4; ++i) {
+            for (int yy = hy; yy < preview_.y + preview_.h; yy += 2) {
+                const double k = double(yy - hy) / double(preview_.y + preview_.h - hy);
+                const int x = cx + int((double(i) - 0.5) * (8.0 + k * double(preview_.w) / 7.0));
+                cv.fill({x, yy, 1, 1}, rgb(0xff4fd8, 60));
+            }
+        }
+        const std::string l1 = "F6  LIVE 3D PREVIEW";
+        cv.text(preview_.x + (preview_.w - UiCanvas::text_width(l1, s)) / 2, preview_.y + 10 * s, l1, kDim, s);
+        hit(preview_, Action::Command, int(EditorCommand::Kind::Preview3D));
+    }
+    cv.frame({preview_.x - s, preview_.y - s, preview_.w + 2 * s, preview_.h + 2 * s},
+             preview_active_ ? kAccent : kPanelEdge, 1);
+    y = preview_.y + preview_.h + 4 * s;
+
+    // ---- cell inspector: one line of swatches and the semantic description.
+    const CellPos at = hover_valid_ && drag_ == Drag::None ? hover_ : cursor_;
+    const std::uint16_t word = doc_.cell(at.row, at.lane);
+    header("CELL " + std::to_string(at.row) + ":" + std::to_string(at.lane + 1) + "  $" + hex4(word));
+    {
+        const CellPaletteRoles roles = cell_palette_roles(word);
+        int vx = x0;
+        for (const std::uint8_t idx : {roles.deck, roles.top}) {
+            if (idx == kNoPaletteEntry) continue;
+            cv.fill({vx, y, 8 * s, 8 * s}, pal(idx));
+            cv.frame({vx, y, 8 * s, 8 * s}, rgb(0x000000, 140), 1);
+            vx += 10 * s;
+        }
+        cv.text_clipped(vx, y, describe_cell(word), word ? kText : kFaint, s, x0 + w - vx);
+        y += 12 * s;
+    }
+
+    // ---- level settings
+    {
+        std::string src;
+        const auto& so = doc_.source();
+        if (!doc_.save_path().empty()) src = doc_.save_path().filename().string();
+        else if (so.kind == DocumentSource::Kind::Archive) src = so.file.filename().string() + " #" + std::to_string(so.archive_index);
+        else if (so.kind == DocumentSource::Kind::RoFile) src = so.file.filename().string() + " (locked)";
+        else src = "unsaved";
+        header("LEVEL  " + src);
+    }
+    {
+        const LevelConfig& c = doc_.road().config;
+        const std::uint16_t values[3] = {c.gravity, c.fuel_distance, c.oxygen_time};
+        const Field fields[3] = {Field::Gravity, Field::Fuel, Field::Oxygen};
+        const int lo[3] = {kEditorGravityMin, kEditorFuelMin, kEditorOxygenMin};
+        const int hi[3] = {kEditorGravityMax, kEditorFuelMax, kEditorOxygenMax};
+        for (int i = 0; i < 3; ++i) {
+            cv.text(x0, y + 2 * s, kConfigNames[i], kDim, s);
+            const UiRect minus{x0 + w - 62 * s, y, 11 * s, 11 * s};
+            const UiRect val{minus.x + 13 * s, y, 34 * s, 11 * s};
+            const UiRect plus{val.x + val.w + 2 * s, y, 11 * s, 11 * s};
+            button(cv, minus, "-", false, Action::ConfigMinus, i);
+            button(cv, plus, "+", false, Action::ConfigPlus, i);
+            const bool editing = field_ == fields[i];
+            cv.fill(val, editing ? rgb(0x000000) : rgb(0x0a0c26));
+            cv.frame(val, editing ? kAccent : kPanelEdge, 1);
+            const std::string text =
+                editing ? field_text_ + ((int(t * 2) % 2) ? "_" : "") : std::to_string(values[i]);
+            const bool out_of_range = values[i] < lo[i] || values[i] > hi[i];
+            cv.text(val.x + val.w - UiCanvas::text_width(text, s) - 3 * s, y + 2 * s, text,
+                    out_of_range && !editing ? kWarn : kText, s);
+            hit(val, Action::ConfigEdit, i);
+            y += 13 * s;
+        }
+        const std::string info = std::to_string(doc_.rows()) + " rows" +
+                                 (packed_bytes_ ? "  lzs " + std::to_string(packed_bytes_) + " B" : std::string());
+        cv.text_clipped(x0, y + s, info, doc_.rows() > kOriginalMaxRoadRows ? kWarn : kFaint, s, w);
+        y += 12 * s;
+    }
+
+    // ---- palette
+    header("PALETTE " + std::to_string(palette_index_));
+    {
+        const int cols = 12;
+        const int sw = w / cols, sh = 9 * s;
+        for (int i = 0; i < int(kRoadsPaletteColorCount); ++i) {
+            const UiRect r{x0 + (i % cols) * sw, y + (i / cols) * (sh + s), sw - s, sh};
+            cv.fill(r, pal(std::uint8_t(i)));
+            if (is_base_palette_entry(std::uint8_t(i))) {
+                cv.fill({r.x, r.y, std::max(1, 2 * s), std::max(1, s)}, rgb(0xffffff, 170));
+            }
+            if (i == palette_index_) cv.frame({r.x - s, r.y - s, r.w + 2 * s, r.h + 2 * s}, kText, s);
+            hit(r, Action::PaletteEntry, i);
+        }
+        y += 6 * (sh + s) + 3 * s;
+        const std::uint8_t e = palette_index_;
+        const VgaColor c = doc_.road().palette[e];
+        std::string role = palette_entry_role(e);
+        if (is_special_colour(e) && e < 16) role += " - fixed";
+        cv.text_clipped(x0, y, role, kDim, s, w);
+        y += 10 * s;
+        const char* names[3] = {"R", "G", "B"};
+        const std::uint8_t vals[3] = {c.red, c.green, c.blue};
+        const Rgba tints[3] = {rgb(0xff5f5f), rgb(0x6fff9a), rgb(0x5fa8ff)};
+        for (int ch = 0; ch < 3; ++ch) {
+            cv.text(x0, y + s, names[ch], tints[ch], s);
+            const UiRect minus{x0 + 10 * s, y, 10 * s, 10 * s};
+            const UiRect bar{minus.x + 12 * s, y + s, w - 10 * s - 12 * s - 12 * s - 20 * s, 8 * s};
+            const UiRect plus{bar.x + bar.w + 2 * s, y, 10 * s, 10 * s};
+            button(cv, minus, "-", false, Action::ChannelMinus, ch);
+            button(cv, plus, "+", false, Action::ChannelPlus, ch);
+            cv.fill(bar, rgb(0x05061a));
+            cv.fill({bar.x, bar.y, bar.w * vals[ch] / 63, bar.h}, with_alpha(tints[ch], 200));
+            cv.frame(bar, kPanelEdge, 1);
+            hit(bar, Action::ChannelBar, ch);
+            cv.text(plus.x + plus.w + 3 * s, y + s, std::to_string(vals[ch]), kText, s);
+            y += 11 * s;
+        }
+        const int bw = (w - 4 * s) / 3;
+        button(cv, {x0, y, bw, 11 * s}, derive_shades ? "AUTO" : "MANUAL", derive_shades, Action::DeriveToggle);
+        button(cv, {x0 + bw + 2 * s, y, bw, 11 * s}, "SHADE", false, Action::DeriveAll);
+        button(cv, {x0 + 2 * (bw + 2 * s), y, bw, 11 * s}, "RESET", false, Action::PaletteRestore);
+    }
+}
+
+void EditorView::draw_status(UiCanvas& cv, double t) {
+    const int s = s_;
+    const UiRect r = status_bar_;
+    cv.fill(r, rgb(0x000000, 170));
+    cv.fill({r.x, r.y, r.w, s}, with_alpha(kAccent, 70));
+    const int x = 8 * s;
+    const int y1 = r.y + 4 * s, y2 = r.y + 15 * s;
+
+    // Line 1, right: transient status message, else the cursor position.
+    std::string right;
+    Rgba right_colour = kDim;
+    if (!status_.empty() && t >= status_time_ && t - status_time_ < 4.0) {
+        right = status_;
+        right_colour = status_error_ ? kBad : kGood;
+    } else {
+        right = "row " + std::to_string(cursor_.row) + "/" + std::to_string(doc_.rows()) + " lane " +
+                std::to_string(cursor_.lane + 1) + "  " + editor_tool_name(tool_);
+    }
+    const int rw = std::min(UiCanvas::text_width(right, s), r.w / 2 - 8 * s);
+    cv.text_clipped(r.w - rw - 8 * s, y1, right, right_colour, s, rw);
+
+    // Line 1, left: validation summary and the current issue.
+    std::size_t errors = 0, warnings = 0;
+    for (const auto& i : issues_) (i.severity == RoadIssue::Severity::Error ? errors : warnings)++;
+    const int room = r.w - rw - 24 * s;
+    if (issues_.empty()) {
+        cv.text(x, y1, std::string(1, kGlyphOk) + " road OK", kGood, s);
+    } else {
+        const std::string summary = std::to_string(errors) + "E " + std::to_string(warnings) + "W";
+        const Rgba col = errors ? kBad : kWarn;
+        const int w = cv.text(x, y1, summary, col, s);
+        const RoadIssue& is = issues_[std::min(issue_cursor_, issues_.size() - 1)];
+        std::string msg = " " + is.message;
+        if (is.row || is.lane) msg += " @" + std::to_string(is.row) + ":" + std::to_string(is.lane + 1);
+        if (issues_.size() > 1) msg += " [F8]";
+        cv.text_clipped(x + w, y1, msg, col, s, std::max(0, room - w));
+        hit({x, y1 - s, std::max(w, room), 10 * s}, Action::Issue, int(issue_cursor_ + 1));
+    }
+
+    // Line 2: key hints, the longest variant that fits.
+    static const char* const variants[] = {
+        "LMB tool  RMB pick  MMB pan  ^wheel zoom | 1-6 block  a..; deck  SHIFT+key top  INS/DEL row | "
+        "^Z ^Y ^C ^X ^V ^D  ENTER play  F6 3D  ^S save  ESC quit",
+        "LMB tool RMB pick MMB pan | 1-6 block a..; deck A..: top | INS/DEL row | ^Z ^Y ^C ^X ^V ^D | "
+        "ENTER play F6 3D ^S save",
+        "1-6 block a..; deck A..: top INS/DEL row ^Z/^Y ^C/^X/^V ENTER play F6 3D ^S",
+    };
+    for (const char* v : variants) {
+        const std::string h = v;
+        if (UiCanvas::text_width(h, s) <= r.w - 16 * s || v == variants[2]) {
+            cv.text_clipped(x, y2, h, kAccent, s, r.w - 16 * s);
+            break;
+        }
+    }
+}
+
+} // namespace skyroads

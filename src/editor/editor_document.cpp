@@ -219,9 +219,15 @@ void EditorDocument::push_step(Step step) {
     }
     step.id = next_id_++;
     undo_.push_back(std::move(step));
-    if (undo_.size() > history_limit_) {
-        undo_.erase(undo_.begin(), undo_.begin() + std::ptrdiff_t(undo_.size() - history_limit_));
-    }
+    trim_history();
+}
+
+void EditorDocument::trim_history() {
+    if (undo_.size() <= history_limit_) return;
+    const auto drop = std::ptrdiff_t(undo_.size() - history_limit_);
+    // The state after the last dropped step becomes the oldest reachable one.
+    base_id_ = undo_[std::size_t(drop - 1)].id;
+    undo_.erase(undo_.begin(), undo_.begin() + drop);
 }
 
 void EditorDocument::begin_group(const std::string& label) {
@@ -272,16 +278,15 @@ bool EditorDocument::redo() {
 
 void EditorDocument::set_history_limit(std::size_t steps) {
     history_limit_ = std::max<std::size_t>(1, steps);
-    if (undo_.size() > history_limit_) {
-        undo_.erase(undo_.begin(), undo_.begin() + std::ptrdiff_t(undo_.size() - history_limit_));
-    }
+    trim_history();
 }
 
 void EditorDocument::clear_history() {
     const bool was_dirty = dirty();
     undo_.clear();
     redo_.clear();
-    saved_id_ = was_dirty ? kNeverClean : 0;
+    base_id_ = next_id_++;
+    saved_id_ = was_dirty ? kNeverClean : base_id_;
 }
 
 bool EditorDocument::dirty() const { return top_id() != saved_id_; }
@@ -519,7 +524,8 @@ std::size_t EditorDocument::packed_size() const {
     return kRoadsLevelHeaderBytes + kRoadsCodecHeaderBytes + encode_lzs(cells, kRoadPackWidths).size();
 }
 
-std::vector<RoadIssue> EditorDocument::validate() const {
+std::vector<RoadIssue> EditorDocument::validate(std::size_t* packed_bytes) const {
+    if (packed_bytes) *packed_bytes = 0;
     using S = RoadIssue::Severity;
     std::vector<RoadIssue> issues = validate_road(road_);
     const LevelConfig& c = road_.config;
@@ -566,6 +572,7 @@ std::vector<RoadIssue> EditorDocument::validate() const {
     for (const auto& i : issues) has_errors = has_errors || i.severity == S::Error;
     if (!has_errors && !road_.rows.empty()) {
         const std::size_t packed = packed_size();
+        if (packed_bytes) *packed_bytes = packed;
         if (packed + kRoadsDirectoryEntryBytes * 31 > kRoadsArchiveLimit) {
             issues.push_back({S::Error, "packed road is " + std::to_string(packed) +
                                             " bytes: it cannot fit a 64 KiB ROADS.LZS", 0, 0});

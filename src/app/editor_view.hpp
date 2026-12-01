@@ -1,0 +1,230 @@
+// Integrated track editor view: a top-down tile editor drawn into a
+// UiCanvas. Pure presentation/interaction model in the LibraryView mould:
+// the SDL shell feeds EditorInput events, draws the canvas each frame,
+// performs the returned EditorCommand (playtest, 3D preview, file dialogs)
+// and may paint a live 3D preview into preview_rect().
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "editor_document.hpp"
+#include "ui_canvas.hpp"
+
+namespace skyroads {
+
+struct EditorInput {
+    enum class Kind {
+        Key,            // key press (repeats allowed); see `key`, `ch`, modifiers
+        Text,           // UTF-8 text input; only consumed while a field is edited
+        PointerDown,    // `button` pressed at (x, y)
+        PointerUp,      // `button` released at (x, y)
+        PointerMotion,  // pointer moved to (x, y) (buttons may be held)
+        Wheel,          // wheel delta in (wheel_x, wheel_y), pointer at (x, y)
+    } kind = Kind::Key;
+
+    enum class Key {
+        None, Char,  // Char: printable key in `ch` (unshifted ASCII of the key, e.g. 'a', '1', '=')
+        Up, Down, Left, Right, PageUp, PageDown, Home, End,
+        Insert, Delete, Backspace, Enter, Escape, Tab,
+        F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12,
+    } key = Key::None;
+    char ch = 0;
+    bool shift = false, ctrl = false, alt = false;
+
+    float x = 0, y = 0;                 // canvas pixels
+    float wheel_x = 0, wheel_y = 0;     // positive y = away from the user (scroll forward)
+    int button = 1;                     // 1 left, 2 middle, 3 right
+    std::string text;
+
+    static EditorInput key_press(Key k, bool shift = false, bool ctrl = false, bool alt = false) {
+        EditorInput i;
+        i.kind = Kind::Key;
+        i.key = k;
+        i.shift = shift;
+        i.ctrl = ctrl;
+        i.alt = alt;
+        return i;
+    }
+    static EditorInput character(char c, bool shift = false, bool ctrl = false, bool alt = false) {
+        EditorInput i = key_press(Key::Char, shift, ctrl, alt);
+        i.ch = c;
+        return i;
+    }
+    static EditorInput pointer(Kind k, float px, float py, int b = 1) {
+        EditorInput i;
+        i.kind = k;
+        i.x = px;
+        i.y = py;
+        i.button = b;
+        return i;
+    }
+};
+
+struct EditorCommand {
+    enum class Kind {
+        None,
+        Playtest,         // play the current road starting at `row`
+        Preview3D,        // toggle the live 3D preview in preview_rect()
+        Save,             // save to document().save_path() (SaveAs if empty)
+        SaveAs,           // ask for a .RO path, then document().save_ro(path)
+        ExportRoads,      // ask for a base ROADS.LZS + index and an output path
+        PublishCampaign,  // add/publish the road through CampaignProject
+        Quit,             // leave the editor (shell checks document().dirty())
+    } kind = Kind::None;
+    std::size_t row = 0;
+};
+
+class EditorView {
+public:
+    enum class Tool { Paint, Select, Fill, Pick, Erase };
+
+    EditorView();
+    explicit EditorView(EditorDocument document);
+
+    EditorDocument& document() { return doc_; }
+    const EditorDocument& document() const { return doc_; }
+    void set_document(EditorDocument document);
+
+    EditorCommand handle(const EditorInput& input);
+    void draw(UiCanvas& canvas, double time_seconds);
+    // Computes the layout for a canvas size; draw() calls it. Call it once
+    // before the first handle() if input can arrive before the first frame.
+    void layout(int width, int height);
+
+    // Area the shell may fill with a live 3D preview (after draw()).
+    UiRect preview_rect() const { return preview_; }
+    void set_preview_active(bool active) { preview_active_ = active; }
+    bool preview_active() const { return preview_active_; }
+    // Row the preview and playtest should focus (cursor row).
+    std::size_t focus_row() const { return cursor_.row; }
+    // Fraction 0..1 along the lane axis of the cursor (for preview cameras).
+    double focus_lane() const { return (double(cursor_.lane) + 0.5) / double(kRoadLanes); }
+
+    void set_status(std::string message, bool error = false);
+    void set_title(std::string title) { title_ = std::move(title); }
+
+    // ---- state (also used by tests and the snapshot tool)
+    Tool tool() const { return tool_; }
+    void set_tool(Tool t) { tool_ = t; }
+    const CellBrush& brush() const { return brush_; }
+    void set_brush(const CellBrush& b) { brush_ = b; }
+    CellPos cursor() const { return cursor_; }
+    void set_cursor(CellPos p);
+    bool has_selection() const { return has_selection_; }
+    CellRect selection() const { return selection_; }
+    void set_selection(const CellRect& r);
+    void clear_selection() { has_selection_ = false; }
+    void scroll_to_row(std::size_t bottom_row);
+    std::size_t scroll_row() const { return scroll_row_; }
+    int zoom() const { return zoom_; }
+    void set_zoom(int z);
+    std::uint8_t palette_selection() const { return palette_index_; }
+    void select_palette_entry(std::uint8_t index);
+
+    bool show_grid = true;
+    bool show_row_numbers = true;
+    bool show_specials = true;
+    bool show_structures = true;  // editor.c F1 "buildings"
+    bool derive_shades = true;    // palette edits re-run ray_trace for that entry
+
+    // Grid cell under a canvas point, if any.
+    bool cell_at(float x, float y, CellPos& out) const;
+    UiRect cell_rect(std::size_t row, std::size_t lane) const;
+
+private:
+    enum class Action {
+        None, Tool, Structure, BrushStructureToggle, DeckColour, BrushDeckToggle, TopColour, BrushTopToggle,
+        Special, PaletteEntry, ChannelMinus, ChannelPlus, ChannelBar, DeriveToggle, DeriveAll, PaletteRestore,
+        ConfigMinus, ConfigPlus, ConfigEdit, NameEdit, Overlay, Command, Undo, Redo, Issue, ZoomIn, ZoomOut,
+    };
+    struct Hit {
+        UiRect rect;
+        Action action;
+        int arg;
+    };
+    enum class Field { None, Gravity, Fuel, Oxygen, Name };
+    enum class Drag { None, Paint, Select, Fill, Pan, Minimap, Channel };
+
+    void reset_view_state();
+    void hit(UiRect r, Action a, int arg = 0) { hits_.push_back({r, a, arg}); }
+    EditorCommand on_key(const EditorInput& in);
+    EditorCommand on_pointer_down(const EditorInput& in);
+    void on_pointer_motion(const EditorInput& in);
+    void on_pointer_up(const EditorInput& in);
+    EditorCommand activate(const Hit& h, const EditorInput& in);
+    void move_cursor(long drow, long dlane, bool extend);
+    void ensure_cursor_visible();
+    void apply_at_cursor(const CellBrush& b, const std::string& label);
+    CellRect target_rect() const;  // selection or cursor cell
+    void nudge_config(int field, int delta);
+    void nudge_channel(std::uint8_t entry, int channel, int delta);
+    void commit_field();
+    void pick(CellPos p);
+    void refresh_validation(double t);
+    void minimap_scroll(float y);
+    std::size_t visible_rows() const;
+
+    void draw_top_bar(UiCanvas& cv, double t);
+    void draw_tools(UiCanvas& cv);
+    void draw_grid(UiCanvas& cv, double t);
+    void draw_cell(UiCanvas& cv, UiRect r, std::size_t row, std::size_t lane);
+    void draw_minimap(UiCanvas& cv);
+    void draw_right(UiCanvas& cv, double t);
+    void draw_status(UiCanvas& cv, double t);
+    int button(UiCanvas& cv, UiRect r, const std::string& label, bool active, Action a, int arg = 0,
+               bool enabled = true);
+    Rgba pal(std::uint8_t index) const;
+
+    EditorDocument doc_;
+    LevelPalette loaded_palette_{};
+    std::string title_ = "SKYROADS EDITOR";
+
+    Tool tool_ = Tool::Paint;
+    CellBrush brush_;
+    CellPos cursor_{};
+    CellPos anchor_{};
+    bool has_selection_ = false;
+    CellRect selection_{};
+    std::size_t scroll_row_ = 0;
+    int zoom_ = 3;
+    bool zoom_chosen_ = false;
+    std::uint8_t palette_index_ = 1;
+    bool preview_active_ = false;
+
+    Drag drag_ = Drag::None;
+    CellPos drag_start_{};
+    CellPos drag_last_{};
+    float pan_origin_y_ = 0;
+    std::size_t pan_origin_row_ = 0;
+    int drag_channel_ = 0;
+    bool hover_valid_ = false;
+    CellPos hover_{};
+    float pointer_x_ = -1, pointer_y_ = -1;
+
+    Field field_ = Field::None;
+    std::string field_text_;
+
+    std::string status_;
+    bool status_error_ = false;
+    double status_time_ = -1;
+    double now_ = 0;
+
+    std::vector<RoadIssue> issues_;
+    std::uint64_t issues_revision_ = ~std::uint64_t(0);
+    double issues_time_ = -1e9;
+    std::size_t issue_cursor_ = 0;
+    std::size_t packed_bytes_ = 0;
+
+    // layout
+    int s_ = 1;
+    int width_ = 0, height_ = 0;
+    UiRect top_{}, tools_{}, grid_area_{}, grid_{}, gutter_{}, minimap_{}, right_{}, preview_{}, status_bar_{};
+    int cell_w_ = 16, cell_h_ = 8;
+    std::vector<Hit> hits_;
+};
+
+const char* editor_tool_name(EditorView::Tool t);
+
+} // namespace skyroads
