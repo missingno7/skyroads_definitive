@@ -9,6 +9,8 @@
 #pragma once
 
 #include <cstdint>
+#include <type_traits>
+#include <utility>
 
 #include "gameplay_core.hpp"
 
@@ -191,6 +193,24 @@ inline void deliver_sfx(
     }
 }
 
+// Hosts may accept the live state at the control read (needed for the
+// position-indexed demo); older hosts provide read_controls() only.
+template <typename H, typename = void>
+struct host_reads_live_state : std::false_type {};
+template <typename H>
+struct host_reads_live_state<
+    H, std::void_t<decltype(std::declval<H&>().read_controls(
+           std::declval<const GameplayState&>()))>> : std::true_type {};
+
+template <typename Host>
+inline InputActions read_host_controls(Host& host, const GameplaySession& session) {
+    if constexpr (host_reads_live_state<Host>::value) {
+        return host.read_controls(session.gameplay);
+    } else {
+        return host.read_controls();
+    }
+}
+
 // game.c 1365-1371, evaluated once per fixed tick before the physics step.
 template <typename Host>
 inline void apply_show_level_only(GameplaySession& session, Host& host) {
@@ -289,7 +309,7 @@ run_gameplay_session_after_display_controls(
 
     InputActions controls{};
     if (control_device != GameplayControlDevice::Demo) {
-        controls = host.read_controls();
+        controls = gameplay_session_detail::read_host_controls(host, session);
         if (session.show_level_only) controls = InputActions{};
     }
     for (;;) {
@@ -298,7 +318,7 @@ run_gameplay_session_after_display_controls(
             break;
         }
         if (control_device == GameplayControlDevice::Demo) {
-            controls = host.read_controls();
+            controls = gameplay_session_detail::read_host_controls(host, session);
         }
         gameplay_session_detail::apply_show_level_only(session, host);
         const GameplayTickResult tick = gameplay_tick(
@@ -438,7 +458,7 @@ inline GameplaySessionResult run_gameplay_session(
         host.switch_pages();
 
         if (control_device != GameplayControlDevice::Demo) {
-            controls = host.read_controls();
+            controls = gameplay_session_detail::read_host_controls(host, session);
             if (session.show_level_only) controls = InputActions{};
         }
 
@@ -451,7 +471,7 @@ inline GameplaySessionResult run_gameplay_session(
             }
 
             if (control_device == GameplayControlDevice::Demo) {
-                controls = host.read_controls();
+                controls = gameplay_session_detail::read_host_controls(host, session);
             }
             gameplay_session_detail::apply_show_level_only(session, host);
 

@@ -1,8 +1,15 @@
 {
   "schema": "skyroads-accuracy-report/1",
   "updated": "2026-12-01",
-  "statuses": ["oracle-verified", "pixel-exact", "source-derived", "semantic-equivalent",
-               "enhanced-presentation", "unverified", "known-discrepancy"],
+  "statuses": [
+    "oracle-verified",
+    "pixel-exact",
+    "source-derived",
+    "semantic-equivalent",
+    "enhanced-presentation",
+    "unverified",
+    "known-discrepancy"
+  ],
   "editions": {
     "skyroads-english": "English 1993 CD release (ROADS 19551b52; the PortForge oracle EXE ce1b1ec1 belongs to this data set)",
     "skyroads-english-1994": "English 1994 (standard ROADS eae3754b)",
@@ -17,13 +24,30 @@
       "subsystem": "gameplay",
       "behaviour": "Fixed 36 Hz physics step (game_body 1010:2324..2AF8) with held throttle: x, y, z, vx, ay, vz, fuel, oxygen, crash, burning_time, Time and on_ground after every tick, through acceleration to MAX_SPEED, a fall into a hole (crash 3 at tick 174) and the 108-tick crash timeout (283 ticks).",
       "status": "oracle-verified",
-      "editions": ["skyroads-english"],
-      "cadence": ["original36"],
+      "editions": [
+        "skyroads-english"
+      ],
+      "cadence": [
+        "original36"
+      ],
       "evidence": [
-        {"kind": "test", "name": "verification_oracle_road01_cruise_test"},
-        {"kind": "fixture", "path": "tests/expected/oracle/road01_cruise.oracle.jsonl"},
-        {"kind": "doc", "path": "docs/accuracy/oracle.md", "section": "Results"},
-        {"kind": "source", "path": "src/game/gameplay_core.hpp"}
+        {
+          "kind": "test",
+          "name": "verification_oracle_road01_cruise_test"
+        },
+        {
+          "kind": "fixture",
+          "path": "tests/expected/oracle/road01_cruise.oracle.jsonl"
+        },
+        {
+          "kind": "doc",
+          "path": "docs/accuracy/oracle.md",
+          "section": "Results"
+        },
+        {
+          "kind": "source",
+          "path": "src/game/gameplay_core.hpp"
+        }
       ],
       "notes": "One road, no steering or jumps. Other editions share the code but have no oracle run."
     },
@@ -32,29 +56,70 @@
       "subsystem": "gameplay/demo",
       "behaviour": "Attract demo: DEMO.REC sampled per tick by road position (demo_controls[x/0x666]) through DemoController on archive road 0, played to road end (1703 ticks, 51 SFX); per-tick state matches the original including steering, jumps, bounces and fuel/oxygen.",
       "status": "oracle-verified",
-      "editions": ["skyroads-english"],
-      "cadence": ["original36", "forged30"],
+      "editions": [
+        "skyroads-english"
+      ],
+      "cadence": [
+        "original36",
+        "forged30"
+      ],
       "evidence": [
-        {"kind": "test", "name": "verification_oracle_demo_original36_test"},
-        {"kind": "test", "name": "verification_oracle_demo_forged30_test"},
-        {"kind": "test", "name": "verification_demo_playback_test"},
-        {"kind": "fixture", "path": "tests/expected/oracle/demo_road00.oracle.jsonl"},
-        {"kind": "source", "path": "src/game/demo_controller.hpp"}
+        {
+          "kind": "test",
+          "name": "verification_oracle_demo_original36_test"
+        },
+        {
+          "kind": "test",
+          "name": "verification_oracle_demo_forged30_test"
+        },
+        {
+          "kind": "test",
+          "name": "verification_demo_playback_test"
+        },
+        {
+          "kind": "fixture",
+          "path": "tests/expected/oracle/demo_road00.oracle.jsonl"
+        },
+        {
+          "kind": "source",
+          "path": "src/game/demo_controller.hpp"
+        }
       ],
       "notes": "Live (per-tick session position) indexing, i.e. the TraceHost path. Under forged30 the clock field is excluded (host Time runs ahead on two-tick frames); physics fields match on all 1703 ticks."
     },
     {
       "id": "gameplay.demo-playback.product-shell-indexing",
       "subsystem": "gameplay/demo",
-      "behaviour": "The product input seam (AppInputAdapter::read_actions carries no state) forces the SDL shell to index DEMO.REC by the last DISPLAYED position (GameplayBridgeState). With two ticks per frame (forged30) the second tick reads a stale record.",
-      "status": "known-discrepancy",
-      "editions": ["skyroads-english", "skyroads-english-1994", "skyroads-french", "skyroads-german", "skyroads-engxmas", "skyroads-germxmas"],
-      "cadence": ["forged30"],
+      "behaviour": "FIXED 2026-12-01: AppInputAdapter gained read_actions(tick, live_state); the session passes the live GameplayState at every control read and the SDL shell indexes DEMO.REC by the live position, as game.c does. Previously the shell used the last DISPLAYED position, so under forged30 the second tick of a two-tick frame read a stale record (English oracle divergence at tick 559; Xmas attract demo wall crash at tick 734). skyroads-verify keeps --demo-indexing bridge as a model of the old behaviour. The SDL shell path itself is not exercised by CTest.",
+      "status": "source-derived",
+      "editions": [
+        "skyroads-english",
+        "skyroads-english-1994",
+        "skyroads-french",
+        "skyroads-german",
+        "skyroads-engxmas",
+        "skyroads-germxmas"
+      ],
+      "cadence": [
+        "forged30"
+      ],
       "evidence": [
-        {"kind": "test", "name": "verification_demo_playback_test"},
-        {"kind": "fixture", "path": "tests/expected/verification_golden_skyroads-engxmas.txt"},
-        {"kind": "fixture", "path": "tests/expected/oracle/demo_road00.oracle.jsonl"},
-        {"kind": "source", "path": "src/platform/app_sdl.cpp"}
+        {
+          "kind": "test",
+          "name": "verification_demo_playback_test"
+        },
+        {
+          "kind": "fixture",
+          "path": "tests/expected/verification_golden_skyroads-engxmas.txt"
+        },
+        {
+          "kind": "fixture",
+          "path": "tests/expected/oracle/demo_road00.oracle.jsonl"
+        },
+        {
+          "kind": "source",
+          "path": "src/platform/app_sdl.cpp"
+        }
       ],
       "repro": "skyroads-verify oracle --game games/skyroads-english --oracle tests/expected/oracle/demo_road00.oracle.jsonl --demo --cadence forged30 --demo-indexing bridge  (diverges from the original at tick 559); skyroads-verify demo --game games/skyroads-engxmas --cadence forged30  (bridge run wall-crashes at tick 734 instead of completing)",
       "notes": "Harmless under original36 (one tick per frame, live == bridge; verified by verification_demo_playback_test and the golden demo rows). Fix: give the demo read the live session position (see the integration notes in docs/accuracy/oracle.md)."
@@ -64,14 +129,33 @@
       "subsystem": "timing",
       "behaviour": "original36 cadence: one 36 Hz tick per displayed frame, controls sampled once per frame (keyboard) or per tick (demo); Time advances once per frame.",
       "status": "oracle-verified",
-      "editions": ["skyroads-english"],
-      "cadence": ["original36"],
+      "editions": [
+        "skyroads-english"
+      ],
+      "cadence": [
+        "original36"
+      ],
       "evidence": [
-        {"kind": "test", "name": "verification_oracle_road01_cruise_test"},
-        {"kind": "test", "name": "verification_oracle_road01_slalom_test"},
-        {"kind": "test", "name": "verification_oracle_demo_original36_test"},
-        {"kind": "doc", "path": "docs/TIMING.md"},
-        {"kind": "source", "path": "src/game/product_flow.hpp"}
+        {
+          "kind": "test",
+          "name": "verification_oracle_road01_cruise_test"
+        },
+        {
+          "kind": "test",
+          "name": "verification_oracle_road01_slalom_test"
+        },
+        {
+          "kind": "test",
+          "name": "verification_oracle_demo_original36_test"
+        },
+        {
+          "kind": "doc",
+          "path": "docs/TIMING.md"
+        },
+        {
+          "kind": "source",
+          "path": "src/game/product_flow.hpp"
+        }
       ],
       "notes": "The oracle machine shows exactly one tick per frame with IRQ0 +5 per tick; the native trace including the Time (clock) field matches tick for tick."
     },
@@ -80,26 +164,56 @@
       "subsystem": "timing",
       "behaviour": "forged30 cadence: six 180 Hz IRQs per frame through the TimCnt divider (2,1,1,1,1 ticks per frame); physics identical to original36 for cadence-independent input (DEMO.REC final session identical in both cadences).",
       "status": "semantic-equivalent",
-      "editions": ["all"],
-      "cadence": ["forged30"],
+      "editions": [
+        "all"
+      ],
+      "cadence": [
+        "forged30"
+      ],
       "evidence": [
-        {"kind": "test", "name": "verification_oracle_demo_forged30_test"},
-        {"kind": "test", "name": "product_flow_test"},
-        {"kind": "test", "name": "verification_cross_check_test"},
-        {"kind": "doc", "path": "docs/audit/forged.md", "section": "2"}
+        {
+          "kind": "test",
+          "name": "verification_oracle_demo_forged30_test"
+        },
+        {
+          "kind": "test",
+          "name": "product_flow_test"
+        },
+        {
+          "kind": "test",
+          "name": "verification_cross_check_test"
+        },
+        {
+          "kind": "doc",
+          "path": "docs/audit/forged.md",
+          "section": "2"
+        }
       ]
     },
     {
       "id": "timing.forged30.presentation-owned-phase",
       "subsystem": "timing",
-      "behaviour": "Under forged30 the TimCnt start phase and the first frame's interval count come from AppVideoAdapter (gameplay_timer_count_phase, initial_gameplay_timer_intervals). The SDL shell derives the phase from wall-clock time and uses 2 initial intervals, so identical inputs give different gameplay from run to run and differ from headless traces.",
-      "status": "known-discrepancy",
-      "editions": ["all"],
-      "cadence": ["forged30"],
+      "behaviour": "FIXED 2026-12-01: the interactive SDL shell pins the forged30 TimCnt phase to 0 at road start instead of deriving it from wall-clock time, so forged30 gameplay no longer depends on when a road is entered. The first frame still uses 2 timer intervals (Forged calibration). original36, the default, has no phase dependence.",
+      "status": "source-derived",
+      "editions": [
+        "all"
+      ],
+      "cadence": [
+        "forged30"
+      ],
       "evidence": [
-        {"kind": "source", "path": "src/game/app_product.cpp"},
-        {"kind": "source", "path": "src/platform/app_sdl.cpp"},
-        {"kind": "tool", "path": "src/tools/verify_main.cpp"}
+        {
+          "kind": "source",
+          "path": "src/game/app_product.cpp"
+        },
+        {
+          "kind": "source",
+          "path": "src/platform/app_sdl.cpp"
+        },
+        {
+          "kind": "tool",
+          "path": "src/tools/verify_main.cpp"
+        }
       ],
       "repro": "for p in 0 3; do skyroads-verify trace --game games/skyroads-english --road 5 --random 7 --frames 600 --cadence forged30 --timer-phase $p; done  (different trace_digest); the same with --cadence original36 gives identical digests",
       "notes": "Inert under original36 (the shipping default). Not a bug of the original; a determinism hazard of the forged30 shell mode and an API coupling (timing owned by the video adapter)."
@@ -109,13 +223,30 @@
       "subsystem": "gameplay",
       "behaviour": "Gameplay is a pure function of road, inputs and cadence: repeated runs give identical per-tick authoritative hashes (no RNG, no host state).",
       "status": "semantic-equivalent",
-      "editions": ["skyroads-english"],
-      "cadence": ["original36", "forged30"],
+      "editions": [
+        "skyroads-english"
+      ],
+      "cadence": [
+        "original36",
+        "forged30"
+      ],
       "evidence": [
-        {"kind": "test", "name": "verification_fuzz_test"},
-        {"kind": "test", "name": "verification_trace_file_test"},
-        {"kind": "test", "name": "verification_state_hash_test"},
-        {"kind": "source", "path": "src/game/state_hash.hpp"}
+        {
+          "kind": "test",
+          "name": "verification_fuzz_test"
+        },
+        {
+          "kind": "test",
+          "name": "verification_trace_file_test"
+        },
+        {
+          "kind": "test",
+          "name": "verification_state_hash_test"
+        },
+        {
+          "kind": "source",
+          "path": "src/game/state_hash.hpp"
+        }
       ]
     },
     {
@@ -123,11 +254,22 @@
       "subsystem": "architecture",
       "behaviour": "Per-tick gameplay traces are identical with a null video adapter, the adapter-call digest adapter, the faithful indexed renderer (full frame + copydif presenter each frame), and the enhanced scene/mesh CPU path with and without widescreen and interpolation.",
       "status": "semantic-equivalent",
-      "editions": ["skyroads-english"],
-      "cadence": ["original36", "forged30"],
+      "editions": [
+        "skyroads-english"
+      ],
+      "cadence": [
+        "original36",
+        "forged30"
+      ],
       "evidence": [
-        {"kind": "test", "name": "verification_fuzz_test"},
-        {"kind": "source", "path": "src/tools/verify_engine.hpp"}
+        {
+          "kind": "test",
+          "name": "verification_fuzz_test"
+        },
+        {
+          "kind": "source",
+          "path": "src/tools/verify_engine.hpp"
+        }
       ],
       "notes": "Holds for adapters that keep the default timing seams; see timing.forged30.presentation-owned-phase. Audio adapters answer sound_busy from gameplay state only (timer_sound_playing), as the SDL shell does."
     },
@@ -136,11 +278,29 @@
       "subsystem": "product shell",
       "behaviour": "The shipping ProductHost (run_product_level) and the verification TraceHost agree on every displayed frame, control read, SFX event and final session on all 30 roads, both cadences.",
       "status": "semantic-equivalent",
-      "editions": ["skyroads-english", "skyroads-english-1994", "skyroads-french", "skyroads-german", "skyroads-engxmas", "skyroads-germxmas"],
+      "editions": [
+        "skyroads-english",
+        "skyroads-english-1994",
+        "skyroads-french",
+        "skyroads-german",
+        "skyroads-engxmas",
+        "skyroads-germxmas"
+      ],
       "evidence": [
-        {"kind": "test", "name": "verification_cross_check_test"},
-        {"kind": "test", "name": "verification_golden_skyroads-english_test", "optional": true},
-        {"kind": "test", "name": "verification_golden_skyroads-engxmas_test", "optional": true}
+        {
+          "kind": "test",
+          "name": "verification_cross_check_test"
+        },
+        {
+          "kind": "test",
+          "name": "verification_golden_skyroads-english_test",
+          "optional": true
+        },
+        {
+          "kind": "test",
+          "name": "verification_golden_skyroads-engxmas_test",
+          "optional": true
+        }
       ]
     },
     {
@@ -148,15 +308,49 @@
       "subsystem": "gameplay",
       "behaviour": "Per-edition golden trace digests (cruise/slalom/jump on roads 1-30, DEMO.REC live and bridge) for both cadences.",
       "status": "source-derived",
-      "editions": ["skyroads-english", "skyroads-english-1994", "skyroads-french", "skyroads-german", "skyroads-engxmas", "skyroads-germxmas"],
+      "editions": [
+        "skyroads-english",
+        "skyroads-english-1994",
+        "skyroads-french",
+        "skyroads-german",
+        "skyroads-engxmas",
+        "skyroads-germxmas"
+      ],
       "evidence": [
-        {"kind": "test", "name": "verification_golden_skyroads-english_test", "optional": true},
-        {"kind": "test", "name": "verification_golden_skyroads-english-1994_test", "optional": true},
-        {"kind": "test", "name": "verification_golden_skyroads-french_test", "optional": true},
-        {"kind": "test", "name": "verification_golden_skyroads-german_test", "optional": true},
-        {"kind": "test", "name": "verification_golden_skyroads-engxmas_test", "optional": true},
-        {"kind": "test", "name": "verification_golden_skyroads-germxmas_test", "optional": true},
-        {"kind": "fixture", "path": "tests/expected/verification_golden_skyroads-english.txt"}
+        {
+          "kind": "test",
+          "name": "verification_golden_skyroads-english_test",
+          "optional": true
+        },
+        {
+          "kind": "test",
+          "name": "verification_golden_skyroads-english-1994_test",
+          "optional": true
+        },
+        {
+          "kind": "test",
+          "name": "verification_golden_skyroads-french_test",
+          "optional": true
+        },
+        {
+          "kind": "test",
+          "name": "verification_golden_skyroads-german_test",
+          "optional": true
+        },
+        {
+          "kind": "test",
+          "name": "verification_golden_skyroads-engxmas_test",
+          "optional": true
+        },
+        {
+          "kind": "test",
+          "name": "verification_golden_skyroads-germxmas_test",
+          "optional": true
+        },
+        {
+          "kind": "fixture",
+          "path": "tests/expected/verification_golden_skyroads-english.txt"
+        }
       ],
       "notes": "Regression locks, not accuracy evidence: they detect change, not correctness."
     },
@@ -165,14 +359,34 @@
       "subsystem": "gameplay",
       "behaviour": "Keyboard steering (ay = -29/+29, frame-synchronised Left/Right switches every 24 frames) and the jump impulse (vz 1037 after gravity, three jumps) on road 1 with held throttle, each until the first game_body return (290 and 289 ticks).",
       "status": "oracle-verified",
-      "editions": ["skyroads-english"],
-      "cadence": ["original36"],
+      "editions": [
+        "skyroads-english"
+      ],
+      "cadence": [
+        "original36"
+      ],
       "evidence": [
-        {"kind": "test", "name": "verification_oracle_road01_slalom_test"},
-        {"kind": "test", "name": "verification_oracle_road01_jump_test"},
-        {"kind": "fixture", "path": "tests/expected/oracle/road01_slalom.oracle.jsonl"},
-        {"kind": "fixture", "path": "tests/expected/oracle/road01_jump.oracle.jsonl"},
-        {"kind": "doc", "path": "docs/accuracy/oracle.md", "section": "Results"}
+        {
+          "kind": "test",
+          "name": "verification_oracle_road01_slalom_test"
+        },
+        {
+          "kind": "test",
+          "name": "verification_oracle_road01_jump_test"
+        },
+        {
+          "kind": "fixture",
+          "path": "tests/expected/oracle/road01_slalom.oracle.jsonl"
+        },
+        {
+          "kind": "fixture",
+          "path": "tests/expected/oracle/road01_jump.oracle.jsonl"
+        },
+        {
+          "kind": "doc",
+          "path": "docs/accuracy/oracle.md",
+          "section": "Results"
+        }
       ],
       "notes": "Road 1 only. adjust_jumps is enabled in both engines (sky2.c global) but no trace shows a mid-air adjustment."
     },
@@ -181,15 +395,39 @@
       "subsystem": "gameplay",
       "behaviour": "Walls/explosions, tunnels, supply/brake/speed/fire/slippery slabs, bounce, sink-off-edge and the adjust_jumps planner in general (beyond the oracle-traced paths).",
       "status": "source-derived",
-      "editions": ["all"],
+      "editions": [
+        "all"
+      ],
       "evidence": [
-        {"kind": "test", "name": "gameplay_core_test"},
-        {"kind": "test", "name": "jump_planning_test"},
-        {"kind": "test", "name": "process_slab_test"},
-        {"kind": "test", "name": "change_coordinates_test"},
-        {"kind": "test", "name": "car_inside_something_test"},
-        {"kind": "test", "name": "car_inside_tunnel_test"},
-        {"kind": "doc", "path": "docs/audit/forged.md", "section": "1.4-1.5"}
+        {
+          "kind": "test",
+          "name": "gameplay_core_test"
+        },
+        {
+          "kind": "test",
+          "name": "jump_planning_test"
+        },
+        {
+          "kind": "test",
+          "name": "process_slab_test"
+        },
+        {
+          "kind": "test",
+          "name": "change_coordinates_test"
+        },
+        {
+          "kind": "test",
+          "name": "car_inside_something_test"
+        },
+        {
+          "kind": "test",
+          "name": "car_inside_tunnel_test"
+        },
+        {
+          "kind": "doc",
+          "path": "docs/audit/forged.md",
+          "section": "1.4-1.5"
+        }
       ],
       "notes": "DEMO.REC playback (oracle-verified) crosses road 0's bounces, steering and jumps; other roads' slab types and wall crashes are not oracle-traced. Forged's PortForge helper oracles are historical."
     },
@@ -198,11 +436,22 @@
       "subsystem": "gameplay",
       "behaviour": "game()/game_body lifecycle: fades, opening frame, road-end 72-tick transition, completion text and 27-tick delay, crash terminal gates, show_level_only preview.",
       "status": "source-derived",
-      "editions": ["all"],
+      "editions": [
+        "all"
+      ],
       "evidence": [
-        {"kind": "test", "name": "gameplay_session_test"},
-        {"kind": "test", "name": "gameplay_game_test"},
-        {"kind": "test", "name": "product_headless_level1_test"}
+        {
+          "kind": "test",
+          "name": "gameplay_session_test"
+        },
+        {
+          "kind": "test",
+          "name": "gameplay_game_test"
+        },
+        {
+          "kind": "test",
+          "name": "product_headless_level1_test"
+        }
       ],
       "notes": "The oracle demo trace ends at the road-end call; the 72-tick road-end sequence itself is not oracle-traced."
     },
@@ -211,12 +460,26 @@
       "subsystem": "input",
       "behaviour": "Keyboard controls read once per displayed frame before the tick batch; demo controls read once per tick.",
       "status": "oracle-verified",
-      "editions": ["skyroads-english"],
-      "cadence": ["original36"],
+      "editions": [
+        "skyroads-english"
+      ],
+      "cadence": [
+        "original36"
+      ],
       "evidence": [
-        {"kind": "test", "name": "verification_oracle_road01_cruise_test"},
-        {"kind": "test", "name": "verification_oracle_demo_original36_test"},
-        {"kind": "doc", "path": "docs/audit/vanilla.md", "section": "3.2"}
+        {
+          "kind": "test",
+          "name": "verification_oracle_road01_cruise_test"
+        },
+        {
+          "kind": "test",
+          "name": "verification_oracle_demo_original36_test"
+        },
+        {
+          "kind": "doc",
+          "path": "docs/audit/vanilla.md",
+          "section": "3.2"
+        }
       ],
       "notes": "Covered at one-tick-per-frame only; the oracle trace shows throttle latched before tick 0."
     },
@@ -225,17 +488,46 @@
       "subsystem": "assets",
       "behaviour": "LZS, ROADS.LZS, TREKDAT.LZS, CMAP/PICT pictures, HUD segments, ANIM.LZS, MUZAX.LZS, DEMO.REC, SFX.SND decoders.",
       "status": "source-derived",
-      "editions": ["skyroads-english"],
+      "editions": [
+        "skyroads-english"
+      ],
       "evidence": [
-        {"kind": "test", "name": "roads_archive_test"},
-        {"kind": "test", "name": "trek_archive_test"},
-        {"kind": "test", "name": "picture_archive_test"},
-        {"kind": "test", "name": "hud_segment_archive_test"},
-        {"kind": "test", "name": "intro_animation_test"},
-        {"kind": "test", "name": "music_archive_test"},
-        {"kind": "test", "name": "demo_recording_test"},
-        {"kind": "test", "name": "gameplay_audio_test"},
-        {"kind": "doc", "path": "docs/audit/tests.md"}
+        {
+          "kind": "test",
+          "name": "roads_archive_test"
+        },
+        {
+          "kind": "test",
+          "name": "trek_archive_test"
+        },
+        {
+          "kind": "test",
+          "name": "picture_archive_test"
+        },
+        {
+          "kind": "test",
+          "name": "hud_segment_archive_test"
+        },
+        {
+          "kind": "test",
+          "name": "intro_animation_test"
+        },
+        {
+          "kind": "test",
+          "name": "music_archive_test"
+        },
+        {
+          "kind": "test",
+          "name": "demo_recording_test"
+        },
+        {
+          "kind": "test",
+          "name": "gameplay_audio_test"
+        },
+        {
+          "kind": "doc",
+          "path": "docs/audit/tests.md"
+        }
       ],
       "notes": "Expected digests are transcribed Forged regression pins. Indirectly, road decoding of archive 0/1 and DEMO.REC decoding are confirmed by the oracle-matching traces."
     },
@@ -244,11 +536,22 @@
       "subsystem": "assets",
       "behaviour": "Edition data sets load through the asset provider; absent roads of demo editions are skipped.",
       "status": "source-derived",
-      "editions": ["all"],
+      "editions": [
+        "all"
+      ],
       "evidence": [
-        {"kind": "test", "name": "asset_provider_test"},
-        {"kind": "test", "name": "asset_provider_editions_test"},
-        {"kind": "doc", "path": "docs/audit/editions.md"}
+        {
+          "kind": "test",
+          "name": "asset_provider_test"
+        },
+        {
+          "kind": "test",
+          "name": "asset_provider_editions_test"
+        },
+        {
+          "kind": "doc",
+          "path": "docs/audit/editions.md"
+        }
       ]
     },
     {
@@ -256,11 +559,22 @@
       "subsystem": "render",
       "behaviour": "Faithful 320x200 indexed frame: TREKDAT road projection, ship/shadow, copydif presenter, dashboard gauges, palette.",
       "status": "source-derived",
-      "editions": ["skyroads-english"],
+      "editions": [
+        "skyroads-english"
+      ],
       "evidence": [
-        {"kind": "test", "name": "faithful_video_test"},
-        {"kind": "test", "name": "faithful_frame_test"},
-        {"kind": "test", "name": "gameplay_visual_assets_test"}
+        {
+          "kind": "test",
+          "name": "faithful_video_test"
+        },
+        {
+          "kind": "test",
+          "name": "faithful_frame_test"
+        },
+        {
+          "kind": "test",
+          "name": "gameplay_visual_assets_test"
+        }
       ],
       "notes": "Aggregate digests in these tests were filled from the native run, not from target captures. Forged's 0-diff pixel oracle (34 cases, 2,176,000 px) is historical. The oracle harness can write framebuffer BMPs (docs/accuracy/oracle.md), so pixel-exact evidence is reachable but not yet produced."
     },
@@ -269,12 +583,27 @@
       "subsystem": "render",
       "behaviour": "GLES3 enhanced renderer: whole-level mesh, recovered continuous projection, widescreen, interpolation between authoritative frames, CRT filter.",
       "status": "enhanced-presentation",
-      "editions": ["all"],
+      "editions": [
+        "all"
+      ],
       "evidence": [
-        {"kind": "test", "name": "product_presentation_test"},
-        {"kind": "test", "name": "gameplay_scene_test"},
-        {"kind": "test", "name": "gles3_hidden_context_smoke", "optional": true},
-        {"kind": "test", "name": "verification_fuzz_test"}
+        {
+          "kind": "test",
+          "name": "product_presentation_test"
+        },
+        {
+          "kind": "test",
+          "name": "gameplay_scene_test"
+        },
+        {
+          "kind": "test",
+          "name": "gles3_hidden_context_smoke",
+          "optional": true
+        },
+        {
+          "kind": "test",
+          "name": "verification_fuzz_test"
+        }
       ],
       "notes": "No original counterpart; its contract (no gameplay influence) is checked by the fuzz test for the CPU-side scene/mesh/packet path."
     },
@@ -283,12 +612,26 @@
       "subsystem": "audio",
       "behaviour": "OPL register sequencer (adltick at 180 Hz), Nuked OPL3 rendering, Sound Blaster SFX dispatch and mixing.",
       "status": "source-derived",
-      "editions": ["skyroads-english"],
+      "editions": [
+        "skyroads-english"
+      ],
       "evidence": [
-        {"kind": "test", "name": "music_archive_test"},
-        {"kind": "test", "name": "product_music_mixer_test"},
-        {"kind": "test", "name": "product_audio_mixer_test"},
-        {"kind": "test", "name": "gameplay_audio_test"}
+        {
+          "kind": "test",
+          "name": "music_archive_test"
+        },
+        {
+          "kind": "test",
+          "name": "product_music_mixer_test"
+        },
+        {
+          "kind": "test",
+          "name": "product_audio_mixer_test"
+        },
+        {
+          "kind": "test",
+          "name": "gameplay_audio_test"
+        }
       ],
       "notes": "The gameplay SFX event stream (51 events) is part of the oracle-matched demo run only as a count in the native trace; SFX timing was not read from the oracle."
     },
@@ -297,7 +640,9 @@
       "subsystem": "audio",
       "behaviour": "PC-speaker SFX output.",
       "status": "unverified",
-      "editions": ["all"],
+      "editions": [
+        "all"
+      ],
       "evidence": [],
       "notes": "The divisor model is unit-tested in gameplay_audio_test, but no PC-speaker output is synthesized (Sound Blaster backend hard-coded)."
     },
@@ -306,10 +651,19 @@
       "subsystem": "product flow",
       "behaviour": "Road music selection uses a host LCG, not sky2.c rnd() over PIT latches.",
       "status": "known-discrepancy",
-      "editions": ["all"],
+      "editions": [
+        "all"
+      ],
       "evidence": [
-        {"kind": "doc", "path": "docs/audit/forged.md", "section": "1.8"},
-        {"kind": "test", "name": "product_flow_test"}
+        {
+          "kind": "doc",
+          "path": "docs/audit/forged.md",
+          "section": "1.8"
+        },
+        {
+          "kind": "test",
+          "name": "product_flow_test"
+        }
       ],
       "repro": "Compare the song order of successive roads with DOS; the native order is LCG-driven (target_road_music_index in src/game/product_flow.hpp)."
     },
@@ -318,30 +672,70 @@
       "subsystem": "product flow",
       "behaviour": "Intro, menus, level select, settings, help, SKYROADS.CFG persistence.",
       "status": "source-derived",
-      "editions": ["all"],
+      "editions": [
+        "all"
+      ],
       "evidence": [
-        {"kind": "test", "name": "product_flow_test"},
-        {"kind": "test", "name": "product_platform_test"}
+        {
+          "kind": "test",
+          "name": "product_flow_test"
+        },
+        {
+          "kind": "test",
+          "name": "product_platform_test"
+        }
       ],
       "notes": "Forged's cold-replay RGB comparison (4 tapes, 3,194 frames) is historical; the tapes are gone."
     }
   ],
   "historical_claims": [
-    {"claim": "28,023 accepted gameplay ticks, zero mismatches (gameplay replay corpus, 30 recordings)", "source": "docs/audit/forged.md section 3", "reproduced": false,
-     "reason": "Fixtures rec_20260726_*.pfreplay.json and their verifier were deleted in Forged c95cf2d; MIGRATION.md invalidates v1 recordings. Replaced here by the oracle traces in tests/expected/oracle/."},
-    {"claim": "Native snapshot import: 11,005 boundaries, 0 divergence", "source": "docs/audit/forged.md section 1.19", "reproduced": false,
-     "reason": "SKYROADS_NATIVE_IMPORT_FIXTURE_V4 fixtures are not on disk; needs the PF snapshot bridge."},
-    {"claim": "Cold replays: 4 tapes, 3,194 frames, 0 RGB mismatch", "source": "docs/audit/forged.md section 1.14", "reproduced": false,
-     "reason": "Tapes not on disk; regenerated only through PF ArtifactV2, which Forged currently refuses to mint."},
-    {"claim": "faithful_frame oracle: 34 cases, 2,176,000 px, 0 diff", "source": "docs/audit/forged.md section 1.10", "reproduced": false,
-     "reason": "PF oracle tools excluded from this repo (docs/audit/tests.md, Excluded)."},
-    {"claim": "music_product oracle: 40,960 ticks, 13,170 OPL writes", "source": "docs/audit/forged.md section 1.15", "reproduced": false,
-     "reason": "PF oracle excluded; native register trace is pinned by music_archive_test only."},
-    {"claim": "jump_planning oracle: 8/9/9 adversarial cases, 35,579 target instructions", "source": "docs/audit/forged.md section 1.5", "reproduced": false,
-     "reason": "PF oracle excluded."},
-    {"claim": "gameplay_audio oracle: 11 cases, 25,790 PCM bytes", "source": "docs/audit/forged.md section 1.15", "reproduced": false,
-     "reason": "PF oracle excluded."},
-    {"claim": "gameplay_session oracle: natural 100 outer frames / 119 ticks plus directed cases", "source": "docs/audit/forged.md section 1.6", "reproduced": false,
-     "reason": "PF oracle excluded; superseded for the covered paths by verification_oracle_* tests."}
+    {
+      "claim": "28,023 accepted gameplay ticks, zero mismatches (gameplay replay corpus, 30 recordings)",
+      "source": "docs/audit/forged.md section 3",
+      "reproduced": false,
+      "reason": "Fixtures rec_20260726_*.pfreplay.json and their verifier were deleted in Forged c95cf2d; MIGRATION.md invalidates v1 recordings. Replaced here by the oracle traces in tests/expected/oracle/."
+    },
+    {
+      "claim": "Native snapshot import: 11,005 boundaries, 0 divergence",
+      "source": "docs/audit/forged.md section 1.19",
+      "reproduced": false,
+      "reason": "SKYROADS_NATIVE_IMPORT_FIXTURE_V4 fixtures are not on disk; needs the PF snapshot bridge."
+    },
+    {
+      "claim": "Cold replays: 4 tapes, 3,194 frames, 0 RGB mismatch",
+      "source": "docs/audit/forged.md section 1.14",
+      "reproduced": false,
+      "reason": "Tapes not on disk; regenerated only through PF ArtifactV2, which Forged currently refuses to mint."
+    },
+    {
+      "claim": "faithful_frame oracle: 34 cases, 2,176,000 px, 0 diff",
+      "source": "docs/audit/forged.md section 1.10",
+      "reproduced": false,
+      "reason": "PF oracle tools excluded from this repo (docs/audit/tests.md, Excluded)."
+    },
+    {
+      "claim": "music_product oracle: 40,960 ticks, 13,170 OPL writes",
+      "source": "docs/audit/forged.md section 1.15",
+      "reproduced": false,
+      "reason": "PF oracle excluded; native register trace is pinned by music_archive_test only."
+    },
+    {
+      "claim": "jump_planning oracle: 8/9/9 adversarial cases, 35,579 target instructions",
+      "source": "docs/audit/forged.md section 1.5",
+      "reproduced": false,
+      "reason": "PF oracle excluded."
+    },
+    {
+      "claim": "gameplay_audio oracle: 11 cases, 25,790 PCM bytes",
+      "source": "docs/audit/forged.md section 1.15",
+      "reproduced": false,
+      "reason": "PF oracle excluded."
+    },
+    {
+      "claim": "gameplay_session oracle: natural 100 outer frames / 119 ticks plus directed cases",
+      "source": "docs/audit/forged.md section 1.6",
+      "reproduced": false,
+      "reason": "PF oracle excluded; superseded for the covered paths by verification_oracle_* tests."
+    }
   ]
 }

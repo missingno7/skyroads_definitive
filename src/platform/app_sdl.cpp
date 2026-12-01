@@ -1267,11 +1267,11 @@ public:
         } else
 #endif
         {
-            const uint64_t elapsed =
-                SDL_GetTicksNS() - replay_start_ns_;
-            timer_irqs = elapsed *
-                skyroads::kProductTimerIrqsPerSecond /
-                UINT64_C(1000000000);
+            // Interactive play pins the PIT phase at road start. Deriving it
+            // from wall-clock time (as the Forged shell did) made forged30
+            // gameplay depend on when the road was entered; original36 has
+            // no phase dependence at all. See docs/TIMING.md.
+            timer_irqs = 0;
         }
         return static_cast<int>((10u - timer_irqs % 10u) % 10u);
     }
@@ -3099,6 +3099,18 @@ public:
 
     void set_demo_mode(bool enabled) {
         demo_mode_ = enabled;
+    }
+
+    skyroads::InputActions read_actions(
+        std::uint64_t simulation_tick,
+        const skyroads::GameplayState& live) override {
+        (void)simulation_tick;
+        platform_->pump_events();
+        if (demo_mode_) {
+            // Index DEMO.REC by the live position at this tick.
+            return demo_->sample(live.position.x);
+        }
+        return platform_->input().gameplay_actions();
     }
 
     skyroads::InputActions read_actions(

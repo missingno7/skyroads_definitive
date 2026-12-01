@@ -68,6 +68,16 @@ public:
     virtual InputActions read_actions(
         std::uint64_t simulation_tick) = 0;
 
+    // Same, with the authoritative state at the sampling point. The
+    // recorded demo is indexed by the live road position (game.c samples
+    // it once per tick), so adapters replaying DEMO.REC must use this
+    // rather than the last displayed state.
+    virtual InputActions read_actions(
+        std::uint64_t simulation_tick, const GameplayState& live) {
+        (void)live;
+        return read_actions(simulation_tick);
+    }
+
     virtual bool escape_requested(
         std::uint64_t displayed_frames) {
         (void)displayed_frames;
