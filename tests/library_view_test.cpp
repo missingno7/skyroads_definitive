@@ -1,0 +1,158 @@
+// The launcher's replay browser (LibraryView::show_runs): its menus, the
+// commands it hands the shell, and scrolling a list longer than the screen.
+#include <iostream>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+#include "library_view.hpp"
+
+using namespace skyroads;
+using K = LauncherInput::Kind;
+
+namespace {
+
+void check(bool ok, const char* what) {
+    if (!ok) throw std::runtime_error(what);
+}
+
+std::vector<LauncherRun> sample_runs(std::size_t n) {
+    std::vector<LauncherRun> runs;
+    for (std::size_t i = 0; i < n; ++i) {
+        LauncherRun r;
+        r.label = "Run " + std::to_string(i);
+        r.detail = "0:1" + std::to_string(i % 10) + ".00";
+        r.path = "replays/recent/ROAD03-" + std::to_string(i) + ".srrun";
+        runs.push_back(r);
+    }
+    return runs;
+}
+
+LauncherCommand press(LibraryView& view, UiCanvas& canvas, K kind, float y = 0) {
+    view.draw(canvas, 0.0);  // lays the modal out (rows that fit)
+    return view.handle(LauncherInput{kind, 0, y});
+}
+
+} // namespace
+
+int main() {
+    try {
+        UiCanvas canvas;
+        canvas.resize(640, 400);
+
+        // Watch from a short list.
+        {
+            LibraryView view;
+            view.show_runs("game", 3, "Replays: Road 3", sample_runs(3));
+            check(view.modal_open(), "the list opens");
+            press(view, canvas, K::Down);
+            const LauncherCommand none = press(view, canvas, K::Confirm);  // run menu
+            check(none.kind == LauncherCommand::Kind::None && view.modal_open(), "a run opens its menu");
+            const LauncherCommand watch = press(view, canvas, K::Confirm);
+            check(watch.kind == LauncherCommand::Kind::Run && watch.run_action == RunAction::Watch &&
+                      watch.id == "game" && watch.road == 3 && watch.path == "replays/recent/ROAD03-1.srrun",
+                  "Watch names the run");
+            check(!view.modal_open(), "the list closes to watch");
+        }
+
+        // A saved run: rename and delete (with a confirmation).
+        {
+            LibraryView view;
+            auto runs = sample_runs(2);
+            runs[0].saved = true;
+            runs[0].name = "Mine";
+            view.show_runs("game", 3, "Replays", runs);
+            press(view, canvas, K::Confirm);           // Watch, Rename..., Delete..., Back
+            press(view, canvas, K::Down);
+            press(view, canvas, K::Confirm);           // Rename... opens the prompt
+            check(view.filter_editing(), "rename prompt takes text");
+            view.handle(LauncherInput{K::Text, 0, 0, "!"});
+            const LauncherCommand rename = press(view, canvas, K::Confirm);
+            check(rename.kind == LauncherCommand::Kind::Run && rename.run_action == RunAction::Rename &&
+                      rename.text == "Mine!",
+                  "Rename carries the new name");
+
+            view.show_runs("game", 3, "Replays", runs);
+            press(view, canvas, K::Confirm);
+            press(view, canvas, K::Down);
+            press(view, canvas, K::Down);
+            press(view, canvas, K::Confirm);           // Delete... asks first
+            const LauncherCommand keep = press(view, canvas, K::Back);
+            check(keep.kind == LauncherCommand::Kind::None && !view.modal_open(), "Back deletes nothing");
+
+            view.show_runs("game", 3, "Replays", runs);
+            press(view, canvas, K::Confirm);
+            press(view, canvas, K::Down);
+            press(view, canvas, K::Down);
+            press(view, canvas, K::Confirm);
+            const LauncherCommand del = press(view, canvas, K::Confirm);
+            check(del.kind == LauncherCommand::Kind::Run && del.run_action == RunAction::Delete &&
+                      del.path == runs[0].path,
+                  "Delete after confirming");
+        }
+
+        // A run of an older road version cannot be watched; it can be kept.
+        {
+            LibraryView view;
+            auto runs = sample_runs(1);
+            runs[0].watchable = false;
+            view.show_runs("game", 3, "Replays", runs);
+            press(view, canvas, K::Confirm);
+            const LauncherCommand keep = press(view, canvas, K::Confirm);
+            check(keep.kind == LauncherCommand::Kind::Run && keep.run_action == RunAction::Keep,
+                  "first choice of an old run is Keep a copy");
+        }
+
+        // A long list scrolls: End reaches the last run, the wheel moves the
+        // view, "Back to the list" returns to the same row.
+        {
+            LibraryView view;
+            const auto runs = sample_runs(60);
+            view.show_runs("game", 3, "Replays", runs);
+            press(view, canvas, K::End);
+            press(view, canvas, K::Confirm);
+            const LauncherCommand last = press(view, canvas, K::Confirm);
+            check(last.path == runs[59].path, "End selects the last run");
+
+            view.show_runs("game", 3, "Replays", runs);
+            press(view, canvas, K::Wheel, -1);
+            press(view, canvas, K::Wheel, -1);
+            press(view, canvas, K::Confirm);
+            const LauncherCommand scrolled = press(view, canvas, K::Confirm);
+            check(scrolled.path == runs[6].path, "the wheel scrolls and keeps the cursor visible");
+
+            view.show_runs("game", 3, "Replays", runs, 25);
+            press(view, canvas, K::Confirm);
+            press(view, canvas, K::Down);              // Keep a copy
+            press(view, canvas, K::Down);              // Delete...
+            press(view, canvas, K::Down);              // Back to the list
+            press(view, canvas, K::Confirm);
+            check(view.modal_open(), "back in the list");
+            press(view, canvas, K::Confirm);
+            const LauncherCommand again = press(view, canvas, K::Confirm);
+            check(again.path == runs[25].path, "the list reopens on its row");
+
+            view.show_runs("game", 3, "Replays", runs, 25);
+            press(view, canvas, K::PageDown);
+            press(view, canvas, K::Confirm);
+            const LauncherCommand paged = press(view, canvas, K::Confirm);
+            check(paged.kind == LauncherCommand::Kind::Run && paged.path != runs[25].path &&
+                      paged.path != runs[26].path,
+                  "Page Down moves by a screen");
+        }
+
+        // No runs yet: the list says so and closes.
+        {
+            LibraryView view;
+            view.show_runs("game", 3, "Replays", {});
+            check(view.modal_open(), "empty list shown");
+            press(view, canvas, K::Back);
+            check(!view.modal_open(), "and closed");
+        }
+        std::cout << "PASS library-view\n";
+        return 0;
+    } catch (const std::exception& error) {
+        std::cerr << "FAIL library-view: " << error.what() << '\n';
+        return 1;
+    }
+}

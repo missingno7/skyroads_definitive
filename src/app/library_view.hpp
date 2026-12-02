@@ -40,6 +40,18 @@ struct LauncherMap {
     LauncherRoad stats;
 };
 
+// One stored run in the replay browser (the shell lists them).
+struct LauncherRun {
+    std::string label;     // "Best time", a saved run's name, "1 Dec 22:10"
+    std::string detail;    // "0:42.31", "Crashed 0:12.40"
+    std::string path;      // its file
+    std::string name;      // a saved run's name (for Rename)
+    bool watchable = true; // recorded on this version of the road
+    bool saved = false;
+};
+
+enum class RunAction { Watch, Keep, Rename, Delete };
+
 struct LauncherCard {
     std::string id;
     std::string title;
@@ -100,6 +112,8 @@ struct LauncherCommand {
         NewPack,    // text: the name
         CopyMaps,   // id: source card; roads: 1-based roads/maps; path: target pack id ("" = new pack named `text`)
         Pack,       // id: pack; road: 1-based map (0 = the pack); action; text; value
+        Runs,       // id, road: list the road's or map's replays (show_runs)
+        Run,        // id, road, path: one replay; run_action; text (Rename)
     } kind = Kind::None;
     std::string id;    // entry id
     std::string path;  // Import: file; CopyMaps: target pack
@@ -108,6 +122,7 @@ struct LauncherCommand {
     std::size_t road = 0;
     std::vector<std::size_t> roads;
     PackAction action = PackAction::NewMap;
+    RunAction run_action = RunAction::Watch;
     std::string text;
     int value = 0;
 
@@ -143,6 +158,10 @@ public:
     void open_game_page();
     // Opens the selected card's page (game or pack) on a road or map.
     void open_page(std::size_t road = 0);
+    // The replay browser of one road or map: its stored runs, each with
+    // Watch, Keep a copy, Rename and Delete. `cursor` reselects a row.
+    void show_runs(const std::string& id, std::size_t road, std::string title,
+                   std::vector<LauncherRun> runs, std::size_t cursor = 0);
 
 private:
     enum class Page { Grid, Game, Pack };
@@ -154,9 +173,14 @@ private:
         struct Option {
             std::string label;
             std::function<LauncherCommand()> choose;
+            std::string detail;  // right-aligned (times)
+            Option(std::string l, std::function<LauncherCommand()> c, std::string d = {})
+                : label(std::move(l)), choose(std::move(c)), detail(std::move(d)) {}
         };
         std::vector<Option> options;
         std::size_t cursor = 0;
+        std::size_t first = 0;   // first visible option (long lists scroll)
+        std::size_t page = 1;    // options that fit
         std::string text;
         std::function<LauncherCommand(const std::string&)> done;
         std::vector<UiRect> rects;

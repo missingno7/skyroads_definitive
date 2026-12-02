@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <ctime>
+#include <stdexcept>
 #include <string>
 #include <system_error>
 #include <vector>
@@ -110,6 +111,68 @@ std::optional<RunRecord> RunLibrary::showcase(const std::string& slot, const Dec
         }
     }
     return newest;
+}
+
+std::vector<RunFile> RunLibrary::list(const std::string& slot) const {
+    std::vector<RunFile> out;
+    std::error_code ec;
+    const std::pair<const char*, RunFile::Kind> folders[] = {
+        {"best", RunFile::Kind::Best}, {"saved", RunFile::Kind::Saved}, {"recent", RunFile::Kind::Recent}};
+    for (const auto& [folder, kind] : folders) {
+        std::vector<RunFile> found;
+        for (const auto& e : std::filesystem::directory_iterator(dir_ / folder, ec)) {
+            if (e.path().extension() != ".srrun") continue;
+            auto run = load_run(e.path());
+            if (!run || run_slot(*run) != slot) continue;
+            RunFile f;
+            f.kind = kind;
+            f.path = e.path();
+            if (kind == RunFile::Kind::Saved) f.name = e.path().stem().string();
+            f.run = std::move(*run);
+            found.push_back(std::move(f));
+        }
+        std::sort(found.begin(), found.end(), [](const RunFile& a, const RunFile& b) {
+            if (a.run.recorded_at != b.run.recorded_at) return a.run.recorded_at > b.run.recorded_at;
+            return a.path < b.path;
+        });
+        for (auto& f : found) out.push_back(std::move(f));
+    }
+    return out;
+}
+
+namespace {
+
+bool inside(const std::filesystem::path& dir, const std::filesystem::path& file) {
+    std::error_code ec;
+    const auto base = std::filesystem::weakly_canonical(dir, ec);
+    const auto full = std::filesystem::weakly_canonical(file, ec);
+    if (ec) return false;
+    const auto rel = full.lexically_relative(base);
+    return !rel.empty() && *rel.begin() != ".." && full.extension() == ".srrun";
+}
+
+} // namespace
+
+bool RunLibrary::remove(const std::filesystem::path& file) {
+    if (!inside(dir_, file)) return false;
+    std::error_code ec;
+    return std::filesystem::remove(file, ec);
+}
+
+std::filesystem::path RunLibrary::rename(const std::filesystem::path& file, const std::string& name) {
+    if (!inside(dir_ / "saved", file)) throw std::runtime_error("only saved replays can be renamed");
+    std::string clean;
+    for (const char c : name) {
+        const bool bad = static_cast<unsigned char>(c) < 32 || std::string("<>:\"/\\|?*").find(c) != std::string::npos;
+        clean += bad ? '_' : c;
+    }
+    while (!clean.empty() && (clean.back() == ' ' || clean.back() == '.')) clean.pop_back();
+    while (!clean.empty() && clean.front() == ' ') clean.erase(clean.begin());
+    if (clean.empty()) throw std::runtime_error("the name is empty");
+    if (clean == file.stem().string()) return file;
+    const std::filesystem::path target = unique_file(dir_ / "saved", clean);
+    std::filesystem::rename(file, target);
+    return target;
 }
 
 std::filesystem::path RunLibrary::save(const RunRecord& run) {

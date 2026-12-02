@@ -331,6 +331,8 @@ skyroads_test(editor_document_test
     EXPECT_PREFIX "PASS editor-document unit ")
 skyroads_test(editor_view_test
     EXPECT_PREFIX "PASS editor-view")
+skyroads_test(library_view_test
+    EXPECT_PREFIX "PASS library-view")
 # Historical editor-format roads (skipped, exit 77, when the tree is absent).
 skyroads_test(editor_ro_roundtrip_test
     EXECUTABLE editor_document_test

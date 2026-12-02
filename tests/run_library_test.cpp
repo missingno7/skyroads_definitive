@@ -189,6 +189,39 @@ int main(int argc, char** argv) {
         for (const auto& e : std::filesystem::recursive_directory_iterator(dir)) {
             check(e.path().extension() != ".tmp", "no temporary files left");
         }
+
+        // The replay browser's listing, renaming and deleting.
+        {
+            const auto runs7 = library.list(road_slot(7));
+            // 2 bests (two road versions), 2 saved, 5 recent.
+            check(runs7.size() == 9, "every run of the road listed");
+            check(runs7[0].kind == RunFile::Kind::Best && runs7[1].kind == RunFile::Kind::Best &&
+                      runs7[2].kind == RunFile::Kind::Saved && runs7[4].kind == RunFile::Kind::Recent,
+                  "bests, then saved, then recent");
+            check(runs7[0].run.recorded_at == 6 && runs7[1].run.recorded_at == 4, "newest first");
+            check(runs7[4].run.recorded_at > runs7[5].run.recorded_at, "recent newest first");
+            check(!runs7[2].name.empty() && runs7[4].name.empty(), "saved runs carry their name");
+            check(library.list(road_slot(8)).size() == 1 && library.list("M0001").empty(), "per slot");
+
+            const auto renamed = library.rename(a, "My: best/run?");
+            check(renamed.filename().string() == "My_ best_run_.srrun" && !std::filesystem::exists(a),
+                  "rename cleans the name");
+            check(library.rename(b, "My: best/run?").filename().string() == "My_ best_run_ (2).srrun",
+                  "rename never overwrites");
+            bool refused_rename = false;
+            try {
+                library.rename(runs7[4].path, "x");
+            } catch (const std::runtime_error&) {
+                refused_rename = true;
+            }
+            check(refused_rename, "only saved runs are renamed");
+
+            check(!library.remove(dir / "elsewhere.srrun"), "nothing outside the library is deleted");
+            check(!library.remove(dir / "replays" / ".." / ".." / "x.srrun"), "no escaping the library");
+            check(library.remove(renamed), "a saved run is deleted");
+            check(library.remove(runs7[8].path), "a recent run is deleted");
+            check(library.list(road_slot(7)).size() == 7, "deleted runs are gone");
+        }
         std::filesystem::remove_all(dir);
 
         // Which run the road preview shows.

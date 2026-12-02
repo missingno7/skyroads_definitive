@@ -55,7 +55,9 @@ intro" runs the original menus. Each road shows the original SKYROADS.CFG
 finish counter plus Definitive's own attempts and best time (36.0043 Hz
 physics ticks, stored as `stats.json` per installation; Esc-aborted runs count
 as attempts). Roads played from the original menus count and keep their
-replays the same way. Alt+Enter (or F11) switches between a window and borderless
+replays the same way. A road's options (right-click, M or the Menu key)
+list all its replays under **Replays...**: watch, keep, rename or delete them.
+Alt+Enter (or F11) switches between a window and borderless
 fullscreen anywhere; the choice is remembered (Settings → Window too).
 **S** (or F1) opens the settings page; F1 in game opens the same
 settings as a panel over the live picture, in whichever mode is active.
@@ -105,7 +107,7 @@ buttons; Start (gamepad) opens the settings.
 
 ## Verification
 
-`ctest --test-dir build` runs 61 tests: decoders, gameplay units, per-edition
+`ctest --test-dir build` runs 62 tests: decoders, gameplay units, per-edition
 golden traces, differential fuzzing, presentation independence, editor and
 library tests, and committed oracle traces of the original executable. The
 accuracy status of every subsystem is in

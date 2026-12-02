@@ -15,6 +15,8 @@
 #include <cstdint>
 #include <filesystem>
 #include <optional>
+#include <string>
+#include <vector>
 
 #include "replay.hpp"
 
@@ -23,6 +25,14 @@ namespace skyroads {
 // The slot a run belongs to: its pack map, else its game road.
 std::string run_slot(const RunRecord& run);
 std::string road_slot(std::uint32_t road);
+
+// One stored run of a road, as the replay browser lists it.
+struct RunFile {
+    enum class Kind { Best, Saved, Recent } kind = Kind::Recent;
+    std::filesystem::path path;
+    std::string name;  // a saved run's file name (without .srrun); else empty
+    RunRecord run;
+};
 
 class RunLibrary {
 public:
@@ -48,6 +58,18 @@ public:
 
     // Keeps a run in saved/; returns its file.
     std::filesystem::path save(const RunRecord& run);
+
+    // Every stored run of a road (all of its versions): bests, then saved
+    // runs, then recent runs, newest first within each.
+    std::vector<RunFile> list(const std::string& slot) const;
+
+    // Deletes one stored run. Only files inside this library are touched;
+    // returns false for any other path.
+    bool remove(const std::filesystem::path& file);
+
+    // Renames a saved run (the new name without .srrun; characters a file
+    // name cannot hold are replaced). Returns the new file.
+    std::filesystem::path rename(const std::filesystem::path& file, const std::string& name);
 
     const std::filesystem::path& directory() const { return dir_; }
 

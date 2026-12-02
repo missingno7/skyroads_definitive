@@ -82,6 +82,7 @@ private:
             return {K::Drop, 0, 0, e.text};
         case UiEvent::Kind::Key:
             switch (e.code) {
+            case SDL_SCANCODE_APPLICATION: return {K::Context, -1, -1, {}};  // the Menu key
             case SDL_SCANCODE_F5: return {K::Refresh};
             case SDL_SCANCODE_TAB: return {K::CycleSort};
             case SDL_SCANCODE_SLASH:
@@ -204,6 +205,12 @@ private:
                 view_.set_status("No run to watch yet.");
             }
             return !platform_.quitting();
+        case C::Runs:
+            show_runs(command.id, command.road);
+            return true;
+        case C::Run:
+            run_action(command);
+            return !platform_.quitting();
         case C::Settings:
             settings_open_ = true;
             settings_view_.set_title("SETTINGS");
@@ -232,20 +239,136 @@ private:
         return slots;
     }
 
-    // The run Watch plays for a road (1-based) or pack map: its best, else
-    // the newest that still plays on it.
-    std::optional<skyroads::RunRecord> run_to_watch(const std::string& id, std::size_t road) {
+    // A road (1-based) or pack map as it is now: its run slot, title and
+    // decoded road.
+    struct CurrentRoad {
+        std::string slot;
+        std::string title;
+        skyroads::DecodedRoadLevel level;
+    };
+    std::optional<CurrentRoad> current_road(const std::string& id, std::size_t road) {
         const skyroads::LibraryEntry* entry = library_.find(id);
         if (entry == nullptr || road == 0) return std::nullopt;
         skyroads::ProductResources* resources = resources_for(*entry);
         if (resources == nullptr) return std::nullopt;
-        skyroads::RunLibrary runs(store_.installation_dir(*entry));
         if (entry->pack) {
             if (!entry->pack_data || road > entry->pack_data->maps.size()) return std::nullopt;
             const auto& map = entry->pack_data->maps[road - 1];
-            return runs.showcase(map.id, decoded(map.road, road));
+            return CurrentRoad{map.id, map.name, decoded(map.road, road)};
         }
-        return runs.showcase(skyroads::road_slot(static_cast<std::uint32_t>(road)), resources->roads().decode(road));
+        if (road > skyroads::kPlayableLevelCount) return std::nullopt;
+        return CurrentRoad{skyroads::road_slot(static_cast<std::uint32_t>(road)), "Road " + std::to_string(road),
+                           resources->roads().decode(road)};
+    }
+
+    // The run Watch plays for a road (1-based) or pack map: its best, else
+    // the newest that still plays on it.
+    std::optional<skyroads::RunRecord> run_to_watch(const std::string& id, std::size_t road) {
+        const skyroads::LibraryEntry* entry = library_.find(id);
+        const auto current = current_road(id, road);
+        if (entry == nullptr || !current) return std::nullopt;
+        return skyroads::RunLibrary(store_.installation_dir(*entry)).showcase(current->slot, current->level);
+    }
+
+    // ------------------------------------------------------------- replays
+
+    static std::string run_outcome(const skyroads::RunRecord& run) {
+        const std::uint32_t steps = static_cast<std::uint32_t>(run.ticks.size());
+        if (run.completed()) return skyroads::RoadStats::format_ticks(run.finish_ticks);
+        if (run.exit == skyroads::RunExit::Crashed) return "Crashed " + skyroads::RoadStats::format_ticks(steps);
+        return "Stopped " + skyroads::RoadStats::format_ticks(steps);
+    }
+
+    // "1 Dec 21:59"; the year only when it is not this year's.
+    static std::string run_date(std::int64_t seconds) {
+        auto local = [](std::time_t t) {
+            std::tm tm{};
+#if defined(_WIN32)
+            localtime_s(&tm, &t);
+#else
+            localtime_r(&t, &tm);
+#endif
+            return tm;
+        };
+        const std::tm tm = local(static_cast<std::time_t>(seconds));
+        const std::tm now = local(std::time(nullptr));
+        char text[32];
+        std::strftime(text, sizeof text, tm.tm_year == now.tm_year ? "%d %b %H:%M" : "%d %b %Y %H:%M", &tm);
+        return text[0] == '0' ? text + 1 : text;
+    }
+
+    // The replay browser of a road or map; `cursor` reselects a row.
+    void show_runs(const std::string& id, std::size_t road, std::size_t cursor = 0) {
+        const skyroads::LibraryEntry* entry = library_.find(id);
+        const auto current = current_road(id, road);
+        if (entry == nullptr || !current) return;
+        const std::uint64_t digest = skyroads::road_digest(current->level);
+        std::vector<skyroads::LauncherRun> list;
+        for (const auto& f : skyroads::RunLibrary(store_.installation_dir(*entry)).list(current->slot)) {
+            skyroads::LauncherRun r;
+            r.path = f.path.u8string();
+            r.watchable = f.run.road_digest == digest;
+            r.saved = f.kind == skyroads::RunFile::Kind::Saved;
+            r.name = f.name;
+            r.detail = run_outcome(f.run);
+            const std::string when = run_date(f.run.recorded_at);
+            switch (f.kind) {
+            case skyroads::RunFile::Kind::Best:
+                r.label = r.watchable ? "Best time (" + when + ")" : "Best of an older version";
+                break;
+            case skyroads::RunFile::Kind::Saved: r.label = f.name; break;
+            case skyroads::RunFile::Kind::Recent: r.label = when; break;
+            }
+            if (!r.watchable && f.kind != skyroads::RunFile::Kind::Best) r.label += " (older version)";
+            list.push_back(std::move(r));
+        }
+        view_.show_runs(id, road, "Replays: " + current->title, std::move(list), cursor);
+    }
+
+    // Watch, keep, rename or delete one stored run, then back to the list.
+    void run_action(const skyroads::LauncherCommand& command) {
+        const skyroads::LibraryEntry* entry = library_.find(command.id);
+        if (entry == nullptr) return;
+        skyroads::RunLibrary runs(store_.installation_dir(*entry));
+        const std::filesystem::path file = std::filesystem::u8path(command.path);
+        // Where the run sits in the list now, to come back to it.
+        std::size_t at = 0;
+        if (const auto current = current_road(command.id, command.road)) {
+            const auto all = runs.list(current->slot);
+            for (std::size_t i = 0; i < all.size(); ++i) {
+                if (all[i].path == file) at = i;
+            }
+        }
+        try {
+            switch (command.run_action) {
+            case skyroads::RunAction::Watch:
+                if (auto run = skyroads::load_run(file)) {
+                    launch(command.id, 0, std::make_shared<const skyroads::RunRecord>(std::move(*run)));
+                } else {
+                    view_.set_status("That replay couldn't be read.");
+                }
+                break;
+            case skyroads::RunAction::Keep:
+                if (auto run = skyroads::load_run(file)) {
+                    const auto kept = runs.save(*run);
+                    view_.set_status("Kept as " + kept.stem().u8string());
+                }
+                break;
+            case skyroads::RunAction::Rename:
+                runs.rename(file, command.text);
+                view_.set_status("Replay renamed");
+                break;
+            case skyroads::RunAction::Delete:
+                if (runs.remove(file)) view_.set_status("Replay deleted");
+                refresh_completion();  // the road may have no run to watch now
+                break;
+            }
+        } catch (const std::exception& error) {
+            SDL_Log("replay change failed: %s", error.what());
+            view_.set_status(error.what());
+        }
+        platform_.set_text_input(false);
+        if (!platform_.quitting()) show_runs(command.id, command.road, at);
     }
 
     std::string game_title(const std::string& edition) const {

@@ -131,7 +131,8 @@ a format version, then `id + length + payload` chunks.
      original. The results card appears only at the finish.
 6. **Replay player**
    * Opened from the results card (**Watch replay**), from the road page
-     (**R Watch**, the run the preview shows) or with `--replay FILE`.
+     (**R Watch**, the run the preview shows), from the replay browser or
+     with `--replay FILE`.
    * The run in the full gameplay view, faithful or enhanced as set (F1
      switches live). A control bar: play/pause, time, 0.25x-4x, a seek bar
      and close; it hides after 3 s of playing untouched.
@@ -202,6 +203,13 @@ Per installation, keyed by content id. Campaigns are separate.
 4. Road preview plays the best or newest run. Gate: `run_library_test`
    (showcase choice, including runs that don't reproduce). *Done.*
 5. Replay player. Gate: `replay_playback_test`. *Done.*
+5b. Replay browser: a road's or map's options (right-click, M, the Menu
+   key, gamepad Y) have **Replays...**, every stored run of that road with
+   its date and time: the bests (also of older road versions), saved and
+   recent runs. Each run can be watched (when it was recorded on this
+   version of the road), kept as a saved copy, renamed (saved runs) or
+   deleted after a confirmation. `RunLibrary::list/remove/rename`; gates:
+   `run_library_test`, `library_view_test`. *Done.*
 6. Ghost (enhanced), then the timer and delta HUD.
 7. Move the intro/menus path onto `RoadRun` and retire the inverted
    session from the product. *Done:* the attract demo, level-select roads

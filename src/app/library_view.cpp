@@ -198,6 +198,58 @@ void LibraryView::open_menu(std::string title, std::vector<Modal::Option> option
     modal_.options = std::move(options);
 }
 
+void LibraryView::show_runs(const std::string& id, std::size_t road, std::string title,
+                            std::vector<LauncherRun> runs, std::size_t cursor) {
+    auto command = [id, road](RunAction a, const std::string& path, std::string text = {}) {
+        LauncherCommand cmd(LauncherCommand::Kind::Run, id, path, road);
+        cmd.run_action = a;
+        cmd.text = std::move(text);
+        return cmd;
+    };
+    std::vector<Modal::Option> o;
+    for (std::size_t at = 0; at < runs.size(); ++at) {
+        const LauncherRun& run = runs[at];
+        o.push_back({run.label, [this, command, run, title, id, road, runs, at] {
+                         std::vector<Modal::Option> items;
+                         if (run.watchable) {
+                             items.push_back({"Watch", [command, run] { return command(RunAction::Watch, run.path); }});
+                         }
+                         if (!run.saved) {
+                             items.push_back({"Keep a copy", [command, run] { return command(RunAction::Keep, run.path); }});
+                         } else {
+                             items.push_back({"Rename...", [this, command, run] {
+                                                  open_prompt("Rename the replay", run.name,
+                                                              [command, run](const std::string& t) {
+                                                                  return command(RunAction::Rename, run.path, t);
+                                                              });
+                                                  return LauncherCommand{};
+                                              }});
+                         }
+                         items.push_back({"Delete...", [this, command, run] {
+                                              std::vector<Modal::Option> confirm;
+                                              confirm.push_back({"Delete", [command, run] {
+                                                                     return command(RunAction::Delete, run.path);
+                                                                 }});
+                                              confirm.push_back({"Keep it", [] { return LauncherCommand{}; }});
+                                              open_menu("Delete this replay?", std::move(confirm),
+                                                        run.label + "  " + run.detail);
+                                              return LauncherCommand{};
+                                          }});
+                         items.push_back({"Back to the list", [this, id, road, title, runs, at] {
+                                              show_runs(id, road, title, runs, at);
+                                              return LauncherCommand{};
+                                          }});
+                         open_menu(run.label, std::move(items),
+                                   run.watchable ? run.detail : "Recorded on an older version of this road");
+                         return LauncherCommand{};
+                     }, run.detail});
+    }
+    const std::size_t count = runs.size();
+    open_menu(std::move(title), std::move(o),
+              count ? std::to_string(count) + (count == 1 ? " replay" : " replays") : "No replays yet");
+    modal_.cursor = count ? std::min(cursor, count - 1) : 0;
+}
+
 void LibraryView::open_prompt(std::string title, std::string text,
                               std::function<LauncherCommand(const std::string&)> done) {
     modal_ = {};
@@ -242,9 +294,23 @@ LauncherCommand LibraryView::handle_modal(const LauncherInput& in) {
         modal_ = {};
         if (fn) cmd = fn();
     };
+    const std::size_t page = std::max<std::size_t>(1, m.page);
     switch (in.kind) {
     case K::Up: if (n) m.cursor = (m.cursor + n - 1) % n; break;
     case K::Down: if (n) m.cursor = (m.cursor + 1) % n; break;
+    case K::PageUp: m.cursor = m.cursor > page ? m.cursor - page : 0; break;
+    case K::PageDown: if (n) m.cursor = std::min(n - 1, m.cursor + page); break;
+    case K::Home: m.cursor = 0; break;
+    case K::End: if (n) m.cursor = n - 1; break;
+    case K::Wheel:
+        // Scrolls the list; the cursor stays on a visible row.
+        if (n > page) {
+            const std::size_t last = n - page;
+            if (in.y > 0) m.first = m.first > 3 ? m.first - 3 : 0;
+            if (in.y < 0) m.first = std::min(last, m.first + 3);
+            m.cursor = std::clamp(m.cursor, m.first, m.first + page - 1);
+        }
+        break;
     case K::Confirm: choose(m.cursor); break;
     case K::Back: modal_ = {}; break;
     case K::Motion:
@@ -315,6 +381,7 @@ void LibraryView::open_map_menu() {
     if (map.stats.ghost) {
         o.push_back({"Watch the best run", [id, road] { return LauncherCommand(LauncherCommand::Kind::Watch, id, {}, road); }});
     }
+    o.push_back({"Replays...", [id, road] { return LauncherCommand(LauncherCommand::Kind::Runs, id, {}, road); }});
     if (!c->own_pack) {
         o.push_back({"Copy to a pack...", [this, road] {
                          if (const LauncherCard* s = selected()) open_copy_menu(*s, {road});
@@ -425,6 +492,7 @@ void LibraryView::open_road_menu() {
     if (r.ghost) {
         o.push_back({"Watch the best run", [id, road] { return LauncherCommand(LauncherCommand::Kind::Watch, id, {}, road); }});
     }
+    o.push_back({"Replays...", [id, road] { return LauncherCommand(LauncherCommand::Kind::Runs, id, {}, road); }});
     o.push_back({"Copy to a pack...", [this, road] {
                      if (const LauncherCard* s = selected()) {
                          auto list = marked_or_cursor();
@@ -1338,11 +1406,21 @@ void LibraryView::draw_modal(UiCanvas& cv, double t) {
     const int s = scale_;
     Modal& m = modal_;
     cv.fill({0, 0, cv.width(), cv.height()}, rgb(0x000000, 140));
-    const int w = std::min(cv.width() - 4 * gap_, 300 * s);
+    // Lists with a right-hand column (replay times) get more room.
+    bool details = false;
+    for (const auto& o : m.options) details = details || !o.detail.empty();
+    const int w = std::min(cv.width() - 4 * gap_, (details ? 380 : 300) * s);
     const int row_h = 14 * s;
     int h = 26 * s;
     if (!m.message.empty()) h += 12 * s;
-    h += m.kind == Modal::Kind::Text ? 36 * s : int(m.options.size()) * (row_h + 2 * s);
+    // A long list shows the rows that fit and scrolls with the cursor.
+    const int room = std::max(row_h + 2 * s, cv.height() - 2 * gap_ - h - 6 * s);
+    const std::size_t fit = std::size_t(std::max(1, room / (row_h + 2 * s)));
+    m.page = std::min(fit, std::max<std::size_t>(1, m.options.size()));
+    if (m.cursor < m.first) m.first = m.cursor;
+    if (m.cursor >= m.first + m.page) m.first = m.cursor + 1 - m.page;
+    if (m.first + m.page > m.options.size()) m.first = m.options.size() > m.page ? m.options.size() - m.page : 0;
+    h += m.kind == Modal::Kind::Text ? 36 * s : int(std::min(m.options.size(), m.page)) * (row_h + 2 * s);
     h += 6 * s;
     const UiRect f{(cv.width() - w) / 2, std::max(gap_, (cv.height() - h) / 2), w, h};
     m.frame = f;
@@ -1374,14 +1452,33 @@ void LibraryView::draw_modal(UiCanvas& cv, double t) {
         return;
     }
     m.rects.assign(m.options.size(), UiRect{});
-    for (std::size_t i = 0; i < m.options.size(); ++i) {
-        const UiRect r{f.x + 8 * s, y, f.w - 16 * s, row_h};
+    const bool scrolls = m.options.size() > m.page;
+    const int bar = scrolls ? 4 * s : 0;
+    const int list_y = y;
+    for (std::size_t i = m.first; i < m.options.size() && i < m.first + m.page; ++i) {
+        const UiRect r{f.x + 8 * s, y, f.w - 16 * s - bar, row_h};
         m.rects[i] = r;
         const bool sel = i == m.cursor;
         cv.fill(r, sel ? kRowSel : kCard);
-        cv.text_clipped(r.x + 6 * s, r.y + 3 * s, m.options[i].label, sel ? kText : kDim, s, r.w - 12 * s);
+        const std::string& detail = m.options[i].detail;
+        const int dw = detail.empty() ? 0 : UiCanvas::text_width(detail, s) + 8 * s;
+        cv.text_clipped(r.x + 6 * s, r.y + 3 * s, m.options[i].label, sel ? kText : kDim, s, r.w - 12 * s - dw);
+        if (!detail.empty()) {
+            cv.text(r.x + r.w - 6 * s - UiCanvas::text_width(detail, s), r.y + 3 * s, detail,
+                    sel ? kAccent : kDim, s);
+        }
         if (sel) pulse_frame(cv, r, t, std::max(1, s));
         y += row_h + 2 * s;
+    }
+    if (scrolls) {
+        // Scroll bar: where the visible rows sit in the whole list.
+        const int track_h = y - list_y - 2 * s;
+        const UiRect track{f.x + f.w - 8 * s - bar + s, list_y, bar - s, track_h};
+        cv.fill(track, kCard);
+        const int n = int(m.options.size());
+        const int th = std::max(4 * s, track_h * int(m.page) / n);
+        const int ty = list_y + (track_h - th) * int(m.first) / std::max(1, n - int(m.page));
+        cv.fill({track.x, ty, track.w, th}, kAccent);
     }
 }
 
