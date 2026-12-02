@@ -67,6 +67,22 @@ public:
                          const GameplayTickResult& result) = 0;
 };
 
+// Several observers of one run (the recorder, a ghost, a tick counter), in
+// order.
+class ProductTickObservers final : public ProductTickObserver {
+public:
+    void add(ProductTickObserver* observer) {
+        if (observer != nullptr) observers_.push_back(observer);
+    }
+    void on_tick(const InputActions& controls, std::uint16_t clock,
+                 const GameplayTickResult& result) override {
+        for (ProductTickObserver* observer : observers_) observer->on_tick(controls, clock, result);
+    }
+
+private:
+    std::vector<ProductTickObserver*> observers_;
+};
+
 // Input owns semantic actions only.  Device key codes and event APIs belong
 // in concrete platform adapters.
 class AppInputAdapter {

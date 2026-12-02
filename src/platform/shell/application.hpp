@@ -1004,6 +1004,75 @@ private:
         return s;
     }
 
+    // Ticks of the run so far (the observer sees every one).
+    struct TickCount final : skyroads::ProductTickObserver {
+        std::uint32_t count = 0;
+        void on_tick(const skyroads::InputActions&, std::uint16_t, const skyroads::GameplayTickResult&) override {
+            ++count;
+        }
+    };
+
+    // The run timer at the top of the view: the time so far and the gap to
+    // the ghost at the same point of the road (green ahead, red behind).
+    class RunHud {
+    public:
+        void draw(std::uint32_t ticks, std::optional<std::int64_t> gap, int window_height) {
+            const int s = std::max(1, window_height / 300);
+            const std::string time = skyroads::RoadStats::format_ticks(ticks ? ticks : 1u);
+            std::string delta;
+            skyroads::Rgba colour = skyroads::rgb(0xf2f2ff);
+            if (gap) {
+                const double seconds = double(*gap) / skyroads::kGameTicksPerSecond;
+                char text[24];
+                std::snprintf(text, sizeof text, "%+.2f", seconds);
+                delta = text;
+                colour = *gap < 0 ? skyroads::rgb(0x6fff9a) : *gap > 0 ? skyroads::rgb(0xff6f6f)
+                                                                       : skyroads::rgb(0xf2f2ff);
+            }
+            const int pad = 4 * s;
+            const int gap_w = delta.empty() ? 0 : 8 * s + skyroads::UiCanvas::text_width("+00.00", s);
+            const int w = pad * 2 + skyroads::UiCanvas::text_width("00:00.00", s) + gap_w;
+            const int h = pad * 2 + 8 * s;
+            if (canvas_.width() != w || canvas_.height() != h) canvas_.resize(w, h);
+            canvas_.clear(skyroads::rgb(0x0b0d26));
+            canvas_.frame({0, 0, w, h}, skyroads::rgb(0x3fd0ff, 120), std::max(1, s / 2));
+            canvas_.text(pad, pad, time, skyroads::rgb(0xf2f2ff), s);
+            if (!delta.empty()) {
+                canvas_.text(w - pad - skyroads::UiCanvas::text_width(delta, s), pad, delta, colour, s);
+            }
+        }
+        const skyroads::UiCanvas& canvas() const { return canvas_; }
+
+    private:
+        skyroads::UiCanvas canvas_;
+    };
+
+    // The ghost for a road: the run picked in the launcher for this road,
+    // else your best run on this version of it.
+    std::optional<skyroads::GhostRun> ghost_for(const RoadSource& source,
+                                                const skyroads::DecodedRoadLevel& level) {
+        const std::string slot = source.pack() ? source.map : skyroads::road_slot(source.number);
+        if (options_.ghost && skyroads::run_slot(*options_.ghost) == slot) {
+            if (auto ghost = skyroads::GhostRun::make(*options_.ghost, level)) return ghost;
+        }
+        if (persistence_->directory().empty()) return std::nullopt;
+        try {
+            auto best = skyroads::RunLibrary(persistence_->directory()).best(slot, skyroads::road_digest(level));
+            if (!best) {
+                SDL_Log("no ghost for %s: no best run of this road version", slot.c_str());
+                return std::nullopt;
+            }
+            const std::uint32_t ticks = best->finish_ticks;
+            auto ghost = skyroads::GhostRun::make(std::move(*best), level);
+            if (ghost) SDL_Log("ghost: best run of %s (%u ticks)", slot.c_str(), unsigned(ticks));
+            else SDL_Log("no ghost for %s: the best run does not reproduce", slot.c_str());
+            return ghost;
+        } catch (const std::exception& error) {
+            SDL_Log("no ghost: %s", error.what());
+        }
+        return std::nullopt;
+    }
+
     skyroads::DecodedRoadLevel level_of(const RoadSource& source) const {
         if (source.level) return *source.level;
         return content_.gameplay().roads().decode(
@@ -1030,18 +1099,48 @@ private:
             request.final_road = source.final_road;
             request.visuals = source.visuals;
         }
-        // Every real run is recorded (a demo's preview is not a run).
+        // Every real run is recorded (a demo's preview is not a run), and
+        // raced against a ghost when there is one.
+        skyroads::ProductTickObservers observers;
         std::optional<skyroads::RunRecorder> recorder;
+        std::optional<skyroads::GhostRun> ghost;
+        TickCount ticks;
         if (!show_level_only) {
-            recorder.emplace(source.number, level_of(source), request.adjust_jumps, content_id_, source.map);
-            request.tick_observer = &*recorder;
+            const skyroads::DecodedRoadLevel level = level_of(source);
+            recorder.emplace(source.number, level, request.adjust_jumps, content_id_, source.map);
+            observers.add(&*recorder);
+            ghost = ghost_for(source, level);
+            if (ghost) observers.add(&*ghost);
+            observers.add(&ticks);
+            request.tick_observer = &observers;
         }
         skyroads::ProductRoadDriver driver(
             content_.gameplay(), request, input_, video_, gameplay_audio_);
+        RunHud hud;
+        auto update_hud = [&]() {
+            const ExtendedSettings& e = platform_.extended();
+            video_.set_ghost(ghost && e.ghost ? &*ghost : nullptr);
+            if (show_level_only || !e.run_timer) {
+                platform_.set_present_panel(nullptr, 0, 0);
+                return;
+            }
+            std::optional<std::int64_t> gap;
+            if (ghost && e.ghost) {
+                gap = ghost->delta_ticks(ticks.count, driver.run().session().gameplay.position.x);
+            }
+            int width = 0;
+            int height = 0;
+            platform_.window_pixel_size(width, height);
+            hud.draw(ticks.count, gap, height);
+            platform_.set_present_panel(&hud.canvas(), (width - hud.canvas().width()) / 2,
+                                        std::max(4, height / 90));
+        };
+        update_hud();
         driver.open();
         RoadEnd end = RoadEnd::Crashed;
         bool stopped = false;
         while (!platform_.quitting()) {
+            update_hud();
             if (platform_.input().consume_pressed(ProductAction::Back)) {
                 skyroads::MenuView menu;
                 menu.set_title("PAUSED");
@@ -1060,7 +1159,12 @@ private:
             if (!driver.frame(false)) break;
         }
         if (platform_.quitting()) driver.abort();
-        if (!stopped && !platform_.quitting()) driver.close();
+        if (!stopped && !platform_.quitting()) {
+            update_hud();  // the final time stays up through the finish
+            driver.close();
+        }
+        video_.set_ghost(nullptr);
+        platform_.set_present_panel(nullptr, 0, 0);
         result = driver.result();
         record.reset();
         if (recorder) {

@@ -37,6 +37,11 @@ public:
     // and shadow billboards, and the previous/current scene pair.
     void update_enhanced(const GameplayState& state, const FaithfulFrameResult& frame, bool sticky,
                          std::uint16_t visible_page);
+    // The ghost to show with the next update_enhanced (null: none).
+    void set_ghost(const GameplayState* ghost, bool sticky) {
+        ghost_ = ghost;
+        ghost_sticky_ = sticky;
+    }
 
     bool has_scenes() const { return previous_scene_.has_value() && current_scene_.has_value(); }
     const GameplayScene& previous_scene() const { return *previous_scene_; }
@@ -52,6 +57,17 @@ private:
     bool inside_tunnel(const GameplayState& state) const;
     std::uint16_t surface_height(const GameplayState& state, std::uint16_t cross, bool inside) const;
     std::size_t ship_frame(const GameplayState& state, bool inside, std::uint16_t& screen_height) const;
+    // The original sprite placement of a state: its CARS frame and the
+    // native (logical) top-left of the sprite at the player's distance.
+    struct ShipPlacement {
+        std::size_t frame = 0;
+        int screen_x = 0;
+        std::uint16_t screen_height = 0;
+        float x = 0.0f;
+        float y = 0.0f;
+    };
+    ShipPlacement place_ship(const GameplayState& state, bool sticky) const;
+    void update_ghost(const GameplayState& player);
     void make_layers(const FaithfulFrameResult& frame, ProductEnhancedRasterLayers& layers) const;
 
     std::size_t playable_level_ = 0;
@@ -76,6 +92,10 @@ private:
     float ship_y_[2] = {0, 0};
     float shadow_x_[2] = {0, 0};
     float shadow_y_[2] = {0, 0};
+    const GameplayState* ghost_ = nullptr;
+    bool ghost_sticky_ = false;
+    bool ghost_was_visible_ = false;
+    ProductEnhancedRasterLayers::GhostBillboard ghost_last_{};
 };
 
 // Serialised road words, as the faithful video reads them.

@@ -56,7 +56,10 @@ finish counter plus Definitive's own attempts and best time (36.0043 Hz
 physics ticks, stored as `stats.json` per installation; Esc-aborted runs count
 as attempts). Roads played from the original menus count and keep their
 replays the same way. A road's options (right-click, M or the Menu key)
-list all its replays under **Replays...**: watch, keep, rename or delete them.
+list all its replays under **Replays...**: watch, race against, keep, rename or
+delete them. In the 3D view you race a see-through ghost of your best run on the
+road, with a timer at the top showing how far ahead or behind it you are
+(Settings → Racing: Ghost, Run timer).
 Alt+Enter (or F11) switches between a window and borderless
 fullscreen anywhere; the choice is remembered (Settings → Window too).
 **S** (or F1) opens the settings page; F1 in game opens the same
@@ -107,7 +110,7 @@ buttons; Start (gamepad) opens the settings.
 
 ## Verification
 
-`ctest --test-dir build` runs 62 tests: decoders, gameplay units, per-edition
+`ctest --test-dir build` runs 63 tests: decoders, gameplay units, per-edition
 golden traces, differential fuzzing, presentation independence, editor and
 library tests, and committed oracle traces of the original executable. The
 accuracy status of every subsystem is in

@@ -72,6 +72,7 @@ set(SKYROADS_ENGINE_EXTRA_SOURCES
     src/game/road_stats.cpp
     src/game/replay.cpp
     src/game/replay_playback.cpp
+    src/game/ghost.cpp
     src/render/faithful/world_picture.cpp
     src/render/faithful/dashboard_extension.cpp
     src/render/gpu/product_presentation.cpp

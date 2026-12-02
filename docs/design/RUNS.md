@@ -210,7 +210,19 @@ Per installation, keyed by content id. Campaigns are separate.
    version of the road), kept as a saved copy, renamed (saved runs) or
    deleted after a confirmation. `RunLibrary::list/remove/rename`; gates:
    `run_library_test`, `library_view_test`. *Done.*
-6. Ghost (enhanced), then the timer and delta HUD.
+6. Ghost (enhanced), then the timer and delta HUD. *Done:* `GhostRun`
+   (`src/game/ghost.hpp`) re-simulates the ghost's recorded controls one
+   tick per player tick (a `ProductTickObservers` fan-out beside the
+   recorder) and refuses runs that do not reproduce on the road. The
+   enhanced view draws its own CARS pose as a stippled, paled billboard:
+   the original placement scaled about the vanishing point by the lens
+   ratio for its distance, depth-tested against the road and drawn after
+   the player's ship. The run timer at the top shows the time and the gap
+   to the ghost where the player is (green ahead, red behind). Settings:
+   **Ghost** (Off / Best run) and **Run timer**; the replay browser's
+   **Race against it** races any run of that road. Launcher play only:
+   the original menus stay original, and faithful mode draws no ghost.
+   Gate: `ghost_test`.
 7. Move the intro/menus path onto `RoadRun` and retire the inverted
    session from the product. *Done:* the attract demo, level-select roads
    and the smoke run go through `ProductRoadDriver` with `OriginalRules`

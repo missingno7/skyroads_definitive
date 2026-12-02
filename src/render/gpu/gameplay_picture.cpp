@@ -7,6 +7,7 @@
 #include "car_inside_tunnel.hpp"
 #include "dashboard_extension.hpp"
 #include "hash.hpp"
+#include "product_presentation.hpp"
 #include "tunnel_profile.hpp"
 
 namespace skyroads {
@@ -187,15 +188,71 @@ FaithfulFrameResult GameplayPicture::render_opening(const GameplayOpeningShip& o
     return result;
 }
 
-FaithfulFrameResult GameplayPicture::render_state(const GameplayState& state, bool sticky) {
+GameplayPicture::ShipPlacement GameplayPicture::place_ship(const GameplayState& state, bool sticky) const {
     const bool inside = inside_tunnel(state);
     const std::uint16_t display_height =
         static_cast<std::uint16_t>(state.position.z - (sticky ? std::uint16_t{128} : std::uint16_t{0}));
-    std::uint16_t screen_height = static_cast<std::uint16_t>(display_height / 128u);
-    const std::size_t car = ship_frame(state, inside, screen_height);
+    ShipPlacement p;
+    p.screen_height = static_cast<std::uint16_t>(display_height / 128u);
+    p.frame = ship_frame(state, inside, p.screen_height);
     constexpr std::array<int, 7> hotspots{{-1, -1, -1, 0, 1, 2, 4}};
     const std::uint16_t turn = turn_pose(state.position.y);
-    const int screen_x = static_cast<int>(state.position.y / 128u) + hotspots[turn];
+    p.screen_x = static_cast<int>(state.position.y / 128u) + hotspots[turn];
+    p.x = static_cast<float>(p.screen_x - kFaithfulMinX);
+    p.y = static_cast<float>(kFaithfulMaxZ - static_cast<int>(p.screen_height));
+    return p;
+}
+
+void GameplayPicture::update_ghost(const GameplayState& player) {
+    ProductEnhancedRasterLayers& layers = *layers_;
+    layers.ghost_visible = false;
+    if (ghost_ == nullptr) {
+        ghost_was_visible_ = false;
+        return;
+    }
+    // Its distance ahead of the player in road rows: the camera depth the
+    // renderer places the player's ship at is 0.
+    const float depth = static_cast<float>(
+        (static_cast<double>(ghost_->position.x) - static_cast<double>(player.position.x)) /
+        kSceneForwardUnitsPerRow);
+    const ProductRecoveredProjection lens{};
+    // Too close behind (it would fill the view) or beyond the horizon.
+    if (depth < lens.near_clip + 0.7f || depth > lens.vanishing_depth - 0.35f) {
+        ghost_was_visible_ = false;
+        return;
+    }
+    const auto lens_scale = [&](float d) {
+        return lens.lens_gain * std::max(lens.vanishing_depth - d, 0.0f) / std::max(d + lens.near_bias, 0.05f);
+    };
+    const float scale = lens_scale(depth) / lens_scale(0.0f);
+    // The ghost's own original placement (as if beside the player), then
+    // moved to its distance: the lens maps depth 0 to depth d as a scaling
+    // about the vanishing point (160, horizon). Anchored at the sprite's
+    // bottom centre, where it meets the road.
+    const ShipPlacement at = place_ship(*ghost_, ghost_sticky_);
+    const float w = static_cast<float>(kFaithfulCarWidth);
+    const float h = static_cast<float>(kFaithfulCarHeight);
+    const float foot_x = 160.0f + (at.x + w * 0.5f - 160.0f) * scale;
+    const float foot_y = lens.horizon_y + (at.y + h - lens.horizon_y) * scale;
+    layers.ghost_pixels = visuals_->ship_raster(at.frame);
+    layers.ghost_visible = std::any_of(layers.ghost_pixels.begin(), layers.ghost_pixels.end(),
+                                       [](std::uint8_t pixel) { return pixel != 0; });
+    const ProductEnhancedRasterLayers::GhostBillboard now{foot_x - w * 0.5f * scale, foot_y - h * scale, scale,
+                                                          depth};
+    // (make_layers starts the layers afresh each frame, so the last
+    // position is kept here.)
+    layers.previous_ghost = ghost_was_visible_ ? ghost_last_ : now;
+    layers.current_ghost = now;
+    ghost_last_ = now;
+    ghost_was_visible_ = layers.ghost_visible;
+}
+
+FaithfulFrameResult GameplayPicture::render_state(const GameplayState& state, bool sticky) {
+    const bool inside = inside_tunnel(state);
+    const ShipPlacement placement = place_ship(state, sticky);
+    std::uint16_t screen_height = placement.screen_height;
+    const std::size_t car = placement.frame;
+    const int screen_x = placement.screen_x;
     const std::uint16_t left = static_cast<std::uint16_t>(state.position.y - 7u * 128u);
     const std::uint16_t right = static_cast<std::uint16_t>(state.position.y + 7u * 128u);
     const std::uint16_t surface =
@@ -299,6 +356,7 @@ void GameplayPicture::update_enhanced(const GameplayState& state, const Faithful
     layers_->previous_ship_y = ship_y_[0];
     layers_->current_ship_x = ship_x_[1];
     layers_->current_ship_y = ship_y_[1];
+    update_ghost(state);
     layers_->previous_shadow_x = shadow_x_[0];
     layers_->previous_shadow_y = shadow_y_[0];
     layers_->current_shadow_x = shadow_x_[1];

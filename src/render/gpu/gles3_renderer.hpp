@@ -192,6 +192,27 @@ struct ProductEnhancedRasterLayers {
                 (current_ship_y - previous_ship_y) * alpha,
         };
     }
+    // A ghost run's ship (GhostRun): the native sprite of its own pose,
+    // stippled, at its own distance through the recovered lens. x/y are
+    // the sprite's top-left in logical 320x200 pixels, scale its size
+    // against the player's ship, depth its camera depth in road rows.
+    struct GhostBillboard {
+        float x = 0.0f;
+        float y = 0.0f;
+        float scale = 1.0f;
+        float depth = 0.0f;
+    };
+    std::array<uint8_t, kFaithfulCarBytes> ghost_pixels{};
+    bool ghost_visible = false;
+    GhostBillboard previous_ghost{};
+    GhostBillboard current_ghost{};
+    GhostBillboard interpolated_ghost(float alpha) const {
+        if (alpha < 0.0f) alpha = 0.0f;
+        if (alpha > 1.0f) alpha = 1.0f;
+        const auto mix = [&](float a, float b) { return a + (b - a) * alpha; };
+        return {mix(previous_ghost.x, current_ghost.x), mix(previous_ghost.y, current_ghost.y),
+                mix(previous_ghost.scale, current_ghost.scale), mix(previous_ghost.depth, current_ghost.depth)};
+    }
     std::pair<float, float> interpolated_shadow_position(
         float alpha) const {
         if (alpha < 0.0f) alpha = 0.0f;
@@ -211,6 +232,11 @@ ProductViewportRect product_billboard_viewport(
     const ProductViewportRect& logical_viewport,
     float logical_x, float logical_y,
     std::size_t logical_width, std::size_t logical_height);
+// The same for a scaled sprite (logical sizes need not be whole pixels).
+ProductViewportRect product_billboard_viewport(
+    const ProductViewportRect& logical_viewport,
+    float logical_x, float logical_y,
+    float logical_width, float logical_height);
 
 class Gles3Renderer {
 public:
@@ -307,6 +333,11 @@ private:
         const WideCockpit& cockpit,
         const ProductViewportRect& viewport,
         float horizontal_scale);
+    void draw_ghost_billboard(
+        Gles3Api& api,
+        const ProductEnhancedRasterLayers& layers,
+        const ProductViewportRect& logical_viewport,
+        float alpha, float clip_depth);
     void draw_ship_billboard(
         Gles3Api& api,
         const std::array<uint8_t, kFaithfulCarBytes>& indices,

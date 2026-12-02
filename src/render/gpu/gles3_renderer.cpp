@@ -94,6 +94,7 @@ precision highp float;
 precision highp usampler2D;
 uniform highp usampler2D u_indices;
 uniform highp sampler2D u_palette;
+uniform int u_ghost;
 in vec2 v_uv;
 layout(location = 0) out vec4 out_color;
 void main() {
@@ -102,8 +103,12 @@ void main() {
         clamp(23 - int(floor(v_uv.y * 24.0)), 0, 23));
     uint index_value = texelFetch(u_indices, p, 0).r;
     if (index_value == uint(0)) discard;
+    // A ghost is stippled on the sprite's own pixel grid (every other
+    // pixel, like a dithered VGA sprite) and paled.
+    if (u_ghost != 0 && ((p.x + p.y) & 1) != 0) discard;
     vec3 rgb = texelFetch(
         u_palette, ivec2(int(index_value), 0), 0).rgb;
+    if (u_ghost != 0) rgb = mix(rgb, vec3(0.75, 0.9, 1.0), 0.45);
     out_color = vec4(rgb, 1.0);
 }
 )";
@@ -238,6 +243,26 @@ ProductViewportRect product_billboard_viewport(
         width,
         height,
     };
+}
+
+ProductViewportRect product_billboard_viewport(
+    const ProductViewportRect& logical_viewport,
+    float logical_x, float logical_y,
+    float logical_width, float logical_height) {
+    if (logical_viewport.width <= 0 || logical_viewport.height <= 0 ||
+        !(logical_width > 0.0f) || !(logical_height > 0.0f) ||
+        !std::isfinite(logical_x) || !std::isfinite(logical_y)) {
+        throw std::invalid_argument("billboard presentation inputs are invalid");
+    }
+    const float x_scale = static_cast<float>(logical_viewport.width) / static_cast<float>(kFaithfulWidth);
+    const float y_scale = static_cast<float>(logical_viewport.height) / static_cast<float>(kFaithfulHeight);
+    const int left = static_cast<int>(std::lround(logical_x * x_scale));
+    const int top = static_cast<int>(std::lround(logical_y * y_scale));
+    const int right = static_cast<int>(std::lround((logical_x + logical_width) * x_scale));
+    const int bottom = static_cast<int>(std::lround((logical_y + logical_height) * y_scale));
+    const int width = std::max(1, right - left);
+    const int height = std::max(1, bottom - top);
+    return {logical_viewport.x + left, logical_viewport.y + logical_viewport.height - top - height, width, height};
 }
 
 bool validate_gles3_shader_source(
@@ -775,6 +800,39 @@ void Gles3Renderer::draw_ship_billboard(
     api.uniform_1f(
         api.uniform_location(ship_program_, "u_clip_depth"),
         clip_depth);
+    api.uniform_1i(api.uniform_location(ship_program_, "u_ghost"), 0);
+    api.draw_arrays(gles3::kTriangles, 0, 3);
+}
+
+void Gles3Renderer::draw_ghost_billboard(
+    Gles3Api& api,
+    const ProductEnhancedRasterLayers& layers,
+    const ProductViewportRect& logical_viewport,
+    float alpha, float clip_depth) {
+    const ProductEnhancedRasterLayers::GhostBillboard ghost = layers.interpolated_ghost(alpha);
+    const ProductViewportRect viewport = product_billboard_viewport(
+        logical_viewport, ghost.x, ghost.y,
+        static_cast<float>(kFaithfulCarWidth) * ghost.scale,
+        static_cast<float>(kFaithfulCarHeight) * ghost.scale);
+    api.pixel_store_i(gles3::kUnpackAlignment, 1);
+    api.active_texture(gles3::kTexture0);
+    api.bind_texture(gles3::kTexture2d, index_texture_);
+    api.texture_image_2d(
+        gles3::kTexture2d, gles3::kR8ui,
+        static_cast<int>(kFaithfulCarWidth),
+        static_cast<int>(kFaithfulCarHeight),
+        gles3::kRedInteger, gles3::kUnsignedByte,
+        layers.ghost_pixels.data());
+    api.viewport(viewport.x, viewport.y, viewport.width, viewport.height);
+    // Depth-tested against the road (a block hides it) and the player's
+    // ship (drawn first: a ghost behind the ship stays behind it).
+    api.enable(gles3::kDepthTest);
+    api.use_program(ship_program_);
+    api.bind_vertex_array(scene_vao_);
+    api.uniform_1i(api.uniform_location(ship_program_, "u_indices"), 0);
+    api.uniform_1i(api.uniform_location(ship_program_, "u_palette"), 1);
+    api.uniform_1f(api.uniform_location(ship_program_, "u_clip_depth"), clip_depth);
+    api.uniform_1i(api.uniform_location(ship_program_, "u_ghost"), 1);
     api.draw_arrays(gles3::kTriangles, 0, 3);
 }
 
@@ -942,6 +1000,12 @@ void Gles3Renderer::draw_enhanced(
             api, layers.ship_pixels,
             packet.viewport.central_logical,
             ship_x, ship_y, clip_depth(0.0f));
+    }
+    if (layers.ghost_visible) {
+        const float alpha = static_cast<float>(packet.sample.alpha);
+        draw_ghost_billboard(
+            api, layers, packet.viewport.central_logical, alpha,
+            clip_depth(layers.interpolated_ghost(alpha).depth));
     }
     if (layers.wide_cockpit && packet.viewport.uses_extended_sides) {
         // Widescreen: the extended cockpit across the whole width, then

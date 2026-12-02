@@ -50,7 +50,7 @@ struct LauncherRun {
     bool saved = false;
 };
 
-enum class RunAction { Watch, Keep, Rename, Delete };
+enum class RunAction { Watch, Race, Keep, Rename, Delete };
 
 struct LauncherCard {
     std::string id;

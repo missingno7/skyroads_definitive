@@ -96,7 +96,7 @@ driven headless, fresh EXE-vs-native comparisons (`docs/accuracy/oracle.md`).
 | 6 | Timing from the original source: one 36 Hz tick per frame | done |
 | 7 | `.RO` / `ROADS.LZS` writer and LZS encoder; semantic round trip for all editions | done |
 | 8 | Modern editor (document model, undo/redo, map packs, editor view, live GPU preview, playtest from any row) | done |
-| 9 | Verification: state hashing, differential fuzzing, presentation-independence, golden traces, accuracy report | done (62 CTest tests) |
+| 9 | Verification: state hashing, differential fuzzing, presentation-independence, golden traces, accuracy report | done (63 CTest tests) |
 | 9a | Fresh EXE oracle: original SKYROADS.EXE driven headless through PortForge (outside the build); 4 scenarios, 2,565 ticks, 12 fields/tick, 0 mismatches | done ([accuracy/oracle.md](accuracy/oracle.md)) |
 | 9b | Bug found by the harness: DEMO.REC indexed by the last displayed rather than the live position | fixed |
 | 10 | Android ARM64 packaging (debug APK built and run on emulator) | done |
@@ -110,7 +110,8 @@ driven headless, fresh EXE-vs-native comparisons (`docs/accuracy/oracle.md`).
 | 18 | The original menus (attract demo, level select) on `RoadRun`; level-select runs recorded too | done |
 | 19 | Replay browser (every stored run of a road: watch, keep, rename, delete); borderless fullscreen (Alt+Enter, F11) | done |
 | 20 | Road music picked like `sky2.c` `rnd()`: one fresh timer-noise byte per road (the DOS order is timing noise, so it varies every play) | done |
-| 21 | Remaining: ghosts (race your best run), touch and on-screen keyboard, coin-op variant, Xmas shareware build, PC-speaker audio, pixel-exact faithful oracle comparison, oracle scenarios for the non-1993 editions | planned |
+| 21 | Ghosts: race your best run (or any run of the road) in the 3D view, with a run timer and the gap to the ghost | done |
+| 22 | Remaining: faithful-mode ghost, touch and on-screen keyboard, coin-op variant, Xmas shareware build, PC-speaker audio, pixel-exact faithful oracle comparison, oracle scenarios for the non-1993 editions | planned |
 
 ## 6. What was deliberately not imported
 

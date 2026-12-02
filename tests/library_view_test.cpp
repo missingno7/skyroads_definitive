@@ -53,6 +53,14 @@ int main() {
                       watch.id == "game" && watch.road == 3 && watch.path == "replays/recent/ROAD03-1.srrun",
                   "Watch names the run");
             check(!view.modal_open(), "the list closes to watch");
+
+            view.show_runs("game", 3, "Replays: Road 3", sample_runs(3));
+            press(view, canvas, K::Confirm);
+            press(view, canvas, K::Down);              // Race against it
+            const LauncherCommand race = press(view, canvas, K::Confirm);
+            check(race.kind == LauncherCommand::Kind::Run && race.run_action == RunAction::Race &&
+                      race.path == "replays/recent/ROAD03-0.srrun",
+                  "Race against it names the run");
         }
 
         // A saved run: rename and delete (with a confirmation).
@@ -62,7 +70,8 @@ int main() {
             runs[0].saved = true;
             runs[0].name = "Mine";
             view.show_runs("game", 3, "Replays", runs);
-            press(view, canvas, K::Confirm);           // Watch, Rename..., Delete..., Back
+            press(view, canvas, K::Confirm);           // Watch, Race, Rename..., Delete..., Back
+            press(view, canvas, K::Down);
             press(view, canvas, K::Down);
             press(view, canvas, K::Confirm);           // Rename... opens the prompt
             check(view.filter_editing(), "rename prompt takes text");
@@ -76,12 +85,14 @@ int main() {
             press(view, canvas, K::Confirm);
             press(view, canvas, K::Down);
             press(view, canvas, K::Down);
+            press(view, canvas, K::Down);
             press(view, canvas, K::Confirm);           // Delete... asks first
             const LauncherCommand keep = press(view, canvas, K::Back);
             check(keep.kind == LauncherCommand::Kind::None && !view.modal_open(), "Back deletes nothing");
 
             view.show_runs("game", 3, "Replays", runs);
             press(view, canvas, K::Confirm);
+            press(view, canvas, K::Down);
             press(view, canvas, K::Down);
             press(view, canvas, K::Down);
             press(view, canvas, K::Confirm);
@@ -123,6 +134,7 @@ int main() {
 
             view.show_runs("game", 3, "Replays", runs, 25);
             press(view, canvas, K::Confirm);
+            press(view, canvas, K::Down);              // Race against it
             press(view, canvas, K::Down);              // Keep a copy
             press(view, canvas, K::Down);              // Delete...
             press(view, canvas, K::Down);              // Back to the list

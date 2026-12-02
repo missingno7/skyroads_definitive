@@ -67,6 +67,7 @@ struct ProductOptions {
     bool playtest = false;            // editor playtest: no stats
     std::string replay_file;          // --replay: watch a .srrun
     std::shared_ptr<const skyroads::RunRecord> replay;  // launcher: watch this run
+    std::shared_ptr<const skyroads::RunRecord> ghost;   // launcher: race against this run
     std::shared_ptr<const skyroads::Pack> pack;          // play this pack (start_road: its map, 1-based)
     // The pack's backgrounds that aren't the base game's own worlds, by map id.
     std::map<std::string, skyroads::PictureArchive> pack_pictures;

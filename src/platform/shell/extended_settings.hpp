@@ -11,6 +11,8 @@ struct ExtendedSettings {
     int crt = 0;  // 0 off, 1 light, 2 strong
     skyroads::WideBackground wide_background = skyroads::WideBackground::Mirror;
     bool fullscreen = false;  // borderless fullscreen on the window's display
+    bool ghost = true;        // race your best run (3D view)
+    bool run_timer = true;    // time and gap to the ghost at the top
 };
 
 inline float crt_strength(int level) {
@@ -65,6 +67,10 @@ std::vector<skyroads::SettingItem> make_setting_items(
         {"Off", "Light", "Strong"}, std::clamp(e.crt, 0, 2));
     add("perf", "PRESENTATION", "Show frame rate", "Displays frames per second.",
         {"Off", "On"}, s.performance_overlay ? 1 : 0);
+    add("ghost", "RACING", "Ghost", "Your best run of the road, see-through, in the 3D view.",
+        {"Off", "Best run"}, e.ghost ? 1 : 0);
+    add("run_timer", "RACING", "Run timer", "Time so far and the gap to your ghost.",
+        {"Off", "On"}, e.run_timer ? 1 : 0);
     add("stereo", "AUDIO", "Sound effects", "Stereo follows the ship across the road.",
         {"Centered", "Stereo"}, s.stereo ? 1 : 0);
     add("mute", "AUDIO", "Mute", "Turns off music and sound effects.", {"Off", "On"}, s.muted ? 1 : 0);
@@ -87,6 +93,10 @@ void apply_setting_item(const skyroads::SettingItem& item,
         s.interpolation = v != 0;
     } else if (item.key == "frame_cap") {
         s.frame_limit = skyroads::kProductFrameLimitOrder[std::size_t(v)];
+    } else if (item.key == "ghost") {
+        e.ghost = v != 0;
+    } else if (item.key == "run_timer") {
+        e.run_timer = v != 0;
     } else if (item.key == "fullscreen") {
         e.fullscreen = v != 0;
     } else if (item.key == "crt") {
@@ -112,6 +122,8 @@ ExtendedSettings load_extended_settings(const std::filesystem::path& file) {
         const skyroads::Json j = skyroads::Json::parse(text.str());
         e.crt = int(std::clamp<std::int64_t>(j["crt"].as_int(0), 0, 2));
         e.fullscreen = j["fullscreen"].as_bool(false);
+        e.ghost = j["ghost"].as_bool(true);
+        e.run_timer = j["run_timer"].as_bool(true);
         const std::string wide = j["wide_background"].as_string("mirror");
         e.wide_background = wide == "fill" ? skyroads::WideBackground::Fill
             : wide == "stretch" ? skyroads::WideBackground::Stretch
@@ -127,6 +139,8 @@ void save_extended_settings(const std::filesystem::path& file, const ExtendedSet
     j["format"] = "skyroads-definitive-settings/1";
     j["crt"] = e.crt;
     j["fullscreen"] = e.fullscreen;
+    j["ghost"] = e.ghost;
+    j["run_timer"] = e.run_timer;
     static const char* const kWide[] = {"mirror", "fill", "stretch", "black"};
     j["wide_background"] = kWide[static_cast<int>(e.wide_background)];
     std::ofstream(file, std::ios::binary | std::ios::trunc) << j.dump() << '\n';

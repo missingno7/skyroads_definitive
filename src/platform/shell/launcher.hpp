@@ -348,6 +348,14 @@ private:
                     view_.set_status("That replay couldn't be read.");
                 }
                 break;
+            case skyroads::RunAction::Race:
+                if (auto run = skyroads::load_run(file)) {
+                    launch(command.id, command.road, nullptr,
+                           std::make_shared<const skyroads::RunRecord>(std::move(*run)));
+                } else {
+                    view_.set_status("That replay couldn't be read.");
+                }
+                break;
             case skyroads::RunAction::Keep:
                 if (auto run = skyroads::load_run(file)) {
                     const auto kept = runs.save(*run);
@@ -756,7 +764,8 @@ private:
     }
 
     void launch(const std::string& id, std::size_t road = 0,
-                std::shared_ptr<const skyroads::RunRecord> replay = nullptr) {
+                std::shared_ptr<const skyroads::RunRecord> replay = nullptr,
+                std::shared_ptr<const skyroads::RunRecord> ghost = nullptr) {
         const skyroads::LibraryEntry* entry = library_.find(id);
         if (entry == nullptr || !entry->report.playable()) return;
         platform_.set_ui_capture(false);
@@ -769,6 +778,7 @@ private:
             ProductOptions options = options_;
             options.start_road = road;
             options.replay = std::move(replay);
+            options.ghost = std::move(ghost);
             if (entry->pack) {
                 options.pack = entry->pack_data;
                 options.pack_pictures = looks_.pictures(*entry->pack_data);

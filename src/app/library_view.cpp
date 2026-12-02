@@ -213,6 +213,9 @@ void LibraryView::show_runs(const std::string& id, std::size_t road, std::string
                          std::vector<Modal::Option> items;
                          if (run.watchable) {
                              items.push_back({"Watch", [command, run] { return command(RunAction::Watch, run.path); }});
+                             items.push_back({"Race against it", [command, run] {
+                                                  return command(RunAction::Race, run.path);
+                                              }});
                          }
                          if (!run.saved) {
                              items.push_back({"Keep a copy", [command, run] { return command(RunAction::Keep, run.path); }});

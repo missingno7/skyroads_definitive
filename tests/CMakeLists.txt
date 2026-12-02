@@ -152,6 +152,8 @@ skyroads_test(road_stats_test
 skyroads_test(run_library_test
     ARGS "{OUT}"
     EXPECT_PREFIX "PASS run-library")
+skyroads_test(ghost_test
+    EXPECT_PREFIX "PASS ghost")
 
 skyroads_test(replay_playback_test
     EXPECT_PREFIX "PASS replay-playback")

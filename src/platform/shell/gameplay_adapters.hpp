@@ -295,10 +295,16 @@ public:
             ticks);
     }
 
+    // The ghost drawn with the following frames (null: none). Shown while
+    // its run lasts, in the 3D view.
+    void set_ghost(const skyroads::GhostRun* ghost) { ghost_ = ghost; }
+
     void draw_gameplay_frame(
         const skyroads::GameplayState& state,
         bool sticky) override {
         sticky_ = sticky;
+        const bool ghost = ghost_ != nullptr && !ghost_->done();
+        picture_.set_ghost(ghost ? &ghost_->state() : nullptr, ghost && ghost_->sticky());
         bridge_->state = state;
         bridge_->has_state = true;
         const skyroads::FaithfulFrameResult result =
@@ -452,6 +458,7 @@ private:
     skyroads::GameplayPalette game_palette_{};
     skyroads::GameplayPicture picture_;
     bool road_end_active_ = false;
+    const skyroads::GhostRun* ghost_ = nullptr;
     std::uint64_t completion_enhanced_presentations_ = 0;
     uint16_t visible_page_ = 0;
     bool sticky_ = false;
