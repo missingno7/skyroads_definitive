@@ -1273,6 +1273,23 @@ int cmd_frames(const Args& a) {
     return ok ? 0 : 1;
 }
 
+// The state after every tick of a saved run (.srrun), one line each.
+int cmd_run_dump(const Args& a) {
+    Common g = open_game(a);
+    const auto run = load_run(a.get("--run"));
+    if (!run) throw std::runtime_error("not a readable run: " + a.get("--run"));
+    const DecodedRoadLevel level =
+        g.engine->resources().roads().decode(road_archive_index_for_playable(std::size_t(run->road - 1)));
+    GameplayStepper stepper(level, run->adjust_jumps, run->sound_gate());
+    for (std::size_t i = 0; i < run->ticks.size(); ++i) {
+        if (!stepper.step(unpack_controls(run->ticks[i].controls), run->ticks[i].clock)) break;
+        const GameplayState& st = stepper.state();
+        std::cout << i + 1 << ' ' << st.position.x << ' ' << st.position.y << ' ' << st.position.z << ' '
+                  << st.forward_velocity << ' ' << unsigned(st.crash) << ' ' << int(run->ticks[i].controls) << "\n";
+    }
+    return 0;
+}
+
 // Records one scripted product run of a road to a .srrun file.
 int cmd_record(const Args& a) {
     Common g = open_game(a);
@@ -1405,6 +1422,7 @@ int main(int argc, char** argv) {
         if (command == "demo") return cmd_demo(args);
         if (command == "oracle") return cmd_oracle(args);
         if (command == "coverage") return cmd_coverage(args);
+        if (command == "run-dump") return cmd_run_dump(args);
         if (command == "frames") return cmd_frames(args);
         usage();
         return 2;

@@ -189,19 +189,9 @@ private:
         float x0, float x1, float z0, float z1,
         bool tunnel_entrance) {
         if (!cell.has_deck()) return;
+        (void)tunnel_entrance;
         std::array<float, 3> depths{{z0, z1, z1}};
-        std::size_t depth_count = 2;
-        if (tunnel_entrance &&
-            (cell.structure == RoadStructure::HalfTunnel ||
-             cell.structure == RoadStructure::FullTunnel)) {
-            // The recovered carved entrance has a second depth plane one
-            // reveal-width behind the common row+0.10 deck edge. Splitting
-            // the deck here shares vertices with the aperture floor and
-            // removes the false thick strip/T-junction at the threshold.
-            depths[1] = z0 + kProductTunnelRevealDepth;
-            depths[2] = z1;
-            depth_count = 3;
-        }
+        const std::size_t depth_count = 2;
         for (std::size_t depth = 1;
              depth < depth_count; ++depth) {
             const float near = depths[depth - 1];
@@ -339,9 +329,6 @@ private:
             z0 + kProductRoadCellDepthOffset;
         const float back_z =
             z1 + kProductRoadCellDepthOffset;
-        const float passage_z = entrance
-            ? front_z + kProductTunnelRevealDepth
-            : front_z;
         const float left =
             center - kProductTunnelOpeningHalfWidth;
         const float right =
@@ -446,14 +433,14 @@ private:
             for (int segment = 0;
                  segment < segments; ++segment) {
                 const auto a = arch_point(
-                    center, kProductTunnelOpeningSpring,
+                    center, 0.0f,
                     kProductTunnelOpeningHalfWidth,
-                    kProductTunnelOpeningArchHeight,
+                    kProductTunnelOpeningHeight,
                     segment, segments);
                 const auto b = arch_point(
-                    center, kProductTunnelOpeningSpring,
+                    center, 0.0f,
                     kProductTunnelOpeningHalfWidth,
-                    kProductTunnelOpeningArchHeight,
+                    kProductTunnelOpeningHeight,
                     segment + 1, segments);
                 quad(
                     {a[0], a[1], z}, {b[0], b[1], z},
@@ -469,75 +456,8 @@ private:
         if (entrance) append_end(front_z, false);
         if (exit) append_end(back_z, true);
 
-        if (entrance) {
-            append_quad_with_material(
-                cell, RoadFaceRole::Interior,
-                resolved_face_selector(65, false),
-                {left, 0.0f, front_z},
-                {left, kProductTunnelOpeningSpring, front_z},
-                {left, kProductTunnelOpeningSpring, passage_z},
-                {left, 0.0f, passage_z});
-            append_quad_with_material(
-                cell, RoadFaceRole::Interior,
-                resolved_face_selector(65, false),
-                {right, kProductTunnelOpeningSpring, front_z},
-                {right, 0.0f, front_z},
-                {right, 0.0f, passage_z},
-                {right, kProductTunnelOpeningSpring, passage_z});
-            for (int segment = 0; segment < segments; ++segment) {
-                const auto a = arch_point(
-                    center, kProductTunnelOpeningSpring,
-                    kProductTunnelOpeningHalfWidth,
-                    kProductTunnelOpeningArchHeight,
-                    segment, segments);
-                const auto b = arch_point(
-                    center, kProductTunnelOpeningSpring,
-                    kProductTunnelOpeningHalfWidth,
-                    kProductTunnelOpeningArchHeight,
-                    segment + 1, segments);
-                append_quad_with_material(
-                    cell, RoadFaceRole::Interior,
-                    resolved_face_selector(65, false),
-                    {a[0], a[1], front_z},
-                    {a[0], a[1], passage_z},
-                    {b[0], b[1], passage_z},
-                    {b[0], b[1], front_z});
-            }
-        }
-
-        append_quad_with_material(
-            cell, RoadFaceRole::Interior,
-            resolved_face_selector(62, false),
-            {left, 0.0f, passage_z},
-            {left, kProductTunnelOpeningSpring, passage_z},
-            {left, kProductTunnelOpeningSpring, back_z},
-            {left, 0.0f, back_z});
-        append_quad_with_material(
-            cell, RoadFaceRole::Interior,
-            resolved_face_selector(62, false),
-            {right, kProductTunnelOpeningSpring, passage_z},
-            {right, 0.0f, passage_z},
-            {right, 0.0f, back_z},
-            {right, kProductTunnelOpeningSpring, back_z});
-        for (int segment = 0; segment < segments; ++segment) {
-            const auto a = arch_point(
-                center, kProductTunnelOpeningSpring,
-                kProductTunnelOpeningHalfWidth,
-                kProductTunnelOpeningArchHeight,
-                segment, segments);
-            const auto b = arch_point(
-                center, kProductTunnelOpeningSpring,
-                kProductTunnelOpeningHalfWidth,
-                kProductTunnelOpeningArchHeight,
-                segment + 1, segments);
-            append_quad_with_material(
-                cell, RoadFaceRole::Interior,
-                resolved_face_selector(62, false),
-                {a[0], a[1], passage_z},
-                {a[0], a[1], back_z},
-                {b[0], b[1], back_z},
-                {b[0], b[1], passage_z});
-        }
+        // No inner faces: the original draws none for a slab tunnel (see
+        // kProductTunnelOpeningHeight); the road beyond shows through.
     }
 
     bool same_tunnel_family(

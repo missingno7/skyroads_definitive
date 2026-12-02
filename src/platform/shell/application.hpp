@@ -1274,6 +1274,11 @@ private:
             return;
         }
         skyroads::ReplayPlayback playback(run, level);
+        if (options_.replay_at >= 0.0) {
+            // --replay-at: open paused at that moment (inspecting a frame).
+            playback.set_paused(true);
+            playback.seek(options_.replay_at * skyroads::kGameTicksPerSecond);
+        }
         const skyroads::GameplayVisualAssets& art = source.visuals ? *source.visuals : resources.visuals();
         auto begin = [&]() {
             video_.begin_level(playable, archive, world, level, resources.trek(), art,

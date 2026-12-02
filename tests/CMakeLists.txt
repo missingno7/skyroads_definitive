@@ -285,10 +285,13 @@ skyroads_test(product_presentation_test LABEL assets
     ARGS "{GAME}/ROADS.LZS"
     REQUIRED_FILES ROADS.LZS
     EXPECT_PREFIX "PASS product-presentation "
-    EXPECT_CONTAINS "meshes=30" "vertices=362532" "indices=543798"
+    # Slab tunnels have the road maker's arch and no inner faces (only tubes
+    # have an "inside"): roles are deck, exposed side/front, raised
+    # roof/side/front, interior.
+    EXPECT_CONTAINS "meshes=30" "vertices=323480" "indices=485220"
         "structures=10336,961,1892,267,984,189"
-        "roles=12111,24222,11946,14864,5400,9954,12136"
-        "mesh_digest=70835083244a97b" "mesh_uploads=2" "contexts=2"
+        "roles=11946,23892,11946,14864,5400,9954,2868"
+        "mesh_digest=7553f5921d67d9da" "mesh_uploads=2" "contexts=2"
         "viewport=1920x1080+central1440" "tween=continuous/discrete"
         "faithful_indexed=yes" "negative_cases=5" "detached=yes")
 

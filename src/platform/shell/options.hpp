@@ -61,6 +61,7 @@ struct ProductOptions {
     int window_height = 0;
     bool playtest = false;            // editor playtest: no stats
     std::string replay_file;          // --replay: watch a .srrun
+    double replay_at = -1.0;          // --replay-at SECONDS: open it paused there
     std::shared_ptr<const skyroads::RunRecord> replay;  // launcher: watch this run
     std::shared_ptr<const skyroads::RunRecord> ghost;   // launcher: race against this run
     std::shared_ptr<const skyroads::Pack> pack;          // play this pack (start_road: its map, 1-based)
@@ -87,6 +88,7 @@ void print_usage(const char* executable) {
            "  --game <id|profile|path>  bypass the launcher and start that game\n"
            "  --road N              start road N directly (1..30)\n"
            "  --replay FILE         watch a recorded run (.srrun)\n"
+           "  --replay-at SECONDS   open the replay paused at that moment\n"
            "  --assets <dir|zip>    play one distribution directly\n"
            "  --edit <id|profile|path>  open the track editor on that game\n"
            "  --enhanced | --faithful  display mode (3D or the original 320x200)\n"
@@ -127,6 +129,11 @@ ProductOptions parse_options(int argc, char** argv) {
         }
         if (option == "--replay" && index + 1 < argc) {
             result.replay_file = argv[++index];
+            continue;
+        }
+        if (option == "--replay-at" && index + 1 < argc) {
+            result.replay_at = std::stod(argv[++index]);
+            if (!(result.replay_at >= 0.0)) throw std::out_of_range("--replay-at must be seconds >= 0");
             continue;
         }
         if (option == "--list-games") {

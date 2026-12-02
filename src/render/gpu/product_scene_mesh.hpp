@@ -32,10 +32,6 @@ inline constexpr float kProductHalfStructureHeight =
 inline constexpr float kProductFullStructureHeight =
     static_cast<float>(0x3C00 - 0x2800) /
     static_cast<float>(0x1700);
-inline constexpr float kProductTunnelOpeningHalfWidth = 0.43f;
-inline constexpr float kProductTunnelOpeningSpring = 0.08f;
-inline constexpr float kProductTunnelOpeningArchHeight = 0.30f;
-inline constexpr float kProductTunnelRevealDepth = 0.10f;
 // makeroad.c derives the selector-1 arch from H/W = 20/46.  Its
 // smallellips() contracts the vertical interval by 2*ARCHCONST (0.14), not
 // by the previously guessed 0.10 lane units.
@@ -43,6 +39,13 @@ inline constexpr float kProductTubeOuterHeight = 20.0f / 46.0f;
 inline constexpr float kProductTubeInnerHeight =
     kProductTubeOuterHeight * 0.86f;
 inline constexpr float kProductTubeInnerHalfWidth = 0.43f;
+// The slab tunnels (selectors 3 and 5): makeroad.c cuts archfront1/2 out of
+// the block's front with that same smallellips() over the lane and the tube
+// height, so the opening is the tube's inner arch, a half-ellipse standing
+// upright on the deck. The element list gives them no "inside" element (only
+// the tube has one, colour 65): through the opening the road beyond shows.
+inline constexpr float kProductTunnelOpeningHalfWidth = kProductTubeInnerHalfWidth;
+inline constexpr float kProductTunnelOpeningHeight = kProductTubeInnerHeight;
 
 struct ProductMeshVertex {
     float x = 0.0f;

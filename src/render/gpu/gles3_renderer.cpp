@@ -996,10 +996,21 @@ void Gles3Renderer::draw_enhanced(
         const auto [ship_x, ship_y] =
             layers.interpolated_ship_position(
                 static_cast<float>(packet.sample.alpha));
+        // The original paints every row beyond the ship's own before the
+        // ship, so nothing there can cover it. The ship stands at the camera
+        // depth (x + 0.10), and a wall stops it one unit short of the next
+        // row, whose front faces are at row + 1 + 0.10: then the two depths
+        // tie and the wall won. Keep the ship a little in front of them.
+        constexpr float kAheadOfNextRow = 0.02f;  // rows: far above depth precision
+        const float next_row_front =
+            static_cast<float>((packet.sample.discrete_ship.forward_fixed >> 16) + 1u) +
+            kProductRoadCellDepthOffset;
+        const float ship_depth = std::min(
+            0.0f, next_row_front - projection.camera_track - kAheadOfNextRow);
         draw_ship_billboard(
             api, layers.ship_pixels,
             packet.viewport.central_logical,
-            ship_x, ship_y, clip_depth(0.0f));
+            ship_x, ship_y, clip_depth(ship_depth));
     }
     if (layers.ghost_visible) {
         const float alpha = static_cast<float>(packet.sample.alpha);
