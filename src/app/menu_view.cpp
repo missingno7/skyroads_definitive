@@ -71,7 +71,7 @@ int MenuView::preferred_height(int s, int width) const {
     if (const int n = subtitle_lines(subtitle_, s, width)) h += 11 * s * n + 5 * s;
     if (!highlight_.empty()) h += 16 * s;
     h += int(lines_.size()) * 12 * s + (lines_.empty() ? 0 : 6 * s);
-    h += int(actions_.size()) * 16 * s + 10 * s;
+    h += int(actions_.size()) * (row_height(s) + 2 * s) + 10 * s;
     return h;
 }
 
@@ -105,16 +105,17 @@ void MenuView::draw(UiCanvas& cv, UiRect area, double t) {
     if (!lines_.empty()) y += 6 * s;
     rows_.assign(actions_.size(), UiRect{});
     for (std::size_t i = 0; i < actions_.size(); ++i) {
-        const UiRect row{area.x + pad, y, area.w - 2 * pad, 14 * s};
+        const UiRect row{area.x + pad, y, area.w - 2 * pad, row_height(s)};
         rows_[i] = row;
         const bool sel = i == cursor_;
         cv.fill(row, sel ? kRowSel : int(i) == hover_ ? rgb(0x24286a) : kRow);
-        cv.text_clipped(row.x + 8 * s, row.y + 3 * s, actions_[i], sel ? kText : kDim, s, row.w - 16 * s);
+        cv.text_clipped(row.x + 8 * s, row.y + (row.h - 8 * s) / 2, actions_[i], sel ? kText : kDim, s,
+                        row.w - 16 * s);
         if (sel) {
             const double pulse = 0.5 + 0.5 * std::sin(t * 4.0);
             cv.frame(row, rgb(0x3fd0ff, std::uint8_t(120 + 120 * pulse)), std::max(1, s));
         }
-        y += 16 * s;
+        y += row.h + 2 * s;
     }
 }
 

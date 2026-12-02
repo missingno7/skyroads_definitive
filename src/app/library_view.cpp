@@ -124,7 +124,11 @@ void LibraryView::rebuild_visible() {
 }
 
 void LibraryView::layout(int width, int height) {
-    scale_ = std::max(1, std::min(width / 640, height / 400));
+    // With touch (a phone held at arm's length) the layout plans for 360
+    // units of height instead of 400: one whole step larger on a 1080-pixel
+    // screen, so text stays readable and the pixel font sharp.
+    scale_ = touch_ ? std::max(1, std::min(width / 600, height / 360))
+                    : std::max(1, std::min(width / 640, height / 400));
     gap_ = 10 * scale_;
     const int header = 40 * scale_;
     const int footer = 76 * scale_ - 11 * scale_ + footer_row();
@@ -351,6 +355,17 @@ LauncherCommand LibraryView::handle_modal(const LauncherInput& in) {
             const std::size_t last = n - page;
             if (in.y > 0) m.first = m.first > 3 ? m.first - 3 : 0;
             if (in.y < 0) m.first = std::min(last, m.first + 3);
+            m.cursor = std::clamp(m.cursor, m.first, m.first + page - 1);
+        }
+        break;
+    case K::Scroll:
+        // A finger drags the list a row at a time (rows are touch-sized).
+        if (n > page) {
+            modal_scroll_rest_ -= in.y;
+            const int rows = int(modal_scroll_rest_ / float(std::max(1, modal_row_h_)));
+            modal_scroll_rest_ -= float(rows * modal_row_h_);
+            const int first = std::clamp(int(m.first) + rows, 0, int(n - page));
+            m.first = std::size_t(first);
             m.cursor = std::clamp(m.cursor, m.first, m.first + page - 1);
         }
         break;
@@ -1495,7 +1510,8 @@ void LibraryView::draw_modal(UiCanvas& cv, double t) {
     bool details = false;
     for (const auto& o : m.options) details = details || !o.detail.empty();
     const int w = std::min(cv.width() - 4 * gap_, (details ? 380 : 300) * s);
-    const int row_h = 14 * s;
+    const int row_h = std::max(14 * s, touch_ ? touch_target_ : 0);
+    modal_row_h_ = row_h + 2 * s;
     // A long title or message wraps (two and three lines).
     const int text_w = w - 16 * s;
     const int title_lines = std::clamp(int(UiCanvas::wrap(m.title, s, text_w).size()), 1, 2);
@@ -1510,7 +1526,7 @@ void LibraryView::draw_modal(UiCanvas& cv, double t) {
     if (m.cursor < m.first) m.first = m.cursor;
     if (m.cursor >= m.first + m.page) m.first = m.cursor + 1 - m.page;
     if (m.first + m.page > m.options.size()) m.first = m.options.size() > m.page ? m.options.size() - m.page : 0;
-    h += m.kind == Modal::Kind::Text ? 36 * s : int(std::min(m.options.size(), m.page)) * (row_h + 2 * s);
+    h += m.kind == Modal::Kind::Text ? 22 * s + 2 * row_h : int(std::min(m.options.size(), m.page)) * (row_h + 2 * s);
     h += 6 * s;
     const UiRect f{(cv.width() - w) / 2, std::max(gap_, (cv.height() - h) / 2), w, h};
     m.frame = f;
@@ -1524,21 +1540,24 @@ void LibraryView::draw_modal(UiCanvas& cv, double t) {
         y += 11 * s * message_lines + s;
     }
     if (m.kind == Modal::Kind::Text) {
-        const UiRect field{f.x + 8 * s, y, f.w - 16 * s, 14 * s};
+        const UiRect field{f.x + 8 * s, y, f.w - 16 * s, row_h};
         cv.fill(field, rgb(0x05061a));
         cv.frame(field, kAccent, std::max(1, s));
         const std::string shown = m.text + ((int(t * 2) % 2) ? "_" : " ");
         const int max_chars = std::max(1, (field.w - 8 * s) / (8 * s));
         const std::string tail = int(shown.size()) > max_chars ? shown.substr(shown.size() - std::size_t(max_chars)) : shown;
-        cv.text(field.x + 4 * s, field.y + 3 * s, tail, kText, s);
-        const int bw = 50 * s;
-        m.ok = {f.x + f.w - 8 * s - bw, field.y + field.h + 4 * s, bw, 12 * s};
-        m.cancel = {m.ok.x - bw - 4 * s, m.ok.y, bw, 12 * s};
+        cv.text(field.x + 4 * s, field.y + (field.h - 8 * s) / 2, tail, kText, s);
+        text_field_ = field;
+        const int bw = std::max(50 * s, touch_ ? 2 * row_h : 0);
+        const int bh = std::max(12 * s, row_h);
+        m.ok = {f.x + f.w - 8 * s - bw, field.y + field.h + 4 * s, bw, bh};
+        m.cancel = {m.ok.x - bw - 4 * s, m.ok.y, bw, bh};
         cv.fill(m.ok, kRowSel);
         cv.frame(m.ok, kAccent, std::max(1, s));
-        cv.text(m.ok.x + (bw - UiCanvas::text_width("OK", s)) / 2, m.ok.y + 2 * s, "OK", kText, s);
+        cv.text(m.ok.x + (bw - UiCanvas::text_width("OK", s)) / 2, m.ok.y + (bh - 8 * s) / 2, "OK", kText, s);
         cv.fill(m.cancel, kCard);
-        cv.text(m.cancel.x + (bw - UiCanvas::text_width("Cancel", s)) / 2, m.cancel.y + 2 * s, "Cancel", kDim, s);
+        cv.text(m.cancel.x + (bw - UiCanvas::text_width("Cancel", s)) / 2, m.cancel.y + (bh - 8 * s) / 2, "Cancel",
+                kDim, s);
         return;
     }
     m.rects.assign(m.options.size(), UiRect{});
@@ -1552,10 +1571,10 @@ void LibraryView::draw_modal(UiCanvas& cv, double t) {
         cv.fill(r, sel ? kRowSel : kCard);
         const std::string& detail = m.options[i].detail;
         const int dw = detail.empty() ? 0 : UiCanvas::text_width(detail, s) + 8 * s;
-        cv.text_clipped(r.x + 6 * s, r.y + 3 * s, m.options[i].label, sel ? kText : kDim, s, r.w - 12 * s - dw);
+        const int ty = r.y + (r.h - 8 * s) / 2;
+        cv.text_clipped(r.x + 6 * s, ty, m.options[i].label, sel ? kText : kDim, s, r.w - 12 * s - dw);
         if (!detail.empty()) {
-            cv.text(r.x + r.w - 6 * s - UiCanvas::text_width(detail, s), r.y + 3 * s, detail,
-                    sel ? kAccent : kDim, s);
+            cv.text(r.x + r.w - 6 * s - UiCanvas::text_width(detail, s), ty, detail, sel ? kAccent : kDim, s);
         }
         if (sel) pulse_frame(cv, r, t, std::max(1, s));
         y += row_h + 2 * s;

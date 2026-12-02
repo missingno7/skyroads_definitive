@@ -215,6 +215,9 @@ private:
     int footer_row() const { return touch_ ? std::max(11 * scale_, touch_target_) : 11 * scale_; }
     bool touch_ = false;
     int touch_target_ = 0;  // canvas pixels
+    int modal_row_h_ = 16;         // a pop-up list's row pitch (as last drawn)
+    float modal_scroll_rest_ = 0;  // finger scrolling not yet a whole row
+    UiRect text_field_{};          // a prompt's text field (as last drawn)
 
     LauncherCommand handle_grid(const LauncherInput& input);
     LauncherCommand handle_game_page(const LauncherInput& input);

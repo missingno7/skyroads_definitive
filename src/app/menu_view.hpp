@@ -2,6 +2,7 @@
 // Pure model drawn into a UiCanvas; the shell supplies input.
 #pragma once
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -35,8 +36,16 @@ public:
 
     // Natural height for the content at a given text scale and width.
     int preferred_height(int scale, int width) const;
+    // Touch mode and the 48 dp touch target (pixels): rows at least that tall.
+    void set_touch(bool touch, int target) {
+        touch_ = touch;
+        touch_target_ = target;
+    }
 
 private:
+    int row_height(int s) const { return std::max(14 * s, touch_ ? touch_target_ : 0); }
+    bool touch_ = false;
+    int touch_target_ = 0;
     int action_at(float x, float y) const;
 
     std::string title_;

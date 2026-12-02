@@ -718,7 +718,11 @@ private:
     std::vector<UiEvent> ui_events_;
     bool ui_capture_ = false;
     skyroads::TouchGestures gestures_;
+#if defined(SDL_PLATFORM_ANDROID)
+    bool touch_input_ = true;  // the latest pointer input was a finger (a phone starts so)
+#else
     bool touch_input_ = false;  // the latest pointer input was a finger
+#endif
     struct OpenGamepad {
         SDL_JoystickID id = 0;
         SDL_Gamepad* handle = nullptr;
@@ -1448,6 +1452,7 @@ public:
             // In proportion to the window, so it reads the same at any size.
             const int pw = std::clamp(width * 42 / 100, std::min(width, 420), width);
             const int scale = std::max(1, pw / 260);
+            view.set_touch(touch_input_, int(touch_target_points() * density));
             const int ph = std::min(height, view.preferred_height(scale, pw));
             const int px = (width - pw) / 2;
             const int py_top = (height - ph) / 2;
