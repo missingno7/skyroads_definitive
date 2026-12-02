@@ -127,7 +127,7 @@ void LibraryView::layout(int width, int height) {
     scale_ = std::max(1, std::min(width / 640, height / 400));
     gap_ = 10 * scale_;
     const int header = 40 * scale_;
-    const int footer = 76 * scale_;
+    const int footer = 76 * scale_ - 11 * scale_ + footer_row();
     grid_ = {gap_ * 2, header + gap_, width - gap_ * 4, std::max(1, height - header - footer - gap_ * 2)};
     // Cards are at least as wide as their one-line stats need.
     const int ds = std::max(1, scale_ - 1);
@@ -582,18 +582,32 @@ void LibraryView::open_card_menu() {
 }
 
 // Footer hints are buttons too: a click acts like the key.
-void LibraryView::draw_footer(UiCanvas& cv, int x, int y, int width, std::vector<FooterButton> buttons, Rgba colour) {
+void LibraryView::draw_footer(UiCanvas& cv, int x, int bottom, int width, std::vector<FooterButton> buttons,
+                              Rgba colour) {
     const int s = scale_;
+    const int h = footer_row();
+    if (touch_) {
+        // The action alone: the key in front of it means nothing to a finger.
+        for (auto& b : buttons) {
+            const auto space = b.label.find(' ');
+            if (space != std::string::npos) b.label = b.label.substr(space + 1);
+        }
+    }
+    int natural = 0;
+    for (const auto& b : buttons) natural += UiCanvas::text_width(b.label, s) + 8 * s + 4 * s;
+    // With touch, the buttons share the row (wider targets).
+    const int spare = touch_ && !buttons.empty() ? std::max(0, (width - natural) / int(buttons.size())) : 0;
     int bx = x;
     for (auto& b : buttons) {
-        const int w = UiCanvas::text_width(b.label, s) + 8 * s;
+        const int w = UiCanvas::text_width(b.label, s) + 8 * s + spare;
         if (bx + w > x + width) {
             cv.note_text_problem("left out: " + b.label);
             break;
         }
-        b.rect = {bx, y - 2 * s, w, 11 * s};
+        b.rect = {bx, bottom - h, w, h};
         cv.fill(b.rect, rgb(0x1d2050, 200));
-        cv.text(bx + 4 * s, y, b.label, colour, s);
+        cv.text(bx + (w - UiCanvas::text_width(b.label, s)) / 2 * (touch_ ? 1 : 0) + (touch_ ? 0 : 4 * s),
+                bottom - h + (h - 7 * s) / 2, b.label, colour, s);
         bx += w + 4 * s;
     }
     footer_ = std::move(buttons);
@@ -831,9 +845,12 @@ LauncherCommand LibraryView::handle_game_page(const LauncherInput& in) {
         break;
     case K::Motion: hover_road_ = road_hit(in.x, in.y); break;
     case K::Click: {
-        // A click selects (and previews); a double click or Enter plays.
+        // A click selects (and previews); a double click or Enter plays. A
+        // tap plays at once (a long press opens the road's menu), except
+        // while copying or marking roads, where it selects.
         const int hit = road_hit(in.x, in.y);
         if (hit >= 0) road_cursor_ = hit;
+        if (hit >= 0 && in.touch && !copying() && marks_.empty()) launch(hit);
         break;
     }
     case K::Context:
@@ -1130,7 +1147,8 @@ void LibraryView::draw_grid(UiCanvas& cv, double t) {
     cv.clear_clip();
 
     // Detail panel
-    const UiRect panel{gap_ * 2, cv.height() - 76 * s + gap_ / 2, cv.width() - gap_ * 4, 66 * s};
+    const int extra = footer_row() - 11 * s;  // a touch-sized footer row
+    const UiRect panel{gap_ * 2, cv.height() - 76 * s - extra + gap_ / 2, cv.width() - gap_ * 4, 66 * s + extra};
     cv.fill(panel, kPanel);
     const int detail_w = status_.empty() ? panel.w - 16 * s : panel.w / 2 - 16 * s;
     if (const auto* c = selected()) {
@@ -1167,9 +1185,9 @@ void LibraryView::draw_grid(UiCanvas& cv, double t) {
         buttons.push_back({"S Settings", K::Settings});
         buttons.push_back({"/ Search", K::ToggleFilterEditing});
         buttons.push_back({"Esc Quit", K::Back});
-        draw_footer(cv, panel.x + 8 * s, panel.y + panel.h - 11 * s, panel.w - 16 * s, std::move(buttons), kAccent);
+        draw_footer(cv, panel.x + 8 * s, panel.y + panel.h - 2 * s, panel.w - 16 * s, std::move(buttons), kAccent);
     } else {
-        draw_footer(cv, panel.x + 8 * s, panel.y + panel.h - 11 * s, panel.w - 16 * s,
+        draw_footer(cv, panel.x + 8 * s, panel.y + panel.h - 2 * s, panel.w - 16 * s,
                     {{"Enter Open", K::Confirm}, {"Esc Cancel copying", K::Back}}, kWarn);
     }
     if (!status_.empty()) {
@@ -1247,7 +1265,7 @@ void LibraryView::draw_game_page(UiCanvas& cv, double t) {
     road_rects_.assign(c.road_list.size() + 1, UiRect{});
     const int gx = left_w + gap_;
     const int gw = cv.width() - gx - gap_ * 2;
-    const int foot = 14 * s;
+    const int foot = 3 * s + footer_row();  // the footer row and its margin
     const UiRect intro{gx, top, gw, 16 * s};
     road_rects_[0] = intro;
     cv.fill(intro, road_cursor_ == 0 ? kRowSel : hover_road_ == 0 ? rgb(0x24286a) : kCard);
@@ -1331,7 +1349,7 @@ void LibraryView::draw_game_page(UiCanvas& cv, double t) {
         }
         buttons.push_back({"Esc Back", K::Back});
     }
-    draw_footer(cv, gap_ * 2, cv.height() - foot, cv.width() - gap_ * 4, std::move(buttons),
+    draw_footer(cv, gap_ * 2, cv.height() - 5 * s, cv.width() - gap_ * 4, std::move(buttons),
                 copy_target_.empty() ? kAccent : kWarn);
     if (!status_.empty()) {
         cv.text_clipped(preview_rect_.x, cv.height() - foot - 13 * s, status_, kGood, s, left_w - gap_ * 3);
@@ -1387,7 +1405,7 @@ void LibraryView::draw_pack_page(UiCanvas& cv, double t) {
     // Map list with section headings.
     const int gx = left_w + gap_;
     const int gw = cv.width() - gx - gap_ * 2;
-    const int foot = 14 * s;
+    const int foot = 3 * s + footer_row();  // the footer row and its margin
     const int line_h = 14 * s;
     const UiRect list{gx, top, gw, cv.height() - top - foot - gap_};
     cv.fill(list, rgb(0x0c0d22, 160));
@@ -1462,7 +1480,7 @@ void LibraryView::draw_pack_page(UiCanvas& cv, double t) {
         buttons.push_back({"P Pack", K::PackMenu});
         buttons.push_back({"Esc Back", K::Back});
     }
-    draw_footer(cv, gap_ * 2, cv.height() - foot, cv.width() - gap_ * 4, std::move(buttons),
+    draw_footer(cv, gap_ * 2, cv.height() - 5 * s, cv.width() - gap_ * 4, std::move(buttons),
                 copy_target_.empty() ? kAccent : kWarn);
     if (!status_.empty()) {
         cv.text_clipped(preview_rect_.x, cv.height() - foot - 13 * s, status_, kGood, s, left_w - gap_ * 3);

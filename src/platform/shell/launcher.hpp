@@ -1015,6 +1015,9 @@ private:
         const int cw = std::max(320, int(w / canvas_scale_));
         const int ch = std::max(200, int(h / canvas_scale_));
         if (canvas_.width() != cw || canvas_.height() != ch) canvas_.resize(cw, ch);
+        // After a finger: touch-sized buttons with plain names (no keys).
+        view_.set_touch(platform_.touch_input(),
+                        int(platform_.touch_target_points() * density_ / canvas_scale_));
         view_.draw(canvas_, t);
         std::size_t preview_road = 0;
         skyroads::UiRect preview_rect{};
@@ -1027,6 +1030,8 @@ private:
             const int pw = std::min(canvas_.width() - 20, std::max(480, canvas_.width() * 60 / 100));
             const int ph = std::min(canvas_.height() - 20, std::max(400, canvas_.height() * 82 / 100));
             settings_area_ = {(canvas_.width() - pw) / 2, (canvas_.height() - ph) / 2, pw, ph};
+            settings_view_.set_touch(platform_.touch_input(),
+                                     int(platform_.touch_target_points() * density_ / canvas_scale_));
             settings_view_.draw(canvas_, settings_area_, t, false);
         }
         if (preview && preview_.replaying()) {

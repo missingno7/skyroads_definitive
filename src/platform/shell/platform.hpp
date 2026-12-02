@@ -292,6 +292,8 @@ public:
     bool touch_active() const { return gestures_.active(); }
     // The latest pointer input came from a finger.
     bool touch_input() const { return touch_input_; }
+    // The usual smallest comfortable touch target, 48 dp, in window points.
+    float touch_target_points() const { return 48.0f * points_per_dp(); }
     // A drawing canvas (the road editor): one finger is a held left button,
     // two fingers scroll and zoom. Otherwise a drag scrolls.
     void set_touch_pointer_mode(bool on) { gestures_.set_pointer_mode(on); }
@@ -1559,8 +1561,13 @@ private:
                     feed({e.code == SDL_BUTTON_RIGHT ? K::Editor : K::Click, x, y});
                 } else if (e.kind == UiEvent::Kind::Motion) {
                     feed({K::Motion, x, y});
+                } else if (e.kind == UiEvent::Kind::Wheel) {
+                    feed({K::Wheel, 0, e.y});
+                } else if (e.kind == UiEvent::Kind::Scroll) {
+                    feed({K::Scroll, e.x * density, e.y * density});
                 }
             }
+            view.set_touch(touch_input_, int(touch_target_points() * density));
             const std::pair<ProductAction, K> semantic[] = {
                 {ProductAction::Up, K::Up}, {ProductAction::Down, K::Down},
                 {ProductAction::Left, K::Left}, {ProductAction::Right, K::Right},

@@ -138,6 +138,12 @@ struct LauncherCommand {
 
 class LibraryView {
 public:
+    // Touch mode (the latest input was a finger) and the 48 dp touch target
+    // in canvas pixels.
+    void set_touch(bool touch, int target) {
+        touch_ = touch;
+        touch_target_ = target;
+    }
     enum class Sort { Title, Year, Language, Completion };
 
     void set_cards(std::vector<LauncherCard> cards);
@@ -200,7 +206,15 @@ private:
         LauncherInput::Kind kind;
         UiRect rect{};
     };
-    void draw_footer(UiCanvas& canvas, int x, int y, int width, std::vector<FooterButton> buttons, Rgba colour);
+    // A row of buttons whose bottom edge is at `bottom`. With touch, the
+    // buttons are at least a touch target tall, share the width, and show the
+    // action without its key ("Enter Play" -> "Play").
+    void draw_footer(UiCanvas& canvas, int x, int bottom, int width, std::vector<FooterButton> buttons,
+                     Rgba colour);
+    // The footer row's height (for the layout above it).
+    int footer_row() const { return touch_ ? std::max(11 * scale_, touch_target_) : 11 * scale_; }
+    bool touch_ = false;
+    int touch_target_ = 0;  // canvas pixels
 
     LauncherCommand handle_grid(const LauncherInput& input);
     LauncherCommand handle_game_page(const LauncherInput& input);

@@ -40,16 +40,32 @@ public:
     void draw(UiCanvas& canvas, UiRect area, double time_seconds, bool compact);
     void set_title(std::string title) { title_ = std::move(title); }
     void set_footer(std::string footer) { footer_ = std::move(footer); }
+    // Touch mode and the 48 dp touch target in canvas pixels.
+    void set_touch(bool touch, int target) {
+        touch_ = touch;
+        touch_target_ = target;
+    }
 
 private:
     int item_at(float x, float y) const;
     SettingsResult step(int index, int delta);
+    void scroll_by(int pixels);
+    void keep_cursor_visible();
 
     std::vector<SettingItem> items_;
     std::size_t cursor_ = 0;
     std::string title_ = "SETTINGS";
     std::string footer_ = "Arrows or click to change   Esc Close";
     std::vector<UiRect> rows_;  // last drawn row rectangles
+    std::vector<UiRect> back_;  // their "<" ends
+    UiRect list_{};             // the scrolled list's area
+    UiRect close_{};
+    int scroll_ = 0;            // pixels of the list scrolled off the top
+    int content_h_ = 0;
+    int wheel_step_ = 13;
+    bool keep_visible_ = false;  // bring the cursor row into view when drawn
+    bool touch_ = false;
+    int touch_target_ = 0;
     int hover_ = -1;
 };
 
