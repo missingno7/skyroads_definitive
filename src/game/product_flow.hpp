@@ -246,36 +246,6 @@ public:
         };
     }
 
-    ProductFlowEffects restore_main_menu(uint16_t cursor) {
-        require_screen(ProductFlowScreen::Intro);
-        if (cursor >= 3u) {
-            throw std::out_of_range(
-                "restored main-menu cursor is out of range");
-        }
-        main_menu_cursor_ = cursor;
-        screen_ = ProductFlowScreen::MainMenu;
-        current_song_ = menu_music_song_;
-        return {
-            {ProductFlowEffectKind::PlaySong, menu_music_song_},
-            {ProductFlowEffectKind::DrawMainMenu, main_menu_cursor_},
-        };
-    }
-
-    // Development bridge entry: an imported gameplay session has already
-    // selected and entered this road.  The clean product can therefore
-    // consume its native result through finish_game without retaining Oracle
-    // flow or VM state.
-    ProductFlowEffects restore_player_gameplay(uint16_t selected_level) {
-        require_screen(ProductFlowScreen::Intro);
-        if (selected_level >= kProductLevelCount) {
-            throw std::out_of_range(
-                "restored player level is out of range");
-        }
-        selected_level_ = selected_level;
-        screen_ = ProductFlowScreen::PlayerGameplay;
-        return {};
-    }
-
     ProductFlowScreen screen() const { return screen_; }
     uint16_t main_menu_cursor() const {
         return main_menu_cursor_;

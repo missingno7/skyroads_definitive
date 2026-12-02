@@ -2,9 +2,8 @@
 //
 // This is the clean semantic owner of target 1010:2B3D..2CCC (`game`).
 // It composes GameplaySession with the dashboard/background, opening frame,
-// palette, page-normalization, and completion-screen lifecycle.  DOS
-// segments, interrupts, ports, executable offsets, and PortForge types stay
-// behind the host boundary.
+// palette, page-normalization, and completion-screen lifecycle; timers,
+// keys, display and sound are the host's.
 #pragma once
 
 #include <cstdint>

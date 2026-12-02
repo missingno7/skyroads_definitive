@@ -3,8 +3,7 @@
 // This layer turns decoded CMAP/PICT and HUD archives into semantic product
 // objects.  It owns palette-band installation, the target-proven nonzero
 // index rebasing rule, background/dashboard composition, ship-frame slicing,
-// and HUD mask painting.  It has no filesystem, PortForge, guest-memory,
-// generated-code, or platform dependency.
+// and HUD mask painting.  It has no filesystem or platform dependency.
 #pragma once
 
 #include <array>

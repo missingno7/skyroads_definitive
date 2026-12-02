@@ -1,9 +1,7 @@
 // SkyRoads — process_slab() recovered from 1010:1B49.
 //
-// This is a PortForge-free semantic core.  It owns only typed gameplay state
-// and deterministic SFX requests.  A future compatibility adapter may replay
-// the ordered SFX tape at the original call points, but this header neither
-// calls 1010:03C2 nor models its machine-level register/flag residue.
+// It owns only typed gameplay state and deterministic SFX requests; the
+// ordered SFX tape is played by the audio adapter, not by calling 1010:03C2.
 #pragma once
 
 #include <array>
@@ -35,8 +33,8 @@ inline constexpr uint16_t kNoCrash = 0;
 inline constexpr uint16_t kExplosionCrash = 2;
 
 // These are the source-level identities corroborated by the related original
-// source.  Guest offsets stay in the compatibility/oracle layer:
-// vx 54AC:54AE, crash_type 456E, burning_time 456A, fuel 5494, oxy B13C.
+// source (original data offsets: vx 54AC:54AE, crash_type 456E,
+// burning_time 456A, fuel 5494, oxy B13C).
 struct ProcessSlabState {
     int32_t vx = 0;
     uint16_t crash_type = 0;

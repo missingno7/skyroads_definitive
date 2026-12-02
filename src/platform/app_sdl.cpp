@@ -34,7 +34,7 @@ int main(int argc, char** argv) {
         // One settings record for every edition. Smoke runs neither read
         // nor write it.
         const bool smoke = options.smoke_frames != 0;
-        const std::filesystem::path settings_file = store.root() / "settings.json";
+        const std::filesystem::path settings_file = store.settings_path();
         skyroads::Settings settings =
             smoke ? skyroads::default_settings(kPhone) : skyroads::load_settings(settings_file, kPhone);
         if (options.force_enhanced) settings.presentation = skyroads::ProductPresentationMode::EnhancedGeometry;

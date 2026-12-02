@@ -28,10 +28,9 @@
 // coordinate 0x8000 lands mid-lane-3 (idx 161, remainder 23 of 46), and the
 // vertical coordinate rests at the deck height 0x2800.
 //
-// This file is pure arithmetic — it knows nothing about the CPU, guest memory,
-// or PortForge. skyroads_hooks.hpp adapts registers to it and reproduces the
-// original's exact exit state. Every step below is a transcription of the
-// disassembly, with the original addresses in comments. Nothing is inferred:
+// This file is pure arithmetic over typed values. Every step below is a
+// transcription of the disassembly, with the original addresses in comments.
+// Nothing is inferred:
 // the two divides, the multiply, and the final add are the ASM's own
 // operations in its own order, because the caller sees their remainders and
 // flags.

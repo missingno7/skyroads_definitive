@@ -1,11 +1,10 @@
-// Detached SkyRoads product shell.
+// The game's application boundary: resources, and the adapters a road is
+// driven through.
 //
-// This is a clean application boundary over the authored gameplay, level,
-// TREK, and indexed-picture models.  It deliberately has no PortForge,
-// executable-image, CPU, guest-memory, generated-block, or oracle dependency.
-// Presentation, input, and audio are product adapters; a headless adapter is
-// supplied by app_headless.cpp while faithful and GPU adapters can bind the
-// same immutable state later.
+// It sits over the gameplay, level, TREK and indexed-picture models.
+// Presentation, input and audio are adapters: the SDL shell supplies the
+// faithful and GPU ones, app_headless.cpp a headless one, and the verifier
+// recording ones. All of them see the same immutable state.
 #pragma once
 
 #include <cstddef>

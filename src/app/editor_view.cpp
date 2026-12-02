@@ -103,6 +103,16 @@ void EditorView::reset_view_state() {
     status_.clear();
 }
 
+void EditorView::undo_step() {
+    const std::string label = doc_.undo_label();
+    if (doc_.undo()) set_status(label.empty() ? "undo" : "undo " + label);
+}
+
+void EditorView::redo_step() {
+    const std::string label = doc_.redo_label();
+    if (doc_.redo()) set_status(label.empty() ? "redo" : "redo " + label);
+}
+
 void EditorView::set_status(std::string message, bool error) {
     status_ = std::move(message);
     status_error_ = error;
@@ -416,10 +426,11 @@ EditorCommand EditorView::on_key(const EditorInput& in) {
     if (in.ctrl) {
         switch (c) {
         case 'z':
-            if (in.shift ? doc_.redo() : doc_.undo()) set_status(in.shift ? "redo" : "undo");
+            if (in.shift) redo_step();
+            else undo_step();
             return cmd;
         case 'y':
-            if (doc_.redo()) set_status("redo");
+            redo_step();
             return cmd;
         case 'c':
             doc_.copy_to_clipboard(target);
@@ -604,10 +615,10 @@ EditorCommand EditorView::activate(const Hit& h, const EditorInput& in) {
         cmd.row = cmd.kind == EditorCommand::Kind::Playtest && in.shift ? cursor_.row : 0;
         break;
     case Action::Undo:
-        if (doc_.undo()) set_status("undo");
+        undo_step();
         break;
     case Action::Redo:
-        if (doc_.redo()) set_status("redo");
+        redo_step();
         break;
     case Action::Issue:
         if (!issues_.empty()) {

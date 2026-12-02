@@ -5,9 +5,7 @@
 // no I/O: it reads up to four slabs through get_slab (1010:04C0), then calls
 // car_inside_building (1010:1631) for at most two building candidates.
 //
-// This header is the PortForge-free semantic closure.  Calls to both children
-// are ordinary typed C++ calls; guest-memory mapping belongs in a compatibility
-// or native-state adapter.
+// Calls to both children are ordinary typed C++ calls over typed state.
 #pragma once
 
 #include <cstdint>

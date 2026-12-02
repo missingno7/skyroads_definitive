@@ -112,7 +112,8 @@ driven headless, fresh EXE-vs-native comparisons (`docs/accuracy/oracle.md`).
 | 20 | Road music picked like `sky2.c` `rnd()`: one fresh timer-noise byte per road (the DOS order is timing noise, so it varies every play) | done |
 | 21 | Ghosts: race your best run (or any run of the road) in the 3D view, with a run timer and the gap to the ghost | done |
 | 22 | Forged leftovers retired: one settings record (`settings.json`) instead of the binary `SKYROADS.PORT.CFG` plus a JSON sidecar; the frame-rate counter is a panel like the run timer instead of pixels painted into the 320x200 frame; F1 is handled by the shell between frames instead of inside the frame pacer; the Forged test switches (`--no-interpolation`, `--no-performance-overlay`, `--original-resolution`, `--no-widescreen`, `--vga-aspect`) are gone | done |
-| 23 | Remaining: faithful-mode ghost, touch and on-screen keyboard, coin-op variant, Xmas shareware build, PC-speaker audio, pixel-exact faithful oracle comparison, oracle scenarios for the non-1993 editions | planned |
+| 23 | Housekeeping: unused lab headers from the earlier projects removed (`rle_sprite`, `road_decoration`, `scene`, `sprite_blit`, `long_math`: guest-memory readers and executable-address blitters nothing included), with the VM-snapshot entry points of the menu flow, unused diagnostics counters and orphaned helpers; comments say what the code is rather than what it does not depend on; the editor's undo/redo status names the step | done |
+| 24 | Remaining: faithful-mode ghost, touch and on-screen keyboard, coin-op variant, Xmas shareware build, PC-speaker audio, pixel-exact faithful oracle comparison, oracle scenarios for the non-1993 editions | planned |
 
 ## 6. What was deliberately not imported
 

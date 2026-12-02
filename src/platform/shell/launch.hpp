@@ -92,7 +92,7 @@ private:
 };
 
 // Packaged distributions: assets/games/<name>/ (private test builds), or a
-// single distribution at the asset root (the Forged packaging).
+// single distribution at the asset root.
 void register_packaged_distributions(skyroads::GameLibrary& library) {
 #if defined(SKYROADS_PRODUCT_PACKAGED_ASSETS)
     std::vector<std::string> folders;

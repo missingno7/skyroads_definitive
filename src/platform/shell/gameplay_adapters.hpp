@@ -351,8 +351,7 @@ public:
         // same presentation selector as road-end frames so enhanced mode
         // keeps its geometry, HUD, ship, and palette transition alive until
         // the product flow actually takes ownership of the next menu.
-        completion_enhanced_presentations_ +=
-            present(1.0) ? 1u : 0u;
+        present(1.0);
     }
 
     void delay_ticks(uint16_t ticks) override {
@@ -367,18 +366,13 @@ public:
         while (!platform_->quitting() &&
                SDL_GetTicksNS() < deadline) {
             platform_->pump_events();
-            completion_enhanced_presentations_ +=
-                present(1.0) ? 1u : 0u;
+            present(1.0);
             SDL_Delay(8);
         }
     }
 
     void end_level() {
         platform_->set_gameplay_active(false);
-    }
-
-    std::uint64_t completion_enhanced_presentations() const {
-        return completion_enhanced_presentations_;
     }
 
     // Presents the last drawn state, interpolated by alpha (replay player).
@@ -456,7 +450,6 @@ private:
     skyroads::GameplayPicture picture_;
     bool road_end_active_ = false;
     const skyroads::GhostRun* ghost_ = nullptr;
-    std::uint64_t completion_enhanced_presentations_ = 0;
     uint16_t visible_page_ = 0;
     bool sticky_ = false;
 };

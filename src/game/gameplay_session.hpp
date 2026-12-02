@@ -1,8 +1,7 @@
 // SkyRoads faithful gameplay-session lifecycle.
 //
 // This is the clean semantic parent of gameplay_tick.  It mirrors the
-// target's 1010:1FD9..2B0E blocking session body without exposing registers,
-// guest memory, machine offsets, PortForge types, or presentation internals.
+// target's 1010:1FD9..2B0E blocking session body over typed state.
 // A host supplies the volatile timer, key state, controls, display/page
 // commands, and ordered audio output.  GameplaySession is the sole owner of
 // gameplay and long-lived tick state for the duration of the call.
@@ -313,74 +312,6 @@ inline GameplaySessionResult run_gameplay_session(
     ReadRoadWord read_road_word,
     ReadMaxTunnelHeight read_max_tunnel_height,
     ReadMinTunnelHeight read_min_tunnel_height);
-
-// Resume the target immediately after display_controls returned to
-// game_body (1010:22F8). The frame, HUD, warning edge, frame_time, and current
-// clock have already been produced. The host must advance the captured outer
-// display interval before entering this function, exactly as its ordinary
-// display_controls seam does.
-template <typename Host, typename ReadRoadWord,
-          typename ReadMaxTunnelHeight,
-          typename ReadMinTunnelHeight>
-inline GameplaySessionResult
-run_gameplay_session_after_display_controls(
-    GameplaySession& session,
-    const GameplayConfig& config,
-    GameplayControlDevice control_device,
-    Host& host,
-    ReadRoadWord read_road_word,
-    ReadMaxTunnelHeight read_max_tunnel_height,
-    ReadMinTunnelHeight read_min_tunnel_height) {
-    gameplay_session_detail::wait_while_clock_equals(
-        session, host, session.frame_time);
-    host.switch_pages();
-
-    InputActions controls{};
-    if (control_device != GameplayControlDevice::Demo) {
-        controls = gameplay_session_detail::read_host_controls(host, session);
-        if (session.show_level_only) controls = InputActions{};
-    }
-    for (;;) {
-        gameplay_session_detail::synchronize_clock(session, host);
-        if (!(session.computed_time < session.gameplay.clock)) {
-            break;
-        }
-        if (control_device == GameplayControlDevice::Demo) {
-            controls = gameplay_session_detail::read_host_controls(host, session);
-        }
-        gameplay_session_detail::apply_show_level_only(session, host);
-        const uint16_t tick_clock = session.gameplay.clock;
-        const GameplayTickResult tick = gameplay_tick(
-            session.gameplay,
-            session.persistent,
-            config,
-            controls,
-            read_road_word,
-            read_max_tunnel_height,
-            read_min_tunnel_height,
-            [&](const GameplayState& state) {
-                return host.sound_busy(state);
-            });
-        session.gameplay = tick.state;
-        ++session.physics_ticks;
-        session.persistent = tick.persistent;
-        gameplay_session_detail::deliver_sfx(host, tick.sfx);
-        gameplay_session_detail::observe_host_tick(host, controls, tick_clock, tick);
-        if (tick.exit == GameplayTickExit::RoadEnd) {
-            return run_gameplay_road_end(session, host);
-        }
-        session.computed_time = static_cast<uint16_t>(
-            session.computed_time + 1u);
-    }
-    return run_gameplay_session(
-        session,
-        config,
-        control_device,
-        host,
-        read_road_word,
-        read_max_tunnel_height,
-        read_min_tunnel_height);
-}
 
 // Exact target road-end transition (1010:0F05):
 //   z=0; Time=0; while Time<72 { Escape; display(0); wait one timer

@@ -5,8 +5,7 @@
 //   1010:1CCD  simulate_jump
 //   1010:1DFA  adjust_jump
 //
-// This header is deliberately independent of PortForge and guest memory.  The
-// related original source supplied the names and the high-level composition;
+// The related original source supplied the names and the high-level composition;
 // the arithmetic below follows the target's decoded 16-bit instruction order.
 #pragma once
 

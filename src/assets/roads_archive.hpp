@@ -266,12 +266,6 @@ public:
         return index < entries_.size() && entries_[index].present;
     }
 
-    std::size_t present_count() const {
-        std::size_t n = 0;
-        for (const auto& e : entries_) n += e.present ? 1u : 0u;
-        return n;
-    }
-
     DecodedRoadLevel decode(std::size_t index) const {
         const RoadsArchiveEntry& metadata = entry(index);
         if (!metadata.present) {

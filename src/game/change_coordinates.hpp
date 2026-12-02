@@ -6,7 +6,7 @@
 // last safe sample, then refines x, y, and z independently to the
 // contact boundary.
 //
-// This is a PortForge-free semantic core.  Coordinates retain the original
+// Coordinates retain the original
 // unsigned 16/32-bit wrap, while IDIV operations use signed truncation toward
 // zero.  The generic predicate seam is useful for deterministic tests and
 // state ownership; change_coordinates_with_road binds it directly to the

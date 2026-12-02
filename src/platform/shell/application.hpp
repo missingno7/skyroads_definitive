@@ -1533,10 +1533,12 @@ private:
 
     skyroads::GameplayControlDevice
     gameplay_control_device() const {
-        switch (flow_.config().control_device) {
-        case 1:
+        // SKYROADS.CFG keeps the raw word (any value passes its checksum);
+        // anything unknown plays with the keyboard.
+        switch (static_cast<skyroads::ProductControlDevice>(flow_.config().control_device)) {
+        case skyroads::ProductControlDevice::Joystick:
             return skyroads::GameplayControlDevice::Joystick;
-        case 2:
+        case skyroads::ProductControlDevice::Mouse:
             return skyroads::GameplayControlDevice::Mouse;
         default:
             return skyroads::GameplayControlDevice::Keyboard;

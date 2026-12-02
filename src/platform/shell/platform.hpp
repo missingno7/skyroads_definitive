@@ -120,18 +120,8 @@ public:
             skyroads::ProductPresentationMode::EnhancedGeometry;
     }
 
-    std::uint64_t enhanced_gameplay_presentations() const {
-        return enhanced_gameplay_presentations_;
-    }
-
     std::uint64_t context_generation() const {
         return renderer_.context_generation();
-    }
-
-    bool consume_intro_fade_interruption() {
-        const bool result = intro_fade_interrupted_;
-        intro_fade_interrupted_ = false;
-        return result;
     }
 
     std::size_t mesh_upload_count() const {
@@ -294,7 +284,6 @@ public:
         out.swap(ui_events_);
         return out;
     }
-    void clear_ui_events() { ui_events_.clear(); }
     void set_ui_capture(bool capture) {
         ui_capture_ = capture;
         if (!capture) ui_events_.clear();
@@ -527,7 +516,6 @@ public:
         // active while applying the exact palette supplied by the game.
         packet.sample.palette = palette;
         renderer_.draw_enhanced(api_, packet, raster_layers);
-        ++enhanced_gameplay_presentations_;
         if (!enhanced_gameplay_diagnostic_reported_) {
             SDL_Log(
                 "enhanced gameplay renderer active "
@@ -1560,7 +1548,6 @@ private:
     bool quitting_ = false;
     bool suspended_ = false;
     bool gameplay_active_ = false;
-    std::uint64_t enhanced_gameplay_presentations_ = 0;
     bool enhanced_gameplay_diagnostic_reported_ = false;
     bool watch_installed_ = false;
     SDL_Window* window_ = nullptr;
@@ -1591,7 +1578,6 @@ private:
     double measured_fps_ = 0.0;
     double measured_tps_ = 0.0;
     skyroads::UiCanvas frame_rate_;
-    bool intro_fade_interrupted_ = false;
     std::atomic<bool> terminate_requested_{false};
     std::atomic<bool> background_requested_{false};
     std::atomic<bool> foreground_requested_{false};

@@ -7,11 +7,8 @@
 //   * the car's lateral coordinate selects a mirrored clip-table segment, and
 //     its vertical coordinate is compared with that segment's clip midpoint.
 //
-// This header is the PortForge-free semantic implementation.  It receives
-// typed readers instead of guest memory, and its overload without an explicit
-// RoadCellResult calls road_cell_offset directly.  skyroads_hooks.hpp is only
-// the compatibility adapter: it maps DGROUP, reconstructs the guest register
-// and flag residue, reproduces dead-stack writes, and charges original time.
+// It receives typed readers, and its overload without an explicit
+// RoadCellResult calls road_cell_offset directly.
 #pragma once
 
 #include <cstdint>

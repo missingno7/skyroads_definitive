@@ -219,30 +219,6 @@ void test_clock_and_music_selection() {
 }
 
 void test_intro_and_menus() {
-    skyroads::ProductFlow restored;
-    auto restored_effects = restored.restore_main_menu(2);
-    check(
-        restored.screen() ==
-                skyroads::ProductFlowScreen::MainMenu &&
-            restored.main_menu_cursor() == 2 &&
-            has_effect(
-                restored_effects,
-                skyroads::ProductFlowEffectKind::DrawMainMenu, 2),
-        "snapshot restore must preserve the main-menu cursor");
-
-    skyroads::ProductFlow imported;
-    (void)imported.restore_player_gameplay(4);
-    const auto imported_effects = imported.finish_game(
-        skyroads::ProductGameResult::NoCrash);
-    check(
-        imported.screen() == skyroads::ProductFlowScreen::LevelSelect &&
-            imported.selected_level() == 5 &&
-            has_effect(
-                imported_effects,
-                skyroads::ProductFlowEffectKind::DrawLevelSelect,
-                5),
-        "imported gameplay must resume through normal completion handoff");
-
     skyroads::ProductFlow attract;
     check(
         has_effect(

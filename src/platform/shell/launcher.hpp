@@ -993,14 +993,6 @@ private:
         }
     }
 
-    void write_canvas_ppm(const std::string& path) const {
-        std::ofstream out(path, std::ios::binary);
-        out << "P6\n" << canvas_.width() << ' ' << canvas_.height() << "\n255\n";
-        const auto& px = canvas_.pixels();
-        for (std::size_t i = 0; i < px.size(); i += 4) {
-            out.put(char(px[i])).put(char(px[i + 1])).put(char(px[i + 2]));
-        }
-    }
 
     const ProductOptions& options_;
     ProductPlatform& platform_;

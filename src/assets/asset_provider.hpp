@@ -92,8 +92,7 @@ private:
     std::map<std::string, std::vector<std::uint8_t>> files_;
 };
 
-// Adapter onto the legacy ProductAssetReader interface consumed by the
-// imported Forged product code.
+// A provider as the ProductAssetReader the game content loaders read from.
 class ProviderAssetReader final : public ProductAssetReader {
 public:
     explicit ProviderAssetReader(std::shared_ptr<const AssetProvider> provider)

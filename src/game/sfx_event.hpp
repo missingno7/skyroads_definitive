@@ -1,8 +1,7 @@
 // SkyRoads — deterministic sound-effect requests emitted by gameplay.
 //
 // These values are the selector words passed to the original 1010:03C2 sound
-// dispatcher.  The semantic gameplay layer emits them as data; it does not
-// call guest code, emulate an audio device, or depend on PortForge.
+// dispatcher.  The gameplay layer emits them as data for the audio adapter.
 #pragma once
 
 #include <cstdint>

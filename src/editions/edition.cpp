@@ -80,7 +80,7 @@ std::vector<EditionProfile> make_profiles() {
     p.push_back(profile("classic-en-1993", "SkyRoads", "Original release", "en", 1993, F::Classic,
                         "SKYROADS.EXE", 30,
                         {{"ROADS.LZS", kRoads1993}, {"MUZAX.LZS", kMusic1993}},
-                        {"Original-executable oracle evidence (Forged) not yet re-established in this project"}));
+                        {"original-executable oracle evidence from the earlier port not yet re-established"}));
     p.push_back(profile("classic-en", "SkyRoads", "Full release", "en", 1994, F::Classic,
                         "SKYROADS.EXE", 30,
                         {{"ROADS.LZS", kRoadsStandard}, {"MAINMENU.LZS", kMenuEn}},

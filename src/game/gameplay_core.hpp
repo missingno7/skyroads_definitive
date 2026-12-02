@@ -6,8 +6,7 @@
 // target-proven implementation already used by the compatibility laboratory.
 //
 // Product code sees named state, inputs, a road reader, and an ordered sound
-// tape.  It does not see registers, segment offsets, instruction addresses,
-// guest memory, generated blocks, or PortForge types.
+// tape; no registers, segment offsets or machine addresses.
 #pragma once
 
 #include <array>
@@ -214,11 +213,6 @@ inline constexpr int32_t clamp_forward_velocity(int32_t value) {
     return value;
 }
 
-inline constexpr int16_t signed_divide_i32_to_i16(
-    int32_t numerator, int32_t denominator) {
-    return wrap_i16(numerator / denominator);
-}
-
 inline constexpr int16_t damped_bounce(int16_t velocity) {
     // -(5*vz)/10.  Both the IMUL result and the following NEG are 16-bit
     // operations in the target before IDIV consumes the numerator.  In
@@ -346,10 +340,6 @@ inline GameplayState initial_gameplay_state(
     state.vertical_acceleration =
         gameplay_detail::initial_vertical_acceleration(config.gravity);
     return state;
-}
-
-inline GameplayPersistent initial_gameplay_persistent() {
-    return GameplayPersistent{};
 }
 
 // Default faithful Sound Blaster busy rule used by the exact target: a sound

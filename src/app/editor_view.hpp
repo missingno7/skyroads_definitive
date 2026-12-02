@@ -119,6 +119,9 @@ public:
     bool cell_center3d(std::size_t row, std::size_t lane, float& x, float& y) const;
 
     void set_status(std::string message, bool error = false);
+    // Undo / redo one step and say which ("undo fill").
+    void undo_step();
+    void redo_step();
     void set_title(std::string title) { title_ = std::move(title); }
     // While a text field (the road name, a level value) is being typed into,
     // the shell turns on text input and sends EditorInput::Kind::Text.

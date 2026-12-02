@@ -89,7 +89,6 @@ public:
     // demand.
     std::filesystem::path installation_dir(const LibraryEntry& entry) const;
     std::filesystem::path settings_path() const { return root_ / "settings.json"; }
-    std::filesystem::path library_config_path() const { return root_ / "library.json"; }
 
 private:
     std::filesystem::path root_;

@@ -202,9 +202,9 @@ uint8_t expand_dac_component(uint8_t component) {
         throw std::invalid_argument(
             "gameplay palette component exceeds six-bit DAC range");
     }
-    // VGA DAC components are six bits. PortForge and the original-resolution
-    // oracle expose them with the conventional high-bit replication used by
-    // the product's other capture paths, not a rounded 255/63 rescale.
+    // VGA DAC components are six bits, widened with the conventional
+    // high-bit replication (as every capture path does), not a rounded
+    // 255/63 rescale.
     return static_cast<uint8_t>(
         (static_cast<unsigned>(component) << 2u) |
         (static_cast<unsigned>(component) >> 4u));

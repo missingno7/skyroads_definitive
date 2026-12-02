@@ -47,14 +47,6 @@ struct ProductConfig {
         return result;
     }
 
-    bool level_completed(std::size_t level) const {
-        if (level >= road_completed.size()) {
-            throw std::out_of_range(
-                "product level is out of range");
-        }
-        return road_completed[level] != 0;
-    }
-
     void record_completion(std::size_t level) {
         if (level >= road_completed.size()) {
             throw std::out_of_range(
