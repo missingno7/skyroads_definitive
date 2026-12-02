@@ -803,7 +803,6 @@ private:
         // The recovered source advances each of the 100 ANIM frames every
         // two 36 Hz timer ticks.  Patches paint into one persistent 320x200
         // canvas with a fixed VGA pitch.
-        std::size_t patch_frame_index = 0;
         for (std::size_t frame_index = 0;
              frame_index < content_.animation().frames.size();
              ++frame_index) {
@@ -822,7 +821,6 @@ private:
                 surface.pixels.data(),
                 surface.pixels.size(),
                 animation_frame);
-            ++patch_frame_index;
         }
         // intro.c leaves the restored background visible for 36*2 ticks
         // before beginning the scan-line logo flash.
@@ -1339,7 +1337,10 @@ private:
                 return true;
             };
             if (pressed(ProductAction::Back)) done = true;
-            if (pressed(ProductAction::Confirm) | pressed(ProductAction::Jump)) playback.toggle_pause();
+            // Both are consumed, so a held pair toggles once.
+            const bool confirm = pressed(ProductAction::Confirm);
+            const bool jump = pressed(ProductAction::Jump);
+            if (confirm || jump) playback.toggle_pause();
             const double seek_ticks = 5.0 * skyroads::kGameTicksPerSecond;
             if (pressed(ProductAction::Left)) {
                 if (playback.paused()) playback.step(-1);
@@ -1723,7 +1724,6 @@ private:
     skyroads::ProductFlow flow_;
     skyroads::ProductTimerNoise timer_noise_{timer_noise_seed(options_.smoke_frames != 0)};
     bool main_menu_entry_pending_ = false;
-    bool main_menu_confirm_held_ = false;
     bool level_select_entry_pending_ = false;
     bool level_select_game_return_pending_ = false;
 };

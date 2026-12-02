@@ -88,9 +88,17 @@ public:
     void blit_rgba_region(UiRect dest, const std::vector<std::uint8_t>& rgba, int sw, int sh,
                           int sx, int sy, int sw_region, int sh_region);
 
+    // Drawing is limited to `r` until clear_clip() (a scrolled list drawing
+    // rows that are partly outside it). Texts running past a clip are not
+    // reported as problems.
+    void set_clip(UiRect r) { clip_ = r; clipping_ = true; }
+    void clear_clip() { clipping_ = false; }
+    bool clipping() const { return clipping_; }
+
 private:
     void put(int x, int y, Rgba c) {
         if (x < 0 || y < 0 || x >= width_ || y >= height_) return;
+        if (clipping_ && !clip_.contains(x, y)) return;
         std::uint8_t* p = &pixels_[(std::size_t(y) * std::size_t(width_) + std::size_t(x)) * 4];
         if (c.a == 255) {
             p[0] = c.r; p[1] = c.g; p[2] = c.b; p[3] = 255;
@@ -107,6 +115,8 @@ private:
 
     int width_ = 0, height_ = 0;
     std::vector<std::uint8_t> pixels_;
+    UiRect clip_{};
+    bool clipping_ = false;
     std::vector<std::string> text_problems_;
 };
 

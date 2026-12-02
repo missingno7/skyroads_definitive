@@ -76,6 +76,8 @@ struct EditorCommand {
 
 class EditorView {
 public:
+    // One map row's height on the canvas (touch scrolling moves rows).
+    int row_pixels() const { return cell_h_ > 0 ? cell_h_ : 1; }
     enum class Tool { Paint, Select, Fill, Pick, Erase };
 
     EditorView();

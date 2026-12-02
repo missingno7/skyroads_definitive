@@ -85,6 +85,7 @@ struct LauncherInput {
         Up, Down, Left, Right, Confirm, Back, PageUp, PageDown, Home, End,
         Refresh, CycleSort, ToggleFilterEditing, Backspace, Text,
         Click, DoubleClick, Wheel, Motion, Drop, Editor, Settings, Watch,
+        Scroll,      // a finger drags the content: y (x) = canvas pixels it moves
         Context,     // right click at (x, y); x < 0: the selected item (gamepad, Menu key)
         Mark,        // Space: mark a road or map for copying
         NewMap,      // N
@@ -95,6 +96,7 @@ struct LauncherInput {
     } kind;
     float x = 0, y = 0;  // canvas pixels for pointer events; wheel delta in y
     std::string text;
+    bool touch = false;  // a finger: a tap opens what it lands on
 
     LauncherInput(Kind k, float px = 0, float py = 0, std::string t = {})
         : kind(k), x(px), y(py), text(std::move(t)) {}
@@ -263,7 +265,9 @@ private:
     // Lines the cards' titles and details wrap to (the same on every card).
     int title_lines_ = 1, detail_lines_ = 1;
     UiRect grid_{};
-    int scroll_rows_ = 0;
+    int scroll_y_ = 0;  // grid: canvas pixels scrolled (a finger drags it smoothly)
+    int row_pitch() const { return card_h_ + gap_; }
+    void scroll_grid_by(int pixels);  // clamped to the grid's content
     int visible_rows_ = 1;
     int hover_ = -1;
 };

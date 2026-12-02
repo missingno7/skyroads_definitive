@@ -73,7 +73,8 @@ void UiCanvas::vertical_gradient(UiRect r, Rgba top, Rgba bottom) {
 }
 
 int UiCanvas::text(int x, int y, const std::string& s, Rgba color, int scale) {
-    if (!s.empty() && (x < 0 || y < 0 || x + text_width(s, scale) > width_ || y + 8 * scale > height_) &&
+    if (!s.empty() && !clipping_ &&
+        (x < 0 || y < 0 || x + text_width(s, scale) > width_ || y + 8 * scale > height_) &&
         text_problems_.size() < 256) {
         text_problems_.push_back("off canvas: " + s);
     }

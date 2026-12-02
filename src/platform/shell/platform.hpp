@@ -3,16 +3,23 @@
 
 #include "audio_output.hpp"
 #include "settings_menu.hpp"
+#include "touch_gestures.hpp"
 
 namespace shell {
 
 struct UiEvent {
-    enum class Kind { Key, Click, Release, Motion, Wheel, Text, DropFile } kind;
+    // Scroll: content dragged by a finger (x, y = how far it moves with the
+    // finger, window points). Zoom: two fingers spreading (x, y = centre,
+    // amount = factor). Touch taps arrive as Click/Release, long presses as
+    // right clicks.
+    enum class Kind { Key, Click, Release, Motion, Wheel, Text, DropFile, Scroll, Zoom } kind;
     int code = 0;      // scancode or mouse button
     float x = 0;       // pointer position (window points) or wheel delta
     float y = 0;
     std::string text;  // text input, dropped path, or "repeat"
     int clicks = 1;    // mouse button events: 2 = double click
+    float amount = 0;  // Zoom factor
+    bool touch = false;  // made by a finger (screens may show touch labels)
 };
 
 class ProductPlatform {
@@ -145,6 +152,7 @@ public:
 
     void pump_events() {
         release_due_touch_actions();
+        push_gestures(gestures_.tick(now_ms()));
         apply_lifecycle_requests();
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
@@ -180,6 +188,7 @@ public:
                 }
                 break;
             case SDL_EVENT_MOUSE_BUTTON_DOWN:
+                touch_input_ = false;
                 push_ui_event(
                     {UiEvent::Kind::Click, int(event.button.button),
                      event.button.x, event.button.y, {},
@@ -276,7 +285,16 @@ public:
         }
         apply_lifecycle_requests();
         release_due_touch_actions();
+        push_gestures(gestures_.tick(now_ms()));
     }
+
+    // A screen is gliding after a flick (it should keep pumping and redrawing).
+    bool touch_active() const { return gestures_.active(); }
+    // The latest pointer input came from a finger.
+    bool touch_input() const { return touch_input_; }
+    // A drawing canvas (the road editor): one finger is a held left button,
+    // two fingers scroll and zoom. Otherwise a drag scrolls.
+    void set_touch_pointer_mode(bool on) { gestures_.set_pointer_mode(on); }
 
     // Generic UI event queue for the library browser and editor. Gameplay
     // input continues to flow through the semantic input state.
@@ -286,6 +304,11 @@ public:
         return out;
     }
     void set_ui_capture(bool capture) {
+        if (capture != ui_capture_) {
+            // Fingers down now belong to the other mode; start both afresh.
+            release_all_touches();
+            gestures_.cancel_all();
+        }
         ui_capture_ = capture;
         if (!capture) ui_events_.clear();
     }
@@ -692,6 +715,8 @@ private:
     }
     std::vector<UiEvent> ui_events_;
     bool ui_capture_ = false;
+    skyroads::TouchGestures gestures_;
+    bool touch_input_ = false;  // the latest pointer input was a finger
     struct OpenGamepad {
         SDL_JoystickID id = 0;
         SDL_Gamepad* handle = nullptr;
@@ -1176,19 +1201,105 @@ private:
         }
     }
 
+    static std::uint64_t now_ms() { return SDL_GetTicksNS() / UINT64_C(1000000); }
+
+    // Screens that take pointer input (ui_capture) get gestures; gameplay and
+    // the original's own menus get AndroidTouchControls. SDL's mouse events
+    // made from touches are off (launch.hpp), so a touch has one meaning.
     void handle_touch_down(
         SDL_FingerID finger, float x, float y) {
+        touch_input_ = true;
+        if (ui_capture_) {
+            gestures_.set_dp(points_per_dp());
+            float px = 0, py = 0;
+            to_points(x, y, px, py);
+            push_gestures(gestures_.down(static_cast<int64_t>(finger), px, py, now_ms()));
+            return;
+        }
         update_android_touch_overlay_bounds();
         apply_touch_changes(android_touch_.down(
             static_cast<int64_t>(finger), x, y,
-            SDL_GetTicksNS() / UINT64_C(1000000), gameplay_active_));
+            now_ms(), gameplay_active_));
     }
 
     void handle_touch_move(
         SDL_FingerID finger, float x, float y) {
+        if (ui_capture_) {
+            float px = 0, py = 0;
+            to_points(x, y, px, py);
+            push_gestures(gestures_.move(static_cast<int64_t>(finger), px, py, now_ms()));
+            return;
+        }
         apply_touch_changes(android_touch_.move(
             static_cast<int64_t>(finger), x, y,
-            SDL_GetTicksNS() / UINT64_C(1000000)));
+            now_ms()));
+    }
+
+    void to_points(float nx, float ny, float& x, float& y) const {
+        int w = 0, h = 0;
+        SDL_GetWindowSize(window_, &w, &h);
+        x = nx * float(w);
+        y = ny * float(h);
+    }
+
+    // Window points per density-independent pixel (160 dpi), from the
+    // display's content scale: about 2.6 on a phone, 1 on a plain desktop.
+    float points_per_dp() const {
+        const SDL_DisplayID display = SDL_GetDisplayForWindow(window_);
+        float scale = display != 0 ? SDL_GetDisplayContentScale(display) : 1.0f;
+        if (!(scale > 0.0f)) scale = 1.0f;
+        float density = SDL_GetWindowPixelDensity(window_);
+        if (!(density > 0.0f)) density = 1.0f;
+        return scale / density;
+    }
+
+    void push_gestures(const std::vector<skyroads::TouchGesture>& gestures) {
+        using G = skyroads::TouchGesture::Kind;
+        for (const skyroads::TouchGesture& g : gestures) {
+            UiEvent e{UiEvent::Kind::Motion, 0, g.x, g.y, {}, 0};
+            e.touch = true;
+            switch (g.kind) {
+            case G::Tap:
+            case G::LongPress: {
+                const int button = g.kind == G::Tap ? 1 : 3;
+                push_ui_event(e);
+                e.kind = UiEvent::Kind::Click;
+                e.code = button;
+                e.clicks = g.kind == G::Tap ? g.taps : 1;
+                push_ui_event(e);
+                e.kind = UiEvent::Kind::Release;
+                push_ui_event(e);
+                break;
+            }
+            case G::Scroll:
+                e.kind = UiEvent::Kind::Scroll;
+                e.x = g.dx;
+                e.y = g.dy;
+                push_ui_event(e);
+                break;
+            case G::Zoom:
+                e.kind = UiEvent::Kind::Zoom;
+                e.amount = g.zoom;
+                push_ui_event(e);
+                break;
+            case G::Press:
+                push_ui_event(e);
+                e.kind = UiEvent::Kind::Click;
+                e.code = 1;
+                e.clicks = 1;
+                push_ui_event(e);
+                break;
+            case G::Drag:
+                e.code = 1;  // left button held
+                push_ui_event(e);
+                break;
+            case G::Lift:
+                e.kind = UiEvent::Kind::Release;
+                e.code = 1;
+                push_ui_event(e);
+                break;
+            }
+        }
     }
 
     void update_android_touch_overlay_bounds() {
@@ -1222,12 +1333,19 @@ private:
     }
 
     void handle_touch_up(SDL_FingerID finger, float x, float y) {
+        if (ui_capture_) {
+            float px = 0, py = 0;
+            to_points(x, y, px, py);
+            push_gestures(gestures_.up(static_cast<int64_t>(finger), px, py, now_ms()));
+            return;
+        }
         apply_touch_changes(android_touch_.up(
             static_cast<int64_t>(finger), x, y,
             SDL_GetTicksNS() / UINT64_C(1000000)));
     }
 
     void handle_touch_cancel(SDL_FingerID finger) {
+        (void)gestures_.cancel(static_cast<int64_t>(finger));
         apply_touch_changes(android_touch_.cancel(
             static_cast<int64_t>(finger)));
     }

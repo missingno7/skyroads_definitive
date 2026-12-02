@@ -1447,8 +1447,7 @@ void EditorView::draw_status(UiCanvas& cv, double t) {
 
     // Line 2: key hints, the longest variant that fits.
     static const char* const variants[] = {
-        "Left click Draw   Right click Pick   Ins/Del Rows   Ctrl+Z Undo   Enter Test drive   F6 3D view   "
-        "Ctrl+S Save   Esc Back",
+        "Left click Draw   Right click Pick   Ins/Del Rows   Ctrl+Z Undo   Enter Test drive   F6 3D view   Ctrl+S Save   Esc Back",
         "Click Draw   Right click Pick   Enter Test drive   Ctrl+S Save   Esc Back",
         "Enter Test drive   Ctrl+S Save   Esc Back",
     };

@@ -68,10 +68,20 @@ private:
         using K = skyroads::LauncherInput::Kind;
         const float d = canvas_scale_;
         switch (e.kind) {
-        case UiEvent::Kind::Click:
-            return {e.code == SDL_BUTTON_RIGHT ? K::Context
-                    : e.clicks >= 2 ? K::DoubleClick : K::Click,
-                    e.x * density_ / d, e.y * density_ / d, {}};
+        case UiEvent::Kind::Click: {
+            skyroads::LauncherInput in{e.code == SDL_BUTTON_RIGHT ? K::Context
+                                       : e.clicks >= 2 ? K::DoubleClick : K::Click,
+                                       e.x * density_ / d, e.y * density_ / d, {}};
+            in.touch = e.touch;
+            return in;
+        }
+        case UiEvent::Kind::Scroll: {
+            skyroads::LauncherInput in{K::Scroll, e.x * density_ / d, e.y * density_ / d, {}};
+            in.touch = true;
+            return in;
+        }
+        case UiEvent::Kind::Zoom:
+            break;
         case UiEvent::Kind::Release:
         case UiEvent::Kind::Motion:
             return {K::Motion, e.x * density_ / d, e.y * density_ / d, {}};

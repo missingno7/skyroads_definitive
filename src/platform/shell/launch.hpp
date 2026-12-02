@@ -12,6 +12,10 @@ public:
         SDL_SetHint(SDL_HINT_OPENGL_ES_DRIVER, "1");
         SDL_SetHint(SDL_HINT_VIDEO_FORCE_EGL, "1");
 #endif
+        // Touches are recognised by the platform (touch_gestures.hpp for the
+        // pointer screens, AndroidTouchControls for driving and the original's
+        // menus); SDL's mouse events made from them would act a second time.
+        SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
         SDL_InitFlags flags =
             SDL_INIT_VIDEO | SDL_INIT_GAMEPAD;
         if (audio) flags |= SDL_INIT_AUDIO;

@@ -174,18 +174,25 @@ void LibraryView::layout(int width, int height) {
 
 void LibraryView::ensure_visible() {
     if (columns_ <= 0) return;
-    const int row = int(selection_) / columns_;
-    if (row < scroll_rows_) scroll_rows_ = row;
-    if (row >= scroll_rows_ + visible_rows_) scroll_rows_ = row - visible_rows_ + 1;
-    scroll_rows_ = std::max(0, scroll_rows_);
+    const int top = int(selection_) / columns_ * row_pitch();
+    if (top < scroll_y_) scroll_y_ = top;
+    if (top + card_h_ > scroll_y_ + grid_.h) scroll_y_ = top + card_h_ - grid_.h;
+    scroll_grid_by(0);
+}
+
+void LibraryView::scroll_grid_by(int pixels) {
+    const int rows = columns_ > 0 ? (int(grid_items()) + columns_ - 1) / columns_ : 0;
+    const int content = rows > 0 ? rows * row_pitch() - gap_ : 0;
+    scroll_y_ = std::clamp(scroll_y_ + pixels, 0, std::max(0, content - grid_.h));
 }
 
 int LibraryView::hit_test(float x, float y) const {
+    if (!grid_.contains(int(x), int(y))) return -1;  // rows scrolled under the header or footer
     for (std::size_t i = 0; i < grid_items(); ++i) {
-        const int row = int(i) / columns_ - scroll_rows_;
+        const int row = int(i) / columns_;
         const int col = int(i) % columns_;
-        if (row < 0 || row >= visible_rows_) continue;
-        const UiRect r{grid_.x + col * (card_w_ + gap_), grid_.y + row * (card_h_ + gap_), card_w_, card_h_};
+        const UiRect r{grid_.x + col * (card_w_ + gap_), grid_.y + row * row_pitch() - scroll_y_, card_w_,
+                       card_h_};
         if (r.contains(int(x), int(y))) return int(i);
     }
     return -1;
@@ -735,7 +742,10 @@ LauncherCommand LibraryView::handle_grid(const LauncherInput& in) {
     }
     case K::PackMenu: if (copy_target_.empty()) open_card_menu(); break;
     case K::Wheel:
-        scroll_rows_ = std::max(0, scroll_rows_ - int(std::round(in.y)));
+        scroll_grid_by(-int(std::round(in.y)) * row_pitch());
+        break;
+    case K::Scroll:
+        scroll_grid_by(-int(std::round(in.y)));
         break;
     case K::Drop: cmd = {LauncherCommand::Kind::Import, {}, in.text}; break;
     default: break;
@@ -1057,11 +1067,16 @@ void LibraryView::draw_grid(UiCanvas& cv, double t) {
         }
     }
 
+    // Cards scroll by pixels; those partly under the header or footer are
+    // cut at the grid's edge.
+    scroll_grid_by(0);
+    cv.set_clip(grid_);
     for (std::size_t i = 0; i < grid_items(); ++i) {
-        const int row = int(i) / columns_ - scroll_rows_;
+        const int row = int(i) / columns_;
         const int col = int(i) % columns_;
-        if (row < 0 || row >= visible_rows_) continue;
-        const UiRect r{grid_.x + col * (card_w_ + gap_), grid_.y + row * (card_h_ + gap_), card_w_, card_h_};
+        const UiRect r{grid_.x + col * (card_w_ + gap_), grid_.y + row * row_pitch() - scroll_y_, card_w_,
+                       card_h_};
+        if (r.y + r.h <= grid_.y || r.y >= grid_.y + grid_.h) continue;
         const bool sel = i == selection_;
         if (i == visible_.size()) {
             // The New pack tile.
@@ -1112,6 +1127,7 @@ void LibraryView::draw_grid(UiCanvas& cv, double t) {
         cv.text_clipped(r.x + 6 * s, stats_y, card_stats(c), c.playable ? kDim : kWarn, ds, r.w - 12 * s);
         if (sel) pulse_frame(cv, r, t, 2 * s);
     }
+    cv.clear_clip();
 
     // Detail panel
     const UiRect panel{gap_ * 2, cv.height() - 76 * s + gap_ / 2, cv.width() - gap_ * 4, 66 * s};

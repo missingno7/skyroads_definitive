@@ -137,6 +137,7 @@ set(WORLDS WORLD0.LZS WORLD1.LZS WORLD2.LZS WORLD3.LZS WORLD4.LZS
 # ------------------------------------------------------------ unit tests
 skyroads_test(gameplay_core_test)
 skyroads_test(gameplay_sound_test)
+skyroads_test(touch_gestures_test)
 skyroads_test(gameplay_session_test)
 skyroads_test(gameplay_game_test)
 skyroads_test(car_inside_something_test)

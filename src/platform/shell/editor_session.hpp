@@ -20,8 +20,7 @@ public:
                   const skyroads::LibraryEntry& entry,
                   std::size_t map_index)
         : options_(options), platform_(platform), settings_(settings),
-          hooks_(hooks), store_(store), library_(library),
-          entry_(entry) {
+          hooks_(hooks), store_(store), library_(library) {
         if (!entry.own_pack()) throw std::runtime_error("only your own packs can be edited");
         if (!entry.provider) throw std::runtime_error("the pack's base game is missing");
         folder_ = entry.pack_folder;
@@ -40,6 +39,12 @@ public:
     // Returns false if the application should quit.
     bool run() {
         platform_.set_ui_capture(true);
+        // One finger draws; two fingers scroll and zoom (until the editor closes).
+        struct PointerMode {
+            ProductPlatform& p;
+            explicit PointerMode(ProductPlatform& platform) : p(platform) { p.set_touch_pointer_mode(true); }
+            ~PointerMode() { p.set_touch_pointer_mode(false); }
+        } pointer_mode(platform_);
         const std::uint64_t start = SDL_GetTicksNS();
         while (true) {
             platform_.pump_events();
@@ -310,6 +315,35 @@ private:
             in.x = last_pointer_x_;
             in.y = last_pointer_y_;
             break;
+        case UiEvent::Kind::Scroll: {
+            // Two fingers: the content moves with them, as the wheel moves it
+            // a notch (a row) at a time.
+            scroll_rest_y_ += to_canvas(e.y) / float(view_->row_pixels());
+            scroll_rest_x_ += to_canvas(e.x) / float(view_->row_pixels());
+            const int rows = int(scroll_rest_y_), cols = int(scroll_rest_x_);
+            if (rows == 0 && cols == 0) return true;
+            scroll_rest_y_ -= float(rows);
+            scroll_rest_x_ -= float(cols);
+            in.kind = skyroads::EditorInput::Kind::Wheel;
+            in.wheel_x = -float(cols);
+            in.wheel_y = float(rows);
+            in.x = last_pointer_x_;
+            in.y = last_pointer_y_;
+            break;
+        }
+        case UiEvent::Kind::Zoom: {
+            // Spreading two fingers zooms in, as Ctrl+wheel does a step at a time.
+            zoom_rest_ += std::log2(e.amount) * 2.0f;
+            const int steps = int(zoom_rest_);
+            if (steps == 0) return true;
+            zoom_rest_ -= float(steps);
+            in.kind = skyroads::EditorInput::Kind::Wheel;
+            in.ctrl = true;
+            in.wheel_y = float(steps);
+            in.x = to_canvas(e.x);
+            in.y = to_canvas(e.y);
+            break;
+        }
         case UiEvent::Kind::DropFile:
             return true;
         }
@@ -388,7 +422,9 @@ private:
         options.playtest = true;
         options.capture_frame.clear();
         platform_.set_ui_capture(false);
+        platform_.set_touch_pointer_mode(false);
         run_game_session(options, platform_, settings_, hooks_, target);
+        platform_.set_touch_pointer_mode(true);
         platform_.set_ui_capture(true);
         platform_.set_window_title(pack_.details.name + " - " + pack_.maps[index_].name + " - SkyRoads Definitive");
         view_->set_status("Playtest finished (from row " + std::to_string(from_row) + ")");
@@ -469,7 +505,6 @@ private:
     SessionHooks& hooks_;
     skyroads::UserDataStore& store_;
     skyroads::GameLibrary& library_;
-    const skyroads::LibraryEntry& entry_;
     std::filesystem::path folder_;
     skyroads::Pack pack_;
     std::shared_ptr<const skyroads::AssetProvider> base_provider_;
@@ -487,6 +522,8 @@ private:
     float canvas_scale_ = 1.0f;
     float last_pointer_x_ = 0;
     float last_pointer_y_ = 0;
+    float scroll_rest_x_ = 0, scroll_rest_y_ = 0;  // two-finger scroll not yet a whole row
+    float zoom_rest_ = 0;                          // pinch not yet a whole zoom step
     std::uint64_t mesh_revision_ = ~std::uint64_t(0);
     RoadPreview preview_;
 };
