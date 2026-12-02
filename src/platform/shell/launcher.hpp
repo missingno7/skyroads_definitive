@@ -799,7 +799,9 @@ private:
                 ProductContent::load_intro_sample(reader), !options_.no_audio);
             menu_music_->output.set_muted(settings_.muted);
             menu_music_->output.start();
-            menu_music_->output.start_song(skyroads::product_menu_music_song(menu_music_->music.song_count()));
+            menu_music_->output.start_song(
+                skyroads::edition_music_layout(entry->report.profile, menu_music_->music.song_count())
+                    .menu_song);
         } catch (const std::exception& error) {
             menu_music_.reset();
             SDL_Log("no menu music for %s: %s", entry->title.c_str(), error.what());

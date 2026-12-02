@@ -95,7 +95,28 @@ struct FaithfulVideoInput {
     uint16_t previous_shadow_offset = 0;
 };
 
+// What display_controls() (game.c) remembers between frames: it paints only
+// the gauge segments, distance columns, jump-adjust lamp and warning colours
+// that changed, onto the visible page. A segment that drops out is painted
+// in the "off" colours, so it does not return to the clean dashboard
+// picture. game() resets this memory at the start of every road
+// (e_speed = e_oxy_disp = e_fuel_disp = e_distance = e_fuelout_blink_on = 0,
+// e_adjusting = 0xFFFF).
+struct FaithfulDashboardMemory {
+    bool started = false;
+    uint16_t speed = 0;
+    uint16_t oxygen = 0;
+    uint16_t fuel = 0;
+    uint16_t distance = 0;
+    uint16_t adjusting = 0xFFFF;
+    bool blink_on = false;
+    // The warning lamp's two colours are currently exchanged.
+    bool warning_exchanged = false;
+};
+
 struct FaithfulVgaPresentationState {
+    // The dashboard rows of visible_pixels as display_controls() left them.
+    FaithfulDashboardMemory dashboard{};
     bool initialized = false;
     uint16_t last_road_phase = 0;
     uint16_t last_car_offset = 0;

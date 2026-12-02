@@ -826,6 +826,188 @@ int cmd_oracle(const Args& a) {
     return ok ? 0 : 1;
 }
 
+// ------------------------------------------------------------ frames
+
+// One displayed mode 13h frame: 64000 palette indices and the DAC as 768
+// six-bit components (the oracle harness's .vga dumps).
+struct VgaFrame {
+    std::vector<uint8_t> pixels;
+    std::array<uint8_t, 768> dac{};
+};
+
+uint64_t fnv64(const uint8_t* p, std::size_t n) {
+    uint64_t h = 0xcbf29ce484222325ull;
+    for (std::size_t i = 0; i < n; ++i) h = (h ^ p[i]) * 0x100000001b3ull;
+    return h;
+}
+
+std::string hex64(uint64_t v) {
+    char b[17];
+    std::snprintf(b, sizeof b, "%016llx", static_cast<unsigned long long>(v));
+    return b;
+}
+
+// The original's frames of session 1, in order (s1_f00000.vga, ...).
+std::vector<VgaFrame> read_oracle_frames(const std::filesystem::path& dir) {
+    std::vector<VgaFrame> out;
+    for (std::size_t f = 0;; ++f) {
+        char name[32];
+        std::snprintf(name, sizeof name, "s1_f%05zu.vga", f);
+        std::ifstream in(dir / name, std::ios::binary);
+        if (!in) break;
+        std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        if (bytes.size() != kFaithfulPixels + 768) throw std::runtime_error(std::string("bad frame ") + name);
+        VgaFrame v;
+        v.pixels.assign(bytes.begin(), bytes.begin() + kFaithfulPixels);
+        std::copy(bytes.begin() + kFaithfulPixels, bytes.end(), v.dac.begin());
+        out.push_back(std::move(v));
+    }
+    if (out.empty()) throw std::runtime_error("no s1_f*.vga frames in " + dir.string());
+    return out;
+}
+
+void write_ppm(const std::filesystem::path& path, const VgaFrame& f, const std::vector<uint8_t>* mark = nullptr) {
+    std::ofstream o(path, std::ios::binary);
+    o << "P6\n320 200\n255\n";
+    for (std::size_t i = 0; i < kFaithfulPixels; ++i) {
+        const uint8_t* c = &f.dac[f.pixels[i] * 3u];
+        if (mark != nullptr && (*mark)[i]) {
+            o.put(char(255)); o.put(0); o.put(char(255));
+        } else {
+            o.put(char(c[0] << 2 | c[0] >> 4)); o.put(char(c[1] << 2 | c[1] >> 4)); o.put(char(c[2] << 2 | c[2] >> 4));
+        }
+    }
+}
+
+// Faithful-mode frames against the original's, pixel for pixel. The
+// reference is either the oracle's frame dumps (--oracle-frames DIR, from
+// `tools/oracle_trace.py SCENARIO --frames`) or a committed list of their
+// hashes (--check FILE; --write FILE makes one from the dumps). Game
+// pictures stay out of the repository: only hashes are committed.
+int cmd_frames(const Args& a) {
+    Common g = open_game(a);
+    RunConfig c;
+    configure_road(a, c);
+    c.max_frames = a.number("--frames", 4000);
+    c.demo_controller = g.engine->demo();
+    if (c.demo && !c.demo_controller) throw std::runtime_error("edition has no DEMO.REC");
+    const InputScript script = script_from(a, c.max_frames);
+    if (!c.demo) c.script = &script;
+    c.video = VideoKind::Faithful;
+    std::vector<VgaFrame> native;
+    c.on_faithful_frame = [&](const IndexedFrame& px, const GameplayPalette& pal) {
+        VgaFrame f;
+        f.pixels.assign(px.begin(), px.end());
+        for (std::size_t i = 0; i < 256; ++i) {
+            f.dac[i * 3] = pal[i].red;
+            f.dac[i * 3 + 1] = pal[i].green;
+            f.dac[i * 3 + 2] = pal[i].blue;
+        }
+        native.push_back(std::move(f));
+    };
+    (void)g.engine->trace(c);
+
+    const std::string header = "SKYROADS_FRAMES_V1 edition=" + g.edition.id + " road=" + road_label(c);
+    if (a.has("--write")) {
+        const std::vector<VgaFrame> oracle = read_oracle_frames(a.get("--oracle-frames"));
+        std::ofstream f(a.get("--write"), std::ios::binary);
+        f << "# Hashes (FNV-1a 64) of the original's displayed frames: frame, the 64000\n"
+          << "# palette indices, the 768 six-bit DAC bytes. See docs/accuracy/oracle.md.\n"
+          << header << '\n';
+        for (std::size_t i = 0; i < oracle.size(); ++i)
+            f << i << ' ' << hex64(fnv64(oracle[i].pixels.data(), kFaithfulPixels)) << ' '
+              << hex64(fnv64(oracle[i].dac.data(), 768)) << '\n';
+        std::cout << "WROTE " << oracle.size() << " frame hashes\n";
+        return 0;
+    }
+
+    // Reference hashes, and the pictures when they are at hand.
+    std::vector<std::pair<uint64_t, uint64_t>> want;
+    std::vector<VgaFrame> oracle;
+    if (a.has("--oracle-frames")) {
+        oracle = read_oracle_frames(a.get("--oracle-frames"));
+        for (const VgaFrame& f : oracle)
+            want.emplace_back(fnv64(f.pixels.data(), kFaithfulPixels), fnv64(f.dac.data(), 768));
+    } else if (a.has("--check")) {
+        std::ifstream f(a.get("--check"), std::ios::binary);
+        if (!f) throw std::runtime_error("cannot read " + a.get("--check"));
+        std::string line;
+        bool header_ok = false;
+        while (std::getline(f, line)) {
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            if (line.empty() || line[0] == '#') continue;
+            if (line.rfind("SKYROADS_FRAMES_V1", 0) == 0) {
+                header_ok = line == header;
+                continue;
+            }
+            std::istringstream in(line);
+            std::size_t index = 0;
+            std::string px, pal;
+            in >> index >> px >> pal;
+            want.emplace_back(std::stoull(px, nullptr, 16), std::stoull(pal, nullptr, 16));
+        }
+        if (!header_ok) throw std::runtime_error("frame hash file is for another game or road");
+    } else {
+        throw std::invalid_argument("frames needs --oracle-frames DIR or --check FILE");
+    }
+
+    const std::filesystem::path diff_dir = a.get("--diff-out");
+    if (!diff_dir.empty()) std::filesystem::create_directories(diff_dir);
+    std::size_t exact = 0, pixel_frames = 0, palette_frames = 0, written = 0;
+    std::size_t first_pixel = SIZE_MAX, first_palette = SIZE_MAX;
+    const std::size_t common = std::min(want.size(), native.size());
+    for (std::size_t i = 0; i < common; ++i) {
+        const bool px_ok = fnv64(native[i].pixels.data(), kFaithfulPixels) == want[i].first;
+        const bool pal_ok = fnv64(native[i].dac.data(), 768) == want[i].second;
+        if (px_ok && pal_ok) { ++exact; continue; }
+        if (!px_ok) { ++pixel_frames; first_pixel = std::min(first_pixel, i); }
+        if (!pal_ok) { ++palette_frames; first_palette = std::min(first_palette, i); }
+        if (oracle.empty()) continue;
+        // Where and how much, when the pictures are at hand.
+        std::vector<uint8_t> mark(kFaithfulPixels, 0);
+        std::size_t n = 0;
+        int x0 = 320, y0 = 200, x1 = -1, y1 = -1;
+        for (std::size_t p = 0; p < kFaithfulPixels; ++p) {
+            const uint8_t* oc = &oracle[i].dac[oracle[i].pixels[p] * 3u];
+            const uint8_t* nc = &native[i].dac[native[i].pixels[p] * 3u];
+            if (oracle[i].pixels[p] == native[i].pixels[p] && std::equal(oc, oc + 3, nc)) continue;
+            mark[p] = 1;
+            ++n;
+            const int x = int(p % 320), y = int(p / 320);
+            x0 = std::min(x0, x); x1 = std::max(x1, x); y0 = std::min(y0, y); y1 = std::max(y1, y);
+        }
+        std::size_t dac_diff = 0;
+        for (std::size_t k = 0; k < 768; k += 3)
+            if (!std::equal(&oracle[i].dac[k], &oracle[i].dac[k] + 3, &native[i].dac[k])) ++dac_diff;
+        if (written < 12)
+            std::cout << "frame " << i << ": " << n << " pixels differ"
+                      << (n ? " in x " + std::to_string(x0) + ".." + std::to_string(x1) + " y " +
+                                  std::to_string(y0) + ".." + std::to_string(y1)
+                            : std::string())
+                      << ", " << dac_diff << " palette entries differ\n";
+        if (!diff_dir.empty() && written < 12) {
+            const std::string stem = "f" + std::to_string(i);
+            write_ppm(diff_dir / (stem + "_original.ppm"), oracle[i]);
+            write_ppm(diff_dir / (stem + "_native.ppm"), native[i]);
+            write_ppm(diff_dir / (stem + "_diff.ppm"), oracle[i], &mark);
+            // The indices too: several palette entries share a colour.
+            std::ofstream raw(diff_dir / (stem + "_native.vga"), std::ios::binary);
+            raw.write(reinterpret_cast<const char*>(native[i].pixels.data()), std::streamsize(kFaithfulPixels));
+            raw.write(reinterpret_cast<const char*>(native[i].dac.data()), 768);
+        }
+        ++written;
+    }
+    const bool ok = exact == common && want.size() == native.size();
+    std::cout << (ok ? "PASS" : "FAIL") << " verify-frames edition=" << g.edition.id << " road=" << road_label(c)
+              << " original_frames=" << want.size() << " native_frames=" << native.size()
+              << " exact=" << exact << " pixel_mismatch_frames=" << pixel_frames
+              << " palette_mismatch_frames=" << palette_frames;
+    if (first_pixel != SIZE_MAX) std::cout << " first_pixel_mismatch=" << first_pixel;
+    if (first_palette != SIZE_MAX) std::cout << " first_palette_mismatch=" << first_palette;
+    std::cout << '\n';
+    return ok ? 0 : 1;
+}
+
 // Records one scripted product run of a road to a .srrun file.
 int cmd_record(const Args& a) {
     Common g = open_game(a);
@@ -924,7 +1106,9 @@ void usage() {
         "  roadrun-check  native RoadRun and the shell driver vs the session\n"
         "  record       --road N --out FILE [--pattern P | --random SEED] [--frames N]\n"
         "  run-check    --run FILE|DIR: check saved .srrun replays against the game\n"
-        "  oracle       compare with the original executable\n";
+        "  oracle       compare with the original executable\n"
+        "  frames       faithful frames vs the original's: --oracle-frames DIR | --check FILE\n"
+        "               [--write FILE] [--diff-out DIR] (road/pattern/demo as for oracle)\n";
 }
 
 } // namespace
@@ -951,6 +1135,7 @@ int main(int argc, char** argv) {
         if (command == "golden") return cmd_golden(args);
         if (command == "demo") return cmd_demo(args);
         if (command == "oracle") return cmd_oracle(args);
+        if (command == "frames") return cmd_frames(args);
         usage();
         return 2;
     } catch (const std::exception& error) {

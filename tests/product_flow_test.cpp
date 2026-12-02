@@ -209,10 +209,10 @@ void test_clock_and_music_selection() {
     for (uint16_t sample = 0; sample < 256; ++sample) {
         const uint16_t base = static_cast<uint16_t>(sample % 9u);
         check(
-            skyroads::target_road_music_index(sample, -1) == base,
+            skyroads::target_road_music_index(sample, -1, 9) == base,
             "first road music must be random modulo nine");
         check(
-            skyroads::target_road_music_index(sample, base) ==
+            skyroads::target_road_music_index(sample, base, 9) ==
                 static_cast<uint16_t>((base + 1u) % 9u),
             "immediate road music repeat must advance modulo nine");
     }
@@ -263,31 +263,56 @@ void test_intro_and_menus() {
                 skyroads::ProductFlowEffectKind::DrawMainMenu, 0) &&
             has_effect(
                 effects,
-                skyroads::ProductFlowEffectKind::PlaySong,
-                skyroads::kDemoMenuMusicSong) &&
-            flow.current_song() == skyroads::kDemoMenuMusicSong,
-        "demo intro must enter its menu with song two");
+                skyroads::ProductFlowEffectKind::PlaySong, 2) &&
+            flow.current_song() == 2,
+        "a ten-song archive (1993) must enter its menu with song two");
 
-    skyroads::ProductFlow full_flow(
-        {}, 2, skyroads::kFullMusicSongCount);
-    const auto full_menu = full_flow.finish_intro(true);
-    check(
-        has_effect(
-            full_menu,
-            skyroads::ProductFlowEffectKind::PlaySong,
-            skyroads::kFullMenuMusicSong) &&
-            full_flow.current_song() == skyroads::kFullMenuMusicSong,
-        "full music archive must retain menu song one");
-    skyroads::ProductFlow beta_flow(
-        {}, 3, skyroads::kBetaMusicSongCount);
-    const auto beta_menu = beta_flow.finish_intro(true);
-    check(
-        has_effect(
-            beta_menu,
-            skyroads::ProductFlowEffectKind::PlaySong,
-            skyroads::kDemoMenuMusicSong) &&
-            beta_flow.current_song() == skyroads::kDemoMenuMusicSong,
-        "eight-track beta archive must use the ten-track menu song");
+    // Without an edition, the layout follows the archive's size.
+    auto menu_song = [](skyroads::ProductFlow f) {
+        const auto menu = f.finish_intro(true);
+        return has_effect(menu, skyroads::ProductFlowEffectKind::PlaySong, f.current_song())
+                   ? int(f.current_song())
+                   : -1;
+    };
+    check(menu_song(skyroads::ProductFlow({}, 2, skyroads::kFullMusicSongCount)) == 1,
+          "a fourteen-song archive must default to menu song one");
+    check(menu_song(skyroads::ProductFlow({}, 3, skyroads::kBetaMusicSongCount)) == 1,
+          "the eight-song beta archive must default to menu song one");
+
+    // The executable decides: the German builds play the 1993 songs from
+    // their fourteen-song archive.
+    check(menu_song(skyroads::ProductFlow({}, 2, skyroads::kFullMusicSongCount,
+                                          skyroads::kMusicLayout1993)) == 2,
+          "the German layout must play menu song two");
+    {
+        skyroads::ProductFlow german({}, 2, skyroads::kFullMusicSongCount,
+                                     skyroads::kMusicLayout1993);
+        (void)german.finish_intro(true);
+        (void)german.input({skyroads::ProductFlowInput::Confirm, true}, 0);
+        bool in_range = true;
+        for (uint16_t sample = 0; sample < 256; ++sample) {
+            skyroads::ProductFlow g = german;
+            (void)g.input({skyroads::ProductFlowInput::Confirm, true}, sample);
+            in_range = in_range && g.current_song() >= 1 && g.current_song() <= 9;
+        }
+        check(in_range, "German road songs must be 1..9");
+    }
+    {
+        skyroads::ProductFlow beta({}, 3, skyroads::kBetaMusicSongCount,
+                                   skyroads::kMusicLayoutBeta);
+        (void)beta.finish_intro(true);
+        (void)beta.input({skyroads::ProductFlowInput::Confirm, true}, 0);
+        bool in_range = true;
+        for (uint16_t sample = 0; sample < 256; ++sample) {
+            skyroads::ProductFlow g = beta;
+            (void)g.input({skyroads::ProductFlowInput::Confirm, true}, sample);
+            in_range = in_range && g.current_song() >= 2 && g.current_song() <= 7;
+        }
+        check(in_range, "beta road songs must be 2..7");
+    }
+    check_throws<std::invalid_argument>(
+        [] { skyroads::ProductFlow({}, 3, skyroads::kBetaMusicSongCount, skyroads::kMusicLayoutXmas); },
+        "a layout naming songs the archive lacks must be refused");
     check_throws<std::invalid_argument>(
         [] { skyroads::ProductFlow({}, 3, 9); },
         "an unsupported music song count must be refused");

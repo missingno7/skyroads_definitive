@@ -12,6 +12,7 @@
 //       GAME-DIR (SKYROADS_TEST_GAME_DIR) gets a case-insensitive lookup
 //       check. Exits 77 (skip) when the French distributions are absent.
 #include "asset_provider.hpp"
+#include "edition.hpp"
 
 #include <cstdint>
 #include <cstdio>
@@ -447,6 +448,29 @@ int run_editions(const fs::path& french_dir, const fs::path& french_zip,
         check(game->read_required("Roads.Lzs") ==
                   game->read_required("ROADS.LZS"),
               "game dir mixed-case lookup");
+    }
+
+    // The songs each edition's executable plays (docs/audit/editions.md 4.1).
+    {
+        auto layout = [](const char* id) {
+            return skyroads::edition_music_layout(skyroads::find_edition_profile(id), 14);
+        };
+        check(layout("classic-en-1993") == skyroads::kMusicLayout1993 &&
+                  layout("classic-de") == skyroads::kMusicLayout1993 &&
+                  layout("demo-de") == skyroads::kMusicLayout1993,
+              "1993 and German builds: menu song 2, road songs 1..9");
+        check(layout("xmas-en") == skyroads::kMusicLayoutXmas &&
+                  layout("xmas-de") == skyroads::kMusicLayoutXmas &&
+                  layout("classic-fr") == skyroads::kMusicLayoutXmas &&
+                  layout("sony-en") == skyroads::kMusicLayoutXmas &&
+                  layout("sony-de") == skyroads::kMusicLayoutXmas,
+              "Xmas-era builds: menu song 1, road songs 2..13");
+        check(layout("beta-cosmonaut2") == skyroads::kMusicLayoutBeta,
+              "beta: menu song 1, road songs 2..7");
+        check(skyroads::edition_music_layout(skyroads::find_edition_profile("compatible"), 10) ==
+                      skyroads::kMusicLayout1993 &&
+                  skyroads::edition_music_layout(nullptr, 14) == skyroads::kMusicLayoutXmas,
+              "unknown data: the layout of its archive's size");
     }
 
     if (failures != 0) {

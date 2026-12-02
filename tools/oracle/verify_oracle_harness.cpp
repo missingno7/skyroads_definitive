@@ -23,7 +23,9 @@
 //
 // usage: oracle_trace_harness <snapshot> <game_root> <game.json> <script.json>
 //        <out.jsonl> [--no-sb] [--max-ms N] [--max-ticks N] [--shots DIR]
-//        [--shot-every-ms N]
+//        [--shot-every-ms N] [--frames DIR]
+// --frames writes every displayed gameplay frame (at each switch_pages) as
+// DIR/s<session>_f<frame>.vga: 64000 indices + the 768-byte six-bit DAC.
 // script.json: {"events":[{"time_ms":N | "point":"1FD9","occurrence":K,
 //               "delay_ms":D, "scancodes":[..]}...]}
 #include <cstdio>
@@ -133,7 +135,7 @@ int main(int argc, char** argv) {
                      "usage: oracle_trace_harness <snapshot> <game_root> "
                      "<game.json> <script.json> <out.jsonl> [--no-sb] "
                      "[--max-ms N] [--max-ticks N] [--shots DIR] "
-                     "[--shot-every-ms N]\n");
+                     "[--shot-every-ms N] [--frames DIR]\n");
         return 2;
     }
     try {
@@ -147,6 +149,7 @@ int main(int argc, char** argv) {
         uint64_t max_ticks = ~0ull;
         std::string shots_dir;
         uint64_t shot_every_ns = 0;
+        std::string frames_dir;
         uint64_t stop_after_sessions = 0;
         for (int i = 6; i < argc; ++i) {
             const std::string a = argv[i];
@@ -160,6 +163,7 @@ int main(int argc, char** argv) {
             else if (a == "--shots" && i + 1 < argc) shots_dir = argv[++i];
             else if (a == "--shot-every-ms" && i + 1 < argc)
                 shot_every_ns = std::stoull(argv[++i]) * 1'000'000ull;
+            else if (a == "--frames" && i + 1 < argc) frames_dir = argv[++i];
             else throw std::runtime_error("unknown argument " + a);
         }
 
@@ -319,6 +323,27 @@ int main(int argc, char** argv) {
               << ",\"in_jump\":" << rd16(kJumpControl);
             return o.str();
         };
+        // A mode 13h frame as the program left it: 64000 palette indices
+        // from A000:0000, then the DAC as 256 x 3 six-bit components.
+        auto write_frame = [&](const std::string& dir, uint64_t s, int64_t f) {
+            if ((dos.video_mode & 0x7F) != 0x13)
+                throw std::runtime_error("--frames needs mode 13h");
+            std::vector<uint8_t> bytes(64000 + 768);
+            const auto& mem = m.memory.bytes();
+            std::memcpy(bytes.data(), &mem[0xA0000], 64000);
+            for (int i = 0; i < 256; ++i)
+                for (int k = 0; k < 3; ++k)
+                    bytes[64000 + i * 3 + k] =
+                        static_cast<uint8_t>((dos.vga_palette[i][k] >> 2) & 0x3F);
+            char name[64];
+            std::snprintf(name, sizeof name, "/s%llu_f%05lld.vga",
+                          static_cast<unsigned long long>(s),
+                          static_cast<long long>(f));
+            std::FILE* fp = std::fopen((dir + name).c_str(), "wb");
+            if (!fp) throw std::runtime_error("cannot write " + dir + name);
+            std::fwrite(bytes.data(), 1, bytes.size(), fp);
+            std::fclose(fp);
+        };
         auto log_line = [&](const std::string& s) {
             std::fputs(s.c_str(), out);
             std::fputc('\n', out);
@@ -372,6 +397,9 @@ int main(int argc, char** argv) {
                                  now_ns() / 1e9);
                 } else if (ip == kSwitchPages && in_body) {
                     ++frame;
+                    // The finished frame: display() and display_controls()
+                    // have drawn it into A000h, switch_pages() shows it.
+                    if (!frames_dir.empty()) write_frame(frames_dir, session, frame);
                 } else if (ip == kTickEntry && in_body) {
                     if (tick == 0) {
                         std::ostringstream o;

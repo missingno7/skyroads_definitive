@@ -162,8 +162,10 @@ int run_game_session(
     platform.set_window_title(
         target.title.empty() ? "SkyRoads Definitive"
                              : target.title + " - SkyRoads Definitive");
+    const skyroads::MusicLayout music =
+        skyroads::edition_music_layout(target.profile, content.music().song_count());
     ProductApplication application(
-        options, persistence, std::move(content), config,
+        options, persistence, std::move(content), config, music,
         settings, platform, hooks);
     application.set_content_id(target.content_id);
     if (target.profile != nullptr && target.profile->demo.active()) {

@@ -20,7 +20,7 @@ Each entry has one status: the strongest class of evidence that this repository 
 | Status | Meaning |
 |---|---|
 | `oracle-verified` | A native per-tick (or per-frame) trace matches a trace of the original EXE run under the PortForge oracle, field by field, and a CTest test checks it against a committed fixture. |
-| `pixel-exact` | Rendered output matches the original's framebuffer byte for byte, and a test checks it here. **No entry holds this status today.** |
+| `pixel-exact` | Rendered output matches the original's framebuffer byte for byte, and a test checks it here. |
 | `source-derived` | Implemented from the original source and disassembly. Unit or regression tests pin its behaviour, but nothing in this repository compares it against the original. |
 | `semantic-equivalent` | The original's semantics are reproduced and checked by native differential tests: determinism, presentation independence, native re-simulation. No comparison against original bytes or pixels. |
 | `enhanced-presentation` | A deliberate non-original presentation feature. Its contract is that it must not affect gameplay. |

@@ -39,6 +39,7 @@
 #include "demo_controller.hpp"
 #include "edition.hpp"
 #include "faithful_frame.hpp"
+#include "gameplay_picture.hpp"
 #include "gameplay_scene.hpp"
 #include "product_flow.hpp"
 #include "product_presentation.hpp"
@@ -436,87 +437,44 @@ private:
     StateHasher h_;
 };
 
-inline std::vector<uint8_t> serialize_road_bytes(const DecodedRoadLevel& level) {
-    std::vector<uint8_t> bytes;
-    bytes.reserve(level.rows.size() * kRoadLanes * 2u);
-    for (const RoadRow& row : level.rows)
-        for (uint16_t word : row) {
-            bytes.push_back(static_cast<uint8_t>(word));
-            bytes.push_back(static_cast<uint8_t>(word >> 8));
-        }
-    return bytes;
-}
-
-// The faithful indexed presentation path of the SDL shell
-// (SdlGameplayVideo::render_state, app_sdl.cpp): pose selection, tunnel and
-// shadow queries, the stateful copydif presenter and the full dashboard.
-// Every frame is rendered and digested.
+// The faithful indexed presentation of the SDL shell, drawn by the shell's
+// own GameplayPicture (gameplay_adapters.hpp): the opening ship, then every
+// displayed state through the stateful copydif presenter and the dashboard.
+// Every frame is rendered and digested; the sink receives the displayed
+// gameplay frames before the road end (those the original shows at
+// game_body's switch_pages).
 class FaithfulVideo final : public AppVideoAdapter {
 public:
+    using Sink = std::function<void(const IndexedFrame&, const GameplayPalette&)>;
+
     uint64_t digest() const { return h_.value(); }
     uint64_t frames() const { return frames_; }
+    void set_sink(const Sink* sink) { sink_ = sink; }
 
-    void begin_level(std::size_t, std::size_t, std::size_t world,
+    void begin_level(std::size_t playable_level, std::size_t, std::size_t world,
                      const DecodedRoadLevel& level, const TrekArchive& trek,
                      const GameplayVisualAssets& visuals, const IndexedFrame&,
-                     const GameplayPalette&) override {
-        level_ = &level;
-        trek_ = &trek;
-        visuals_ = &visuals;
-        world_ = world;
-        road_bytes_ = serialize_road_bytes(level);
-        presentation_ = {};
+                     const GameplayPalette& palette) override {
+        picture_.begin_level(playable_level, world, level, trek, visuals, palette);
+        road_end_ = false;
     }
+    // display_road_end() draws its own frames, outside game_body's loop.
+    void begin_road_end() override { road_end_ = true; }
     void begin_game_scratch() override {}
     void reset_dashboard(const GameplayDashboardReset&) override {}
     void reset_page() override {}
     void restore_background(const GameplayBackgroundRestore&) override {}
     void draw_gravity_indicator(const GameplayGravityIndicator&) override {}
-    uint16_t select_jump_pose(int16_t v, uint16_t height) override { return jump_pose(v, height); }
-    uint16_t select_turn_pose(uint16_t c) override { return turn_pose(c); }
-    void draw_opening_ship(const GameplayOpeningShip&) override {}
+    uint16_t select_jump_pose(int16_t v, uint16_t height) override {
+        return GameplayPicture::jump_pose(v, height);
+    }
+    uint16_t select_turn_pose(uint16_t c) override { return GameplayPicture::turn_pose(c); }
+    void draw_opening_ship(const GameplayOpeningShip& opening) override {
+        add(picture_.render_opening(opening), false);
+    }
     void palette_transition(GameplayPaletteTransition, uint16_t) override {}
     void draw_gameplay_frame(const GameplayState& state, bool sticky) override {
-        const bool inside = inside_tunnel(state);
-        uint16_t screen_height = static_cast<uint16_t>(
-            static_cast<uint16_t>(state.position.z - (sticky ? 128u : 0u)) / 128u);
-        const std::size_t car = ship_frame(state, inside, screen_height);
-        constexpr std::array<int, 7> hotspots{{-1, -1, -1, 0, 1, 2, 4}};
-        const int screen_x = static_cast<int>(state.position.y / 128u) +
-                             hotspots[turn_pose(state.position.y)];
-        const uint16_t left = static_cast<uint16_t>(state.position.y - 7u * 128u);
-        const uint16_t right = static_cast<uint16_t>(state.position.y + 7u * 128u);
-        const uint16_t surface = std::max(surface_height(state, left, inside),
-                                          surface_height(state, right, inside));
-        const uint16_t shadow = state.burning_time != 0
-            ? UINT16_C(0x7FFF)
-            : static_cast<uint16_t>(static_cast<uint16_t>(state.position.z - surface) / 128u);
-        FaithfulFrameInput input;
-        input.world = world_;
-        input.road_palette = level_->palette;
-        input.screen_x = static_cast<uint16_t>(std::clamp(screen_x, 0, 65535));
-        input.road_phase = static_cast<uint16_t>(state.position.x / UINT32_C(0x2000));
-        input.screen_z = screen_height;
-        input.shadow_height = shadow;
-        input.road = {road_bytes_.data(), road_bytes_.size(), 0};
-        input.ship_frame = car;
-        input.hud.forward_velocity = state.forward_velocity;
-        input.hud.jump_velocity_adjustment = state.jump_velocity_adjustment;
-        input.hud.oxygen = state.oxygen;
-        input.hud.fuel = state.fuel;
-        input.hud.track_position = state.position.x;
-        input.hud.road_length = static_cast<uint16_t>(level_->rows.size());
-        input.hud.gravity = level_->config.gravity;
-        input.hud.current_jump_adjusted = state.current_jump_adjusted;
-        input.hud.crash = state.crash;
-        input.hud.clock = state.clock;
-        const FaithfulFrameResult result =
-            render_faithful_frame_presented(*trek_, *visuals_, input, presentation_);
-        commit_faithful_presented_frame(presentation_, result.pixels);
-        h_.tag(0x20);
-        for (uint8_t p : result.pixels) h_.u8(p);
-        for (const auto& c : result.palette) { h_.u8(c.red); h_.u8(c.green); h_.u8(c.blue); }
-        ++frames_;
+        add(picture_.render_state(state, sticky), true);
     }
     void draw_gameplay_controls(const GameplayState&) override {}
     void switch_pages(uint16_t) override {}
@@ -525,61 +483,17 @@ public:
     void delay_ticks(uint16_t) override {}
 
 private:
-    static uint16_t jump_pose(int16_t vertical_velocity, uint16_t height) {
-        constexpr int16_t threshold = 355;
-        if (vertical_velocity <= -threshold || height < kGameplayGround) return 2;
-        if (vertical_velocity >= threshold) return 1;
-        return 0;
-    }
-    static uint16_t turn_pose(uint16_t cross) {
-        const int raw = (static_cast<int>(cross / 128u) - 95) / 46;
-        return static_cast<uint16_t>(std::clamp(raw, 0, 6));
-    }
-    bool inside_tunnel(const GameplayState& state) const {
-        const CarInsideTunnelInput in{
-            static_cast<uint16_t>(state.position.x),
-            static_cast<uint16_t>(state.position.x >> 16),
-            state.position.y, state.position.z};
-        return car_inside_tunnel(
-            in,
-            [&](const RoadCellResult& cell) { return product_road_word(*level_, cell); },
-            [](uint16_t segment) {
-                return CarInsideTunnelClipBounds{kTargetTunnelProfile.minimum(segment),
-                                                 kTargetTunnelProfile.maximum(segment)};
-            }).inside_tunnel;
-    }
-    uint16_t surface_height(const GameplayState& state, uint16_t cross, bool inside) const {
-        const RoadCellResult cell = road_cell_offset(
-            static_cast<uint16_t>(state.position.x),
-            static_cast<uint16_t>(state.position.x >> 16), cross);
-        const uint16_t word = product_road_word(*level_, cell);
-        const uint16_t kind = static_cast<uint16_t>((word >> 8) & 0x0Fu);
-        if (kind != 0 && !inside) {
-            if (kind == 1) return 0;
-            return kind >= 4 ? kGameplayDoubleRoof : kGameplayRoof;
-        }
-        return (word & 0x000Fu) != 0 ? kGameplayGround : 0;
-    }
-    std::size_t ship_frame(const GameplayState& state, bool inside, uint16_t& screen_height) const {
-        if (state.burning_time != 0) {
-            const uint16_t explosion = static_cast<uint16_t>(state.burning_time / 3u);
-            if (explosion >= 14) { screen_height = 0; return 0; }
-            return explosion;
-        }
-        constexpr std::array<uint16_t, 4> animation{{0, 1, 2, 1}};
-        const uint16_t turn = turn_pose(state.position.y);
-        const uint16_t jump = inside ? 0 : jump_pose(state.vertical_velocity, state.position.z);
-        const uint16_t phase = state.crash == CrashType::FuelOut
-            ? 0 : animation[(state.clock / 2u) % animation.size()];
-        return static_cast<std::size_t>(14u + 3u * (turn * 3u + jump) + phase);
+    void add(const FaithfulFrameResult& result, bool displayed) {
+        h_.tag(0x20);
+        for (uint8_t p : result.pixels) h_.u8(p);
+        for (const auto& c : result.palette) { h_.u8(c.red); h_.u8(c.green); h_.u8(c.blue); }
+        ++frames_;
+        if (displayed && !road_end_ && sink_ != nullptr && *sink_) (*sink_)(result.pixels, result.palette);
     }
 
-    const DecodedRoadLevel* level_ = nullptr;
-    const TrekArchive* trek_ = nullptr;
-    const GameplayVisualAssets* visuals_ = nullptr;
-    std::size_t world_ = 0;
-    std::vector<uint8_t> road_bytes_;
-    FaithfulVgaPresentationState presentation_{};
+    GameplayPicture picture_;
+    bool road_end_ = false;
+    const Sink* sink_ = nullptr;
     StateHasher h_;
     uint64_t frames_ = 0;
 };
@@ -758,6 +672,8 @@ struct RunConfig {
     VideoKind video = VideoKind::Digest;
     bool keep_events = true;
     ProductTickObserver* observer = nullptr;  // product driver only
+    // Every faithful frame (VideoKind::Faithful or All).
+    FaithfulVideo::Sink on_faithful_frame;
 };
 
 class FanoutVideo final : public AppVideoAdapter {
@@ -1187,6 +1103,7 @@ private:
         NullVideo null_video;
         DigestVideo digest;
         FaithfulVideo faithful;
+        faithful.set_sink(&config.on_faithful_frame);
         SceneVideo& scene = scene_for(config.video);
         std::vector<AppVideoAdapter*> targets;
         switch (config.video) {

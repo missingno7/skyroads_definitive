@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "music_archive.hpp"
+#include "music_layout.hpp"
 #include "product_config.hpp"
 
 namespace skyroads {
@@ -30,22 +31,10 @@ inline constexpr uint64_t kPitInputHz = 1193182;
 inline constexpr uint64_t kPitDivisor = 6628;
 inline constexpr uint64_t kPitPeriodsPerTick = 5;
 
-inline constexpr std::size_t kDemoRoadMusicCount = 9;
-inline constexpr std::size_t kRoadMusicCount = kDemoRoadMusicCount;
-// All target editions select song 0 for the intro.  The complete game
-// main_menu() selects song 1, while the ten-track demo's gomenu() selects
-// song 2.  Full sky2.c selects 2 + rnd() % 12; the demo selects
-// 1 + rnd() % 9 (see ProductTimerNoise for rnd()).
+// Every edition plays song 0 for the intro. The menu song and the road
+// songs are the edition's MusicLayout (music_layout.hpp); a road's song is
+// first + rnd() % count (see ProductTimerNoise for rnd()).
 inline constexpr uint16_t kIntroMusicSong = 0;
-inline constexpr uint16_t kFullMenuMusicSong = 1;
-inline constexpr uint16_t kDemoMenuMusicSong = 2;
-inline constexpr uint16_t kDemoFirstRoadMusicSong = 1;
-inline constexpr uint16_t kFirstRoadMusicSong = 2;
-
-// The song of the main menu and the level select for a music archive.
-inline uint16_t product_menu_music_song(std::size_t music_song_count) {
-    return music_song_count == kFullMusicSongCount ? kFullMenuMusicSong : kDemoMenuMusicSong;
-}
 
 enum class ProductFlowScreen : uint8_t {
     Intro,
@@ -182,7 +171,7 @@ private:
 
 inline uint16_t target_road_music_index(
     uint16_t random_sample, int last_index,
-    std::size_t road_music_count = kDemoRoadMusicCount) {
+    std::size_t road_music_count) {
     if (road_music_count == 0 ||
         road_music_count > UINT16_MAX) {
         throw std::out_of_range(
@@ -200,11 +189,19 @@ inline uint16_t target_road_music_index(
 
 class ProductFlow {
 public:
+    // The songs come from the edition's executable (`layout`); without one,
+    // from the archive's size (music_layout_for_song_count).
     explicit ProductFlow(
         ProductConfig config = {}, std::size_t help_pages = 3,
         std::size_t music_song_count = kDemoMusicSongCount)
+        : ProductFlow(std::move(config), help_pages, music_song_count,
+                      music_layout_for_song_count(music_song_count)) {}
+
+    ProductFlow(ProductConfig config, std::size_t help_pages,
+                std::size_t music_song_count, MusicLayout layout)
         : config_(std::move(config)),
-          help_pages_(help_pages) {
+          help_pages_(help_pages),
+          music_(layout) {
         if (help_pages_ == 0) {
             throw std::invalid_argument(
                 "product flow requires at least one help page");
@@ -215,24 +212,13 @@ public:
             throw std::invalid_argument(
                 "product flow requires a supported music archive");
         }
-        menu_music_song_ = product_menu_music_song(music_song_count);
-        if (music_song_count == kFullMusicSongCount) {
-            first_road_music_song_ = kFirstRoadMusicSong;
-            road_music_count_ =
-                kFullMusicSongCount - kFirstRoadMusicSong;
-        } else if (music_song_count == kBetaMusicSongCount) {
-            // Inferred: the beta's songs are the ten-track set's 0..7, so
-            // it keeps that layout (menu 2) with roads drawn from 1..7.
-            first_road_music_song_ = kDemoFirstRoadMusicSong;
-            road_music_count_ =
-                kBetaMusicSongCount - kDemoFirstRoadMusicSong;
-        } else {
-            // The demo menu's song is also part of its road bank: sky2.c
-            // selects 1 + random(0..8).
-            first_road_music_song_ = kDemoFirstRoadMusicSong;
-            road_music_count_ = kDemoRoadMusicCount;
+        if (!music_.fits(music_song_count)) {
+            throw std::invalid_argument(
+                "the edition's songs are not all in its music archive");
         }
     }
+
+    const MusicLayout& music_layout() const { return music_; }
 
     ProductFlowEffects start() {
         require_screen(ProductFlowScreen::Intro);
@@ -250,9 +236,9 @@ public:
         }
         selected_level_ = selected_level;
         screen_ = ProductFlowScreen::LevelSelect;
-        current_song_ = menu_music_song_;
+        current_song_ = music_.menu_song;
         return {
-            {ProductFlowEffectKind::PlaySong, menu_music_song_},
+            {ProductFlowEffectKind::PlaySong, music_.menu_song},
             {ProductFlowEffectKind::DrawLevelSelect, selected_level_},
         };
     }
@@ -326,19 +312,19 @@ public:
                 selected_level_ + 1u);
             clamp_level();
             screen_ = ProductFlowScreen::LevelSelect;
-            current_song_ = menu_music_song_;
+            current_song_ = music_.menu_song;
             return {
                 {ProductFlowEffectKind::SaveConfig, 0},
-                {ProductFlowEffectKind::PlaySong, menu_music_song_},
+                {ProductFlowEffectKind::PlaySong, music_.menu_song},
                 {ProductFlowEffectKind::DrawLevelSelect,
                  selected_level_},
             };
         }
         if (result == ProductGameResult::Abort) {
             screen_ = ProductFlowScreen::LevelSelect;
-            current_song_ = menu_music_song_;
+            current_song_ = music_.menu_song;
             return {
-                {ProductFlowEffectKind::PlaySong, menu_music_song_},
+                {ProductFlowEffectKind::PlaySong, music_.menu_song},
                 {ProductFlowEffectKind::DrawLevelSelect,
                  selected_level_},
             };
@@ -369,9 +355,9 @@ private:
 
     ProductFlowEffects enter_main_menu(bool draw) {
         screen_ = ProductFlowScreen::MainMenu;
-        current_song_ = menu_music_song_;
+        current_song_ = music_.menu_song;
         return {
-            {ProductFlowEffectKind::PlaySong, menu_music_song_},
+            {ProductFlowEffectKind::PlaySong, music_.menu_song},
             {ProductFlowEffectKind::DrawMainMenu,
              static_cast<uint16_t>(draw ? 1u : 0u)},
         };
@@ -515,10 +501,10 @@ private:
             const uint16_t music_index =
                 target_road_music_index(
                 random_sample, last_road_music_index_,
-                road_music_count_);
+                music_.road_songs);
             last_road_music_index_ = music_index;
             current_song_ = static_cast<uint16_t>(
-                first_road_music_song_ + music_index);
+                music_.first_road_song + music_index);
             screen_ = ProductFlowScreen::PlayerGameplay;
             return {
                 {ProductFlowEffectKind::PlaySong, current_song_},
@@ -537,8 +523,7 @@ private:
 
     ProductConfig config_;
     std::size_t help_pages_ = 3;
-    uint16_t first_road_music_song_ = kDemoFirstRoadMusicSong;
-    std::size_t road_music_count_ = kDemoRoadMusicCount;
+    MusicLayout music_;
     ProductFlowScreen screen_ = ProductFlowScreen::Intro;
     uint16_t main_menu_cursor_ = 0;
     uint16_t settings_cursor_ = 0;
@@ -546,7 +531,6 @@ private:
     uint16_t help_page_ = 0;
     int last_road_music_index_ = -1;
     uint16_t current_song_ = kIntroMusicSong;
-    uint16_t menu_music_song_ = kDemoMenuMusicSong;
 };
 
 } // namespace skyroads

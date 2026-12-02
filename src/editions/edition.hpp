@@ -8,10 +8,12 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include "asset_provider.hpp"
+#include "music_layout.hpp"
 
 namespace skyroads {
 
@@ -65,10 +67,19 @@ struct EditionProfile {
     // DEMO.REC has the 1992 beta shape (shorter, reserved bits set); see
     // DemoRecording::parse_prerelease.
     bool prerelease_demo = false;
+    // The menu and road songs, as read from the edition's executable; unset
+    // where none is known (music_layout_for_song_count then applies).
+    std::optional<MusicLayout> music;
     std::vector<std::string> limitations;
     // Files whose hashes identify this profile (all must match).
     std::vector<FileFingerprint> fingerprints;
 };
+
+// The songs an installation plays: its profile's, else its archive's.
+inline MusicLayout edition_music_layout(const EditionProfile* profile, std::size_t song_count) {
+    return profile != nullptr && profile->music ? *profile->music
+                                                : music_layout_for_song_count(song_count);
+}
 
 // All built-in profiles (known editions plus generic compatibility ones).
 const std::vector<EditionProfile>& builtin_edition_profiles();

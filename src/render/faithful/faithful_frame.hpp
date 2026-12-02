@@ -383,6 +383,59 @@ inline void paint_dashboard(
     }
 }
 
+// display_controls() as game.c runs it on the visible page: from the
+// previous frame's dashboard, paint only what changed since then.
+inline void paint_dashboard_changes(
+    IndexedFrame& frame,
+    const GameplayVisualAssets& assets,
+    const FaithfulHudState& state,
+    FaithfulDashboardMemory& memory,
+    FaithfulFrameResult& result) {
+    result.speed_divisions = speed_divisions(state);
+    result.oxygen_divisions =
+        resource_divisions(state.oxygen, kMaxOxy, kFaithfulOxygenDivisions);
+    result.fuel_divisions =
+        resource_divisions(state.fuel, kMaxFuel, kFaithfulFuelDivisions);
+    result.distance_divisions = distance_divisions(state);
+    const bool blink_on =
+        state.clock % kFaithfulWarningBlinkPeriod > kFaithfulWarningBlinkPeriod / 2u;
+
+    const auto segments = [&](uint16_t now, uint16_t& before, auto paint) {
+        const uint16_t low = std::min(now, before);
+        const uint16_t high = std::max(now, before);
+        for (std::size_t division = low; division != high; ++division)
+            paint(division, now > before);
+        before = now;
+    };
+    segments(result.speed_divisions, memory.speed, [&](std::size_t d, bool on) {
+        assets.paint_speed(frame, d, on);
+    });
+    segments(result.oxygen_divisions, memory.oxygen, [&](std::size_t d, bool on) {
+        assets.paint_oxygen(frame, d, on);
+    });
+    if (state.crash == CrashType::OxygenOut && blink_on != memory.blink_on) {
+        exchange_colors(frame, 160, 161, 7, 7, kWarningColor1, kWarningColor2);
+        memory.warning_exchanged = !memory.warning_exchanged;
+    }
+    segments(result.fuel_divisions, memory.fuel, [&](std::size_t d, bool on) {
+        assets.paint_fuel(frame, d, on);
+    });
+    if (state.crash == CrashType::FuelOut && blink_on != memory.blink_on) {
+        exchange_colors(frame, 155, 169, 16, 5, kWarningColor1, kWarningColor2);
+        memory.warning_exchanged = !memory.warning_exchanged;
+    }
+    for (std::size_t division = memory.distance;
+         division < result.distance_divisions; ++division) {
+        fill_distance_division(frame, division);
+    }
+    memory.distance = result.distance_divisions;
+    if (memory.adjusting != state.current_jump_adjusted)
+        draw_adjust_indicator(frame, state.current_jump_adjusted);
+    memory.adjusting = state.current_jump_adjusted;
+    memory.blink_on = blink_on;
+    result.warning_lit = memory.warning_exchanged;
+}
+
 } // namespace faithful_frame_detail
 
 inline FaithfulFrameResult render_faithful_frame(
@@ -443,9 +496,8 @@ inline FaithfulFrameResult render_faithful_frame_presented(
     }
 
     FaithfulFrameResult result;
-    // copydif owns only the 320x138 playfield.  Reconstruct the dashboard
-    // from its clean background before painting current HUD state so falling
-    // gauge values cannot leave stale pixels from the previous visible page.
+    // copydif owns the 320x138 playfield; the dashboard below it keeps what
+    // display_controls() painted on earlier frames of the road.
     result.pixels = assets.base_frame(input.world);
     result.palette =
         assets.palette(input.road_palette, input.world);
@@ -474,8 +526,24 @@ inline FaithfulFrameResult render_faithful_frame_presented(
         result.playfield.pixels.end(),
         result.pixels.begin());
 
-    faithful_frame_detail::paint_dashboard(
-        result.pixels, assets, input.hud, result);
+    FaithfulDashboardMemory& memory = presentation.dashboard;
+    if (!memory.started) {
+        // The road's clean dashboard with its gravity reading; the gauges
+        // then fill from zero, as after game()'s reset.
+        memory = FaithfulDashboardMemory{};
+        memory.started = true;
+        faithful_frame_detail::draw_number(
+            result.pixels, 96, 156,
+            static_cast<uint16_t>(static_cast<uint16_t>(input.hud.gravity - uint16_t{3}) * uint16_t{100}),
+            4);
+    } else {
+        const std::size_t first = result.playfield.pixels.size();
+        std::copy(presentation.visible_pixels.begin() + static_cast<std::ptrdiff_t>(first),
+                  presentation.visible_pixels.end(),
+                  result.pixels.begin() + static_cast<std::ptrdiff_t>(first));
+    }
+    faithful_frame_detail::paint_dashboard_changes(
+        result.pixels, assets, input.hud, memory, result);
     return result;
 }
 

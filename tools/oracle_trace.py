@@ -11,7 +11,10 @@ Nothing is written inside skyroads_forged: the asset tree is copied to
 artifacts/oracle/work/assets (the guest may rewrite SKYROADS.CFG).
 
 usage: python -I tools/oracle_trace.py [road01_cruise|road01_slalom|road01_jump|road01_steer_jump|demo_road00|all]
-                                       [--forged DIR] [--rebuild]
+                                       [--forged DIR] [--rebuild] [--frames]
+
+--frames also writes every displayed gameplay frame of the traced session to
+artifacts/oracle/<scenario>.frames/ (see `skyroads-verify frames`).
 """
 
 from __future__ import annotations
@@ -152,7 +155,7 @@ def build(forged: Path, rebuild: bool) -> list[str]:
     return cmd
 
 
-def run(name: str, forged: Path, build_cmd: list[str]) -> None:
+def run(name: str, forged: Path, build_cmd: list[str], frames: bool = False) -> None:
     sc = SCENARIOS[name]
     assets = WORK / "assets"
     if not assets.exists():
@@ -160,6 +163,11 @@ def run(name: str, forged: Path, build_cmd: list[str]) -> None:
     script = WORK / f"{name}.input.json"
     script.write_text(json.dumps({"events": sc["events"]}, indent=1))
     stop_args = ["--stop-after-sessions", "1"]
+    if frames:
+        frames_dir = OUT / f"{name}.frames"
+        shutil.rmtree(frames_dir, ignore_errors=True)
+        frames_dir.mkdir(parents=True)
+        stop_args += ["--frames", str(frames_dir)]
     raw = WORK / f"{name}.raw.jsonl"
     snapshot = forged / "artifacts" / "boot_image_unpoisoned.pfsnapshot"
     cmd = [
@@ -270,6 +278,8 @@ def main() -> int:
                     choices=[*SCENARIOS, "all", "road01_steer_jump"])
     ap.add_argument("--forged", type=Path, default=DEFAULT_FORGED)
     ap.add_argument("--rebuild", action="store_true")
+    ap.add_argument("--frames", action="store_true",
+                    help="also dump every displayed gameplay frame")
     args = ap.parse_args()
     WORK.mkdir(parents=True, exist_ok=True)
     HARNESS_EXE.parent.mkdir(parents=True, exist_ok=True)
@@ -278,7 +288,7 @@ def main() -> int:
              ["road01_slalom", "road01_jump"]
              if args.scenario == "road01_steer_jump" else [args.scenario])
     for name in names:
-        run(name, args.forged, build_cmd)
+        run(name, args.forged, build_cmd, args.frames)
     return 0
 
 

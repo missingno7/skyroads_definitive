@@ -166,6 +166,49 @@ What the oracle traces show:
 On the road-end tick, z and clock are not compared. The native trace records that tick after
 `display_road_end` has zeroed both.
 
+## Pixels
+
+The same four runs are compared frame by frame. `--frames` makes the harness write every displayed
+gameplay frame: at each 1010:2304 (`switch_pages`, after `display()` and `display_controls()` have
+drawn the frame into A000h), the 64000 mode 13h indices and the DAC as 768 six-bit values.
+`skyroads-verify frames` renders the same run through the shell's own faithful path
+(`GameplayPicture`: the opening ship, the copydif presenter and the dashboard). It then compares
+every displayed frame before the road end, indices and palette:
+
+```sh
+python -I tools/oracle_trace.py road01_slalom --frames      # artifacts/oracle/road01_slalom.frames/
+build-verify/skyroads-verify frames --game games/skyroads-english --road 1 --pattern slalom \
+    --oracle-frames artifacts/oracle/road01_slalom.frames [--diff-out DIR]
+build-verify/skyroads-verify frames ... --oracle-frames DIR --write tests/expected/oracle/X.frames.txt
+```
+
+`--diff-out` writes the original, the native frame and a marked difference as PPM files, plus the
+native frame's raw indices (several palette entries share a colour). Pictures stay out of the
+repository: the committed fixtures `tests/expected/oracle/*.frames.txt` hold one FNV-1a 64 hash of
+the indices and one of the DAC per frame, and the tests check against those.
+
+| Scenario | Frames | Exact | CTest |
+|---|---:|---:|---|
+| `road01_cruise` | 283 | 283 | `verification_frames_road01_cruise_test` |
+| `road01_slalom` | 290 | 290 | `verification_frames_road01_slalom_test` |
+| `road01_jump` | 289 | 289 | `verification_frames_road01_jump_test` |
+| `demo_road00` | 1703 | 1703 | `verification_frames_demo_test` |
+
+The comparison found two faults, both now fixed:
+
+- The verifier had its own copy of the shell's faithful path, and the copy had drifted: it skipped
+  the opening ship, which the presenter draws with `all_screen` set. Without it, the copydif
+  presenter copied only changed fragments onto a page that never held the road. The verifier now
+  draws through `GameplayPicture`, so it checks what the game shows.
+- The dashboard. `display_controls()` paints only what changed since the last frame, onto the
+  visible page: a gauge segment that drops out is painted in the "off" colours (dashboard colours 0
+  and 1, indices 92 and 93), not restored from the clean dashboard picture. The presenter rebuilt
+  the dashboard from the clean picture every frame, so from the attract demo's first slowdown
+  (frame 226) the unlit speed segments differed. The presenter now keeps the dashboard and
+  `display_controls()`'s memory (`FaithfulDashboardMemory`: e_speed, e_oxy_disp, e_fuel_disp,
+  e_distance, e_adjusting, e_fuelout_blink_on, reset at every road start). It paints the changes
+  as the original does, including the warning lamp's colour exchange on each blink change.
+
 
 ## Limits and next steps
 
@@ -173,11 +216,13 @@ On the road-end tick, z and clock are not compared. The native trace records tha
   traced: other roads, editions, slab types (supply, brake, speed, fire, slippery), wall and
   explosion crashes, tunnels, mid-air `adjust_jumps` corrections, and the 72-tick road-end
   sequence. Each needs only a new scenario in `tools/oracle_trace.py`; select the level with
-  Down presses in level select.
+  Down presses in level select. The other releases share the 1993 build's game code
+  ([audit/editions.md](../audit/editions.md) §4.1), so their roads exercise the same code with
+  other data; the Cosmonaut 2 beta does not, and it would need a boot snapshot of its own.
 - **Sound Blaster projection.** The SB projection is unproven historically, according to
   Forged. It could only affect the bounce SFX-busy gate. The native busy rule is the
   timer-based `timer_sound_playing`. The demo's per-tick state, including its bounces,
   matched, but SFX events themselves were not read from the guest.
-- **Pixels.** `--shots` dumps the guest framebuffer, so **pixel-exact** evidence for the
-  faithful renderer is within reach. Dump the VGA page at each 2304 and compare it with
-  `FaithfulVideo` frames from `skyroads-verify`. This has not been done yet.
+- **Pixels.** Compared: gameplay frames from the first displayed frame to the road end, in the
+  four runs. Not yet compared: the 72-frame road-end sequence (`display_road_end` draws outside
+  game_body's loop), the opening ship, the fades, the menus and the intro.

@@ -445,6 +445,26 @@ if(TARGET skyroads-verify)
         REQUIRED_FILES ROADS.LZS DEMO.REC
         PINNED_SHA256 ${SHA_ROADS} ${SHA_DEMO}
         EXPECT_PREFIX "PASS verify-oracle ")
+    # Pixel-exact faithful mode: every displayed frame of the same runs
+    # (64000 indices and the DAC) equals the original's, by hash. Only the
+    # hashes are committed (docs/accuracy/oracle.md).
+    foreach(pattern cruise slalom jump)
+        skyroads_test(verification_frames_road01_${pattern}_test LABEL assets
+            EXECUTABLE skyroads-verify
+            ARGS frames --game "{GAME}" --edition skyroads-english
+                 --check "${SKYROADS_ORACLE_FIXTURES}/road01_${pattern}.frames.txt"
+                 --road 1 --pattern ${pattern}
+            REQUIRED_FILES ROADS.LZS
+            PINNED_SHA256 ${SHA_ROADS}
+            EXPECT_PREFIX "PASS verify-frames ")
+    endforeach()
+    skyroads_test(verification_frames_demo_test LABEL assets
+        EXECUTABLE skyroads-verify
+        ARGS frames --game "{GAME}" --edition skyroads-english
+             --check "${SKYROADS_ORACLE_FIXTURES}/demo_road00.frames.txt" --demo
+        REQUIRED_FILES ROADS.LZS DEMO.REC
+        PINNED_SHA256 ${SHA_ROADS} ${SHA_DEMO}
+        EXPECT_PREFIX "PASS verify-frames ")
     # Second fuzz edition with entirely different roads (Xmas), if present.
     if(IS_DIRECTORY "${CMAKE_SOURCE_DIR}/games/skyroads-engxmas")
         skyroads_test(verification_fuzz_engxmas_test LABEL assets

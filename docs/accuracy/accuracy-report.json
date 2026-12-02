@@ -1,6 +1,6 @@
 {
   "schema": "skyroads-accuracy-report/1",
-  "updated": "2026-12-01",
+  "updated": "2026-12-02",
   "statuses": [
     "oracle-verified",
     "pixel-exact",
@@ -433,12 +433,53 @@
     {
       "id": "render.faithful-indexed",
       "subsystem": "render",
-      "behaviour": "Faithful 320x200 indexed frame: TREKDAT road projection, ship/shadow, copydif presenter, dashboard gauges, palette.",
-      "status": "source-derived",
+      "behaviour": "Faithful 320x200 indexed frame: TREKDAT road projection, ship/shadow, copydif presenter, incrementally painted dashboard gauges, palette.",
+      "status": "pixel-exact",
       "editions": [
         "skyroads-english"
       ],
       "evidence": [
+        {
+          "kind": "test",
+          "name": "verification_frames_road01_cruise_test"
+        },
+        {
+          "kind": "test",
+          "name": "verification_frames_road01_slalom_test"
+        },
+        {
+          "kind": "test",
+          "name": "verification_frames_road01_jump_test"
+        },
+        {
+          "kind": "test",
+          "name": "verification_frames_demo_test"
+        },
+        {
+          "kind": "fixture",
+          "path": "tests/expected/oracle/road01_cruise.frames.txt"
+        },
+        {
+          "kind": "fixture",
+          "path": "tests/expected/oracle/road01_slalom.frames.txt"
+        },
+        {
+          "kind": "fixture",
+          "path": "tests/expected/oracle/road01_jump.frames.txt"
+        },
+        {
+          "kind": "fixture",
+          "path": "tests/expected/oracle/demo_road00.frames.txt"
+        },
+        {
+          "kind": "doc",
+          "path": "docs/accuracy/oracle.md",
+          "section": "Pixels"
+        },
+        {
+          "kind": "tool",
+          "path": "tools/oracle/verify_oracle_harness.cpp"
+        },
         {
           "kind": "test",
           "name": "faithful_video_test"
@@ -452,7 +493,7 @@
           "name": "gameplay_visual_assets_test"
         }
       ],
-      "notes": "Aggregate digests in these tests were filled from the native run, not from target captures. Forged's 0-diff pixel oracle (34 cases, 2,176,000 px) is historical. The oracle harness can write framebuffer BMPs (docs/accuracy/oracle.md), so pixel-exact evidence is reachable but not yet produced."
+      "notes": "Every displayed gameplay frame of the four oracle runs (2,565 frames: road 1 cruise, slalom and jump, and DEMO.REC on the attract road to its end) equals the original SKYROADS.EXE's mode 13h page under PortForge: 64000 indices and the 768-byte DAC. The 72-frame road-end sequence and the menus are not yet compared."
     },
     {
       "id": "render.enhanced-gpu",
@@ -510,6 +551,39 @@
         }
       ],
       "notes": "The gameplay SFX event stream (51 events) is part of the oracle-matched demo run only as a count in the native trace; SFX timing was not read from the oracle."
+    },
+    {
+      "id": "audio.music-song-choice",
+      "subsystem": "audio",
+      "behaviour": "Which MUZAX songs each edition plays in its menus and on its roads (menu song, first road song, rnd() % count), as compiled into each edition's executable.",
+      "status": "source-derived",
+      "editions": [
+        "all"
+      ],
+      "evidence": [
+        {
+          "kind": "doc",
+          "path": "docs/audit/editions.md",
+          "section": "4.1"
+        },
+        {
+          "kind": "source",
+          "path": "src/assets/music_layout.hpp"
+        },
+        {
+          "kind": "tool",
+          "path": "tools/edition_code_diff.py"
+        },
+        {
+          "kind": "test",
+          "name": "product_flow_test"
+        },
+        {
+          "kind": "test",
+          "name": "asset_provider_editions_test"
+        }
+      ],
+      "notes": "Read from the disassembly of every executable; English 1994 data has no executable on record and takes the layout of its fourteen-song archive."
     },
     {
       "id": "audio.pc-speaker",

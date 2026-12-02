@@ -402,6 +402,7 @@ public:
         ProductPersistence& persistence,
         ProductContent content,
         skyroads::ProductConfig config,
+        skyroads::MusicLayout music,
         skyroads::Settings& settings,
         ProductPlatform& platform,
         SessionHooks& hooks)
@@ -422,7 +423,7 @@ public:
               content_.sfx(), audio_, settings_),
           flow_(
               config, content_.ui().help.size(),
-              content_.music().song_count()) {
+              content_.music().song_count(), music) {
         audio_.set_muted(settings_.muted);
         hooks_->settings_changed = [this]() { settings_changed(); };
         hooks_->suspension_changed = [this](bool suspended) {

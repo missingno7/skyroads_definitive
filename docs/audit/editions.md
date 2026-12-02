@@ -159,8 +159,8 @@ new pictures in a different order. Per-road palettes live in ROADS.LZS and are a
   starts with 3 LZS widths. FGD has **10 songs**. Every other edition, Xmas included, has **14 songs** (20-slot
   directory, 6 zero slots). FGD songs 1–9 are byte-identical to the later songs 5–13. FGD song 0 (intro)
   differs from the later song 0 in 8 bytes of the instrument header. Later songs 1–4 are new. So **Xmas has no
-  Xmas-specific music**: its "new muzax" is new relative to 1993. `play_song(2 + rnd % ROAD_MUSICS)` selects
-  the road music, so ROAD_MUSICS presumably differs as well (8 vs 12 road tracks).
+  Xmas-specific music**: its "new muzax" is new relative to 1993. Which songs play is compiled into each
+  executable, not stored in MUZAX: see §4.1.
 * **TREKDAT, CARS, ANIM, SFX/INTRO.SND, *_DISP.DAT, SPEED.DAT**: identical across all editions.
 
 ### 3.3 ORDER_*.LZS (shareware "Ordering Information" screens)
@@ -284,6 +284,7 @@ to GROUND, except the `z > 0x7fff` clamp after falling into a hole, so the beta'
 fingerprints). Missing SFX.SND and INTRO.SND play as silence, the 8-song archive uses the ten-track
 menu song with roads drawing from songs 1–7 (an inference), and its 5477-record DEMO.REC is read
 with `DemoRecording::parse_prerelease`. That DEMO.REC replays the beta's attract road to its end.
+Its executable plays menu song 1 and road songs 2 + rnd() % 6 (§4.1).
 
 **Road select.** Episode names exist only as pixels in GOMENU.LZS; no EXE or data file holds them
 as text. Every release ships GOMENU as one finished 320×200 picture plus the completion marker.
@@ -325,6 +326,81 @@ says `"packer": "lzexe"`. The file has no LZEXE marker and carries the DIET `dlz
 affect the pinned hash, but the label should be checked. Because the FGD EXE is packed, its demo/full status
 cannot be read from strings. The data has 31 full roads and no ORDER files, and the 3-page help comes from
 the shared EN data, which points to a full 1993 build. Treat this as an inference.
+
+### 4.1 Program code compared
+
+Surveyed 2026-12-02 with `tools/edition_code_diff.py`. Each executable is loaded as DOS loads it, with
+its relocations applied. The DIET-packed 1993 release and the beta are unpacked by running their own
+stub in an 8086 emulator (unicorn) until it jumps down to the C startup. The code segment, up to DGROUP
+(taken from the startup's `mov di,DGROUP`), is disassembled with capstone. Each instruction is then
+aligned against the English Xmas `SKYXMAS.EXE`, whose functions the dev tree's `sky2.map` names
+(`_c0` at 0000:60B9 is that build's entry point). Branch targets are ignored in the alignment, and so
+are data addresses that moved together with their neighbours because strings and tables differ in
+length. Constants, instruction sequences and calls stay visible. Reproduce with:
+
+```sh
+python tools/edition_code_diff.py --map <dev tree>/sky2.map --ref games/skyroads-engxmas/skyxmas.exe \
+    --name de=games/skyroads-german/skyroads.exe [--name N=EXE ...] [--json OUT]
+```
+
+| build | code bytes | similarity | what differs |
+|---|---:|---:|---|
+| English Xmas `SKYXMAS.EXE` | 26384 | reference | |
+| French | 26384 | 0.981 | menu, help and intro text and layout only |
+| German Xmas | 26368 | 0.980 | language; no `wait_retrace()` after a frame in EGA mode |
+| German full | 26368 | 0.979 | as German Xmas, plus the 1993 song choice |
+| German CD | 26992 | 0.966 | as German full, plus the CD-ROM configuration path |
+| German demo, Sony German | 26576, 26592 | 0.974–0.975 | as German, plus the demo gating and order screens (§3.5) |
+| Sony English, Xmas shareware | 26576 | 0.975–0.977 | demo gating and order screens |
+| 1993 English (unpacked) | 26464 | 0.960 | 1993 song choice; no `show_level_only` preview mode; see below |
+| coin-op `SKY_COIN.EXE` | 29328 | 0.826 | lives, timer, coin and attract code throughout |
+| Cosmonaut 2 beta (unpacked) | 24768 | 0.855 | an earlier game: see below |
+
+**Every release runs the same game.** In all the releases above (not the beta), the physics, collision,
+slab, sound-effect and drawing code (`game.c`, `trek.asm`) is the same instruction for instruction.
+The differences are the menus, texts, demo gating, the CD-ROM path, the songs, and four small 1993
+details:
+
+* **Songs.** The executable, not MUZAX.LZS, decides which songs play. main_menu() and gomenu() call
+  `play_song(menu)`, and sky2.c plays `play_song(first + rnd() % count)` for each road:
+
+  | menu | roads | builds |
+  |---|---|---|
+  | 2 | 1 + rnd() % 9 (songs 1–9) | 1993 English, German full, German CD, German demo, coin-op |
+  | 1 | 2 + rnd() % 12 (songs 2–13) | English and German Xmas, French, Sony English and German, Xmas shareware |
+  | 1 | 2 + rnd() % 6 (songs 2–7) | Cosmonaut 2 beta |
+
+  So the German builds play songs 1–9 of their fourteen-song archive. An unpacked English
+  `SKYROADS.EXE` of unknown origin, found in a local DOS install (sha256 `c3a55223e359…`, 30472 B,
+  layout as the Xmas builds), suggests that the English 1994 data, which has no executable on record,
+  used the second layout. The port keeps each layout in the edition profile
+  (`src/assets/music_layout.hpp`). Data with no known executable takes the layout of the builds that
+  shipped an archive of its size.
+* **EGA pacing.** Every build except the German ones waits for vertical retrace after `switch_pages()`
+  when it runs on EGA (`if (!Vga) wait_retrace();` in `game_body`). VGA play, the only mode the port
+  reproduces, is unaffected.
+* **1993 only.** There is no `show_level_only` preview mode (German-demo teasers) and no reset of
+  `show_level_timer` or `sound_fx_time` at road start. `redraw_all_screen` is not passed to `video()`
+  (it is set only by the mouse-tracking toggle message). There is one extra interrupt-safe routine,
+  which nothing in the code segment calls, that rescales five palette entries.
+
+**The beta is an earlier game.** About 70 functions differ in substance. The gameplay ones are:
+
+* `car_inside_building`: thresholds of 0x4600 and 0x3C00 where the releases use 0x3200 twice, and a
+  ground offset of 0xD400 instead of 0xDE00 (the 20-pixel GROUND difference of §3.8 accounts only for
+  the second threshold);
+* `get_slab` and `process_slab`: restructured. Slab sounds are PC-speaker tones (frequencies such as
+  0x128 and 0x15A) instead of SFX numbers;
+* `game_body`: the crash handling and the surface tests are written differently. For example, the
+  tunnel test before a tick is a height comparison (z ≥ 0x3C00) instead of a call to
+  `car_inside_tunnel()`, and a 0x618 step that the releases add only off slippery ground is added
+  always. There is no `show_level_only` mode;
+* `gen_sound_fx`: PC-speaker tones, without the releases' `sound_fx_time` busy gate.
+
+Characterising each of these exactly is the work of a beta gameplay variant.
+
+The port plays the beta's roads with the release game code. Reproducing the beta's own physics needs a
+beta gameplay variant, and an oracle trace of the beta's executable to verify it.
 
 ## 5. Edition chronology (inferred)
 

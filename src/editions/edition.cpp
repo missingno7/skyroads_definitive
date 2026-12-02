@@ -78,12 +78,14 @@ constexpr const char* kMusic1993 = "917cb69a9274a9cbed7c30235a61e1f5cf9141957e65
 // recognized; the EXE hash is corroborating evidence only.
 std::vector<EditionProfile> make_profiles() {
     using F = EditionFamily;
-    const std::string not_compared = "edition executable not yet oracle-compared";
+    // docs/audit/editions.md section 4.1: every release's game code is the
+    // 1993 build's, instruction for instruction; only 1993 is traced.
+    const std::string not_compared =
+        "game code identical to the oracle-verified 1993 build; this edition is not traced itself";
     std::vector<EditionProfile> p;
     p.push_back(profile("classic-en-1993", "SkyRoads", "Original release", "en", 1993, F::Classic,
                         "SKYROADS.EXE", 30,
-                        {{"ROADS.LZS", kRoads1993}, {"MUZAX.LZS", kMusic1993}},
-                        {"original-executable oracle evidence from the earlier port not yet re-established"}));
+                        {{"ROADS.LZS", kRoads1993}, {"MUZAX.LZS", kMusic1993}}, {}));
     p.push_back(profile("classic-en", "SkyRoads", "Full release", "en", 1994, F::Classic,
                         "SKYROADS.EXE", 30,
                         {{"ROADS.LZS", kRoadsStandard}, {"MAINMENU.LZS", kMenuEn}},
@@ -115,11 +117,25 @@ std::vector<EditionProfile> make_profiles() {
     p.push_back(profile("beta-cosmonaut2", "SkyRoads", "Cosmonaut 2 beta", "en", 1992,
                         F::Prerelease, "SKYROADS.EXE", 30,
                         {{"ROADS.LZS", kRoadsBeta}, {"MUZAX.LZS", kMusicBeta}},
-                        {not_compared,
+                        {"the beta's own game code (building heights, slab handling, crash "
+                         "timing) is not reproduced: its roads play with the release game code",
                          "no SFX.SND or INTRO.SND: the beta played its effects on the PC "
-                         "speaker, so effects and the intro sample are silent",
-                         "road music choice inferred from the ten-track releases"}));
+                         "speaker, so effects and the intro sample are silent"}));
+    // The songs each executable plays (music_layout.hpp). classic-en has no
+    // executable on record, so its layout follows its fourteen-song archive.
     for (auto& e : p) {
+        if (e.id == "classic-en-1993" || e.id == "classic-de" || e.id == "demo-de") {
+            e.music = kMusicLayout1993;
+        } else if (e.id == "beta-cosmonaut2") {
+            e.music = kMusicLayoutBeta;
+        } else if (e.id != "classic-en") {
+            e.music = kMusicLayoutXmas;
+        }
+    }
+    for (auto& e : p) {
+        // State per tick and every displayed faithful frame match the
+        // original executable (docs/accuracy/oracle.md).
+        if (e.id == "classic-en-1993") e.verified_gameplay = true;
         if (e.id == "beta-cosmonaut2") e.prerelease_demo = true;
         if (e.id == "demo-de") e.demo = {3, 15, "ORDER_GE.LZS"};
         if (e.id == "sony-en") e.demo = {3, 3, "ORDER.LZS"};
