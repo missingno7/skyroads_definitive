@@ -159,7 +159,31 @@ int main() {
             sync();
             if (shows > 0) check(last == truth(p.displayed_tick()), "seek shows the recorded state");
         }
-        std::cout << "PASS replay-playback ticks=" << run.ticks.size() << '\n';
+        // Sound effects: playing through hands over every tick's effects,
+        // in order, once; a seek plays none of the ticks it skips.
+        std::size_t expected_sfx = 0;
+        {
+            GameplayStepper s(road, true);
+            for (const RunTick& t : run.ticks) {
+                s.step(unpack_controls(t.controls), t.clock);
+                expected_sfx += s.last_sfx().count;
+            }
+        }
+        {
+            ReplayPlayback p(run, road);
+            std::size_t played_sfx = 0;
+            while (!p.at_end()) {
+                p.advance(1.0 / 60.0);
+                p.sync([](const GameplayState&, bool, bool) {});
+                played_sfx += p.take_sfx().size();
+            }
+            check(played_sfx == expected_sfx, "every effect of the run once, in play");
+            p.seek(double(run.ticks.size()) / 3.0);
+            p.sync([](const GameplayState&, bool, bool) {});
+            check(p.take_sfx().empty(), "a seek is silent");
+        }
+        check(expected_sfx > 0, "the run makes sounds (bounces)");
+        std::cout << "PASS replay-playback ticks=" << run.ticks.size() << " sfx=" << expected_sfx << '\n';
         return 0;
     } catch (const std::exception& error) {
         std::cerr << "FAIL replay-playback: " << error.what() << '\n';

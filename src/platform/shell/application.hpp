@@ -1167,6 +1167,16 @@ private:
             in.pressed = true;
             apply_effects(flow_.input(in, next_random()));  // road music
         };
+        // The level select's cursor onto a road (Up/Down as in the menu).
+        auto select_road = [&](std::size_t target) {
+            for (int step = 0; step < 64 && flow_.selected_level() != target; ++step) {
+                skyroads::ProductTickInput move;
+                move.command = flow_.selected_level() < target ? skyroads::ProductFlowInput::Down
+                                                               : skyroads::ProductFlowInput::Up;
+                move.pressed = true;
+                apply_effects(flow_.input(move, next_random()));
+            }
+        };
         confirm();
         const bool keep_records = !options_.playtest && persistent_writes_enabled() &&
                                   !persistence_->directory().empty();
@@ -1195,13 +1205,13 @@ private:
             if (options_.playtest) break;
             if (!keep_records) record.reset();
             const ResultsChoice choice = show_results(source, result, records, record);
+            // A finish moves the original's cursor on to the next road
+            // (finish_game); Retry takes it back to the road just driven.
             if (choice == ResultsChoice::Retry) {
+                select_road(level);
                 confirm();
             } else if (choice == ResultsChoice::Next) {
-                skyroads::ProductTickInput down;
-                down.command = skyroads::ProductFlowInput::Down;
-                down.pressed = true;
-                apply_effects(flow_.input(down, next_random()));
+                select_road(std::min<std::size_t>(level + 1u, skyroads::kPlayableLevelCount - 1u));
                 confirm();
             } else {
                 break;
@@ -1285,6 +1295,8 @@ private:
         std::uint64_t last = SDL_GetTicksNS();
         std::uint64_t last_input = last;
         bool done = false;
+        gameplay_audio_.begin_level();
+        double audio_seconds = 0.0;
         while (!done && !platform_.quitting()) {
             platform_.pump_events();
             int width = 0;
@@ -1344,12 +1356,23 @@ private:
             if (done) break;
 
             const std::uint64_t now = SDL_GetTicksNS();
-            playback.advance(double(now - last) / 1e9);
+            const double elapsed = double(now - last) / 1e9;
+            playback.advance(elapsed);
             last = now;
             playback.sync([&](const skyroads::GameplayState& state, bool sticky, bool fresh) {
                 if (fresh) begin();
                 video_.draw_gameplay_frame(state, sticky);
             });
+            // Sound effects of the ticks just played, as in a run. The sound
+            // timeline runs in real time (a stall does not queue a burst);
+            // a seek plays none.
+            audio_seconds = std::min(audio_seconds + elapsed, 0.25);
+            const auto audio_ticks = std::uint32_t(audio_seconds * skyroads::kGameTicksPerSecond);
+            if (audio_ticks > 0) {
+                audio_seconds -= double(audio_ticks) / skyroads::kGameTicksPerSecond;
+                gameplay_audio_.advance_by(audio_ticks);
+            }
+            for (const skyroads::GameplaySfxEmission& e : playback.take_sfx()) gameplay_audio_.emit_sfx(e);
 
             // The bar hides while playing untouched.
             const bool show_bar = playback.paused() || now - last_input < UINT64_C(3000000000);

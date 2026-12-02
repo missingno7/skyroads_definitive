@@ -42,6 +42,11 @@ inline constexpr uint16_t kDemoMenuMusicSong = 2;
 inline constexpr uint16_t kDemoFirstRoadMusicSong = 1;
 inline constexpr uint16_t kFirstRoadMusicSong = 2;
 
+// The song of the main menu and the level select for a music archive.
+inline uint16_t product_menu_music_song(std::size_t music_song_count) {
+    return music_song_count == kFullMusicSongCount ? kFullMenuMusicSong : kDemoMenuMusicSong;
+}
+
 enum class ProductFlowScreen : uint8_t {
     Intro,
     MainMenu,
@@ -209,13 +214,12 @@ public:
             throw std::invalid_argument(
                 "product flow requires a supported music archive");
         }
+        menu_music_song_ = product_menu_music_song(music_song_count);
         if (music_song_count == kFullMusicSongCount) {
-            menu_music_song_ = kFullMenuMusicSong;
             first_road_music_song_ = kFirstRoadMusicSong;
             road_music_count_ =
                 kFullMusicSongCount - kFirstRoadMusicSong;
         } else {
-            menu_music_song_ = kDemoMenuMusicSong;
             // The demo menu's song is also part of its road bank: sky2.c
             // selects 1 + random(0..8).
             first_road_music_song_ = kDemoFirstRoadMusicSong;

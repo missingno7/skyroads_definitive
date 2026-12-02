@@ -10,6 +10,7 @@
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <vector>
 
 #include "replay.hpp"
 
@@ -61,7 +62,9 @@ public:
         if (fresh) {
             // Fast-forward silently; draw only the two states the view
             // interpolates between.
+            sfx_.clear();
             while (stepper_->ticks() + 1 < target && !stepper_->finished()) step_once();
+            sfx_.clear();
             show(stepper_->state(), sticky(), true);
             if (stepper_->ticks() < target && !stepper_->finished()) {
                 step_once();
@@ -75,6 +78,14 @@ public:
         }
     }
 
+    // The sound effects of the ticks played since the last call, in order.
+    // A seek or a jump plays none of the ticks it skips.
+    std::vector<GameplaySfxEmission> take_sfx() {
+        std::vector<GameplaySfxEmission> out;
+        out.swap(sfx_);
+        return out;
+    }
+
     double alpha() const;                 // 0..1 between the last two states
     std::uint32_t displayed_tick() const; // ceil(position)
 
@@ -85,6 +96,7 @@ private:
     RunRecord run_;
     DecodedRoadLevel level_;
     std::optional<GameplayStepper> stepper_;
+    std::vector<GameplaySfxEmission> sfx_;
     double position_ = 0.0;
     bool paused_ = false;
     std::size_t speed_ = kNormalSpeed;

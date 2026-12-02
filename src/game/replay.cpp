@@ -305,6 +305,7 @@ bool GameplayStepper::step(const InputActions& controls, std::uint16_t clock) {
         [](const GameplayState& s) { return gameplay_detail::timer_sound_playing(s); });
     session_.gameplay = tick.state;
     session_.persistent = tick.persistent;
+    last_sfx_ = tick.sfx;
     ++ticks_;
     if (tick.exit == GameplayTickExit::RoadEnd) finished_ = true;
     return true;

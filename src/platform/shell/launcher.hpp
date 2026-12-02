@@ -52,6 +52,7 @@ public:
             if (platform_.input().consume_pressed(A::Overlay) && !view_.filter_editing()) {
                 if (!dispatch({K::Settings, -1, -1})) return 0;
             }
+            update_menu_music();
             draw((SDL_GetTicksNS() - start) / 1e9);
             if (!options_.capture_frame.empty() && platform_.capture_written()) {
                 // The platform has captured the presented framebuffer
@@ -574,6 +575,7 @@ private:
         platform_.set_text_input(false);
         std::size_t shown = map - 1;
         try {
+            stop_menu_music();
             EditorSession editor(options_, platform_, settings_, hooks_, store_, library_, *entry, map - 1);
             const bool keep_running = editor.run();
             shown = editor.current_map();
@@ -758,11 +760,64 @@ private:
         }
     }
 
+    // The selected game's menu song while its road select or a pack's map
+    // list is open, as in the original level select (a pack plays its base
+    // game's). It stops on the library grid and while a game runs.
+    struct MenuMusic {
+        skyroads::SfxArchive sfx;
+        skyroads::MusicArchive music;
+        std::vector<std::uint8_t> intro;
+        SdlAudioOutput output;
+        MenuMusic(skyroads::SfxArchive s, skyroads::MusicArchive m, std::vector<std::uint8_t> i, bool enabled)
+            : sfx(std::move(s)), music(std::move(m)), intro(std::move(i)), output(sfx, music, intro, enabled) {}
+    };
+
+    void update_menu_music() {
+        std::string want;
+        const skyroads::LauncherCard* card = view_.selected();
+        if (card != nullptr && card->playable && (view_.on_game_page() || view_.on_pack_page())) {
+            if (const skyroads::LibraryEntry* e = library_.find(card->id)) {
+                want = e->pack ? e->base_entry_id : e->id;
+            }
+        }
+        if (want != menu_music_key_) {
+            stop_menu_music();
+            menu_music_key_ = want;
+            if (!want.empty()) start_menu_music(want);
+        }
+        if (menu_music_) menu_music_->output.set_muted(settings_.muted);
+    }
+
+    void start_menu_music(const std::string& id) {
+        const skyroads::LibraryEntry* entry = library_.find(id);
+        if (entry == nullptr || !entry->provider) return;
+        try {
+            skyroads::ProviderAssetReader reader(entry->provider);
+            menu_music_ = std::make_unique<MenuMusic>(
+                skyroads::decode_sfx_archive(reader.read_required("SFX.SND")),
+                skyroads::MusicArchive::parse(reader.read_required("MUZAX.LZS")),
+                reader.read_required("INTRO.SND"), !options_.no_audio);
+            menu_music_->output.set_muted(settings_.muted);
+            menu_music_->output.start();
+            menu_music_->output.start_song(skyroads::product_menu_music_song(menu_music_->music.song_count()));
+        } catch (const std::exception& error) {
+            menu_music_.reset();
+            SDL_Log("no menu music for %s: %s", entry->title.c_str(), error.what());
+        }
+    }
+
+    // A game session or the editor opens its own audio device.
+    void stop_menu_music() {
+        menu_music_.reset();
+        menu_music_key_.clear();
+    }
+
     void launch(const std::string& id, std::size_t road = 0,
                 std::shared_ptr<const skyroads::RunRecord> replay = nullptr,
                 std::shared_ptr<const skyroads::RunRecord> ghost = nullptr) {
         const skyroads::LibraryEntry* entry = library_.find(id);
         if (entry == nullptr || !entry->report.playable()) return;
+        stop_menu_music();
         platform_.set_ui_capture(false);
         platform_.set_text_input(false);
         try {
@@ -1012,6 +1067,8 @@ private:
     LookResolver looks_{library_};
     BackgroundPictures pictures_{library_};
     std::string preview_key_;
+    std::unique_ptr<MenuMusic> menu_music_;
+    std::string menu_music_key_;  // entry whose menu song plays
     double preview_started_ = 0.0;
     float density_ = 1.0f;
     float canvas_scale_ = 1.0f;

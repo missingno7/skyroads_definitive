@@ -55,6 +55,8 @@ double ReplayPlayback::alpha() const {
 void ReplayPlayback::step_once() {
     const RunTick& tick = run_.ticks[stepper_->ticks()];
     stepper_->step(unpack_controls(tick.controls), tick.clock);
+    const GameplaySfxTape& sfx = stepper_->last_sfx();
+    for (std::size_t i = 0; i < sfx.count; ++i) sfx_.push_back(sfx.events[i]);
 }
 
 } // namespace skyroads

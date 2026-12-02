@@ -105,11 +105,14 @@ public:
     std::uint32_t ticks() const { return ticks_; }
     bool finished() const { return finished_; }
     const DecodedRoadLevel& level() const { return level_; }
+    // The sound effects the last step emitted, in order.
+    const GameplaySfxTape& last_sfx() const { return last_sfx_; }
 
 private:
     DecodedRoadLevel level_;
     GameplayConfig config_;
     GameplaySession session_;
+    GameplaySfxTape last_sfx_{};
     std::uint32_t ticks_ = 0;
     bool finished_ = false;
 };

@@ -148,6 +148,9 @@ public:
     // sends typed text and keeps shortcut letters out.
     bool filter_editing() const { return filter_editing_ || modal_.kind == Modal::Kind::Text; }
     bool modal_open() const { return modal_.kind != Modal::Kind::None || chooser_.active(); }
+    // A game's road select or a pack's map list is open.
+    bool on_game_page() const { return page_ == Page::Game; }
+    bool on_pack_page() const { return page_ == Page::Pack; }
     // Pictures for the background chooser (world and own-picture keys).
     void set_picture_source(PictureSource source) { pictures_ = std::move(source); }
     // When a road or pack map is selected: its 1-based number and the
