@@ -140,6 +140,11 @@ The only RNG is host-side, at `app_sdl.cpp:5304-5307`:
 - Its only use is road-music selection (`product_flow.hpp:183-192`, `target_road_music_index`).
 - It is **not** Borland `random()`, so the music order differs from DOS. This is not documented as a
   limitation.
+- *Resolved in Definitive (2026-12-02):* the original does not use Borland `random()` either.
+  `sky2.c` `rnd()` reads the low bytes of PIT counters 0 and 1 and mixes them into one byte
+  (0..255), i.e. timing noise; the DOS order differs on every play and cannot be reproduced.
+  Definitive draws a fresh byte per pick (`ProductTimerNoise`, seeded from host entropy; fixed in
+  smoke runs), which keeps the one-byte bias toward the first songs.
 - Gameplay is deterministic and RNG-free.
 
 ### 1.9 Timing
@@ -581,8 +586,8 @@ Flags: `-Wall -Wextra -Werror -pedantic`, and `-static-libgcc/-static-libstdc++`
   - Drop the replay-calibrated fade hacks unless a new PF-free oracle needs them.
 - Rename the docs and code terminology: "tick" = 36 Hz Time increment, "frame" = displayed page,
   "IRQ" = 180 Hz.
-- Replace the music-selection LCG with Borland `random()` semantics if DOS-matching music order
-  matters.
+- ~~Replace the music-selection LCG with Borland `random()` semantics~~: the original uses PIT
+  timing noise, not `random()` (see 1.8); done as a fresh one-byte sample per pick.
 - Re-establish verification PF-free. Export golden traces once from PF (tick-state streams per road,
   and frame digests) into a small committed fixture format the new project owns. The existing corpus
   evidence cannot be regenerated without the PF oracle and the EXE, and its fixtures are gone.

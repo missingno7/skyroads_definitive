@@ -34,8 +34,8 @@ inline constexpr std::size_t kDemoRoadMusicCount = 9;
 inline constexpr std::size_t kRoadMusicCount = kDemoRoadMusicCount;
 // All target editions select song 0 for the intro.  The complete game
 // main_menu() selects song 1, while the ten-track demo's gomenu() selects
-// song 2.  Full sky2.c selects 2 + random(0..11); the demo selects
-// 1 + random(0..8).
+// song 2.  Full sky2.c selects 2 + rnd() % 12; the demo selects
+// 1 + rnd() % 9 (see ProductTimerNoise for rnd()).
 inline constexpr uint16_t kIntroMusicSong = 0;
 inline constexpr uint16_t kFullMenuMusicSong = 1;
 inline constexpr uint16_t kDemoMenuMusicSong = 2;
@@ -148,6 +148,33 @@ private:
 // TimCnt is 0 or 5, and the signed underflow reloads it to 9.  The target
 // renders 30 outer frames/s while this produces 36 gameplay ticks/s:
 // 2,1,1,1,1 ticks for each repeating group of five displayed frames.
+// sky2.c rnd() is not a seeded generator: it reads the low bytes of PIT
+// counters 0 and 1 twice and mixes them into one byte (0..255, AH cleared).
+// That is timing noise, so the DOS song order differs on every play and
+// cannot be reproduced. The port keeps its form: a fresh, unpredictable
+// value 0..255 per call, which also keeps the original's slight bias toward
+// the first songs (256 % 12 = 4). The host seeds it from its own entropy;
+// a fixed seed gives a fixed sequence for tests and smoke runs.
+class ProductTimerNoise {
+public:
+    explicit ProductTimerNoise(uint64_t seed)
+        : state_(seed ^ UINT64_C(0x9E3779B97F4A7C15)) {
+        if (state_ == 0) state_ = 1;
+    }
+
+    uint16_t next() {
+        // xorshift64*, top byte.
+        state_ ^= state_ >> 12;
+        state_ ^= state_ << 25;
+        state_ ^= state_ >> 27;
+        return static_cast<uint16_t>(
+            (state_ * UINT64_C(0x2545F4914F6CDD1D)) >> 56);
+    }
+
+private:
+    uint64_t state_;
+};
+
 inline uint16_t target_road_music_index(
     uint16_t random_sample, int last_index,
     std::size_t road_music_count = kDemoRoadMusicCount) {

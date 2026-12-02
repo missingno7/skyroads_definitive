@@ -109,7 +109,8 @@ driven headless, fresh EXE-vs-native comparisons (`docs/accuracy/oracle.md`).
 | 17 | Launcher options menus (right-click, M, gamepad Y), clickable footer buttons | done |
 | 18 | The original menus (attract demo, level select) on `RoadRun`; level-select runs recorded too | done |
 | 19 | Replay browser (every stored run of a road: watch, keep, rename, delete); borderless fullscreen (Alt+Enter, F11) | done |
-| 20 | Remaining: ghosts (race your best run), touch and on-screen keyboard, coin-op variant, Xmas shareware build, PC-speaker audio, pixel-exact faithful oracle comparison, oracle scenarios for the non-1993 editions, road-music RNG | planned |
+| 20 | Road music picked like `sky2.c` `rnd()`: one fresh timer-noise byte per road (the DOS order is timing noise, so it varies every play) | done |
+| 21 | Remaining: ghosts (race your best run), touch and on-screen keyboard, coin-op variant, Xmas shareware build, PC-speaker audio, pixel-exact faithful oracle comparison, oracle scenarios for the non-1993 editions | planned |
 
 ## 6. What was deliberately not imported
 

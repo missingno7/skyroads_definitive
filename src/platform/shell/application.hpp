@@ -1481,9 +1481,18 @@ private:
             ;
     }
 
-    uint16_t next_random() {
-        random_ = random_ * UINT32_C(1103515245) + 12345u;
-        return static_cast<uint16_t>(random_ >> 16);
+    // sky2.c rnd(): one timer-noise byte per road-music pick.
+    uint16_t next_random() { return timer_noise_.next(); }
+
+    static std::uint64_t timer_noise_seed(bool fixed) {
+        if (fixed) return UINT64_C(0x534B5952);  // smoke runs repeat exactly
+        std::uint64_t seed = SDL_GetPerformanceCounter();
+        try {
+            std::random_device device;
+            seed ^= (std::uint64_t(device()) << 32) ^ device();
+        } catch (const std::exception&) {
+        }
+        return seed;
     }
 
     int run_smoke() {
@@ -1610,7 +1619,7 @@ private:
     SdlAudioOutput audio_;
     SdlGameplayAudio gameplay_audio_;
     skyroads::ProductFlow flow_;
-    uint32_t random_ = UINT32_C(0x534B5952);
+    skyroads::ProductTimerNoise timer_noise_{timer_noise_seed(options_.smoke_frames != 0)};
     bool main_menu_entry_pending_ = false;
     bool main_menu_confirm_held_ = false;
     bool level_select_entry_pending_ = false;

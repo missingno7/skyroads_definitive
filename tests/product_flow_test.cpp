@@ -307,6 +307,43 @@ void test_intro_and_menus() {
             skyroads::target_road_music_index(11, 11, 12) == 0,
         "full music archive must select all twelve road songs");
 
+    // sky2.c rnd() yields one byte, so the twelve road songs come out of
+    // 256 equally likely samples: songs 0-3 have 22 chances, 4-11 have 21.
+    {
+        std::array<int, 12> chances{};
+        for (uint16_t sample = 0; sample < 256; ++sample) {
+            ++chances[skyroads::target_road_music_index(sample, -1, 12)];
+        }
+        bool bias = true;
+        for (std::size_t song = 0; song < chances.size(); ++song) {
+            bias = bias && chances[song] == (song < 4 ? 22 : 21);
+        }
+        check(bias, "road music keeps the one-byte rnd() bias");
+
+        skyroads::ProductTimerNoise a(7);
+        skyroads::ProductTimerNoise b(7);
+        skyroads::ProductTimerNoise other(8);
+        std::array<int, 256> seen{};
+        bool same = true;
+        bool differs = false;
+        int last = -1;
+        bool repeats = false;
+        for (int i = 0; i < 256 * 200; ++i) {
+            const uint16_t value = a.next();
+            same = same && value == b.next();
+            differs = differs || value != other.next();
+            if (value > 255) throw std::runtime_error("timer noise is one byte");
+            ++seen[value];
+            const int song = skyroads::target_road_music_index(value, last, 12);
+            repeats = repeats || song == last;
+            last = song;
+        }
+        check(same && differs, "timer noise repeats only for the same seed");
+        const auto [low, high] = std::minmax_element(seen.begin(), seen.end());
+        check(*low > 120 && *high < 290, "timer noise covers every byte evenly");
+        check(!repeats, "a road song never plays twice in a row");
+    }
+
     (void)press(flow, skyroads::ProductFlowInput::Down);
     effects = press(flow, skyroads::ProductFlowInput::Confirm);
     check(
