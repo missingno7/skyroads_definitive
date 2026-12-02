@@ -130,16 +130,6 @@ public:
 bool validate_gles3_shader_source(
     const std::string& source, bool fragment);
 
-// Target-derived indexed assets composited around the continuous native mesh.
-// How the 320-pixel world picture behind the 3D road is extended when the
-// enhanced view is wider than the original 4:3 frame.
-enum class WideBackground : uint8_t {
-    Mirror = 0,   // the original picture centred, sides mirrored
-    Fill = 1,     // scaled up uniformly to cover the width (top aligned)
-    Stretch = 2,  // stretched horizontally to the full width
-    Black = 3,    // the original picture centred, black bars at the sides
-};
-
 // The cockpit for widescreen: the original dashboard centred in a wider
 // layer whose sides are generated extensions (dashboard_extension.hpp).
 // width x 200 like the faithful frame; only rows 129..199 are used.
@@ -149,6 +139,7 @@ struct WideCockpit {
     std::vector<uint8_t> mask;     // 1 where the cockpit is drawn
 };
 
+// Target-derived indexed assets composited around the continuous native mesh.
 struct ProductEnhancedRasterLayers {
     IndexedFrame background{};
     // When set, the 320x138 world picture is scaled uniformly to cover the

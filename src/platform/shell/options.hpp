@@ -53,13 +53,8 @@ struct ProductOptions {
     std::size_t smoke_level = 0;
     bool hidden = false;
     bool no_audio = false;
-    bool force_enhanced = false;
+    bool force_enhanced = false;      // --enhanced / --faithful: display mode
     bool force_faithful = false;
-    bool force_no_interpolation = false;
-    bool force_no_performance_overlay = false;
-    bool original_resolution = false;
-    bool force_no_widescreen = false;
-    bool force_vga_aspect = false;
     std::string capture_frame;
     std::uint64_t capture_after = 0;  // presents to skip before capturing
     int window_width = 0;             // --window-size: initial window size
@@ -72,7 +67,7 @@ struct ProductOptions {
     // The pack's backgrounds that aren't the base game's own worlds, by map id.
     std::map<std::string, skyroads::PictureArchive> pack_pictures;
     std::string edit_game;            // --edit: open the track editor directly
-    float crt = 0.0f;                  // optional CRT filter strength
+    bool crt = false;                 // --crt: strong CRT effect
 };
 
 void print_usage(const char* executable) {
@@ -84,8 +79,8 @@ void print_usage(const char* executable) {
         << " --smoke-frames N [--smoke-level 1..30]"
            " [--assets <directory>] [--hidden] [--no-audio]\n";
     std::cout
-        << "\nWithout smoke options, boots the product-owned intro and menus.\n"
-           "F1/Start opens the central presentation/audio settings overlay.\n"
+        << "\nWithout options, opens the game library.\n"
+           "F1 opens the settings over a road or an original menu.\n"
            "\nLibrary options:\n"
            "  --library <dir|zip>   add a game library location (repeatable)\n"
            "  --list-games          print the discovered library and exit\n"
@@ -94,7 +89,8 @@ void print_usage(const char* executable) {
            "  --replay FILE         watch a recorded run (.srrun)\n"
            "  --assets <dir|zip>    play one distribution directly\n"
            "  --edit <id|profile|path>  open the track editor on that game\n"
-           "  --crt                 optional CRT scanline filter (presentation only)\n"
+           "  --enhanced | --faithful  display mode (3D or the original 320x200)\n"
+           "  --crt                 strong CRT effect\n"
            "  --window-size WxH     initial window size\n";
 }
 
@@ -111,7 +107,7 @@ ProductOptions parse_options(int argc, char** argv) {
             continue;
         }
         if (option == "--crt") {
-            result.crt = 0.7f;
+            result.crt = true;
             continue;
         }
         if (option == "--window-size" && index + 1 < argc) {
@@ -167,26 +163,6 @@ ProductOptions parse_options(int argc, char** argv) {
         }
         if (option == "--faithful") {
             result.force_faithful = true;
-            continue;
-        }
-        if (option == "--no-interpolation") {
-            result.force_no_interpolation = true;
-            continue;
-        }
-        if (option == "--no-performance-overlay") {
-            result.force_no_performance_overlay = true;
-            continue;
-        }
-        if (option == "--original-resolution") {
-            result.original_resolution = true;
-            continue;
-        }
-        if (option == "--no-widescreen") {
-            result.force_no_widescreen = true;
-            continue;
-        }
-        if (option == "--vga-aspect") {
-            result.force_vga_aspect = true;
             continue;
         }
         if (option == "--assets" ||

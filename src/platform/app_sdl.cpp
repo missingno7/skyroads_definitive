@@ -31,23 +31,23 @@ int main(int argc, char** argv) {
             return 0;
         }
 
-        const ProductPersistence shared(std::filesystem::path(), store.root());
-        skyroads::ProductRuntimeSettings settings =
-            shared.load_runtime_settings(compiled_product_runtime_platform());
+        // One settings record for every edition. Smoke runs neither read
+        // nor write it.
+        const bool smoke = options.smoke_frames != 0;
+        const std::filesystem::path settings_file = store.root() / "settings.json";
+        skyroads::Settings settings =
+            smoke ? skyroads::default_settings(kPhone) : skyroads::load_settings(settings_file, kPhone);
+        if (options.force_enhanced) settings.presentation = skyroads::ProductPresentationMode::EnhancedGeometry;
+        if (options.force_faithful) settings.presentation = skyroads::ProductPresentationMode::FaithfulIndexed;
+        if (options.crt) settings.crt = 2;
         SessionHooks hooks;
         ProductPlatform platform(
             options.hidden,
-            options.smoke_frames != 0,
-            options.force_enhanced,
-            options.force_faithful,
-            options.force_no_interpolation,
-            options.force_no_performance_overlay,
-            options.original_resolution,
-            options.force_no_widescreen,
-            options.force_vga_aspect,
+            smoke,
             options.capture_frame,
             settings,
             [&]() {
+                if (!smoke) skyroads::save_settings(settings_file, settings);
                 if (hooks.settings_changed) hooks.settings_changed();
             },
             [&](bool suspended) {
@@ -56,15 +56,6 @@ int main(int argc, char** argv) {
 
         platform.set_capture_after(options.capture_after);
         if (options.window_width > 0) platform.set_window_size(options.window_width, options.window_height);
-        {
-            ExtendedSettings extended = load_extended_settings(store.root() / "settings.json");
-            if (options.crt > 0.0f) extended.crt = 2;
-            platform.set_extended(extended);
-            const std::filesystem::path file = store.root() / "settings.json";
-            platform.set_extended_changed([&platform, file]() {
-                save_extended_settings(file, platform.extended());
-            });
-        }
         // Direct launch: --assets (one distribution), --game (library
         // lookup), or any non-interactive verification mode.
         std::optional<LaunchTarget> direct;
@@ -125,8 +116,7 @@ int main(int argc, char** argv) {
             return 0;
         }
         if (direct) {
-            return run_game_session(options, platform, settings, hooks,
-                                    store.root(), *direct);
+            return run_game_session(options, platform, settings, hooks, *direct);
         }
         Launcher launcher(options, platform, settings, hooks, store, library);
         return launcher.run();

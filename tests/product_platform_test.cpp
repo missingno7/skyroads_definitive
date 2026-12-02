@@ -8,8 +8,6 @@
 #include "product_asset_reader.hpp"
 #include "product_input.hpp"
 #include "product_intro_pcm.hpp"
-#include "product_platform_defaults.hpp"
-#include "product_runtime_settings.hpp"
 #include "product_ui.hpp"
 
 namespace {
@@ -36,123 +34,6 @@ void check_throws(Action action, const std::string& message) {
     }
     std::cerr << "FAIL: " << message << " (no exception)\n";
     ++failures;
-}
-
-void test_runtime_settings() {
-    const skyroads::ProductRuntimeSettings desktop_defaults =
-        skyroads::product_runtime_defaults(
-            skyroads::ProductRuntimePlatform::Desktop);
-    const skyroads::ProductRuntimeSettings android_defaults =
-        skyroads::product_runtime_defaults(
-            skyroads::ProductRuntimePlatform::Android);
-    check(
-        desktop_defaults.presentation ==
-                skyroads::ProductPresentationMode::FaithfulIndexed &&
-            !desktop_defaults.widescreen &&
-            desktop_defaults.interpolation,
-        "desktop runtime defaults remain faithful");
-    check(
-        android_defaults.presentation ==
-                skyroads::ProductPresentationMode::EnhancedGeometry &&
-            android_defaults.widescreen &&
-            android_defaults.interpolation,
-        "Android runtime defaults select enhanced widescreen tweening");
-    skyroads::ProductRuntimeSettings settings;
-    settings.presentation =
-        skyroads::ProductPresentationMode::EnhancedGeometry;
-    settings.pixel_aspect = skyroads::ProductPixelAspect::Square;
-    settings.widescreen = true;
-    settings.interpolation = false;
-    settings.frame_limit = skyroads::ProductFrameLimit::Fps144;
-    settings.performance_overlay = true;
-    settings.stereo = true;
-    settings.muted = true;
-    const std::vector<uint8_t> encoded =
-        skyroads::encode_product_runtime_settings(settings);
-    check(
-        encoded.size() == skyroads::kProductRuntimeSettingsBytes,
-        "runtime settings encoded size");
-    const auto decoded =
-        skyroads::load_product_runtime_settings(encoded);
-    check(
-        decoded.accepted() && decoded.value == settings,
-        "runtime settings round trip");
-    check(
-        skyroads::load_product_runtime_settings(nullptr, 0).status ==
-            skyroads::ProductRuntimeSettingsStatus::Missing,
-        "missing runtime settings default");
-    check_throws<std::invalid_argument>(
-        [] {
-            (void)skyroads::load_product_runtime_settings(nullptr, 1);
-        },
-        "non-empty null runtime settings");
-
-    std::vector<uint8_t> mutant = encoded;
-    mutant[0] = 'X';
-    check(
-        skyroads::load_product_runtime_settings(mutant).status ==
-            skyroads::ProductRuntimeSettingsStatus::BadMagic,
-        "runtime settings magic validation");
-    mutant = encoded;
-    mutant[4] = 3;
-    check(
-        skyroads::load_product_runtime_settings(mutant).status ==
-            skyroads::ProductRuntimeSettingsStatus::UnsupportedVersion,
-        "runtime settings version validation");
-    mutant = encoded;
-    mutant[5] ^= 0x01u;
-    check(
-        skyroads::load_product_runtime_settings(mutant).status ==
-            skyroads::ProductRuntimeSettingsStatus::ChecksumMismatch,
-        "runtime settings checksum validation");
-    mutant = encoded;
-    mutant[6] = 0xFFu;
-    check(
-        skyroads::load_product_runtime_settings(mutant).status ==
-            skyroads::ProductRuntimeSettingsStatus::InvalidFlags,
-        "runtime settings reserved flag validation");
-
-    const std::vector<uint8_t> legacy{
-        uint8_t{'S'}, uint8_t{'R'}, uint8_t{'P'}, uint8_t{'1'},
-        uint8_t{1}, uint8_t{0x08},
-        skyroads::product_runtime_settings_v1_checksum(0x08),
-        uint8_t{0},
-    };
-    const auto migrated =
-        skyroads::load_product_runtime_settings(legacy);
-    check(
-        migrated.accepted() && migrated.value.interpolation &&
-            migrated.value.frame_limit ==
-                skyroads::ProductFrameLimit::Display &&
-            !migrated.value.performance_overlay,
-        "runtime settings version-one migration");
-    check(
-        skyroads::product_runtime_settings_or_default(
-            decoded, skyroads::ProductRuntimePlatform::Android) == settings,
-        "accepted persisted settings override Android defaults");
-    const auto invalid = skyroads::load_product_runtime_settings(
-        std::vector<uint8_t>{0});
-    check(
-        skyroads::product_runtime_settings_or_default(
-            invalid, skyroads::ProductRuntimePlatform::Android) ==
-            android_defaults,
-        "invalid runtime settings fall back to Android defaults");
-    skyroads::ProductRuntimeSettings oracle_settings = android_defaults;
-    skyroads::product_force_oracle_runtime_settings(oracle_settings);
-    check(
-        oracle_settings.presentation ==
-                skyroads::ProductPresentationMode::FaithfulIndexed &&
-            !oracle_settings.widescreen &&
-            !oracle_settings.interpolation,
-        "oracle forcing overrides platform defaults");
-    check(
-        skyroads::product_frame_limit_hz(
-            skyroads::ProductFrameLimit::Display, 165.0) == 165.0 &&
-        skyroads::product_frame_limit_hz(
-            skyroads::ProductFrameLimit::Fps240, 60.0) == 240.0 &&
-        skyroads::product_frame_limit_hz(
-            skyroads::ProductFrameLimit::Unrestricted, 60.0) == 0.0,
-        "runtime frame-limit policy");
 }
 
 void test_semantic_input() {
@@ -347,7 +228,6 @@ int main(int argc, char** argv) {
         return 2;
     }
     try {
-        test_runtime_settings();
         test_semantic_input();
         test_ui_composition();
         test_asset_reader(argv[1]);

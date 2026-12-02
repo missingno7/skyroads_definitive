@@ -62,10 +62,12 @@ road, with a timer at the top showing how far ahead or behind it you are
 (Settings → Racing: Ghost, Run timer).
 Alt+Enter (or F11) switches between a window and borderless
 fullscreen anywhere; the choice is remembered (Settings → Window too).
-**S** (or F1) opens the settings page; F1 in game opens the same
-settings as a panel over the live picture, in whichever mode is active.
-Presentation settings never change gameplay. New settings (CRT filter,
-frame timing) live in `settings.json` in the user data folder.
+**S** (or F1) opens the settings page; F1 on a road or an original menu
+opens the same settings as a panel over the live picture, in whichever mode
+is active (on a road Esc → Settings does too). Settings never change
+gameplay. They are one record for every edition, `settings.json` in the user
+data folder; **Show frame rate** puts frames and game ticks per second in the
+top left corner while you drive.
 
 On widescreen and ultrawide displays the enhanced view widens the cockpit:
 the original dashboard stays in the middle pixel for pixel (with its live

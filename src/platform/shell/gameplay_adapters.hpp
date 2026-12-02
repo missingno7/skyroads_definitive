@@ -97,7 +97,7 @@ public:
     SdlGameplayAudio(
         const skyroads::SfxArchive& archive,
         SdlAudioOutput& output,
-        const skyroads::ProductRuntimeSettings& settings)
+        const skyroads::Settings& settings)
         : gameplay_(archive),
           output_(&output),
           settings_(&settings) {
@@ -151,7 +151,7 @@ public:
 private:
     skyroads::GameplayAudio gameplay_;
     SdlAudioOutput* output_;
-    const skyroads::ProductRuntimeSettings* settings_;
+    const skyroads::Settings* settings_;
 };
 
 // A pack map is drawn with the art of one of the base game's worlds; the
@@ -192,7 +192,6 @@ public:
         // extra frame and wait at the 36 Hz road-end cadence.
         road_end_active_ = false;
         platform_->set_gameplay_active(true);
-        platform_->set_overlay_base(frame_, palette_);
     }
 
     void begin_game_scratch() override {}
@@ -348,7 +347,6 @@ public:
         // The recorded VGA target leaves the final road-end page unchanged.
         // Its parent text call does not produce an observable A000 page
         // change in this executable/path.
-        platform_->set_overlay_base(frame_, palette_);
         // Completion is still the final gameplay page.  Route it through the
         // same presentation selector as road-end frames so enhanced mode
         // keeps its geometry, HUD, ship, and palette transition alive until
@@ -406,7 +404,6 @@ private:
         palette_ = result.palette;
         picture_.update_enhanced(state, result, sticky, visible_page_);
         add_android_menu_button(picture_.layers());
-        platform_->set_overlay_base(frame_, palette_);
     }
 
     static void add_android_menu_button(skyroads::ProductEnhancedRasterLayers& layers) {

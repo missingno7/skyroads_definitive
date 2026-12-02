@@ -22,7 +22,8 @@ automatic best and recent runs (§3, §6), and the road preview playing a run
   draws a frame, waits on the clock, reads controls, runs N ticks, then
   plays the crash or burning terminal sequence and the road-end sequence.
   The SDL shell sits inside those callbacks: pacing, rendering, events and
-  the F1 overlay all run from within `display_controls`. This is the
+  the F1 overlay all run from within `display_controls`. (The shell now
+  handles F1 between frames, like Esc.) This is the
   inversion the Forged audit flagged. Because of it, a pause menu, a
   results screen, a replay player and a ghost would all have to be wedged
   into callbacks.

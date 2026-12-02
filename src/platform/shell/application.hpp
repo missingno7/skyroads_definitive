@@ -402,7 +402,7 @@ public:
         ProductPersistence& persistence,
         ProductContent content,
         skyroads::ProductConfig config,
-        skyroads::ProductRuntimeSettings& settings,
+        skyroads::Settings& settings,
         ProductPlatform& platform,
         SessionHooks& hooks)
         : options_(options),
@@ -480,22 +480,16 @@ public:
             } else if (run->road >= 1 && run->road <= skyroads::kPlayableLevelCount) {
                 watch_replay(*run, game_road(run->road - 1u));
             }
-            if (persistent_writes_enabled()) persistence_->save_runtime_settings(settings_);
             return 0;
         }
         if (options_.pack) {
             // A pack, from the chosen map.
-            const int status = play_pack(options_.start_road ? options_.start_road - 1u : 0u);
-            if (persistent_writes_enabled()) persistence_->save_runtime_settings(settings_);
-            return status;
+            return play_pack(options_.start_road ? options_.start_road - 1u : 0u);
         }
         if (options_.start_road != 0) {
             // Launcher play (and --road): the native road loop.
             const int status = play_roads(options_.start_road);
-            if (persistent_writes_enabled()) {
-                persistence_->save_config(flow_.config());
-                persistence_->save_runtime_settings(settings_);
-            }
+            if (persistent_writes_enabled()) persistence_->save_config(flow_.config());
             return status;
         }
         apply_effects(flow_.start());
@@ -561,8 +555,6 @@ public:
 
             skyroads::ProductUiSurface surface =
                 surface_for_screen(screen);
-            platform_.set_overlay_base(
-                surface.pixels, surface.palette);
             if (screen ==
                     skyroads::ProductFlowScreen::MainMenu &&
                 main_menu_entry_pending_) {
@@ -598,8 +590,7 @@ public:
             platform_.pump_events();
             if (platform_.input().consume_pressed(
                     ProductAction::Overlay)) {
-                platform_.run_settings_overlay(surface);
-                settings_changed();
+                platform_.open_settings(&surface);
             }
             const skyroads::ProductTickInput command =
                 platform_.input().consume_flow_input();
@@ -634,10 +625,10 @@ public:
                     flow_.input(command, next_random());
                 apply_effects(effects);
                 if (screen ==
-                    skyroads::ProductFlowScreen::Settings) {
-                    settings_.muted =
-                        flow_.config().muted();
-                    settings_changed();
+                        skyroads::ProductFlowScreen::Settings &&
+                    settings_.muted != flow_.config().muted()) {
+                    settings_.muted = flow_.config().muted();
+                    platform_.notify_settings_changed();
                 }
                 has_last_screen = flow_.screen() == screen;
                 if (has_last_screen) {
@@ -646,27 +637,14 @@ public:
             }
             SDL_Delay(8);
         }
-        if (persistent_writes_enabled()) {
-            persistence_->save_config(flow_.config());
-            persistence_->save_runtime_settings(settings_);
-        }
+        if (persistent_writes_enabled()) persistence_->save_config(flow_.config());
         return 0;
     }
 
 private:
 
     void show_level_select_game_return() {
-        skyroads::ProductUiSurface surface =
-            make_level_fade_surface(
-                content_.ui(), flow_, 0, false);
-        {
-            platform_.fade_indexed(
-                make_level_surface(content_.ui(), flow_),
-                true, 36);
-            surface = make_level_surface(content_.ui(), flow_);
-        }
-        platform_.set_overlay_base(
-            surface.pixels, surface.palette);
+        platform_.fade_indexed(make_level_surface(content_.ui(), flow_), true, 36);
     }
 
     void show_level_select_exit() {
@@ -713,8 +691,6 @@ private:
                 }
             }
         }
-        platform_.set_overlay_base(
-            surface.pixels, surface.palette);
     }
 
     void show_main_menu_exit() {
@@ -766,8 +742,6 @@ private:
         surface = make_main_menu_surface(
             content_.ui(), content_.animation(),
             flow_.main_menu_cursor());
-        platform_.set_overlay_base(
-            surface.pixels, surface.palette);
         platform_.present_indexed(
             surface.pixels, surface.palette);
     }
@@ -787,7 +761,7 @@ private:
             platform_.pump_events();
             if (platform_.input().consume_pressed(
                     ProductAction::Overlay)) {
-                platform_.run_settings_overlay(surface);
+                platform_.open_settings(&surface);
                 continue;
             }
             if (platform_.input().consume_flow_input().pressed) {
@@ -815,8 +789,6 @@ private:
         skyroads::ProductUiSurface surface =
             make_intro_animation_surface(
                 content_.ui(), content_.animation());
-        platform_.set_overlay_base(
-            surface.pixels, surface.palette);
         // intro.c uses FADE_TIME (36 timer ticks) here.
         platform_.fade_indexed(surface, true, 36);
         if (wait_intro_ticks(surface, 24)) {
@@ -849,8 +821,6 @@ private:
                 surface.pixels.data(),
                 surface.pixels.size(),
                 animation_frame);
-            platform_.set_overlay_base(
-                surface.pixels, surface.palette);
             ++patch_frame_index;
         }
         // intro.c leaves the restored background visible for 36*2 ticks
@@ -867,8 +837,6 @@ private:
              stream < content_.ui().intro.size(); ++stream) {
             surface = make_intro_card_surface(
                 content_.ui(), stream);
-            platform_.set_overlay_base(
-                surface.pixels, surface.palette);
             platform_.fade_indexed(surface, true, 9);
             if (wait_intro_ticks(surface, 18)) {
                 return leave_intro(surface, true);
@@ -1118,7 +1086,7 @@ private:
             content_.gameplay(), request, input_, video_, gameplay_audio_);
         RunHud hud;
         auto update_hud = [&]() {
-            const ExtendedSettings& e = platform_.extended();
+            const skyroads::Settings& e = platform_.settings();
             video_.set_ghost(ghost && e.ghost ? &*ghost : nullptr);
             if (show_level_only || !e.run_timer) {
                 platform_.set_present_panel(nullptr, 0, 0);
@@ -1141,6 +1109,7 @@ private:
         bool stopped = false;
         while (!platform_.quitting()) {
             update_hud();
+            if (platform_.input().consume_pressed(ProductAction::Overlay)) platform_.open_settings();
             if (platform_.input().consume_pressed(ProductAction::Back)) {
                 skyroads::MenuView menu;
                 menu.set_title("PAUSED");
@@ -1366,7 +1335,7 @@ private:
             if (pressed(ProductAction::Up)) playback.faster();
             if (pressed(ProductAction::Down)) playback.slower();
             if (pressed(ProductAction::Overlay)) {
-                platform_.open_settings_over_gameplay();
+                platform_.open_settings();
                 platform_.set_ui_capture(true);
                 last = SDL_GetTicksNS();
             }
@@ -1546,6 +1515,7 @@ private:
                                            gameplay_audio_);
         driver.open();
         for (;;) {
+            if (platform_.input().consume_pressed(ProductAction::Overlay)) platform_.open_settings();
             const std::uint64_t shown = driver.run().displayed_frames();
             const bool escape = shown >= maximum_frames || input_.escape_requested(shown);
             if (!driver.frame(escape)) break;
@@ -1575,9 +1545,6 @@ private:
 
     void settings_changed() {
         audio_.set_muted(settings_.muted);
-        if (persistent_writes_enabled()) {
-            persistence_->save_runtime_settings(settings_);
-        }
     }
 
     bool persistent_writes_enabled() const {
@@ -1711,7 +1678,7 @@ private:
     ProductOptions options_;
     ProductPersistence* persistence_;
     ProductContent content_;
-    skyroads::ProductRuntimeSettings& settings_;
+    skyroads::Settings& settings_;
     ProductPlatform& platform_;
     SessionHooks* hooks_;
     skyroads::DemoGating demo_;

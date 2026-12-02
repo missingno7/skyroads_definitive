@@ -64,7 +64,7 @@ Labels: `unit` (no game data), `assets` (reads `SKYROADS_TEST_GAME_DIR`),
 | `faithful_frame_test` | Complete indexed frames: 31 levels x 8 phases, dashboard, palette, mutation cases | as above + TREKDAT | - | `faithful_frame_test.cpp`, `test_faithful_frame.py` |
 | `faithful_video_test` | Target `video` framebuffer for 31 levels x 8 phases | TREKDAT, ROADS, CARS | - | `faithful_video_test.cpp`, `test_faithful_video.py` |
 | `product_flow_test` | SKYROADS.CFG parsing, resources, timing, product flow | SKYROADS.CFG | CFG pin | `product_flow_test.cpp`, `test_product_flow.py` |
-| `product_platform_test` | Runtime settings, input mapping, indexed UI, filesystem asset reader, intro PCM digest | SPEED.DAT, SKYROADS.CFG, INTRO.SND | - | `product_platform_test.cpp`, `test_product_platform.py` |
+| `product_platform_test` | Input mapping, indexed UI, filesystem asset reader, intro PCM digest | SPEED.DAT, SKYROADS.CFG, INTRO.SND | - | `product_platform_test.cpp`, `test_product_platform.py` |
 | `product_audio_mixer_test` | 48 kHz s16 stereo SFX mixer, retrigger, mutation cases | SFX.SND | SFX pin; 2 runs with identical output | `product_audio_mixer_test.cpp`, `test_product_audio_mixer.py` |
 | `product_music_mixer_test` | Nuked-OPL3 music rendering + final mix | MUZAX.LZS, SFX.SND | 2 input pins + 4 Nuked OPL3 v1.8 file pins; 2 identical runs; 5 stdout markers | `product_music_mixer_test.cpp`, `test_product_music_mixer.py` |
 | `product_presentation_test` | Enhanced presentation: scene meshes, viewport policy, GLES3 renderer lifecycle on a fake GL API | ROADS.LZS | stdout prefix + 13 markers | `product_presentation_test.cpp`, `test_product_presentation.py` |

@@ -13,7 +13,7 @@ class EditorSession {
 public:
     EditorSession(const ProductOptions& options,
                   ProductPlatform& platform,
-                  skyroads::ProductRuntimeSettings& settings,
+                  skyroads::Settings& settings,
                   SessionHooks& hooks,
                   skyroads::UserDataStore& store,
                   skyroads::GameLibrary& library,
@@ -388,7 +388,7 @@ private:
         options.playtest = true;
         options.capture_frame.clear();
         platform_.set_ui_capture(false);
-        run_game_session(options, platform_, settings_, hooks_, store_.root(), target);
+        run_game_session(options, platform_, settings_, hooks_, target);
         platform_.set_ui_capture(true);
         platform_.set_window_title(pack_.details.name + " - " + pack_.maps[index_].name + " - SkyRoads Definitive");
         view_->set_status("Playtest finished (from row " + std::to_string(from_row) + ")");
@@ -465,7 +465,7 @@ private:
 
     const ProductOptions& options_;
     ProductPlatform& platform_;
-    skyroads::ProductRuntimeSettings& settings_;
+    skyroads::Settings& settings_;
     SessionHooks& hooks_;
     skyroads::UserDataStore& store_;
     skyroads::GameLibrary& library_;

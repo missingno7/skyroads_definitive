@@ -9,7 +9,7 @@ class Launcher {
 public:
     Launcher(const ProductOptions& options,
              ProductPlatform& platform,
-             skyroads::ProductRuntimeSettings& settings,
+             skyroads::Settings& settings,
              SessionHooks& hooks,
              skyroads::UserDataStore& store,
              skyroads::GameLibrary& library)
@@ -132,11 +132,7 @@ private:
             const skyroads::SettingsResult r = settings_view_.handle(in);
             if (r.changed >= 0) {
                 platform_.apply_setting(settings_view_.items()[std::size_t(r.changed)]);
-                settings_view_.set_items(make_setting_items(
-                    settings_, platform_.extended(), platform_.display_refresh_hz()));
-                platform_.notify_settings_changed();
-                ProductPersistence(std::filesystem::path(), store_.root())
-                    .save_runtime_settings(settings_);
+                settings_view_.set_items(make_setting_items(settings_, platform_.display_refresh_hz()));
             }
             if (r.close) settings_open_ = false;
             return true;
@@ -215,8 +211,7 @@ private:
             settings_open_ = true;
             settings_view_.set_title("SETTINGS");
             settings_view_.set_footer("Arrows or click to change   Esc Back");
-            settings_view_.set_items(make_setting_items(
-                settings_, platform_.extended(), platform_.display_refresh_hz()));
+            settings_view_.set_items(make_setting_items(settings_, platform_.display_refresh_hz()));
             return true;
         }
         return true;
@@ -784,8 +779,7 @@ private:
                 options.pack_pictures = looks_.pictures(*entry->pack_data);
                 if (options.start_road == 0 && options.replay == nullptr) options.start_road = 1;
             }
-            run_game_session(options, platform_, settings_, hooks_,
-                             store_.root(), target);
+            run_game_session(options, platform_, settings_, hooks_, target);
             preview_key_.clear();
             view_.set_status({});
         } catch (const std::exception& error) {
@@ -805,7 +799,7 @@ private:
     std::size_t completion_for(const skyroads::LibraryEntry& entry) {
         try {
             skyroads::ProviderAssetReader reader(entry.provider);
-            ProductPersistence persistence(store_.installation_dir(entry), store_.root());
+            ProductPersistence persistence(store_.installation_dir(entry));
             return persistence.load_config(reader).completed_level_count();
         } catch (const std::exception&) {
             return 0;
@@ -818,7 +812,7 @@ private:
             skyroads::ProviderAssetReader reader(entry.provider);
             const auto archive = skyroads::RoadsArchive::parse(reader.read_required("ROADS.LZS"));
             const std::filesystem::path dir = store_.installation_dir(entry);
-            ProductPersistence persistence(dir, store_.root());
+            ProductPersistence persistence(dir);
             const skyroads::ProductConfig config = persistence.load_config(reader);
             const skyroads::RoadStats stats(dir / "stats.json");
             const std::set<std::string> runs = slots_with_runs(entry);
@@ -1010,7 +1004,7 @@ private:
 
     const ProductOptions& options_;
     ProductPlatform& platform_;
-    skyroads::ProductRuntimeSettings& settings_;
+    skyroads::Settings& settings_;
     SessionHooks& hooks_;
     skyroads::UserDataStore& store_;
     skyroads::GameLibrary& library_;

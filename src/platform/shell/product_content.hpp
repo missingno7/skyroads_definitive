@@ -106,14 +106,13 @@ private:
 #endif
 }
 
-constexpr skyroads::ProductRuntimePlatform
-compiled_product_runtime_platform() {
+// Phones start in the 3D view filling the screen (default_settings).
+constexpr bool kPhone =
 #if defined(SKYROADS_PRODUCT_DEFAULT_ENHANCED)
-    return skyroads::ProductRuntimePlatform::Android;
+    true;
 #else
-    return skyroads::ProductRuntimePlatform::Desktop;
+    false;
 #endif
-}
 
 struct ProductUiAssets {
     std::vector<skyroads::PictureArchive> intro;
@@ -281,12 +280,9 @@ void write_user_file(
 
 class ProductPersistence {
 public:
-    // `installation` holds per-installation progress (SKYROADS.CFG);
-    // `shared` holds presentation/audio settings common to all editions.
-    ProductPersistence(std::filesystem::path installation,
-                       std::filesystem::path shared)
-        : directory_(std::move(installation)),
-          shared_(std::move(shared)) {}
+    // `installation` holds per-installation progress (SKYROADS.CFG).
+    explicit ProductPersistence(std::filesystem::path installation)
+        : directory_(std::move(installation)) {}
 
     skyroads::ProductConfig load_config(
         skyroads::ProductAssetReader& assets) const {
@@ -307,32 +303,12 @@ public:
             : skyroads::ProductConfig{};
     }
 
-    skyroads::ProductRuntimeSettings
-    load_runtime_settings(
-        skyroads::ProductRuntimePlatform platform) const {
-        const std::vector<uint8_t> bytes =
-            read_optional_file(runtime_path());
-        const skyroads::ProductRuntimeSettingsLoad load =
-            bytes.empty()
-            ? skyroads::load_product_runtime_settings(nullptr, 0)
-            : skyroads::load_product_runtime_settings(bytes);
-        return skyroads::product_runtime_settings_or_default(
-            load, platform);
-    }
-
     void save_config(
         const skyroads::ProductConfig& config) const {
         if (directory_.empty()) return;
         write_user_file(
             config_path(),
             skyroads::encode_product_config(config));
-    }
-
-    void save_runtime_settings(
-        const skyroads::ProductRuntimeSettings& settings) const {
-        write_user_file(
-            runtime_path(),
-            skyroads::encode_product_runtime_settings(settings));
     }
 
     const std::filesystem::path& directory() const {
@@ -343,12 +319,7 @@ private:
     std::filesystem::path config_path() const {
         return directory_ / "SKYROADS.CFG";
     }
-    std::filesystem::path runtime_path() const {
-        return shared_ / "SKYROADS.PORT.CFG";
-    }
-
     std::filesystem::path directory_;
-    std::filesystem::path shared_;
 };
 
 std::filesystem::path user_data_root() {

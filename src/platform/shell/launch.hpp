@@ -146,12 +146,11 @@ std::shared_ptr<const skyroads::AssetProvider> open_distribution(
 int run_game_session(
     const ProductOptions& options,
     ProductPlatform& platform,
-    skyroads::ProductRuntimeSettings& settings,
+    skyroads::Settings& settings,
     SessionHooks& hooks,
-    const std::filesystem::path& shared_root,
     const LaunchTarget& target) {
     skyroads::ProviderAssetReader reader(target.provider);
-    ProductPersistence persistence(target.data_dir, shared_root);
+    ProductPersistence persistence(target.data_dir);
     const skyroads::ProductConfig config =
         persistence.load_config(reader);
     if (!settings.muted && config.muted()) {

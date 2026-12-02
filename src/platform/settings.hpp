@@ -1,0 +1,162 @@
+// The player's settings: how the game is shown and heard, and the racing
+// aids. One record for every edition, stored as settings.json in the user
+// data folder. Progress (SKYROADS.CFG) is separate and per installation;
+// nothing here changes gameplay.
+#pragma once
+
+#include <algorithm>
+#include <cstdint>
+#include <exception>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <sstream>
+#include <string>
+
+#include "json.hpp"
+#include "product_presentation.hpp"
+
+namespace skyroads {
+
+// How often the 3D view is redrawn, in the order the settings list them.
+enum class FrameLimit : std::uint8_t { Display, Hz60, Hz120, Hz144, Hz165, Hz240, Unlimited };
+
+inline constexpr const char* kFrameLimitNames[] = {"display", "60", "120", "144", "165", "240", "unlimited"};
+
+// Redraws per second; 0 = as often as possible.
+inline constexpr double frame_limit_hz(FrameLimit limit, double display_hz) {
+    switch (limit) {
+    case FrameLimit::Display: return display_hz > 1.0 ? display_hz : 60.0;
+    case FrameLimit::Hz60: return 60.0;
+    case FrameLimit::Hz120: return 120.0;
+    case FrameLimit::Hz144: return 144.0;
+    case FrameLimit::Hz165: return 165.0;
+    case FrameLimit::Hz240: return 240.0;
+    case FrameLimit::Unlimited: return 0.0;
+    }
+    return 60.0;
+}
+
+struct Settings {
+    // Presentation.
+    bool fullscreen = false;  // borderless, on the window's display
+    ProductPresentationMode presentation = ProductPresentationMode::FaithfulIndexed;
+    ProductPixelAspect pixel_aspect = ProductPixelAspect::VgaCorrected4x3;
+    bool widescreen = false;
+    WideBackground wide_background = WideBackground::Mirror;
+    bool interpolation = true;  // smooth motion between 36 Hz ticks
+    FrameLimit frame_limit = FrameLimit::Display;
+    int crt = 0;  // 0 off, 1 light, 2 strong
+    bool show_frame_rate = false;
+    // Racing.
+    bool ghost = true;      // race your best run (3D view)
+    bool run_timer = true;  // time and gap to the ghost at the top
+    // Audio.
+    bool stereo = false;
+    bool muted = false;
+
+    bool operator==(const Settings& o) const {
+        return fullscreen == o.fullscreen && presentation == o.presentation &&
+               pixel_aspect == o.pixel_aspect && widescreen == o.widescreen &&
+               wide_background == o.wide_background && interpolation == o.interpolation &&
+               frame_limit == o.frame_limit && crt == o.crt && show_frame_rate == o.show_frame_rate &&
+               ghost == o.ghost && run_timer == o.run_timer && stereo == o.stereo && muted == o.muted;
+    }
+};
+
+// A fresh install: the original picture on a desktop, the 3D view filling
+// the screen on a phone.
+inline Settings default_settings(bool phone) {
+    Settings s;
+    if (phone) {
+        s.presentation = ProductPresentationMode::EnhancedGeometry;
+        s.widescreen = true;
+    }
+    return s;
+}
+
+inline float crt_strength(int level) {
+    return level <= 0 ? 0.0f : level == 1 ? 0.45f : 0.8f;
+}
+
+namespace settings_detail {
+
+inline constexpr const char* kWide[] = {"mirror", "fill", "stretch", "black"};
+
+template <std::size_t N>
+int index_of(const std::string& value, const char* const (&names)[N], int otherwise) {
+    for (std::size_t i = 0; i < N; ++i) {
+        if (value == names[i]) return int(i);
+    }
+    return otherwise;
+}
+
+} // namespace settings_detail
+
+// Reads settings.json text. Anything absent or not understood keeps its
+// default, so older and newer files both load.
+inline Settings settings_from_json(const std::string& text, bool phone) {
+    using namespace settings_detail;
+    Settings s = default_settings(phone);
+    Json j;
+    try {
+        j = Json::parse(text);
+    } catch (const std::exception&) {
+        return s;
+    }
+    if (!j.is_object()) return s;
+    s.fullscreen = j["fullscreen"].as_bool(s.fullscreen);
+    const std::string display = j["display"].as_string("");
+    if (display == "faithful") s.presentation = ProductPresentationMode::FaithfulIndexed;
+    if (display == "3d") s.presentation = ProductPresentationMode::EnhancedGeometry;
+    const std::string shape = j["pixel_shape"].as_string("");
+    if (shape == "vga") s.pixel_aspect = ProductPixelAspect::VgaCorrected4x3;
+    if (shape == "square") s.pixel_aspect = ProductPixelAspect::Square;
+    s.widescreen = j["widescreen"].as_bool(s.widescreen);
+    s.wide_background = static_cast<WideBackground>(
+        index_of(j["wide_background"].as_string(""), kWide, int(s.wide_background)));
+    s.interpolation = j["smooth_motion"].as_bool(s.interpolation);
+    s.frame_limit = static_cast<FrameLimit>(
+        index_of(j["frame_limit"].as_string(""), kFrameLimitNames, int(s.frame_limit)));
+    s.crt = int(std::clamp<std::int64_t>(j["crt"].as_int(s.crt), 0, 2));
+    s.show_frame_rate = j["show_frame_rate"].as_bool(s.show_frame_rate);
+    s.ghost = j["ghost"].as_bool(s.ghost);
+    s.run_timer = j["run_timer"].as_bool(s.run_timer);
+    s.stereo = j["stereo"].as_bool(s.stereo);
+    s.muted = j["mute"].as_bool(s.muted);
+    return s;
+}
+
+inline std::string settings_to_json(const Settings& s) {
+    using namespace settings_detail;
+    Json j = Json::object();
+    j["format"] = "skyroads-definitive-settings/1";
+    j["fullscreen"] = s.fullscreen;
+    j["display"] = s.presentation == ProductPresentationMode::EnhancedGeometry ? "3d" : "faithful";
+    j["pixel_shape"] = s.pixel_aspect == ProductPixelAspect::Square ? "square" : "vga";
+    j["widescreen"] = s.widescreen;
+    j["wide_background"] = kWide[static_cast<int>(s.wide_background)];
+    j["smooth_motion"] = s.interpolation;
+    j["frame_limit"] = kFrameLimitNames[static_cast<int>(s.frame_limit)];
+    j["crt"] = s.crt;
+    j["show_frame_rate"] = s.show_frame_rate;
+    j["ghost"] = s.ghost;
+    j["run_timer"] = s.run_timer;
+    j["stereo"] = s.stereo;
+    j["mute"] = s.muted;
+    return j.dump() + '\n';
+}
+
+inline Settings load_settings(const std::filesystem::path& file, bool phone) {
+    std::ifstream in(file, std::ios::binary);
+    if (!in) return default_settings(phone);
+    std::stringstream text;
+    text << in.rdbuf();
+    return settings_from_json(text.str(), phone);
+}
+
+inline void save_settings(const std::filesystem::path& file, const Settings& s) {
+    std::ofstream(file, std::ios::binary | std::ios::trunc) << settings_to_json(s);
+}
+
+} // namespace skyroads

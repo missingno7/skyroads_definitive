@@ -23,6 +23,15 @@ enum class ProductPixelAspect : uint8_t {
     VgaCorrected4x3,
 };
 
+// How the 320-pixel world picture behind the 3D road is extended when the
+// enhanced view is wider than the original 4:3 frame.
+enum class WideBackground : uint8_t {
+    Mirror = 0,   // the original picture centred, sides mirrored
+    Fill = 1,     // scaled up uniformly to cover the width (top aligned)
+    Stretch = 2,  // stretched horizontally to the full width
+    Black = 3,    // the original picture centred, black bars at the sides
+};
+
 struct ProductViewportRequest {
     int drawable_width = 0;
     int drawable_height = 0;

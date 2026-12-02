@@ -1,7 +1,7 @@
 // The window, GL context, input, presentation and native dialogs.
 #pragma once
 
-#include "extended_settings.hpp"
+#include "settings_menu.hpp"
 
 namespace shell {
 
@@ -16,17 +16,12 @@ struct UiEvent {
 
 class ProductPlatform {
 public:
+    // `settings` is the player's one settings record; `settings_changed`
+    // runs after every change to it (it is saved there).
     ProductPlatform(
         bool hidden, bool smoke,
-        bool force_enhanced,
-        bool force_faithful,
-        bool force_no_interpolation,
-        bool force_no_performance_overlay,
-        bool original_resolution,
-        bool force_no_widescreen,
-        bool force_vga_aspect,
         std::string capture_frame,
-        skyroads::ProductRuntimeSettings& settings,
+        skyroads::Settings& settings,
         std::function<void()> settings_changed,
         std::function<void(bool)> suspension_changed)
         : smoke_(smoke),
@@ -34,32 +29,6 @@ public:
           settings_(&settings),
           settings_changed_(std::move(settings_changed)),
           suspension_changed_(std::move(suspension_changed)) {
-        if (force_enhanced) {
-            settings_->presentation =
-                skyroads::ProductPresentationMode::EnhancedGeometry;
-        }
-        if (force_faithful) {
-            settings_->presentation =
-                skyroads::ProductPresentationMode::FaithfulIndexed;
-        }
-        if (force_no_interpolation) {
-            settings_->interpolation = false;
-        }
-        if (force_no_performance_overlay) {
-            settings_->performance_overlay = false;
-        }
-        if (original_resolution) {
-            settings_->pixel_aspect =
-                skyroads::ProductPixelAspect::Square;
-            settings_->widescreen = false;
-        }
-        if (force_no_widescreen) {
-            settings_->widescreen = false;
-        }
-        if (force_vga_aspect) {
-            settings_->pixel_aspect =
-                skyroads::ProductPixelAspect::VgaCorrected4x3;
-        }
         SDL_Log(
             "SkyRoads Definitive presentation=%s widescreen=%d interpolation=%d",
             settings_->presentation ==
@@ -83,11 +52,7 @@ public:
             SDL_WINDOW_OPENGL |
             SDL_WINDOW_RESIZABLE |
             (hidden ? SDL_WINDOW_HIDDEN : 0);
-        window_ = SDL_CreateWindow(
-            "SkyRoads Definitive",
-            original_resolution ? 320 : 1280,
-            original_resolution ? 200 : 800,
-            flags);
+        window_ = SDL_CreateWindow("SkyRoads Definitive", 1280, 800, flags);
         if (window_ == nullptr) {
             fail_sdl("SDL_CreateWindow");
         }
@@ -97,6 +62,7 @@ public:
         window_locked_ = hidden || smoke;
         create_context(false);
         display_refresh_hz_ = detect_display_refresh_hz();
+        apply_settings();
         if (!SDL_AddEventWatch(
                 &ProductPlatform::lifecycle_watch, this)) {
             fail_sdl("SDL_AddEventWatch");
@@ -202,10 +168,10 @@ public:
             case SDL_EVENT_WINDOW_LEAVE_FULLSCREEN:
                 // The system may change it too (e.g. a window manager key).
                 if (!window_locked_ &&
-                    extended_.fullscreen !=
+                    settings_->fullscreen !=
                         (event.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN)) {
-                    extended_.fullscreen = !extended_.fullscreen;
-                    if (extended_changed_) extended_changed_();
+                    settings_->fullscreen = !settings_->fullscreen;
+                    notify_settings_changed();
                 }
                 break;
             case SDL_EVENT_WINDOW_FOCUS_LOST:
@@ -350,37 +316,26 @@ public:
         else SDL_StopTextInput(window_);
     }
 
-    const ExtendedSettings& extended() const { return extended_; }
-    void set_extended(const ExtendedSettings& settings) {
-        extended_ = settings;
-        apply_extended();
-    }
-    void apply_extended() {
-        renderer_.set_crt_strength(crt_strength(extended_.crt));
-        renderer_.set_wide_background(extended_.wide_background);
-        apply_fullscreen();
-    }
+    const skyroads::Settings& settings() const { return *settings_; }
     // Alt+Enter / F11: borderless fullscreen and back; remembered.
     void toggle_fullscreen() {
         if (window_locked_) return;
-        extended_.fullscreen = !extended_.fullscreen;
+        settings_->fullscreen = !settings_->fullscreen;
         apply_fullscreen();
-        if (extended_changed_) extended_changed_();
+        notify_settings_changed();
     }
-    void set_extended_changed(std::function<void()> callback) {
-        extended_changed_ = std::move(callback);
-    }
-    // Applies one settings-view item to both settings records and persists.
+    // Applies one item of the settings list, then saves.
     void apply_setting(const skyroads::SettingItem& item) {
-        apply_setting_item(item, *settings_, extended_);
-        apply_extended();
+        apply_setting_item(item, *settings_);
+        apply_settings();
         next_render_ns_ = SDL_GetTicksNS();
+        notify_settings_changed();
     }
-    skyroads::ProductRuntimeSettings& runtime_settings() { return *settings_; }
     double display_refresh_hz() const { return display_refresh_hz_; }
+    // After the settings record was changed from outside the list (the
+    // original settings screen's sound switch).
     void notify_settings_changed() {
         if (settings_changed_) settings_changed_();
-        if (extended_changed_) extended_changed_();
     }
 
     void set_window_title(const std::string& title) {
@@ -551,13 +506,7 @@ public:
                 settings_->pixel_aspect,
                 settings_->widescreen,
             })) {
-            if (show_performance_overlay()) {
-                skyroads::ProductUiSurface display{pixels, palette};
-                draw_performance_overlay(display);
-                present_indexed(display.pixels, display.palette);
-            } else {
-                present_indexed(pixels, palette);
-            }
+            present_indexed(pixels, palette);
             note_performance_frame();
             return false;
         }
@@ -577,34 +526,7 @@ public:
         // Palette fades are presentation state. Keep the enhanced geometry
         // active while applying the exact palette supplied by the game.
         packet.sample.palette = palette;
-        const skyroads::ProductEnhancedRasterLayers* display_layers =
-            &raster_layers;
-        if (show_performance_overlay()) {
-            // The diagnostics variant retains several full indexed frame
-            // buffers. It is optional, so never reserve it on SDL's mobile
-            // entry-thread stack merely to render the normal path.
-            auto decorated_layers =
-                std::make_unique<skyroads::ProductEnhancedRasterLayers>(
-                    raster_layers);
-            skyroads::ProductUiSurface display{
-                decorated_layers->foreground,
-                packet.sample.palette,
-            };
-            draw_performance_overlay(display);
-            decorated_layers->foreground = display.pixels;
-            packet.sample.palette = display.palette;
-            for (std::size_t y = 3; y < 27; ++y) {
-                for (std::size_t x = 3; x < 82; ++x) {
-                    decorated_layers->overlay_mask[
-                        y * skyroads::kFaithfulWidth + x] = 1;
-                }
-            }
-            decorated_layers->overlay_visible = true;
-            display_layers = decorated_layers.get();
-            renderer_.draw_enhanced(api_, packet, *display_layers);
-        } else {
-            renderer_.draw_enhanced(api_, packet, *display_layers);
-        }
+        renderer_.draw_enhanced(api_, packet, raster_layers);
         ++enhanced_gameplay_presentations_;
         if (!enhanced_gameplay_diagnostic_reported_) {
             SDL_Log(
@@ -661,7 +583,7 @@ public:
         constexpr std::uint64_t denominator = skyroads::kPitInputHz;
         constexpr std::uint64_t frame_floor = numerator / denominator;
         constexpr std::uint64_t frame_remainder = numerator % denominator;
-        std::uint64_t start = next_tick_ns_;
+        const std::uint64_t start = next_tick_ns_;
         next_tick_ns_ += frame_floor;
         tick_remainder_ += frame_remainder;
         if (tick_remainder_ >= denominator) {
@@ -670,19 +592,11 @@ public:
         }
         while (!quitting_) {
             pump_events();
-            if (input_.consume_pressed(
-                    ProductAction::Overlay)) {
-                run_settings_overlay_from_game();
-                start = SDL_GetTicksNS();
-                next_tick_ns_ = start + frame_floor;
-                tick_remainder_ = 0;
-                next_render_ns_ = start;
-            }
             const std::uint64_t now = SDL_GetTicksNS();
             if (now >= next_tick_ns_) break;
             if (enhanced_presentation()) {
                 const double cap_hz =
-                    skyroads::product_frame_limit_hz(
+                    skyroads::frame_limit_hz(
                         settings_->frame_limit,
                         display_refresh_hz_);
                 if (cap_hz <= 0.0 || now >= next_render_ns_) {
@@ -743,19 +657,15 @@ public:
         present(alpha);
     }
 
-    void set_overlay_base(
-        const skyroads::IndexedFrame& pixels,
-        const skyroads::GameplayPalette& palette) {
-        overlay_base_.pixels = pixels;
-        overlay_base_.palette = palette;
-        has_overlay_base_ = true;
-    }
-
-    void run_settings_overlay(
-        const skyroads::ProductUiSurface& base) {
-        overlay_base_ = base;
-        has_overlay_base_ = true;
-        run_settings_overlay_from_game();
+    // The settings list in a panel until Esc: over the running road (its
+    // last picture stays underneath) or over an original menu screen
+    // (`menu`). Frame pacing restarts afterwards.
+    void open_settings(const skyroads::ProductUiSurface* menu = nullptr) {
+        if (menu == nullptr && !has_last_gameplay_) return;
+        settings_menu_ = menu;
+        run_settings_panel();
+        settings_menu_ = nullptr;
+        resync_frame_clock();
     }
 
     void smoke_recreate_context() {
@@ -768,9 +678,15 @@ public:
     }
 
 private:
-    ExtendedSettings extended_;
-    std::function<void()> extended_changed_;
-    // Last gameplay presentation: the in-game settings overlay redraws it
+    void apply_settings() {
+        renderer_.set_crt_strength(skyroads::crt_strength(settings_->crt));
+        renderer_.set_wide_background(settings_->wide_background);
+        apply_fullscreen();
+    }
+
+    // The original menu screen under the settings panel (null: the road).
+    const skyroads::ProductUiSurface* settings_menu_ = nullptr;
+    // Last gameplay presentation: the settings panel redraws it
     // underneath its panel. Pointers refer to the gameplay video adapter's
     // members and are only used while gameplay is active.
     bool has_last_gameplay_ = false;
@@ -930,28 +846,24 @@ private:
             : 60.0;
     }
 
-    bool show_performance_overlay() const {
-        return settings_->performance_overlay;
-    }
-
-    void draw_performance_overlay(
-        skyroads::ProductUiSurface& display) const {
-        const skyroads::ProductUiOverlayColors colors =
-            skyroads::product_ui_overlay_colors(display);
-        skyroads::product_ui_rect(
-            display, 3, 3, 79, 24, colors.background);
-        const int fps = std::max(
-            0, static_cast<int>(std::lround(measured_fps_)));
-        const int tps_tenths = std::max(
-            0, static_cast<int>(std::lround(measured_tps_ * 10.0)));
-        skyroads::product_ui_text(
-            display, 8, 7,
-            "FPS " + std::to_string(fps), colors.foreground);
-        skyroads::product_ui_text(
-            display, 8, 17,
-            "TPS " + std::to_string(tps_tenths / 10) + "." +
-                std::to_string(tps_tenths % 10),
-            colors.accent);
+    // "Show frame rate": frames and game ticks per second in the top left
+    // corner while a road runs, in either display mode.
+    void draw_frame_rate(int window_height) {
+        const int fps = std::max(0, static_cast<int>(std::lround(measured_fps_)));
+        const int tps_tenths = std::max(0, static_cast<int>(std::lround(measured_tps_ * 10.0)));
+        const std::string frames = std::to_string(fps) + " fps";
+        const std::string ticks =
+            std::to_string(tps_tenths / 10) + "." + std::to_string(tps_tenths % 10) + " ticks/s";
+        const int s = std::max(1, window_height / 300);
+        const int pad = 4 * s;
+        const int w = pad * 2 + std::max(skyroads::UiCanvas::text_width(frames, s),
+                                         skyroads::UiCanvas::text_width(ticks, s));
+        const int h = pad * 2 + 8 * s * 2 + 3 * s;
+        if (frame_rate_.width() != w || frame_rate_.height() != h) frame_rate_.resize(w, h);
+        frame_rate_.clear(skyroads::rgb(0x0b0d26));
+        frame_rate_.frame({0, 0, w, h}, skyroads::rgb(0x3fd0ff, 120), std::max(1, s / 2));
+        frame_rate_.text(pad, pad, frames, skyroads::rgb(0xf2f2ff), s);
+        frame_rate_.text(pad, pad + 11 * s, ticks, skyroads::rgb(0x8fa3c7), s);
     }
 
     void reset_performance_metrics() {
@@ -1081,13 +993,20 @@ private:
     }
 
     void finish_present() {
+        int panel_w = 0;
+        int panel_h = 0;
+        window_pixel_size(panel_w, panel_h);
         if (panel_ != nullptr && panel_->width() > 0) {
-            int width = 0;
-            int height = 0;
-            window_pixel_size(width, height);
             renderer_.draw_rgba_canvas_region(
                 api_, panel_->pixels().data(), panel_->width(), panel_->height(),
-                panel_x_, height - panel_y_ - panel_->height());
+                panel_x_, panel_h - panel_y_ - panel_->height());
+        }
+        if (gameplay_active_ && settings_->show_frame_rate) {
+            draw_frame_rate(panel_h);
+            const int margin = std::max(4, panel_h / 90);
+            renderer_.draw_rgba_canvas_region(
+                api_, frame_rate_.pixels().data(), frame_rate_.width(), frame_rate_.height(),
+                margin, panel_h - margin - frame_rate_.height());
         }
         const GLenum error = glGetError();
         if (error != GL_NO_ERROR) {
@@ -1191,7 +1110,7 @@ private:
 #if !defined(SDL_PLATFORM_ANDROID)
         if (window_locked_ || window_ == nullptr) return;
         const bool now = (SDL_GetWindowFlags(window_) & SDL_WINDOW_FULLSCREEN) != 0;
-        if (now != extended_.fullscreen) SDL_SetWindowFullscreen(window_, extended_.fullscreen);
+        if (now != settings_->fullscreen) SDL_SetWindowFullscreen(window_, settings_->fullscreen);
 #endif
     }
 
@@ -1363,9 +1282,10 @@ private:
         }
     }
 
-    // Redraws what is behind the settings panel in the current mode.
+    // Redraws what is behind a menu or the settings panel: the original
+    // menu screen, or the road's last picture in the current mode.
     void draw_overlay_background(int width, int height) {
-        const bool enhanced = gameplay_active_ && has_last_gameplay_ && last_mesh_ &&
+        const bool enhanced = settings_menu_ == nullptr && has_last_gameplay_ && last_mesh_ &&
             !skyroads::product_uses_faithful_indexed_compatibility({
                 width, height, settings_->presentation,
                 settings_->pixel_aspect, settings_->widescreen});
@@ -1384,10 +1304,10 @@ private:
                 width, height,
                 skyroads::ProductPresentationMode::FaithfulIndexed,
                 settings_->pixel_aspect, false});
-        if (gameplay_active_ && has_last_gameplay_) {
-            renderer_.draw_faithful_indexed(api_, last_indexed_, last_palette_, viewport);
+        if (settings_menu_ != nullptr) {
+            renderer_.draw_faithful_indexed(api_, settings_menu_->pixels, settings_menu_->palette, viewport);
         } else {
-            renderer_.draw_faithful_indexed(api_, overlay_base_.pixels, overlay_base_.palette, viewport);
+            renderer_.draw_faithful_indexed(api_, last_indexed_, last_palette_, viewport);
         }
     }
 
@@ -1427,7 +1347,7 @@ public:
                     result = -1;
                     done = true;
                 } else if (r.chosen >= 0 && r.chosen == settings_action) {
-                    run_settings_overlay_from_game();
+                    run_settings_panel();
                     input_.clear_edges();
                     set_ui_capture(true);
                 } else if (r.chosen >= 0) {
@@ -1486,12 +1406,11 @@ public:
     }
 
 private:
-    void run_settings_overlay_from_game() {
-        if (!has_overlay_base_ && !has_last_gameplay_) return;
+    void run_settings_panel() {
         skyroads::SettingsView view;
         view.set_title("SETTINGS");
         view.set_footer("Arrows or click to change   Esc Resume");
-        view.set_items(make_setting_items(*settings_, extended_, display_refresh_hz_));
+        view.set_items(make_setting_items(*settings_, display_refresh_hz_));
         skyroads::UiCanvas canvas;
         input_.clear_edges();
         const bool previous_capture = ui_capture_;
@@ -1518,8 +1437,7 @@ private:
                 const skyroads::SettingsResult r = view.handle(in);
                 if (r.changed >= 0) {
                     apply_setting(view.items()[std::size_t(r.changed)]);
-                    view.set_items(make_setting_items(*settings_, extended_, display_refresh_hz_));
-                    notify_settings_changed();
+                    view.set_items(make_setting_items(*settings_, display_refresh_hz_));
                 }
                 close = close || r.close;
             };
@@ -1553,7 +1471,6 @@ private:
         }
         set_ui_capture(previous_capture);
         input_.clear_edges();
-        notify_settings_changed();
     }
 
     bool smoke_ = false;
@@ -1636,12 +1553,7 @@ public:
         panel_x_ = x;
         panel_y_ = y;
     }
-    void open_settings_over_gameplay() {
-        run_settings_overlay_from_game();
-        resync_frame_clock();
-    }
     bool capture_written() const { return capture_written_; }
-    void set_crt_strength(float strength) { renderer_.set_crt_strength(strength); }
 private:
     std::uint64_t capture_skip_ = 0;
     bool capture_written_ = false;
@@ -1651,16 +1563,14 @@ private:
     std::uint64_t enhanced_gameplay_presentations_ = 0;
     bool enhanced_gameplay_diagnostic_reported_ = false;
     bool watch_installed_ = false;
-    bool has_overlay_base_ = false;
     SDL_Window* window_ = nullptr;
     SDL_GLContext context_ = nullptr;
     skyroads::SdlGles3Api api_;
     skyroads::Gles3Renderer renderer_;
     skyroads::ProductSemanticInput input_;
-    skyroads::ProductRuntimeSettings* settings_ = nullptr;
+    skyroads::Settings* settings_ = nullptr;
     std::function<void()> settings_changed_;
     std::function<void(bool)> suspension_changed_;
-    skyroads::ProductUiSurface overlay_base_{};
     skyroads::AndroidTouchControls android_touch_;
     std::vector<OpenGamepad> gamepads_;
     std::array<
@@ -1680,6 +1590,7 @@ private:
     std::uint64_t performance_window_ticks_ = 0;
     double measured_fps_ = 0.0;
     double measured_tps_ = 0.0;
+    skyroads::UiCanvas frame_rate_;
     bool intro_fade_interrupted_ = false;
     std::atomic<bool> terminate_requested_{false};
     std::atomic<bool> background_requested_{false};
