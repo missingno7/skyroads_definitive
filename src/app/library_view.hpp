@@ -139,6 +139,9 @@ struct LauncherCommand {
 
 class LibraryView {
 public:
+    // The text field being typed into (a prompt, the search), in canvas
+    // pixels; empty when none. The shell keeps the on-screen keyboard off it.
+    UiRect text_field() const { return text_field_; }
     // Touch mode (the latest input was a finger) and the 48 dp touch target
     // in canvas pixels.
     void set_touch(bool touch, int target) {
@@ -263,6 +266,7 @@ private:
     std::size_t chooser_map_ = 0;
     PictureSource pictures_;
     std::vector<FooterButton> footer_;
+    std::vector<FooterButton> header_buttons_;  // the grid header's sort, refresh, search
 
     void rebuild_visible();
     void layout(int width, int height);

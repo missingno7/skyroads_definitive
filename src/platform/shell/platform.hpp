@@ -330,6 +330,12 @@ public:
         if (enabled) SDL_StartTextInput(window_);
         else SDL_StopTextInput(window_);
     }
+    // Where the text being typed is (window points): an on-screen keyboard
+    // keeps it in view.
+    void set_text_input_area(int x, int y, int w, int h) {
+        const SDL_Rect area{x, y, w, h};
+        SDL_SetTextInputArea(window_, &area, 0);
+    }
 
     const skyroads::Settings& settings() const { return *settings_; }
     // Alt+Enter / F11: borderless fullscreen and back; remembered.

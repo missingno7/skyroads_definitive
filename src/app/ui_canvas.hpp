@@ -24,6 +24,8 @@ inline Rgba rgb(std::uint32_t hex, std::uint8_t a = 255) {
 struct UiRect {
     int x = 0, y = 0, w = 0, h = 0;
     bool contains(int px, int py) const { return px >= x && py >= y && px < x + w && py < y + h; }
+    bool operator==(const UiRect& o) const { return x == o.x && y == o.y && w == o.w && h == o.h; }
+    bool operator!=(const UiRect& o) const { return !(*this == o); }
 };
 
 class UiCanvas {

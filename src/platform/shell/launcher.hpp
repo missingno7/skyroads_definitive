@@ -1019,6 +1019,11 @@ private:
         view_.set_touch(platform_.touch_input(),
                         int(platform_.touch_target_points() * density_ / canvas_scale_));
         view_.draw(canvas_, t);
+        if (const skyroads::UiRect f = view_.text_field(); f.w > 0 && f != text_area_) {
+            text_area_ = f;
+            const float k = canvas_scale_ / density_;  // canvas pixels -> window points
+            platform_.set_text_input_area(int(f.x * k), int(f.y * k), int(f.w * k), int(f.h * k));
+        }
         std::size_t preview_road = 0;
         skyroads::UiRect preview_rect{};
         // The 3D preview is composited over the canvas, so it pauses while a
@@ -1104,6 +1109,7 @@ private:
     std::string menu_music_key_;  // entry whose menu song plays
     double preview_started_ = 0.0;
     float density_ = 1.0f;
+    skyroads::UiRect text_area_{};  // the text field last given to the keyboard
     float canvas_scale_ = 1.0f;
 };
 

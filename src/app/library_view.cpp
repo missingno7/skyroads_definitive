@@ -675,10 +675,15 @@ LauncherCommand LibraryView::handle(const LauncherInput& in) {
         return cmd;
     }
     if (modal_.kind != Modal::Kind::None) return handle_modal(in);
-    // A click on a footer button acts like its key.
+    // A click on a footer (or the grid's header) button acts like its key.
     if (in.kind == K::Click) {
         for (const auto& b : footer_) {
             if (b.rect.w > 0 && b.rect.contains(int(in.x), int(in.y))) {
+                return handle(LauncherInput{b.kind, -1, -1});
+            }
+        }
+        for (const auto& b : header_buttons_) {
+            if (page_ == Page::Grid && b.rect.w > 0 && b.rect.contains(int(in.x), int(in.y))) {
                 return handle(LauncherInput{b.kind, -1, -1});
             }
         }
@@ -1075,6 +1080,7 @@ bool LibraryView::road_preview(std::size_t& road, UiRect& rect) const {
 
 void LibraryView::draw(UiCanvas& cv, double t) {
     layout(cv.width(), cv.height());
+    text_field_ = {};  // set again by whichever text field is drawn
     if (page_ == Page::Game && selected()) draw_game_page(cv, t);
     else if (page_ == Page::Pack && selected()) draw_pack_page(cv, t);
     else draw_grid(cv, t);
@@ -1110,14 +1116,35 @@ void LibraryView::draw_grid(UiCanvas& cv, double t) {
     std::string info = plural(games, "game", "games");
     if (packs) info += ", " + plural(packs, "pack", "packs");
     if (visible_.size() != cards_.size()) info = std::to_string(visible_.size()) + " shown of " + info;
-    info += "   Sorted by " + std::string(sort_name(sort_));
-    if (!copy_target_.empty()) info = "Copy maps into " + copy_target_name_ + ": open a game or pack";
-    cv.text_clipped(gap_ * 2, 27 * s, info, copy_target_.empty() ? kDim : kWarn, s, cv.width() / 2);
+    // The sort order, a rescan and the search are buttons in the header (with
+    // a finger they look like buttons; their tap area is the header's lower
+    // half).
+    header_buttons_.clear();
+    using HK = LauncherInput::Kind;
+    auto header_button = [&](int x, const std::string& label, HK kind, Rgba colour) {
+        const int w = UiCanvas::text_width(label, s) + (touch_ ? 12 * s : 0);
+        if (touch_) cv.fill({x, 23 * s, w, 14 * s}, rgb(0x1d2050, 200));
+        cv.text(x + (touch_ ? 6 * s : 0), 27 * s, label, colour, s);
+        header_buttons_.push_back({label, kind, {x, 18 * s, w, 22 * s}, true});
+        return w;
+    };
+    if (!copy_target_.empty()) {
+        cv.text_clipped(gap_ * 2, 27 * s, "Copy maps into " + copy_target_name_ + ": open a game or pack", kWarn, s,
+                        cv.width() / 2);
+    } else {
+        int x = gap_ * 2;
+        cv.text(x, 27 * s, info, kDim, s);
+        x += UiCanvas::text_width(info + "   ", s);
+        x += header_button(x, "Sorted by " + std::string(sort_name(sort_)), HK::CycleSort, kDim) + 6 * s;
+        if (touch_) header_button(x, "Refresh", HK::Refresh, kDim);
+    }
     const std::string filter_line =
         filter_editing_ ? "Search: " + filter_ + ((int(t * 2) % 2) ? "_" : " ")
-                        : (filter_.empty() ? std::string("/ Search") : "Search: " + filter_);
-    cv.text(cv.width() - gap_ * 2 - UiCanvas::text_width(filter_line, s), 27 * s, filter_line,
-            filter_editing_ ? kText : kDim, s);
+                        : (filter_.empty() ? std::string(touch_ ? "Search" : "/ Search") : "Search: " + filter_);
+    const int filter_w = UiCanvas::text_width(filter_line, s) + (touch_ ? 12 * s : 0);
+    header_button(cv.width() - gap_ * 2 - filter_w, filter_line, HK::ToggleFilterEditing,
+                  filter_editing_ ? kText : kDim);
+    text_field_ = filter_editing_ ? header_buttons_.back().rect : UiRect{};
 
     if (visible_.empty()) {
         if (cards_.empty()) {
