@@ -28,6 +28,9 @@ inline constexpr std::size_t kFaithfulVideoBytes =
     kFaithfulVideoWidth * kFaithfulVideoHeight;
 inline constexpr std::size_t kFaithfulVisibleBytes =
     kFaithfulVideoWidth * 200u;
+// VgaBuf line of the projection's first scanline in every release. The
+// road is placed so its lowest scanline is VgaBuf's last line; see
+// faithful_video_line0().
 inline constexpr std::size_t kFaithfulVideoLine0 = 32;
 inline constexpr std::size_t kFaithfulRoadRows = 11;
 inline constexpr std::size_t kFaithfulRoadColumns = 7;
@@ -122,6 +125,8 @@ struct FaithfulProjectedPrimitive {
 
 struct FaithfulVideoResult {
     std::array<uint8_t, kFaithfulVideoBytes> pixels{};
+    // VgaBuf line of the projection's first scanline (faithful_video_line0).
+    std::size_t line0 = kFaithfulVideoLine0;
     // 0 = clipped/occluded, 1 = drawable, 2 = a ship/shadow pixel was drawn.
     // Retained because it is target state used by the incremental copier.
     std::array<uint8_t, kFaithfulMaskBytes> car_mask{};
@@ -182,7 +187,7 @@ inline void paint_shape(
     std::uint32_t center =
         static_cast<std::uint32_t>(shape.first_scanline_center) +
         static_cast<std::uint32_t>(
-            kFaithfulVideoLine0 * kFaithfulVideoWidth);
+            output.line0 * kFaithfulVideoWidth);
     for (const TrekSpan span : shape.spans) {
         const std::int32_t y = static_cast<std::int32_t>(
             center / kFaithfulVideoWidth);
@@ -866,11 +871,35 @@ inline void validate_video_input(
 
 } // namespace faithful_video_detail
 
+// The road's lowest scanline lands on VgaBuf's last line. Every release's
+// TREKDAT gives line 32 (trek.asm LINE0). The 1992 Cosmonaut 2 beta's taller
+// projection gives line 12, and its unpacked SKYROADS.EXE confirms it:
+// `mov si,LINE0*320` / `add bp,LINE0*320` carry 3840, not 10240.
+inline std::size_t faithful_video_line0(const TrekArchive& archive) {
+    if (archive.lowest_span_row() >= kFaithfulVideoHeight) {
+        throw std::out_of_range("TREKDAT projection is taller than VgaBuf");
+    }
+    return kFaithfulVideoHeight - 1u - archive.lowest_span_row();
+}
+
+// How many pixels higher the ship sits than in the releases. The beta raised
+// its camera together with the ground: its game.c GROUND is 100*128 (0x3200)
+// where every release has 80*128, while trek.asm's MAXZ stays 157, so the
+// ship's screen row MAXZ-Z moves up by exactly the road's LINE0 shift.
+// Gameplay keeps the release ground (heights are only used relative to it),
+// so the faithful renderer applies the difference.
+inline uint16_t faithful_ship_raise(const TrekArchive& archive) {
+    return static_cast<uint16_t>(kFaithfulVideoLine0 - faithful_video_line0(archive));
+}
+
 inline FaithfulVideoResult render_faithful_video(
-    const TrekArchive& archive, const FaithfulVideoInput& input) {
-    faithful_video_detail::validate_video_input(input);
+    const TrekArchive& archive, const FaithfulVideoInput& unraised) {
+    faithful_video_detail::validate_video_input(unraised);
+    FaithfulVideoInput input = unraised;
+    input.z = static_cast<uint16_t>(input.z + faithful_ship_raise(archive));
 
     FaithfulVideoResult output;
+    output.line0 = faithful_video_line0(archive);
     for (std::size_t index = 0;
          index < output.pixels.size(); ++index) {
         output.pixels[index] = input.background[index];
@@ -1030,7 +1059,7 @@ inline void copy_fragment(
     }
     center +=
         static_cast<uint32_t>(
-            kFaithfulVideoLine0 * kFaithfulVideoWidth);
+            faithful_video_line0(archive) * kFaithfulVideoWidth);
     for (; span_index < current.spans.size();
          ++span_index, center += kFaithfulVideoWidth) {
         const TrekSpan span = current.spans[span_index];
@@ -1269,13 +1298,14 @@ inline void copy_car_regions(
 }
 
 inline void copy_all(
+    const TrekArchive& archive,
     CopyDirection direction,
     const FaithfulVideoInput& input,
     FaithfulVgaPresentationState& state) {
     const std::size_t begin =
         input.all_screen
         ? 0u
-        : kFaithfulVideoLine0 *
+        : faithful_video_line0(archive) *
               kFaithfulVideoWidth;
     for (std::size_t offset = begin;
          offset < kFaithfulVideoBytes;
@@ -1340,7 +1370,7 @@ inline void copy_differences(
             input.y - state.last_road_phase);
     if (input.all_screen ||
         difference >= kTrekPhaseCount) {
-        copy_all(direction, input, state);
+        copy_all(archive, direction, input, state);
     } else if (difference != 0) {
         const bool previous_row_shift =
             (input.y >> 3u) ==

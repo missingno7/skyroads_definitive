@@ -171,6 +171,14 @@ int main(int argc, char** argv) {
         const skyroads::PictureArchive cars =
             skyroads::decode_picture_archive(read_file(argv[3]));
 
+        // Every release's projection ends on VgaBuf's last line with
+        // trek.asm's LINE0 = 32 and no ship raise (the 1992 beta: 12, 20).
+        check(trek.lowest_span_row() == 105 &&
+                  skyroads::faithful_video_line0(trek) ==
+                      skyroads::kFaithfulVideoLine0 &&
+                  skyroads::faithful_ship_raise(trek) == 0,
+              "release TREKDAT places the road at LINE0 32");
+
         Fnv1a64 frames;
         Fnv1a64 masks;
         std::size_t rendered_pixels = 0;

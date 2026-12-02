@@ -20,6 +20,7 @@ enum class EditionFamily {
     XmasSpecial,  // SkyRoads Xmas Special (1993)
     Demo,         // shareware / demo releases
     CoinOp,       // coin-operated variant
+    Prerelease,   // pre-release builds (the 1992 Cosmonaut 2 beta)
     Custom,       // modified data (an unknown version)
 };
 
@@ -61,6 +62,9 @@ struct EditionProfile {
     int playable_roads = 30;  // roads reachable from the road grid
     bool verified_gameplay = false;
     DemoGating demo;
+    // DEMO.REC has the 1992 beta shape (shorter, reserved bits set); see
+    // DemoRecording::parse_prerelease.
+    bool prerelease_demo = false;
     std::vector<std::string> limitations;
     // Files whose hashes identify this profile (all must match).
     std::vector<FileFingerprint> fingerprints;
@@ -90,6 +94,10 @@ struct InstallationReport {
 
 // Files every playable distribution must provide.
 const std::vector<std::string>& required_game_files();
+
+// Sound files a distribution may lack (the 1992 beta has neither); the
+// game plays silence in their place.
+const std::vector<std::string>& optional_sound_files();
 
 // Identifies an installation. Never throws for malformed data; problems
 // are reported in `missing`/`notes` with Compatibility::Incomplete.

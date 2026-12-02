@@ -518,6 +518,20 @@ int main(int argc, char** argv) {
         check_order_capacity_and_rejections(archive);
         check_timeline_callback_independence(archive);
 
+        // Distributions without SFX.SND (the 1992 beta) get a silent
+        // stand-in that the product mixer must accept.
+        const skyroads::SfxArchive silent = skyroads::silent_sfx_archive();
+        check(silent.samples.size() == skyroads::kGameplaySfxCount,
+              "silent SFX stand-in has five samples");
+        bool all_silent = true;
+        for (const auto& sample : silent.samples) {
+            all_silent = all_silent && sample.unsigned_pcm.size() == 1 &&
+                         sample.unsigned_pcm[0] == 0x80;
+        }
+        check(all_silent, "silent SFX stand-in holds only silence");
+        skyroads::ProductAudioMixer silent_mixer(silent);
+        (void)silent_mixer;
+
         if (failures != 0) {
             std::cerr << failures
                       << " product audio mixer test(s) failed\n";

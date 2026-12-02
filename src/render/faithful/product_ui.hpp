@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 #include "gameplay_visual_assets.hpp"
 #include "picture_archive.hpp"
@@ -111,6 +112,43 @@ inline void product_ui_draw_archive(
     product_ui_draw_picture(
         surface, archive.pictures[picture_index],
         palette_base, transparent_zero);
+}
+
+// GOMENU.LZS of the 1992 Cosmonaut 2 beta holds a backdrop, ten 160x39
+// episode tiles (name and picture, each carrying its own screen position in
+// the 2x5 grid) and the completion marker. Its gomenu() loads the backdrop's
+// palette at colour 200 and the tiles' at colour 0, then pastes the tiles
+// over the backdrop. Every release ships that composition as one picture
+// followed by the marker, so a tiled set is composed into that layout here
+// and the rest of the product never sees the difference. Other layouts are
+// returned unchanged.
+inline std::vector<PictureArchive> compose_level_select(
+    std::vector<PictureArchive> archives) {
+    constexpr std::size_t kEpisodeTiles = 10;
+    constexpr uint8_t kBackdropBase = 200;
+    if (archives.size() != 3 || archives[0].pictures.size() != 1 ||
+        archives[1].pictures.size() != kEpisodeTiles) {
+        return archives;
+    }
+    ProductUiSurface surface;
+    product_ui_draw_archive(surface, archives[0], kBackdropBase, false);
+    product_ui_install_palette(surface, archives[1], 0);
+    for (const IndexedPicture& tile : archives[1].pictures) {
+        product_ui_draw_picture(surface, tile, 0, true);
+    }
+    PictureArchive composed;
+    composed.palette.assign(
+        surface.palette.begin(),
+        surface.palette.begin() + kBackdropBase + archives[0].palette.size());
+    IndexedPicture picture;
+    picture.lines = 200;
+    picture.line_length = 320;
+    picture.pixels.assign(surface.pixels.begin(), surface.pixels.end());
+    composed.pictures.push_back(std::move(picture));
+    std::vector<PictureArchive> out;
+    out.push_back(std::move(composed));
+    out.push_back(std::move(archives[2]));
+    return out;
 }
 
 namespace product_ui_detail {

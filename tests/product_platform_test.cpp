@@ -221,6 +221,47 @@ void test_asset_reader(const std::string& directory) {
 
 } // namespace
 
+// The 1992 beta's tiled GOMENU (backdrop, ten episode tiles, marker) is
+// composed into the release layout: one picture, then the marker.
+void test_tiled_level_select() {
+    auto picture = [](uint16_t w, uint16_t h, uint32_t at, uint8_t value) {
+        skyroads::IndexedPicture p;
+        p.line_length = w;
+        p.lines = h;
+        p.destination_offset = static_cast<uint16_t>(at);
+        p.pixels.assign(std::size_t(w) * h, value);
+        return p;
+    };
+    std::vector<skyroads::PictureArchive> tiled(3);
+    tiled[0].palette.assign(15, {1, 2, 3});
+    tiled[0].pictures.push_back(picture(320, 200, 0, 4));
+    tiled[1].palette.assign(198, {4, 5, 6});
+    for (uint32_t k = 0; k < 10; ++k) {
+        skyroads::IndexedPicture tile = picture(160, 39, (k % 5) * 39 * 320 + (k / 5) * 160, 7);
+        tile.pixels[0] = 0;  // transparent: the backdrop shows through
+        tiled[1].pictures.push_back(tile);
+    }
+    tiled[2].palette.assign(13, {7, 8, 9});
+    tiled[2].pictures.push_back(picture(8, 7, 0, 1));
+    const auto composed = skyroads::compose_level_select(tiled);
+    check(composed.size() == 2 && composed[0].pictures.size() == 1 &&
+              composed[1].pictures.size() == 1 && composed[1].pictures[0].line_length == 8,
+          "tiled GOMENU composes into a picture and the marker");
+    const auto& px = composed[0].pictures[0].pixels;
+    check(px.size() == 64000u && px[0] == 204 && px[1] == 7 && px[160 + 320] == 7,
+          "tiles over the backdrop (backdrop palette at 200, tiles at 0)");
+    check(composed[0].palette.size() == 215 &&
+              composed[0].palette[7] == skyroads::PicturePaletteColor{4, 5, 6} &&
+              composed[0].palette[204] == skyroads::PicturePaletteColor{1, 2, 3},
+          "composed palette keeps both bands");
+    std::vector<skyroads::PictureArchive> release(2);
+    release[0].pictures.push_back(picture(320, 200, 0, 1));
+    release[1].pictures.push_back(picture(6, 5, 0, 1));
+    const auto unchanged = skyroads::compose_level_select(release);
+    check(unchanged.size() == 2 && unchanged[1].pictures[0].line_length == 6,
+          "a release GOMENU is left unchanged");
+}
+
 int main(int argc, char** argv) {
     if (argc != 2) {
         std::cerr
@@ -230,6 +271,7 @@ int main(int argc, char** argv) {
     try {
         test_semantic_input();
         test_ui_composition();
+        test_tiled_level_select();
         test_asset_reader(argv[1]);
         if (failures != 0) {
             std::cerr << failures

@@ -164,6 +164,37 @@ void test_strict_failures(const std::vector<uint8_t>& asset) {
     }
 }
 
+// The 1992 Cosmonaut 2 beta's DEMO.REC: shorter, with reserved bits set.
+void test_prerelease() {
+    std::vector<uint8_t> beta(5477, 0x05);
+    beta[703] = 0xE5;
+    beta[2675] = 0xF5;
+    const skyroads::DemoRecording recording =
+        skyroads::DemoRecording::parse_prerelease(beta);
+    check(recording.size() == 5477, "prerelease keeps its length");
+    check(recording.packed_record(703) == 0x05 &&
+              recording.packed_record(2675) == 0x15,
+          "prerelease drops only the reserved bits");
+    check_throws<skyroads::DemoRecordingError>(
+        [] { skyroads::DemoRecording::parse_prerelease({}); },
+        "empty prerelease recording must fail");
+    check_throws<skyroads::DemoRecordingError>(
+        [] {
+            skyroads::DemoRecording::parse_prerelease(
+                std::vector<uint8_t>(skyroads::kDemoRecordCount + 1, 5));
+        },
+        "prerelease recording longer than the release must fail");
+    check_throws<skyroads::DemoRecordingError>(
+        [] {
+            skyroads::DemoRecording::parse_prerelease(
+                std::vector<uint8_t>(100, 0x03));
+        },
+        "prerelease throttle code three must still fail");
+    check_throws<skyroads::DemoRecordingError>(
+        [&] { skyroads::DemoRecording::parse(beta); },
+        "the strict parser still rejects the beta shape");
+}
+
 std::vector<uint8_t> test_asset(
     const std::vector<uint8_t>& asset) {
     static constexpr std::array<std::pair<uint8_t, std::size_t>, 10>
@@ -301,6 +332,7 @@ int main(int argc, char** argv) {
         test_complete_byte_decode();
         const std::vector<uint8_t> asset = read_file(argv[1]);
         test_strict_failures(asset);
+        test_prerelease();
         const std::vector<uint8_t> actions = test_asset(asset);
         if (argc == 3) write_file(argv[2], actions);
     } catch (const std::exception& error) {

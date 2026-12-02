@@ -210,7 +210,8 @@ public:
                 "product flow requires at least one help page");
         }
         if (music_song_count != kDemoMusicSongCount &&
-            music_song_count != kFullMusicSongCount) {
+            music_song_count != kFullMusicSongCount &&
+            music_song_count != kBetaMusicSongCount) {
             throw std::invalid_argument(
                 "product flow requires a supported music archive");
         }
@@ -219,6 +220,12 @@ public:
             first_road_music_song_ = kFirstRoadMusicSong;
             road_music_count_ =
                 kFullMusicSongCount - kFirstRoadMusicSong;
+        } else if (music_song_count == kBetaMusicSongCount) {
+            // Inferred: the beta's songs are the ten-track set's 0..7, so
+            // it keeps that layout (menu 2) with roads drawn from 1..7.
+            first_road_music_song_ = kDemoFirstRoadMusicSong;
+            road_music_count_ =
+                kBetaMusicSongCount - kDemoFirstRoadMusicSong;
         } else {
             // The demo menu's song is also part of its road bank: sky2.c
             // selects 1 + random(0..8).

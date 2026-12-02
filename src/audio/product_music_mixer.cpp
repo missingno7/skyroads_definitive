@@ -33,10 +33,11 @@ int16_t centered_opl_sample(const int16_t samples[2]) {
 ProductMusicMixer::ProductMusicMixer(
     const MusicArchive& archive) {
     if (archive.song_count() != kDemoMusicSongCount &&
-        archive.song_count() != kFullMusicSongCount) {
+        archive.song_count() != kFullMusicSongCount &&
+        archive.song_count() != kBetaMusicSongCount) {
         throw std::invalid_argument(
-            "product music requires the ten-track demo or "
-            "fourteen-track full archive");
+            "product music requires the eight-track beta, ten-track "
+            "demo or fourteen-track full archive");
     }
     sequencers_.reserve(archive.song_count());
     for (std::size_t index = 0;

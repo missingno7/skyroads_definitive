@@ -9,6 +9,7 @@
 // for byte-level verification.
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -522,14 +523,36 @@ public:
         return phases_;
     }
 
+    // The lowest scanline any shape reaches, relative to the projection's
+    // first line: 105 in every release, 125 in the 1992 Cosmonaut 2 beta,
+    // whose camera projects the road taller.
+    std::size_t lowest_span_row() const { return lowest_span_row_; }
+
 private:
     TrekArchive(
         std::vector<uint8_t> bytes,
         std::array<TrekPhase, kTrekPhaseCount> phases)
-        : bytes_(std::move(bytes)), phases_(std::move(phases)) {}
+        : bytes_(std::move(bytes)), phases_(std::move(phases)) {
+        for (const TrekPhase& phase : phases_) {
+            for (std::size_t row = 0; row < kTrekVirtualRows; ++row) {
+                for (std::size_t half = 0; half < kTrekHalfColumns; ++half) {
+                    for (std::size_t e = 0; e < kTrekElementCount; ++e) {
+                        const TrekShape& shape =
+                            phase.shape(row, half, static_cast<TrekElement>(e));
+                        if (shape.spans.empty()) continue;
+                        const std::size_t last =
+                            shape.first_scanline_center / kTrekScreenWidth +
+                            shape.spans.size() - 1u;
+                        lowest_span_row_ = std::max(lowest_span_row_, last);
+                    }
+                }
+            }
+        }
+    }
 
     std::vector<uint8_t> bytes_;
     std::array<TrekPhase, kTrekPhaseCount> phases_;
+    std::size_t lowest_span_row_ = 0;
 };
 
 } // namespace skyroads

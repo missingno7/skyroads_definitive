@@ -1248,8 +1248,16 @@ void LibraryView::draw_game_page(UiCanvas& cv, double t) {
         const int ry = grid_top + w * row_h;
         const int art_x = (w / 5) * 160, art_y = (w % 5) * 39;
         if (thumb_w > 0) {
-            cv.blit_rgba_region({gx, ry, thumb_w, thumb_h}, c.road_select_art, 320, 200,
-                                art_x + 8, art_y + 11, 52, 28);
+            const UiRect thumb{gx, ry, thumb_w, thumb_h};
+            if (std::size_t(w) < c.world_art.size() && !c.world_art[std::size_t(w)].empty()) {
+                // The real background, its full width shown at VGA's 1.2
+                // pixel aspect: the box's shape decides how many rows fit.
+                const int rows = std::min(138, int(320 * thumb_h * 5 / (thumb_w * 6)));
+                cv.blit_rgba_region(thumb, c.world_art[std::size_t(w)], 320, 138, 0, (138 - rows) / 2, 320,
+                                    rows);
+            } else {
+                cv.blit_rgba_region(thumb, c.road_select_art, 320, 200, art_x + 8, art_y + 11, 52, 28);
+            }
             const int name_w = std::min(gw - thumb_w - 6 * s, name_h * 160 / 11);
             cv.blit_rgba_region({gx + thumb_w + 4 * s, ry, name_w, name_h}, c.road_select_art, 320, 200,
                                 art_x, art_y, 160, 11);

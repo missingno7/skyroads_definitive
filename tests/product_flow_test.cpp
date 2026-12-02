@@ -278,6 +278,20 @@ void test_intro_and_menus() {
             skyroads::kFullMenuMusicSong) &&
             full_flow.current_song() == skyroads::kFullMenuMusicSong,
         "full music archive must retain menu song one");
+    skyroads::ProductFlow beta_flow(
+        {}, 3, skyroads::kBetaMusicSongCount);
+    const auto beta_menu = beta_flow.finish_intro(true);
+    check(
+        has_effect(
+            beta_menu,
+            skyroads::ProductFlowEffectKind::PlaySong,
+            skyroads::kDemoMenuMusicSong) &&
+            beta_flow.current_song() == skyroads::kDemoMenuMusicSong,
+        "eight-track beta archive must use the ten-track menu song");
+    check_throws<std::invalid_argument>(
+        [] { skyroads::ProductFlow({}, 3, 9); },
+        "an unsupported music song count must be refused");
+
     check(
         skyroads::target_road_music_index(11, -1, 12) == 11 &&
             skyroads::target_road_music_index(11, 11, 12) == 0,

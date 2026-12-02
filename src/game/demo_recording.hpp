@@ -116,16 +116,25 @@ public:
                 " records; expected exactly " +
                 std::to_string(kDemoRecordCount));
         }
-        for (std::size_t index = 0; index < bytes.size(); ++index) {
-            if (!is_canonical_demo_control_byte(bytes[index])) {
-                throw DemoRecordingError(
-                    "DEMO.REC record " + std::to_string(index) +
-                    " has noncanonical packed value " +
-                    std::to_string(
-                        static_cast<unsigned>(bytes[index])));
-            }
+        return parse_records(std::move(bytes));
+    }
+
+    // DEMO.REC of the 1992 Cosmonaut 2 beta: it covers that build's shorter
+    // attract road (5477 records), and 14 records carry flag bits in the
+    // reserved field (0xE5/0xF5). Accept any non-empty recording up to the
+    // release length and drop the reserved bits, which the control decode
+    // ignores anyway. Throttle/steer values must still be canonical.
+    static DemoRecording parse_prerelease(std::vector<uint8_t> bytes) {
+        if (bytes.empty() || bytes.size() > kDemoRecordCount) {
+            throw DemoRecordingError(
+                "DEMO.REC contains " + std::to_string(bytes.size()) +
+                " records; expected 1 to " +
+                std::to_string(kDemoRecordCount));
         }
-        return DemoRecording(std::move(bytes));
+        for (uint8_t& packed : bytes) {
+            packed = static_cast<uint8_t>(packed & ~kDemoReservedMask);
+        }
+        return parse_records(std::move(bytes));
     }
 
     std::size_t size() const { return records_.size(); }
@@ -161,6 +170,19 @@ public:
 private:
     explicit DemoRecording(std::vector<uint8_t> records)
         : records_(std::move(records)) {}
+
+    static DemoRecording parse_records(std::vector<uint8_t> bytes) {
+        for (std::size_t index = 0; index < bytes.size(); ++index) {
+            if (!is_canonical_demo_control_byte(bytes[index])) {
+                throw DemoRecordingError(
+                    "DEMO.REC record " + std::to_string(index) +
+                    " has noncanonical packed value " +
+                    std::to_string(
+                        static_cast<unsigned>(bytes[index])));
+            }
+        }
+        return DemoRecording(std::move(bytes));
+    }
 
     std::vector<uint8_t> records_;
 };

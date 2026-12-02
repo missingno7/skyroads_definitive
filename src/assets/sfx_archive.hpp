@@ -157,4 +157,25 @@ inline SfxArchive decode_sfx_archive(
     return decode_sfx_archive(ByteView(bytes));
 }
 
+// Stand-in for distributions that ship no SFX.SND (the 1992 Cosmonaut 2
+// beta played its effects on the PC speaker): five one-sample records of
+// unsigned-PCM silence. Gameplay timing never depends on sample length
+// (kSoundEffectLength is fixed), so only the audible output changes.
+inline SfxArchive silent_sfx_archive() {
+    constexpr uint8_t kTimeConstant = 0xA6;  // ~11 kHz, like the originals
+    constexpr uint8_t kSilence = 0x80;
+    const std::size_t table = (kGameplaySfxCount + 1u) * 2u;
+    std::vector<uint8_t> bytes(table);
+    for (std::size_t i = 0; i <= kGameplaySfxCount; ++i) {
+        const auto offset = static_cast<uint16_t>(table + i * 2u);
+        bytes[i * 2u] = static_cast<uint8_t>(offset & 0xFFu);
+        bytes[i * 2u + 1u] = static_cast<uint8_t>(offset >> 8);
+    }
+    for (std::size_t i = 0; i < kGameplaySfxCount; ++i) {
+        bytes.push_back(kTimeConstant);
+        bytes.push_back(kSilence);
+    }
+    return decode_sfx_archive(bytes);
+}
+
 } // namespace skyroads

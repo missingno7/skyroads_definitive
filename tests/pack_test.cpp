@@ -203,6 +203,8 @@ int main(int argc, char** argv) {
         check(orphan_entry && !orphan_entry->report.playable() && !orphan_entry->report.notes.empty(),
               "missing base game reported");
 
+        // The rescan rebuilt the entry list: look the pack up again.
+        own = by_title(lib, "Test Pack");
         UserDataStore store(out / "pack_userdata");
         if (own) check(store.installation_dir(*own).parent_path().filename() == "pack-data", "pack data folder");
 

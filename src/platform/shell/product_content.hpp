@@ -127,7 +127,25 @@ struct ProductUiAssets {
 
 class ProductContent {
 public:
-    static ProductContent load(skyroads::ProductAssetReader& assets) {
+    // A distribution without SFX.SND or INTRO.SND (the 1992 beta used the
+    // PC speaker) plays silent stand-ins generated here, never another
+    // edition's files.
+    static skyroads::SfxArchive load_sfx(skyroads::ProductAssetReader& assets) {
+        std::vector<uint8_t> bytes;
+        if (!assets.read_optional("SFX.SND", bytes)) return skyroads::silent_sfx_archive();
+        return skyroads::decode_sfx_archive(bytes);
+    }
+
+    static std::vector<uint8_t> load_intro_sample(skyroads::ProductAssetReader& assets) {
+        std::vector<uint8_t> bytes;
+        if (!assets.read_optional("INTRO.SND", bytes)) bytes.assign(32'100u, 0x80u);
+        return bytes;
+    }
+
+    // `prerelease_demo` selects the 1992 beta's DEMO.REC shape (see
+    // EditionProfile::prerelease_demo).
+    static ProductContent load(skyroads::ProductAssetReader& assets,
+                               bool prerelease_demo = false) {
         skyroads::ProductResources gameplay =
             skyroads::ProductResources::load(assets);
         ProductUiAssets ui{
@@ -141,12 +159,11 @@ public:
                 assets.read_required("SETMENU.LZS")),
             skyroads::decode_picture_archive_sequence(
                 assets.read_required("HELPMENU.LZS")),
-            skyroads::decode_picture_archive_sequence(
-                assets.read_required("GOMENU.LZS")),
+            skyroads::compose_level_select(
+                skyroads::decode_picture_archive_sequence(
+                    assets.read_required("GOMENU.LZS"))),
         };
-        skyroads::SfxArchive sfx =
-            skyroads::decode_sfx_archive(
-                assets.read_required("SFX.SND"));
+        skyroads::SfxArchive sfx = load_sfx(assets);
         skyroads::MusicArchive music =
             skyroads::MusicArchive::parse(
                 assets.read_required("MUZAX.LZS"));
@@ -154,8 +171,7 @@ public:
         skyroads::IntroAnimation animation =
             skyroads::decode_intro_animation(
                 assets.read_required("ANIM.LZS"));
-        std::vector<uint8_t> intro_sample =
-            assets.read_required("INTRO.SND");
+        std::vector<uint8_t> intro_sample = load_intro_sample(assets);
         std::vector<uint8_t> demo_bytes =
             assets.read_required("DEMO.REC");
         if (intro_sample.size() != 32'100u ||
@@ -164,8 +180,11 @@ public:
                 "startup sample/recording shape differs");
         }
         skyroads::DemoController demo(
-            skyroads::DemoRecording::parse(
-                std::move(demo_bytes)));
+            prerelease_demo
+                ? skyroads::DemoRecording::parse_prerelease(
+                      std::move(demo_bytes))
+                : skyroads::DemoRecording::parse(
+                      std::move(demo_bytes)));
         return ProductContent(
             std::move(gameplay), std::move(ui),
             std::move(sfx), std::move(music),

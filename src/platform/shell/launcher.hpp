@@ -794,9 +794,9 @@ private:
         try {
             skyroads::ProviderAssetReader reader(entry->provider);
             menu_music_ = std::make_unique<MenuMusic>(
-                skyroads::decode_sfx_archive(reader.read_required("SFX.SND")),
+                ProductContent::load_sfx(reader),
                 skyroads::MusicArchive::parse(reader.read_required("MUZAX.LZS")),
-                reader.read_required("INTRO.SND"), !options_.no_audio);
+                ProductContent::load_intro_sample(reader), !options_.no_audio);
             menu_music_->output.set_muted(settings_.muted);
             menu_music_->output.start();
             menu_music_->output.start_song(skyroads::product_menu_music_song(menu_music_->music.song_count()));
@@ -895,6 +895,11 @@ private:
         return road_select_art_[entry.id];
     }
 
+    const std::vector<std::vector<std::uint8_t>>& world_art_for(const skyroads::LibraryEntry& entry) {
+        (void)thumbnail_for(entry);
+        return world_art_[entry.id];
+    }
+
     const std::vector<std::uint8_t>& thumbnail_for(const skyroads::LibraryEntry& entry) {
         auto it = thumbnails_.find(entry.id);
         if (it != thumbnails_.end()) return it->second;
@@ -904,11 +909,20 @@ private:
                 // The real title screen, composed from this edition's own
                 // INTRO/ANIM/MAINMENU data exactly as its main menu shows it.
                 skyroads::ProviderAssetReader reader(entry.provider);
-                ProductContent content = ProductContent::load(reader);
+                const auto* profile = entry.report.profile;
+                ProductContent content = ProductContent::load(
+                    reader, profile != nullptr && profile->prerelease_demo);
                 const skyroads::ProductUiSurface surface =
                     make_main_menu_surface(content.ui(), content.animation(), 0);
                 rgba = skyroads::indexed_to_rgba(surface.pixels, surface.palette);
-                // And its road-select background (world names, thumbnails).
+                // Its episode backgrounds, for the road grid's thumbnails.
+                auto& worlds = world_art_[entry.id];
+                worlds.clear();
+                for (std::size_t w = 0; w < skyroads::kGameplayWorldCount; ++w) {
+                    worlds.push_back(
+                        BackgroundPictures::to_rgba(content.gameplay().visuals().world(w)).pixels);
+                }
+                // And its road-select background (world names).
                 if (!content.ui().level_select.empty()) {
                     skyroads::ProductUiSurface roads;
                     skyroads::product_ui_draw_archive(
@@ -971,6 +985,7 @@ private:
                 c.completed = completion_for(e);
                 c.thumbnail = thumbnail_for(e);
                 c.road_select_art = road_select_art_for(e);
+                c.world_art = world_art_for(e);
                 c.road_list = roads_for(e);
             }
             cards.push_back(std::move(c));
@@ -1062,6 +1077,7 @@ private:
     skyroads::UiCanvas canvas_;
     std::unordered_map<std::string, std::vector<std::uint8_t>> thumbnails_;
     std::unordered_map<std::string, std::vector<std::uint8_t>> road_select_art_;
+    std::unordered_map<std::string, std::vector<std::vector<std::uint8_t>>> world_art_;
     std::unordered_map<std::string, std::unique_ptr<skyroads::ProductResources>> resources_;
     RoadPreview preview_;
     LookResolver looks_{library_};

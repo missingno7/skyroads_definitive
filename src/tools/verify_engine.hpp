@@ -37,6 +37,7 @@
 #include "app_product.hpp"
 #include "asset_provider.hpp"
 #include "demo_controller.hpp"
+#include "edition.hpp"
 #include "faithful_frame.hpp"
 #include "gameplay_scene.hpp"
 #include "product_flow.hpp"
@@ -1248,8 +1249,12 @@ inline LoadedEdition load_edition(const std::filesystem::path& dir) {
     ProviderAssetReader reader(provider);
     e.resources = std::make_unique<ProductResources>(ProductResources::load(reader));
     std::vector<uint8_t> demo_bytes;
-    if (reader.read_optional("DEMO.REC", demo_bytes))
-        e.demo.emplace(DemoRecording::parse(std::move(demo_bytes)));
+    if (reader.read_optional("DEMO.REC", demo_bytes)) {
+        const InstallationReport report = identify_installation(*provider);
+        const bool prerelease = report.profile != nullptr && report.profile->prerelease_demo;
+        e.demo.emplace(prerelease ? DemoRecording::parse_prerelease(std::move(demo_bytes))
+                                  : DemoRecording::parse(std::move(demo_bytes)));
+    }
     return e;
 }
 

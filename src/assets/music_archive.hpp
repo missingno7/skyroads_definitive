@@ -27,6 +27,9 @@ inline constexpr std::size_t kMusicInstrumentUsedBytes = 11;
 // by zero directory padding.  Keep the historical name for demo regressions.
 inline constexpr std::size_t kDemoMusicSongCount = 10;
 inline constexpr std::size_t kFullMusicSongCount = 14;
+// The 1992 Cosmonaut 2 beta stores songs 0..7 of the ten-track set in a
+// ten-entry directory with two zero slots.
+inline constexpr std::size_t kBetaMusicSongCount = 8;
 inline constexpr std::size_t kTargetMusicSongCount =
     kDemoMusicSongCount;
 inline constexpr std::size_t kMusicChannelCount = 11;
@@ -353,7 +356,8 @@ public:
         }
 
         if (entries.size() != kDemoMusicSongCount &&
-            entries.size() != kFullMusicSongCount) {
+            entries.size() != kFullMusicSongCount &&
+            entries.size() != kBetaMusicSongCount) {
             throw MusicArchiveError(
                 "MUZAX.LZS has an unsupported song count: " +
                 std::to_string(entries.size()));

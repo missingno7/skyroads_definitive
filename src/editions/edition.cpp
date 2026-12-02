@@ -16,6 +16,7 @@ const char* to_string(EditionFamily family) {
     case EditionFamily::XmasSpecial: return "xmas";
     case EditionFamily::Demo: return "demo";
     case EditionFamily::CoinOp: return "coin-op";
+    case EditionFamily::Prerelease: return "prerelease";
     case EditionFamily::Custom: return "custom";
     }
     return "unknown";
@@ -63,6 +64,8 @@ constexpr const char* kRoadsFrench = "055cfe37be0c8d0e94c2a09b646ceaf9238689abe8
 constexpr const char* kRoadsXmas = "8f8c126c65b1da3ed4ed3a7af1eb987b613221a12762df6056d4b1899a74f362";
 constexpr const char* kRoadsDeDemo = "e7312acf4f4980b6eb8ad655e11c0b8f480fd4d59fc4ebc7afbb6d26c6ae8b39";
 constexpr const char* kRoadsSony = "cfec380d201e589e219699b3fab83d9205338775e2bcc42b2842fe253b770178";
+constexpr const char* kRoadsBeta = "acd5a779b903ab353f37c9034627ad1aeca9a74c04f878093188523b4036b5fd";
+constexpr const char* kMusicBeta = "dd864e38c67fe4db196ed42dc8505d039070e98b1a6e0792dea5f77d7661073b";
 constexpr const char* kMenuEn = "45b0dbb2866f8b84b0253ca002fab01fba0c53b1f8593b1fb18119e570ae3a07";
 constexpr const char* kMenuEnXmas = "146486d65ac0e3cb9b98076b9f41417a5a4c5e16bf6e340618fd9997e9fa199e";
 constexpr const char* kMenuDe = "2e62c10e2139b0b19f8cf818ac11ff14c784c80718f83f5f9a85a1cf1ce4841c";
@@ -107,7 +110,17 @@ std::vector<EditionProfile> make_profiles() {
     p.push_back(profile("sony-de", "SkyRoads", "Sony bundle demo", "de", 1994, F::Demo,
                         "SKYROADS.EXE", 3,
                         {{"ROADS.LZS", kRoadsSony}, {"MAINMENU.LZS", kMenuDe}}, {not_compared}));
+    // archive.org "Skyroads_Beta_Cosmonaut2"; title screen "Cosmonaut 2",
+    // files dated December 1992. See docs/audit/editions.md section 3.8.
+    p.push_back(profile("beta-cosmonaut2", "SkyRoads", "Cosmonaut 2 beta", "en", 1992,
+                        F::Prerelease, "SKYROADS.EXE", 30,
+                        {{"ROADS.LZS", kRoadsBeta}, {"MUZAX.LZS", kMusicBeta}},
+                        {not_compared,
+                         "no SFX.SND or INTRO.SND: the beta played its effects on the PC "
+                         "speaker, so effects and the intro sample are silent",
+                         "road music choice inferred from the ten-track releases"}));
     for (auto& e : p) {
+        if (e.id == "beta-cosmonaut2") e.prerelease_demo = true;
         if (e.id == "demo-de") e.demo = {3, 15, "ORDER_GE.LZS"};
         if (e.id == "sony-en") e.demo = {3, 3, "ORDER.LZS"};
         if (e.id == "sony-de") e.demo = {3, 3, "ORDER_GE.LZS"};
@@ -143,12 +156,17 @@ const std::vector<std::string>& required_game_files() {
         std::vector<std::string> f = {
             "ROADS.LZS", "TREKDAT.LZS", "CARS.LZS", "DASHBRD.LZS",
             "INTRO.LZS", "MAINMENU.LZS", "SETMENU.LZS", "HELPMENU.LZS",
-            "GOMENU.LZS", "MUZAX.LZS", "ANIM.LZS", "SFX.SND", "INTRO.SND",
+            "GOMENU.LZS", "MUZAX.LZS", "ANIM.LZS",
             "DEMO.REC", "SPEED.DAT", "OXY_DISP.DAT", "FUL_DISP.DAT"};
         // WORLD*.LZS are required per present road (validated structurally).
         f.push_back("WORLD0.LZS");
         return f;
     }();
+    return files;
+}
+
+const std::vector<std::string>& optional_sound_files() {
+    static const std::vector<std::string> files = {"SFX.SND", "INTRO.SND"};
     return files;
 }
 
@@ -192,6 +210,9 @@ InstallationReport identify_installation(const AssetProvider& provider) {
     if (!report.missing.empty()) {
         report.notes.push_back("missing required files");
         return report;
+    }
+    for (const auto& name : optional_sound_files()) {
+        if (!hashes.count(name)) report.notes.push_back("no " + name + "; played silent");
     }
 
     // Structural validation through the same decoders the game uses.

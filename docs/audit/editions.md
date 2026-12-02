@@ -25,6 +25,7 @@ ROADS, CMAP/PICT/ANIM and MUZAX.
 | SNe / SNg | skyroads/sony/eng, sony/ger | en/de_sony_demo | 1-world bundle demos |
 | CON | skyroads/coin | coin_op (overlay) | arcade build, VGA only, needs base EN data |
 | vdev_* | skyroads-vanilla/original/development/{xmas,german/demo,sony/*,coin} | text only | every file is byte-identical to the dev-tree copy (no game data) |
+| BETA | skyroads-cosmonaut2-beta (from archive.org `Skyroads_Beta_Cosmonaut2`) | cosmonaut2_beta | pre-release build, title screen "Cosmonaut 2". No SFX.SND or INTRO.SND (PC-speaker sound), DEMO.REC is 5477 B. Only its ROADS.LZS was compared (§3.8); it is not in the matrix below |
 
 ## 2. File identity matrix
 
@@ -215,6 +216,89 @@ marker**. The completion counters index roads, and those mean different things p
 standard), so a port should keep the save state per edition. Coin uses `skyroads.hi` (4 B) and
 `skyroads.set` (18 B) instead.
 
+### 3.8 Road identity across editions, the dev tree and the Cosmonaut 2 beta
+
+Surveyed 2026-12-02. Every ROADS.LZS entry was exported with `skyroads-tool roads-export` and compared
+per road on the layout (rows of cells), the physics (gravity, fuel, oxygen) and the palette. The dev-tree
+`.ro` sources were compared after the `norm_road()` normalisation from `convroad.c`, which clears
+editor-only bits. Roads are named by their standard slot (`std#n`) or Xmas slot (`xmas#n`).
+
+**Released editions.** Apart from the attract entry 0, every road in every edition is one of the 30 standard
+or 30 Xmas roads, with one exception: 1993 road 16 (§3.1, 4 cells in row 36). French slots 5, 9 and 12
+are xmas#1–3, the German demo holds std#1, 4, 6 and 32-row previews, and the Sony demos hold std#4, 18, 22.
+
+**Xmas has 29 distinct layouts, not 30.** xmas#14 and xmas#30 have the same layout and palette and differ
+only in fuel (150 vs 102). In `roads/xmas_rel` they are `ahti_31a.ro` and `ahti_31.ro`, which differ in
+the header only.
+
+**Dev tree (`skyroads2x/skyroads/roads/`).** Of 62 road sources, 59 are released roads and `ahti_3.bk` is
+the 1993 road 16. Two never shipped in any release:
+
+| file | rows | note |
+|---|---|---|
+| `ahti_16.ro` | 70 | not in any list file; = beta slot 8 |
+| `paul_1.ro` | 233 | not in any list file; = beta slot 23 |
+
+**Cosmonaut 2 beta.** archive.org item `Skyroads_Beta_Cosmonaut2`, file `SKYROADS_BETA_COSMONAUT2.ZIP`
+(506213 B, sha256 `5facc0093f47…`). Its files are dated 1992-11 to 1992-12; `SKYROADS.EXE` is 17094 B
+(sha256 `535916c8bc30…`), `ROADS.LZS` is 16900 B (sha256 `acd5a779b903…`), with a full 31-entry directory.
+The archive.org description says it has "28 of the 30 roads" of the release plus 2 others; by layout it
+is 27 final roads, 1 early version of std#22 and the 2 unreleased dev roads. std#29 and std#30 are missing.
+
+| beta slot | relation to the release |
+|---|---|
+| 0 (attract) | 130-row early cut of std#16 (121 rows equal to the 1993 version); used only for the attract demo |
+| 4–7, 10–14, 20, 26, 28–30 | same layout as std#4–7, 9–13, 19, 24, 26–28; palette differs |
+| 16, 27 | identical to std#15 and std#25 (layout, physics and palette) |
+| 17 | same layout as the 1993 road 16 (`ahti_3.bk`); palette differs |
+| 1, 2, 3, 9, 15, 18, 19, 21, 22, 25 | small variants of std#1, 2, 3, 8, 14, 17, 18, 20, 21, 23: 28, 2, 73, 2, 29, 28, 1, 9, 16 and 79 cells differ. Beta 3 has 59 rows (std#3 has 60) |
+| 8 | **unreleased**, `ahti_16.ro` (palette equal too) |
+| 23 | **unreleased**, `paul_1.ro` (palette equal too) |
+| 24 | **early std#22**: 153 rows vs 160, only 63 rows align (at a 5-row shift); fuel 130 |
+
+The beta's other data files were not compared byte by byte, but they all decode, and
+its 8 songs are byte-identical to the 1993 MUZAX songs 0–7.
+
+**Beta executable and camera.** `SKYROADS.EXE` is DIET-packed like the 1993 one (same stub, `dlz`
+at 0x57). It was unpacked statically by transcribing the stub's decompressor (load-module
+0x41DD–0x4271) into Python, without running it. The compressed stream ends exactly where the
+decompressor begins, and the unpacked image is 30352 bytes. Compared with the unpacked 1993 EXE,
+using the `trek.asm` and `game.c` constants:
+
+| constant | 1993 | beta | evidence |
+|---|---|---|---|
+| `LINE0` (VgaBuf line of the projection's first scanline) | 32 | **12** | `mov si,LINE0*320` / `add bp,LINE0*320`: 10240 vs 3840; copyall length 16960 vs 20160 |
+| `GROUND` (`game.c`, z of the road surface) | 80*128 | **100*128** | 0x2800 vs 0x3200 at the same instruction sites |
+| `MAXZ` / `MINZ` | 157 / 20 | 157 / 20 | `mov ax,MAXZ; sub ax,Z`, `cmp bx,MAXZ`, `cmp bx,MINZ` |
+| `ROWS` / `GROUNDROWS` | 11 / 4 | 11 / 4 | `mov ss:Rows,11`, `cmp ss:Rows,4` |
+
+So the beta's camera sits 20 pixels higher. The road is drawn from line 12, and its taller TREKDAT
+still ends on VgaBuf's last line, 137. The ship is raised by the same 20 pixels because the ground
+is higher. This is the "shifted view" seen in DOSBox. In the port, `faithful_video_line0()` derives
+LINE0 from each TREKDAT (32 for every release, 12 for the beta), and the faithful renderer raises
+the ship by the difference. Gameplay keeps the release ground: `game.c` uses heights only relative
+to GROUND, except the `z > 0x7fff` clamp after falling into a hole, so the beta's ship would fall
+20 pixels further out of view there.
+
+**Playing it.** The library recognises the beta as profile `beta-cosmonaut2` (ROADS + MUZAX
+fingerprints). Missing SFX.SND and INTRO.SND play as silence, the 8-song archive uses the ten-track
+menu song with roads drawing from songs 1–7 (an inference), and its 5477-record DEMO.REC is read
+with `DemoRecording::parse_prerelease`. That DEMO.REC replays the beta's attract road to its end.
+
+**Road select.** Episode names exist only as pixels in GOMENU.LZS; no EXE or data file holds them
+as text. Every release ships GOMENU as one finished 320×200 picture plus the completion marker.
+The beta ships a 15-colour "Start!" backdrop, ten 160×39 episode tiles (each a name and a thumbnail,
+with its own grid position) and an 8×7 marker. Its `gomenu()` (unpacked 0x4C83–0x4D57) loads the
+backdrop palette at colour 200, the tiles' palette at 0 and the marker's at 240. It then pastes the
+tiles, but only those up to a progress variable, so the beta reveals episodes as they are reached.
+`compose_level_select()` builds the release layout from those three parts, with all ten tiles shown.
+The beta's episodes are Satellite, Into the Sun, The Blue Planet, Red Heat, Misty, Asteroid Belt,
+Crab Nebula, Over the Base, Earth and Druidia. The launcher's road grid draws its episode
+thumbnails from each edition's own WORLDn backgrounds.
+
+**Totals.** Counting distinct playable layouts across everything known: 30 standard + 29 Xmas, the 1993
+road 16, 2 unreleased roads (in the beta and the dev tree), the beta's early std#22 and 10 beta variants.
+
 ## 4. Executables
 
 None of the EXEs carries `LZ91`/`LZ09` at 0x1C. All the 1994-era builds are **unpacked** MZ files
@@ -244,6 +328,8 @@ the shared EN data, which points to a full 1993 build. Treat this as an inferenc
 
 ## 5. Edition chronology (inferred)
 
+0. **cosmonaut2_beta** (BETA, files dated Dec 1992): title "Cosmonaut 2". Its roads are earlier drafts of
+   the standard set, with 2 roads that were later dropped and an early std#22 (§3.8).
 1. **en_cd1993** (FGD): Creative Dimensions era. 10-song music, older road 16, older credits, "all 10
    levels $30" order page. Ships `LOGO.PCX` and `skyroads.doc` ("Creative Dimensions and Blue Moon
    Software"). No unpacked EXE references LOGO.PCX, so a port should not require it.

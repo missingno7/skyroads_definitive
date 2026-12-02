@@ -67,8 +67,11 @@ struct LauncherCard {
     std::vector<std::uint8_t> thumbnail;  // RGBA 320x200, may be empty
     std::vector<LauncherRoad> road_list;  // a game: its 30 roads
     // RGBA 320x200 of the edition's own road-select background (GOMENU):
-    // world names and thumbnails are cropped from it.
+    // world names are cropped from it (the names exist only as pixels).
     std::vector<std::uint8_t> road_select_art;
+    // RGBA 320x138 of each world's background (WORLDn), for thumbnails;
+    // without them the road-select art's small thumbnails are used.
+    std::vector<std::vector<std::uint8_t>> world_art;
     // A pack.
     bool pack = false;
     bool own_pack = false;     // yours: editable

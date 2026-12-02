@@ -156,7 +156,8 @@ int run_game_session(
     if (!settings.muted && config.muted()) {
         settings.muted = true;
     }
-    ProductContent content = ProductContent::load(reader);
+    ProductContent content = ProductContent::load(
+        reader, target.profile != nullptr && target.profile->prerelease_demo);
     trace("content-loaded");
     platform.set_window_title(
         target.title.empty() ? "SkyRoads Definitive"
