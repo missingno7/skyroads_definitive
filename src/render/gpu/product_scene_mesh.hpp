@@ -22,6 +22,12 @@ namespace skyroads {
 //   +Y: up, deck at zero
 //   +Z: forward, one unit per road row
 inline constexpr float kProductRoadCellDepthOffset = 0.10f;
+// The original draws the road at the position rounded down to an eighth of a
+// row (TREKDAT's eight phases, x / 0x2000), so its picture trails the ship's
+// true position by 0 to 1/8 row, 1/16 on average. The smooth 3D view stands
+// that average behind the true position: as near to the original's picture as
+// a continuous view can be (within +-1/16 row), without its stepping.
+inline constexpr float kProductOriginalPhaseLag = 1.0f / 16.0f;
 // TREKDAT's phase-0 plate-front strip at the camera row covers seven
 // logical scanlines.  With the recovered depth-zero scale (46.57 px/lane)
 // that is 0.1503 lane units; 0.15 is the continuous source-space value.

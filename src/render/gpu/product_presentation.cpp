@@ -44,7 +44,8 @@ ProductRecoveredProjection make_recovered_projection(
     projection.camera_track =
         static_cast<float>(
             sample.forward_row +
-            static_cast<double>(kProductRoadCellDepthOffset));
+            static_cast<double>(kProductRoadCellDepthOffset) -
+            static_cast<double>(kProductOriginalPhaseLag));
     projection.central_x_scale =
         static_cast<float>(viewport.central_logical.width) /
         static_cast<float>(viewport.content.width);
