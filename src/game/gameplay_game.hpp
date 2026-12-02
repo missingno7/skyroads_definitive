@@ -174,6 +174,22 @@ inline constexpr const char* gameplay_completion_text(
         : "Road Completed";
 }
 
+// The ship game() draws over the whole road before the fade-in: centred,
+// standing, inside the start tunnel. The poses come from the host's
+// jump_car(0, ground) and turn_car(0x8000), in that order.
+inline GameplayOpeningShip gameplay_opening_ship(
+    uint16_t turn_pose, uint16_t jump_pose, GameplayVideoMode video_mode) {
+    return {
+        kGameplayScreenCenter,
+        kGameplayOpeningRoadY,
+        kGameplayOpeningScreenZ,
+        gameplay_opening_sprite_index(turn_pose, jump_pose),
+        true,
+        0,
+        video_mode,
+    };
+}
+
 // Isolated product parent.  SessionRunner receives the initialized session
 // and returns its typed result.  Keeping this overload public makes the shell
 // independently testable without faking physics, timers, or a renderer.
@@ -234,15 +250,8 @@ inline GameplayGameOutcome run_gameplay_game_parent(
         host.select_jump_pose(0, kGameplayGround);
     const uint16_t turn_pose =
         host.select_turn_pose(UINT16_C(0x8000));
-    host.draw_opening_ship({
-        kGameplayScreenCenter,
-        kGameplayOpeningRoadY,
-        kGameplayOpeningScreenZ,
-        gameplay_opening_sprite_index(turn_pose, jump_pose),
-        true,
-        0,
-        request.video_mode,
-    });
+    host.draw_opening_ship(
+        gameplay_opening_ship(turn_pose, jump_pose, request.video_mode));
 
     host.fade_game_palette(
         GameplayPaletteTransition::FadeIn,

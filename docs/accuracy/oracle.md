@@ -254,7 +254,21 @@ the indices and one of the DAC per frame, and the tests check against those.
 | `road30_fire` | 60 | 60 | `verification_frames_road30_fire_test` |
 | `road30_wall` | 60 | 60 | `verification_frames_road30_wall_test` |
 
-The comparison found two faults, both now fixed:
+`--replay T` compares the replay player's frames instead: the run is recorded, then played back
+through `ReplayPlayback` and `show_view_state`, the code the app's player uses, from tick *T*
+(CTest `verification_frames_replay_road27_brake_{0,150}_test`). From the start and after seeks
+into the middle of the brake, wall, tunnel, oxygen, jump-correction and supplies runs, every frame
+equals the original's.
+
+The comparison found three faults, all now fixed:
+
+- The replay player started a view with `begin_level` and went straight to gameplay frames,
+  without game()'s opening ship. The copydif presenter therefore never had a whole road on the
+  page, and parts the frames did not change stayed black. A seek started the gauges clean, without
+  the "off" colours of segments that had dropped. The player now gets every state in order
+  (`ReplayFrame`): at the start it draws the opening ship as the run did; states a seek passes
+  over advance only the dashboard (`advance_faithful_dashboard`, the same `display_controls()`
+  step); the first state drawn after a jump is redrawn whole (video's `all_screen`).
 
 - The verifier had its own copy of the shell's faithful path, and the copy had drifted: it skipped
   the opening ship, which the presenter draws with `all_screen` set. Without it, the copydif

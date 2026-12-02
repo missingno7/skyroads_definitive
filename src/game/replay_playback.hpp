@@ -16,6 +16,13 @@
 
 namespace skyroads {
 
+// How a replay view gets one state (ReplayPlayback::sync).
+enum class ReplayFrame : std::uint8_t {
+    Shown,    // drawn, as the run drew it
+    Skipped,  // passed over by a jump: not drawn, but the view may keep its history
+    Whole,    // the first state drawn after a jump: redraw it whole
+};
+
 class ReplayPlayback {
 public:
     static constexpr std::array<double, 5> kSpeeds{{0.25, 0.5, 1.0, 2.0, 4.0}};
@@ -47,35 +54,34 @@ public:
     void step(int ticks);              // pauses, moves by whole ticks
 
     // Brings the simulation to the displayed tick. `show(state, sticky,
-    // fresh)` is called for each state the view must draw, in order; when
-    // `fresh` is true the view starts over (new level) before drawing it.
+    // fresh, frame)` gets every state the view has not had yet, in order
+    // (state k: after k ticks); `fresh` starts the view over at state 0. A
+    // jump of more than kJumpTicks passes the states before the last two
+    // over silently (ReplayFrame::Skipped) and draws only the two the view
+    // interpolates between, the first of them whole.
     template <class Show>
     void sync(Show&& show) {
         const std::uint32_t target = displayed_tick();
         bool fresh = false;
-        if (!stepper_ || target < stepper_->ticks()) {
+        if (!stepper_ || target + 1 < next_state_) {
             stepper_.emplace(level_, run_.adjust_jumps);
-            fresh = true;
-        } else if (target - stepper_->ticks() > kJumpTicks) {
+            next_state_ = 0;
             fresh = true;
         }
-        if (fresh) {
-            // Fast-forward silently; draw only the two states the view
-            // interpolates between.
-            sfx_.clear();
-            while (stepper_->ticks() + 1 < target && !stepper_->finished()) step_once();
-            sfx_.clear();
-            show(stepper_->state(), sticky(), true);
-            if (stepper_->ticks() < target && !stepper_->finished()) {
+        if (next_state_ > target) return;
+        const bool jump = target - next_state_ > kJumpTicks;
+        while (next_state_ <= target) {
+            if (next_state_ > stepper_->ticks()) {
+                if (stepper_->finished()) break;
                 step_once();
-                show(stepper_->state(), sticky(), false);
             }
-            return;
+            const ReplayFrame frame = !jump || next_state_ == target ? ReplayFrame::Shown
+                : next_state_ + 1 == target ? ReplayFrame::Whole : ReplayFrame::Skipped;
+            show(stepper_->state(), sticky(), fresh, frame);
+            fresh = false;
+            ++next_state_;
         }
-        while (stepper_->ticks() < target && !stepper_->finished()) {
-            step_once();
-            show(stepper_->state(), sticky(), false);
-        }
+        if (jump) sfx_.clear();  // a jump plays none of the ticks it passes
     }
 
     // The sound effects of the ticks played since the last call, in order.
@@ -96,6 +102,7 @@ private:
     RunRecord run_;
     DecodedRoadLevel level_;
     std::optional<GameplayStepper> stepper_;
+    std::uint32_t next_state_ = 0;  // states the view has had (0..ticks+1)
     std::vector<GameplaySfxEmission> sfx_;
     double position_ = 0.0;
     bool paused_ = false;

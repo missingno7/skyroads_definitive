@@ -1360,9 +1360,9 @@ private:
             const double elapsed = double(now - last) / 1e9;
             playback.advance(elapsed);
             last = now;
-            playback.sync([&](const skyroads::GameplayState& state, bool sticky, bool fresh) {
-                if (fresh) begin();
-                video_.draw_gameplay_frame(state, sticky);
+            playback.sync([&](const skyroads::GameplayState& state, bool sticky, bool fresh,
+                              skyroads::ReplayFrame frame) {
+                skyroads::show_view_state(video_, begin, state, sticky, fresh, frame);
             });
             // Sound effects of the ticks just played, as in a run. The sound
             // timeline runs in real time (a stall does not queue a burst);

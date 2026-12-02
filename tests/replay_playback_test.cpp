@@ -70,8 +70,9 @@ int main() {
             bool first = true;
             while (!q.at_end()) {
                 q.advance(0.5 / kGameTicksPerSecond);  // half a tick per frame
-                q.sync([&](const GameplayState&, bool, bool fresh) {
+                q.sync([&](const GameplayState&, bool, bool fresh, ReplayFrame frame) {
                     check(fresh == first, "only the first state starts the view");
+                    check(frame == ReplayFrame::Shown, "real time shows every state");
                     if (!first) ++drawn;
                     first = false;
                 });
@@ -85,13 +86,22 @@ int main() {
         ReplayPlayback p(run, road);
         int shows = 0;
         int fresh = 0;
+        int whole = 0;
+        int skipped = 0;
         std::uint64_t last = 0;
         auto sync = [&]() {
             shows = 0;
             fresh = 0;
-            p.sync([&](const GameplayState& state, bool, bool f) {
-                ++shows;
+            whole = 0;
+            skipped = 0;
+            p.sync([&](const GameplayState& state, bool, bool f, ReplayFrame frame) {
                 fresh += f ? 1 : 0;
+                if (frame == ReplayFrame::Skipped) {
+                    ++skipped;
+                    return;
+                }
+                ++shows;
+                whole += frame == ReplayFrame::Whole ? 1 : 0;
                 last = hash_of(state);
             });
         };
@@ -101,7 +111,8 @@ int main() {
         p.advance(1.0);
         check(std::fabs(p.position() - kGameTicksPerSecond) < 1e-9, "1 s is 36.0043 ticks");
         sync();
-        check(fresh == 1 && shows == 2, "first draw: a fresh view and two states");
+        check(fresh == 1 && shows == 2 && whole == 1, "first draw: a fresh view and two states, one whole");
+        check(skipped == int(p.displayed_tick()) - 1, "the states before them are passed over in order");
         check(last == truth(p.displayed_tick()), "shows the recorded state");
         for (int i = 0; i < 6; ++i) p.faster();
         check(p.speed() == 4.0, "speed caps at 4x");
@@ -138,10 +149,11 @@ int main() {
         check(p.displayed_tick() == 17, "between ticks shows the next one");
         check(std::fabs(p.alpha() - 0.25) < 1e-9, "a quarter of the way there");
         sync();
-        check(fresh == 0 && shows == 7, "a short skip draws the ticks between");
+        check(fresh == 0 && shows == 7 && whole == 0 && skipped == 0, "a short skip draws the ticks between");
         p.seek(90.0);
         sync();
-        check(fresh == 1 && shows == 2, "a long skip redraws from a fresh view");
+        check(fresh == 0 && shows == 2 && whole == 1, "a long skip draws the last two, the first whole");
+        check(skipped == 90 - 17 - 2, "and passes over the ticks between");
         check(last == truth(90), "and shows the recorded state");
 
         // Play again from the end.
@@ -174,12 +186,12 @@ int main() {
             std::size_t played_sfx = 0;
             while (!p.at_end()) {
                 p.advance(1.0 / 60.0);
-                p.sync([](const GameplayState&, bool, bool) {});
+                p.sync([](const GameplayState&, bool, bool, ReplayFrame) {});
                 played_sfx += p.take_sfx().size();
             }
             check(played_sfx == expected_sfx, "every effect of the run once, in play");
             p.seek(double(run.ticks.size()) / 3.0);
-            p.sync([](const GameplayState&, bool, bool) {});
+            p.sync([](const GameplayState&, bool, bool, ReplayFrame) {});
             check(p.take_sfx().empty(), "a seek is silent");
         }
         check(expected_sfx > 0, "the run makes sounds (bounces)");

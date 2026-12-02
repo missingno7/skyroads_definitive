@@ -294,6 +294,10 @@ public:
             ticks);
     }
 
+    // See GameplayPicture::redraw_whole_next.
+    void redraw_whole_next() { picture_.redraw_whole_next(); }
+    void advance_dashboard(const skyroads::GameplayState& state) { picture_.advance_dashboard(state); }
+
     // The ghost drawn with the following frames (null: none). Shown while
     // its run lasts, in the 3D view.
     void set_ghost(const skyroads::GhostRun* ghost) { ghost_ = ghost; }

@@ -13,6 +13,7 @@
 #include "faithful_frame.hpp"
 #include "gameplay_game.hpp"
 #include "gameplay_scene.hpp"
+#include "replay_playback.hpp"
 #include "gles3_renderer.hpp"
 #include "product_scene_mesh.hpp"
 
@@ -32,6 +33,13 @@ public:
     FaithfulFrameResult render_opening(const GameplayOpeningShip& opening);
     // One displayed gameplay state.
     FaithfulFrameResult render_state(const GameplayState& state, bool sticky);
+    // The next render_state redraws the whole playfield (video's all_screen),
+    // as the opening ship does, instead of copying only what changed. For a
+    // view that starts mid-road, where no opening frame filled the page.
+    void redraw_whole_next() { whole_next_ = true; }
+    // A frame that is not shown (a replay passing over ticks): only the
+    // dashboard advances, keeping the gauge history the shown frames had.
+    void advance_dashboard(const GameplayState& state);
 
     // Advances the enhanced presentation to a rendered frame: layers, ship
     // and shadow billboards, and the previous/current scene pair.
@@ -54,6 +62,8 @@ public:
     std::size_t world() const { return world_; }
 
 private:
+    bool whole_next_ = false;
+    FaithfulHudState hud_for(const GameplayState& state) const;
     bool inside_tunnel(const GameplayState& state) const;
     std::uint16_t surface_height(const GameplayState& state, std::uint16_t cross, bool inside) const;
     std::size_t ship_frame(const GameplayState& state, bool inside, std::uint16_t& screen_height) const;
@@ -100,5 +110,35 @@ private:
 
 // Serialised road words, as the faithful video reads them.
 std::vector<std::uint8_t> serialize_road(const DecodedRoadLevel& level);
+
+// One state of a replay view (ReplayPlayback::sync hands it every state in
+// order). `fresh` starts the view over at the run's first state: begin() and
+// game()'s opening ship, as the run itself was shown. The faithful presenter
+// copies only what changed since the page's last frame, and display_controls()
+// paints only the gauges that changed, so a state passed over still advances
+// the dashboard, and the first state shown after a jump is redrawn whole.
+// `video` has draw_opening_ship, advance_dashboard, redraw_whole_next and
+// draw_gameplay_frame (SdlGameplayVideo, or a GameplayPicture adapter).
+template <typename Video, typename Begin>
+void show_view_state(Video& video, Begin&& begin, const GameplayState& state, bool sticky, bool fresh,
+                     ReplayFrame frame) {
+    if (fresh) {
+        begin();
+        const std::uint16_t jump = GameplayPicture::jump_pose(0, kGameplayGround);
+        const std::uint16_t turn = GameplayPicture::turn_pose(UINT16_C(0x8000));
+        video.draw_opening_ship(gameplay_opening_ship(turn, jump, GameplayVideoMode::VgaLinear));
+    }
+    switch (frame) {
+    case ReplayFrame::Skipped:
+        video.advance_dashboard(state);
+        return;
+    case ReplayFrame::Whole:
+        video.redraw_whole_next();
+        break;
+    case ReplayFrame::Shown:
+        break;
+    }
+    video.draw_gameplay_frame(state, sticky);
+}
 
 } // namespace skyroads

@@ -481,6 +481,13 @@ inline FaithfulFrameResult render_faithful_frame(
     return result;
 }
 
+inline void present_faithful_dashboard(
+    IndexedFrame& pixels,
+    const GameplayVisualAssets& assets,
+    const FaithfulHudState& hud,
+    FaithfulVgaPresentationState& presentation,
+    FaithfulFrameResult& result);
+
 inline FaithfulFrameResult render_faithful_frame_presented(
     const TrekArchive& trek,
     const GameplayVisualAssets& assets,
@@ -526,6 +533,19 @@ inline FaithfulFrameResult render_faithful_frame_presented(
         result.playfield.pixels.end(),
         result.pixels.begin());
 
+    present_faithful_dashboard(result.pixels, assets, input.hud, presentation, result);
+    return result;
+}
+
+// One frame's display_controls() on the presented dashboard (the rows below
+// the playfield): on a road's first frame the clean dashboard with its gravity
+// reading, later what the page already shows plus what changed since.
+inline void present_faithful_dashboard(
+    IndexedFrame& pixels,
+    const GameplayVisualAssets& assets,
+    const FaithfulHudState& hud,
+    FaithfulVgaPresentationState& presentation,
+    FaithfulFrameResult& result) {
     FaithfulDashboardMemory& memory = presentation.dashboard;
     if (!memory.started) {
         // The road's clean dashboard with its gravity reading; the gauges
@@ -533,18 +553,29 @@ inline FaithfulFrameResult render_faithful_frame_presented(
         memory = FaithfulDashboardMemory{};
         memory.started = true;
         faithful_frame_detail::draw_number(
-            result.pixels, 96, 156,
-            static_cast<uint16_t>(static_cast<uint16_t>(input.hud.gravity - uint16_t{3}) * uint16_t{100}),
+            pixels, 96, 156,
+            static_cast<uint16_t>(static_cast<uint16_t>(hud.gravity - uint16_t{3}) * uint16_t{100}),
             4);
     } else {
-        const std::size_t first = result.playfield.pixels.size();
+        const std::size_t first = kFaithfulVideoBytes;
         std::copy(presentation.visible_pixels.begin() + static_cast<std::ptrdiff_t>(first),
                   presentation.visible_pixels.end(),
-                  result.pixels.begin() + static_cast<std::ptrdiff_t>(first));
+                  pixels.begin() + static_cast<std::ptrdiff_t>(first));
     }
-    faithful_frame_detail::paint_dashboard_changes(
-        result.pixels, assets, input.hud, memory, result);
-    return result;
+    faithful_frame_detail::paint_dashboard_changes(pixels, assets, hud, memory, result);
+}
+
+// A frame that is not shown (a replay passing over ticks): only the dashboard
+// advances, so the gauges keep the history they would have had.
+inline void advance_faithful_dashboard(
+    const GameplayVisualAssets& assets,
+    const FaithfulHudState& hud,
+    FaithfulVgaPresentationState& presentation) {
+    IndexedFrame pixels{};
+    std::copy(presentation.visible_pixels.begin(), presentation.visible_pixels.end(), pixels.begin());
+    FaithfulFrameResult scratch;
+    present_faithful_dashboard(pixels, assets, hud, presentation, scratch);
+    std::copy(pixels.begin(), pixels.end(), presentation.visible_pixels.begin());
 }
 
 inline void commit_faithful_presented_frame(

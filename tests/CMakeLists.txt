@@ -488,6 +488,18 @@ if(TARGET skyroads-verify)
             PINNED_SHA256 ${SHA_ROADS}
             EXPECT_PREFIX "PASS verify-frames ")
     endforeach()
+    # The replay player (ReplayPlayback + show_view_state) shows the same
+    # frames as the original: from the start, and after a seek mid-run.
+    foreach(start 0 150)
+        skyroads_test(verification_frames_replay_road27_brake_${start}_test LABEL assets
+            EXECUTABLE skyroads-verify
+            ARGS frames --game "{GAME}" --edition skyroads-english
+                 --check "${SKYROADS_ORACLE_FIXTURES}/road27_brake.frames.txt"
+                 --road 27 --script "${SKYROADS_ORACLE_FIXTURES}/road27_brake.input.txt" --replay ${start}
+            REQUIRED_FILES ROADS.LZS
+            PINNED_SHA256 ${SHA_ROADS}
+            EXPECT_PREFIX "PASS verify-frames ")
+    endforeach()
     # Second fuzz edition with entirely different roads (Xmas), if present.
     if(IS_DIRECTORY "${CMAKE_SOURCE_DIR}/games/skyroads-engxmas")
         skyroads_test(verification_fuzz_engxmas_test LABEL assets

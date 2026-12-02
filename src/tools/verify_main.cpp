@@ -2,6 +2,7 @@
 // See docs/accuracy/README.md for formats and src/tools/verify_engine.hpp
 // for the drivers.
 #include "replay.hpp"
+#include "replay_playback.hpp"
 #include "road_run.hpp"
 #include "verify_engine.hpp"
 
@@ -1055,6 +1056,63 @@ void write_ppm(const std::filesystem::path& path, const VgaFrame& f, const std::
 // `tools/oracle_trace.py SCENARIO --frames`) or a committed list of their
 // hashes (--check FILE; --write FILE makes one from the dumps). Game
 // pictures stay out of the repository: only hashes are committed.
+// The faithful frames the replay player shows for a scripted run: the run is
+// recorded through the product driver, then played back with the player's
+// own ReplayPlayback and show_view_state, a tick at a time from `seek`.
+std::vector<VgaFrame> replay_faithful_frames(Common& g, const RunConfig& base, const InputScript& script,
+                                             uint64_t seek) {
+    const std::size_t archive = road_archive_index_for_playable(base.playable_level);
+    const std::size_t world = product_world_for_level(base.playable_level);
+    const DecodedRoadLevel level = g.engine->resources().roads().decode(archive);
+    RunConfig c = base;
+    c.script = &script;
+    c.video = VideoKind::Null;
+    RunRecorder recorder(uint32_t(base.playable_level + 1), level, c.adjust_jumps, g.edition.id);
+    c.observer = &recorder;
+    const RunSummary summary = g.engine->product(c);
+    recorder.finish(summary.session_result);
+
+    const ProductResources& res = g.engine->resources();
+    GameplayPicture picture;
+    std::vector<VgaFrame> frames;
+    auto keep = [&](const FaithfulFrameResult& r) {
+        VgaFrame f;
+        f.pixels.assign(r.pixels.begin(), r.pixels.end());
+        for (std::size_t i = 0; i < 256; ++i) {
+            f.dac[i * 3] = r.palette[i].red;
+            f.dac[i * 3 + 1] = r.palette[i].green;
+            f.dac[i * 3 + 2] = r.palette[i].blue;
+        }
+        frames.push_back(std::move(f));
+    };
+    struct View {
+        GameplayPicture& picture;
+        std::function<void(const FaithfulFrameResult&)> keep;
+        void draw_opening_ship(const GameplayOpeningShip& o) { (void)picture.render_opening(o); }
+        void redraw_whole_next() { picture.redraw_whole_next(); }
+        void advance_dashboard(const GameplayState& state) { picture.advance_dashboard(state); }
+        void draw_gameplay_frame(const GameplayState& state, bool sticky) {
+            keep(picture.render_state(state, sticky));
+        }
+    } view{picture, keep};
+    auto begin = [&]() {
+        frames.clear();
+        picture.begin_level(base.playable_level, world, level, res.trek(), res.visuals(),
+                            res.visuals().palette(level.palette, world));
+    };
+    ReplayPlayback playback(recorder.record(), level);
+    playback.set_paused(true);
+    if (seek != 0) playback.seek(double(seek));
+    for (;;) {
+        playback.sync([&](const GameplayState& state, bool sticky, bool fresh, ReplayFrame frame) {
+            show_view_state(view, begin, state, sticky, fresh, frame);
+        });
+        if (playback.at_end()) break;
+        playback.step(1);
+    }
+    return frames;
+}
+
 int cmd_frames(const Args& a) {
     Common g = open_game(a);
     RunConfig c;
@@ -1076,7 +1134,16 @@ int cmd_frames(const Args& a) {
         }
         native.push_back(std::move(f));
     };
-    (void)g.engine->trace(c);
+    // --replay T: the replay player's frames instead, from tick T (0: from the
+    // start); compared with the original's frames from T on.
+    std::size_t skip = 0;
+    if (a.has("--replay")) {
+        if (c.demo || c.attract) throw std::invalid_argument("--replay needs --road 1..30");
+        skip = static_cast<std::size_t>(a.number("--replay", 0));
+        native = replay_faithful_frames(g, c, script, skip);
+    } else {
+        (void)g.engine->trace(c);
+    }
 
     const std::string header = "SKYROADS_FRAMES_V1 edition=" + g.edition.id + " road=" + road_label(c);
     if (a.has("--write")) {
@@ -1121,6 +1188,17 @@ int cmd_frames(const Args& a) {
     } else {
         throw std::invalid_argument("frames needs --oracle-frames DIR or --check FILE");
     }
+    if (skip != 0) {
+        // A seek to T shows T-1 and T, the two states the view interpolates.
+        --skip;
+        if (skip > want.size()) throw std::out_of_range("--replay tick is past the run");
+        // (the frames passed over before it are not shown)
+        want.erase(want.begin(), want.begin() + static_cast<std::ptrdiff_t>(skip));
+        if (!oracle.empty()) oracle.erase(oracle.begin(), oracle.begin() + static_cast<std::ptrdiff_t>(skip));
+    }
+    // The player also shows the state after the last tick, which the run
+    // itself never displayed (game_body returns first).
+    if (a.has("--replay") && native.size() == want.size() + 1) native.pop_back();
 
     const std::filesystem::path diff_dir = a.get("--diff-out");
     if (!diff_dir.empty()) std::filesystem::create_directories(diff_dir);
@@ -1187,7 +1265,8 @@ int cmd_record(const Args& a) {
     const std::string out = a.get("--out");
     if (out.empty()) throw std::invalid_argument("--out <file.srrun> is required");
     const uint64_t frames = a.number("--frames", 4000);
-    const InputScript script = a.has("--random")
+    const InputScript script = a.has("--script") ? InputScript::load(a.get("--script"))
+        : a.has("--random")
         ? InputScript::random(a.number("--random", 1), frames * 2 + 16)
         : InputScript::pattern(a.get("--pattern", "cruise"), frames * 2 + 16);
     const std::size_t archive = road_archive_index_for_playable(std::size_t(road - 1));
@@ -1275,13 +1354,14 @@ void usage() {
         "  demo         DEMO.REC playback to the road end\n"
         "  ghost-check  recorded runs: .srrun round trip and exact re-simulation\n"
         "  roadrun-check  native RoadRun and the shell driver vs the session\n"
-        "  record       --road N --out FILE [--pattern P | --random SEED] [--frames N]\n"
+        "  record       --road N --out FILE [--pattern P | --random SEED | --script FILE] [--frames N]\n"
         "  run-check    --run FILE|DIR: check saved .srrun replays against the game\n"
         "  oracle       compare with the original executable\n"
         "  coverage     random runs on every road, logged by feature [--seeds N] [--frames N]\n"
         "               [--dump DIR] [--verbose]\n"
         "  frames       faithful frames vs the original's: --oracle-frames DIR | --check FILE\n"
-        "               [--write FILE] [--diff-out DIR] (road/pattern/demo as for oracle)\n";
+        "               [--write FILE] [--diff-out DIR] (road/pattern/demo as for oracle)\n"
+        "               [--replay T]: the replay player's frames, from tick T\n";
 }
 
 } // namespace

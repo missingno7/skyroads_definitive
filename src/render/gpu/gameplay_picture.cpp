@@ -72,6 +72,7 @@ void GameplayPicture::begin_level(std::size_t playable_level, std::size_t world,
     trek_ = &trek;
     visuals_ = &visuals;
     presentation_ = {};
+    whole_next_ = false;
     road_bytes_ = serialize_road(level_);
     config_ = product_gameplay_config(level_, true);
     geometry_ = DecodedLevelGeometry::decode(level_, playable_level_);
@@ -269,23 +270,34 @@ FaithfulFrameResult GameplayPicture::render_state(const GameplayState& state, bo
     input.road_phase = static_cast<std::uint16_t>(state.position.x / UINT32_C(0x2000));
     input.screen_z = screen_height;
     input.shadow_height = shadow;
-    input.all_screen = false;
+    input.all_screen = whole_next_;
+    whole_next_ = false;
     input.road = {road_bytes_.data(), road_bytes_.size(), 0};
     input.ship_frame = car;
-    input.hud.forward_velocity = state.forward_velocity;
-    input.hud.jump_velocity_adjustment = state.jump_velocity_adjustment;
-    input.hud.oxygen = state.oxygen;
-    input.hud.fuel = state.fuel;
-    input.hud.track_position = state.position.x;
-    input.hud.road_length = static_cast<std::uint16_t>(level_.rows.size());
-    input.hud.gravity = level_.config.gravity;
-    input.hud.current_jump_adjusted = state.current_jump_adjusted;
-    input.hud.crash = state.crash;
-    input.hud.clock = state.clock;
+    input.hud = hud_for(state);
     FaithfulFrameResult result = render_faithful_frame_presented(*trek_, *visuals_, input, presentation_);
     set_native_billboard_positions(result, screen_x, screen_height, shadow);
     commit_faithful_presented_frame(presentation_, result.pixels);
     return result;
+}
+
+FaithfulHudState GameplayPicture::hud_for(const GameplayState& state) const {
+    FaithfulHudState hud;
+    hud.forward_velocity = state.forward_velocity;
+    hud.jump_velocity_adjustment = state.jump_velocity_adjustment;
+    hud.oxygen = state.oxygen;
+    hud.fuel = state.fuel;
+    hud.track_position = state.position.x;
+    hud.road_length = static_cast<std::uint16_t>(level_.rows.size());
+    hud.gravity = level_.config.gravity;
+    hud.current_jump_adjusted = state.current_jump_adjusted;
+    hud.crash = state.crash;
+    hud.clock = state.clock;
+    return hud;
+}
+
+void GameplayPicture::advance_dashboard(const GameplayState& state) {
+    advance_faithful_dashboard(*visuals_, hud_for(state), presentation_);
 }
 
 void GameplayPicture::make_layers(const FaithfulFrameResult& frame, ProductEnhancedRasterLayers& layers) const {
