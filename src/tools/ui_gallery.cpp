@@ -313,8 +313,9 @@ void replay_screens(Gallery& g, const Window& win) {
     // application.hpp watch_replay: the bar's width and height.
     const int margin = std::max(8, win.h / 60);
     const int bar_scale = ReplayBar::scale_for(win.h);
-    const int bw = std::min(win.w - 2 * margin, std::max(win.w * 7 / 10, ReplayBar::min_width(bar_scale)));
-    const int bh = ReplayBar::height_for(bar_scale);
+    const ReplayBar sizing;
+    const int bw = std::min(win.w - 2 * margin, std::max(win.w * 7 / 10, sizing.min_width(bar_scale)));
+    const int bh = sizing.height_for(bar_scale);
     ReplayBarState st;
     st.title = "Sunday drives: The long way round the burning sun";
     st.seconds = 12.34;

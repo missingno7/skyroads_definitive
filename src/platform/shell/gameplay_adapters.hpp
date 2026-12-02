@@ -423,8 +423,16 @@ private:
         frame_ = result.pixels;
         palette_ = result.palette;
         picture_.update_enhanced(state, result, sticky, visible_page_);
-        add_android_menu_button(picture_.layers());
+        if (menu_button_) add_android_menu_button(picture_.layers());
     }
+
+public:
+    // The Android menu button over a road (not over a replay, whose own bar
+    // has the controls).
+    void set_menu_button(bool shown) { menu_button_ = shown; }
+
+private:
+    bool menu_button_ = true;
 
     static void add_android_menu_button(skyroads::ProductEnhancedRasterLayers& layers) {
         (void)layers;

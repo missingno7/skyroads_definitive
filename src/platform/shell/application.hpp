@@ -1292,6 +1292,11 @@ private:
         skyroads::UiCanvas canvas;
         platform_.input().clear_edges();
         platform_.set_ui_capture(true);
+        // A finger works like a held mouse button here, so it can drag along
+        // the seek bar.
+        platform_.set_touch_pointer_mode(true);
+        video_.set_menu_button(false);
+        bool seeking = false;  // a press that began on the seek bar is held
         (void)platform_.take_ui_events();
         std::uint64_t last = SDL_GetTicksNS();
         std::uint64_t last_input = last;
@@ -1307,9 +1312,9 @@ private:
             const int margin = std::max(8, height / 60);
             // In proportion to the window; never narrower than its rows.
             const int bar_scale = skyroads::ReplayBar::scale_for(height);
-            const int bw = std::min(width - 2 * margin,
-                                    std::max(width * 7 / 10, skyroads::ReplayBar::min_width(bar_scale)));
-            const int bh = skyroads::ReplayBar::height_for(bar_scale);
+            bar.set_touch(platform_.touch_input(), int(platform_.touch_target_points() * density));
+            const int bw = std::min(width - 2 * margin, std::max(width * 7 / 10, bar.min_width(bar_scale)));
+            const int bh = bar.height_for(bar_scale);
             const int bx = (width - bw) / 2;
             const int by = height - bh - margin;
             const double tick_seconds = 1.0 / skyroads::kGameTicksPerSecond;
@@ -1321,15 +1326,24 @@ private:
                 case Hit::Slower: playback.slower(); break;
                 case Hit::Faster: playback.faster(); break;
                 case Hit::Close: done = true; break;
+                case Hit::StepBack: playback.step(-1); break;
+                case Hit::StepForward: playback.step(1); break;
                 case Hit::None: break;
                 }
             };
             for (const auto& e : platform_.take_ui_events()) {
                 last_input = SDL_GetTicksNS();
-                if (e.kind != UiEvent::Kind::Click) continue;
-                const skyroads::ReplayBarHit hit =
-                    bar.hit(e.x * density - float(bx), e.y * density - float(by));
-                act(hit.kind, hit.fraction);
+                const float x = e.x * density - float(bx), y = e.y * density - float(by);
+                if (e.kind == UiEvent::Kind::Click && e.code == SDL_BUTTON_LEFT) {
+                    const skyroads::ReplayBarHit hit = bar.hit(x, y);
+                    seeking = hit.kind == Hit::Seek;
+                    act(hit.kind, hit.fraction);
+                } else if (e.kind == UiEvent::Kind::Motion && e.code == SDL_BUTTON_LEFT && seeking) {
+                    // Dragging along the bar scrubs through the run.
+                    act(Hit::Seek, bar.seek_fraction(x));
+                } else if (e.kind == UiEvent::Kind::Release) {
+                    seeking = false;
+                }
             }
             auto pressed = [&](ProductAction a) {
                 if (!platform_.input().consume_pressed(a)) return false;
@@ -1404,6 +1418,8 @@ private:
             const std::uint64_t spent = SDL_GetTicksNS() - now;
             if (spent < frame_ns) SDL_DelayNS(frame_ns - spent);
         }
+        platform_.set_touch_pointer_mode(false);
+        video_.set_menu_button(true);
         platform_.set_ui_capture(false);
         platform_.input().clear_edges();
         video_.end_level();
