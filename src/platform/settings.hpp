@@ -1,7 +1,8 @@
 // The player's settings: how the game is shown and heard, and the racing
 // aids. One record for every edition, stored as settings.json in the user
 // data folder. Progress (SKYROADS.CFG) is separate and per installation;
-// nothing here changes gameplay.
+// nothing here changes the driving. The sound device does decide which
+// bounces make a sound, as the original's hardware did (gameplay_sound.hpp).
 #pragma once
 
 #include <algorithm>
@@ -13,6 +14,7 @@
 #include <sstream>
 #include <string>
 
+#include "gameplay_sound.hpp"
 #include "json.hpp"
 #include "product_presentation.hpp"
 
@@ -54,13 +56,17 @@ struct Settings {
     // Audio.
     bool stereo = false;
     bool muted = false;
+    // Where the effects play: the Sound Blaster samples (SFX.SND) or the PC
+    // speaker's tones, as on a machine without a Sound Blaster.
+    GameplaySoundDevice sound_device = GameplaySoundDevice::SoundBlaster;
 
     bool operator==(const Settings& o) const {
         return fullscreen == o.fullscreen && presentation == o.presentation &&
                pixel_aspect == o.pixel_aspect && widescreen == o.widescreen &&
                wide_background == o.wide_background && interpolation == o.interpolation &&
                frame_limit == o.frame_limit && crt == o.crt && show_frame_rate == o.show_frame_rate &&
-               ghost == o.ghost && run_timer == o.run_timer && stereo == o.stereo && muted == o.muted;
+               ghost == o.ghost && run_timer == o.run_timer && stereo == o.stereo && muted == o.muted &&
+               sound_device == o.sound_device;
     }
 };
 
@@ -124,6 +130,9 @@ inline Settings settings_from_json(const std::string& text, bool phone) {
     s.run_timer = j["run_timer"].as_bool(s.run_timer);
     s.stereo = j["stereo"].as_bool(s.stereo);
     s.muted = j["mute"].as_bool(s.muted);
+    const std::string effects = j["sound_effects"].as_string("");
+    if (effects == "sound-blaster") s.sound_device = GameplaySoundDevice::SoundBlaster;
+    if (effects == "pc-speaker") s.sound_device = GameplaySoundDevice::PcSpeaker;
     return s;
 }
 
@@ -144,6 +153,7 @@ inline std::string settings_to_json(const Settings& s) {
     j["run_timer"] = s.run_timer;
     j["stereo"] = s.stereo;
     j["mute"] = s.muted;
+    j["sound_effects"] = s.sound_device == GameplaySoundDevice::PcSpeaker ? "pc-speaker" : "sound-blaster";
     return j.dump() + '\n';
 }
 

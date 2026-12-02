@@ -64,6 +64,11 @@ struct RunRecord {
     std::string map;                   // pack map id ("M0003"); empty for a game road
     std::uint64_t road_digest = 0;
     bool adjust_jumps = true;
+    // The sound device and sound-off option the run was played with: they
+    // decide when a bounce starts its sound (gameplay_sound.hpp). Runs from
+    // before this field are Sound Blaster runs with the sound on.
+    GameplaySoundDevice sound_device = GameplaySoundDevice::SoundBlaster;
+    bool sound_silent = false;
     std::int64_t recorded_at = 0;      // seconds since the Unix epoch (UTC)
     std::string engine;                // build that recorded it
     std::string content_id;            // edition content id; empty if unknown
@@ -82,6 +87,7 @@ struct RunRecord {
     std::uint64_t final_hash = 0;      // after the last tick
 
     bool completed() const { return exit == RunExit::Completed; }
+    GameplaySoundGate sound_gate() const { return {sound_device, sound_silent}; }
 };
 
 std::vector<std::uint8_t> encode_run(const RunRecord& run);
@@ -94,7 +100,8 @@ void save_run(const std::filesystem::path& file, const RunRecord& run);  // atom
 // loop, driven one fixed step at a time by its caller.
 class GameplayStepper {
 public:
-    explicit GameplayStepper(DecodedRoadLevel level, bool adjust_jumps = true);
+    explicit GameplayStepper(DecodedRoadLevel level, bool adjust_jumps = true,
+                             GameplaySoundGate sound = {});
 
     // Runs one physics step; returns false once the road has ended.
     bool step(const InputActions& controls, std::uint16_t clock);
@@ -113,6 +120,7 @@ private:
     GameplayConfig config_;
     GameplaySession session_;
     GameplaySfxTape last_sfx_{};
+    GameplaySoundGate sound_;
     std::uint32_t ticks_ = 0;
     bool finished_ = false;
 };
@@ -130,7 +138,7 @@ RunCheck check_run(const RunRecord& run, const DecodedRoadLevel& level);
 class RunRecorder final : public ProductTickObserver {
 public:
     RunRecorder(std::uint32_t road, const DecodedRoadLevel& level, bool adjust_jumps,
-                std::string content_id, std::string map = {});
+                std::string content_id, std::string map = {}, GameplaySoundGate sound = {});
 
     void on_tick(const InputActions& controls, std::uint16_t clock,
                  const GameplayTickResult& result) override;

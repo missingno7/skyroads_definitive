@@ -54,7 +54,8 @@ bool same(const RunRecord& a, const RunRecord& b) {
            a.player == b.player && a.state_hash_version == b.state_hash_version && a.map == b.map &&
            a.checkpoints == b.checkpoints && a.exit == b.exit && a.crash == b.crash &&
            a.finish_ticks == b.finish_ticks && a.fuel == b.fuel && a.oxygen == b.oxygen &&
-           a.final_hash == b.final_hash;
+           a.final_hash == b.final_hash && a.sound_device == b.sound_device &&
+           a.sound_silent == b.sound_silent;
 }
 
 // A plain road that can be driven to its end at full throttle.
@@ -118,6 +119,11 @@ int main(int argc, char** argv) {
         empty.exit = RunExit::Aborted;
         empty.finish_ticks = 0;
         check(same(decode_run(encode_run(empty)), empty), "empty run");
+        RunRecord speaker = run;
+        speaker.sound_device = GameplaySoundDevice::PcSpeaker;
+        speaker.sound_silent = true;
+        check(same(decode_run(encode_run(speaker)), speaker), "sound device and sound-off round trip");
+        check(!same(decode_run(encode_run(speaker)), run), "the sound device is part of the record");
         for (std::size_t at : {std::size_t(3), std::size_t(20), file.size() / 2, file.size() - 1}) {
             std::vector<std::uint8_t> bad = file;
             bad[at] ^= 0x04;

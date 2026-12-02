@@ -30,6 +30,8 @@ struct RoadRunConfig {
     GameplayControlDevice device = GameplayControlDevice::Keyboard;
     bool show_level_only = false;
     GameplaySessionEntryWords entry_words{};
+    // The sound device and sound-off option (gameplay_sound.hpp).
+    GameplaySoundGate sound{};
 };
 
 // Supplies controls at each read point with the live authoritative state

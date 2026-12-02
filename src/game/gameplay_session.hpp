@@ -357,7 +357,7 @@ inline GameplaySessionResult run_gameplay_road_end(
 //   bool any_key();
 //   void display_controls(const GameplayState&);
 //   InputActions read_controls();
-//   bool sound_busy(const GameplayState&);
+//   bool sound_busy(const GameplayState&, const GameplaySfxTape& this_tick);
 //   void emit_sfx(const GameplaySfxEmission&);
 //
 // ReadRoadWord/ReadMaxTunnelHeight/ReadMinTunnelHeight are the same immutable
@@ -446,8 +446,8 @@ inline GameplaySessionResult run_gameplay_session(
                 read_road_word,
                 read_max_tunnel_height,
                 read_min_tunnel_height,
-                [&](const GameplayState& state) {
-                    return host.sound_busy(state);
+                [&](const GameplayState& state, const GameplaySfxTape& tick) {
+                    return host.sound_busy(state, tick);
                 });
             session.gameplay = tick.state;
             ++session.physics_ticks;

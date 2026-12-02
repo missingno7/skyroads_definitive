@@ -143,7 +143,12 @@ ProductAudioSubmitResult ProductAudioMixer::validate(
     }
 
     case GameplayAudioCommandKind::EnableSpeaker:
-        return ProductAudioSubmitResult::UnsupportedCommand;
+        if (command.time_constant != 0 ||
+            command.sample_rate_hz != 0 ||
+            command.sample_count != 0) {
+            return ProductAudioSubmitResult::MetadataMismatch;
+        }
+        return ProductAudioSubmitResult::Accepted;
     }
     return ProductAudioSubmitResult::UnsupportedCommand;
 }
@@ -255,8 +260,52 @@ void ProductAudioMixer::apply(
     }
 
     case GameplayAudioCommandKind::EnableSpeaker:
+        // gen_sound_fx: speaker on, Sound_FX_Ptr at the effect's first word.
+        // The tone itself starts at the next timer step.
+        speaker_gate_ = true;
+        speaker_selected_ = true;
+        speaker_event_ = command.event;
+        speaker_cursor_ = 0;
         return;
     }
+}
+
+void ProductAudioMixer::speaker_tick() {
+    drain_commands();
+    uint16_t word = 0;
+    if (speaker_selected_) {
+        const SpeakerSequenceView sequence = speaker_sequence(speaker_event_);
+        if (speaker_cursor_ < sequence.size) word = sequence.words[speaker_cursor_];
+        if (word != 0) ++speaker_cursor_;
+    }
+    speaker_divisor_ = gameplay_speaker_programmed_divisor(word);
+}
+
+// One output frame of the channel-2 square wave (mode 3: high for half the
+// divisor's input ticks, low for the other half), averaged over the frame so
+// tones far above the output rate, such as the terminator's divisor 2
+// (about 597 kHz, which no speaker reproduces), come out as silence.
+int16_t ProductAudioMixer::speaker_sample() {
+    if (!speaker_gate_) return 0;
+    // Above the audible band (1193182 / 60 = 19.9 kHz) the cone does not
+    // follow: the terminator's divisor 2 is about 597 kHz. Averaging alone
+    // would leave each frame's partial cycle as an aliased whine.
+    if (speaker_divisor_ < kProductSpeakerLowestAudibleDivisor) {
+        speaker_phase_ = 0;
+        return 0;
+    }
+    constexpr uint64_t kFrame = kPitInputFrequency;  // one output frame, in 1/48000 PIT ticks
+    const uint64_t period = uint64_t(speaker_divisor_) * kProductAudioSampleRateHz;
+    const uint64_t half = period / 2u;
+    const auto high_until = [&](uint64_t x) {
+        return (x / period) * half + std::min<uint64_t>(x % period, half);
+    };
+    const uint64_t start = speaker_phase_;
+    const uint64_t high = high_until(start + kFrame) - high_until(start);
+    speaker_phase_ = (start + kFrame) % period;
+    const int64_t level = (2 * int64_t(high) - int64_t(kFrame)) * kProductSpeakerAmplitude /
+                          int64_t(kFrame);
+    return static_cast<int16_t>(level);
 }
 
 void ProductAudioMixer::drain_commands() {
@@ -286,6 +335,7 @@ std::size_t ProductAudioMixer::render(
     for (std::size_t frame = 0;
          frame != frame_count; ++frame) {
         ProductAudioFrame value{};
+        const int16_t speaker = speaker_sample();
         if (active_) {
             const SfxSample& sample =
                 archive_->samples[
@@ -315,6 +365,11 @@ std::size_t ProductAudioMixer::render(
                 active_ = false;
             }
         }
+        if (speaker != 0) {
+            value.left = product_saturating_add_s16(value.left, speaker);
+            value.right = product_saturating_add_s16(value.right, speaker);
+            ++audible_frames;
+        }
         output[frame] = value;
     }
     return audible_frames;
@@ -340,8 +395,6 @@ void ProductSfxTimeline::advance_by(uint32_t logical_ticks) {
         tick_phase_;
     const uint64_t frame_count =
         numerator / kProductSfxTimelineTicksPerSecond;
-    tick_phase_ = static_cast<uint32_t>(
-        numerator % kProductSfxTimelineTicksPerSecond);
 
     const uint64_t read =
         read_cursor_.load(std::memory_order_acquire);
@@ -353,15 +406,27 @@ void ProductSfxTimeline::advance_by(uint32_t logical_ticks) {
         throw std::runtime_error(
             "product SFX canonical queue is full");
 
+    // Tick by tick: the speaker steps at each Time increment, then that
+    // tick's frames are rendered (the same frames in total as one block).
     uint64_t produced = 0;
-    while (produced != frame_count) {
-        const std::size_t offset = static_cast<std::size_t>(
-            (write + produced) % kProductSfxTimelineFrameCapacity);
-        const std::size_t contiguous = std::min<std::size_t>(
-            static_cast<std::size_t>(frame_count - produced),
-            kProductSfxTimelineFrameCapacity - offset);
-        (void)mixer_.render(frames_.data() + offset, contiguous);
-        produced += contiguous;
+    for (uint32_t tick = 0; tick != logical_ticks; ++tick) {
+        const uint64_t tick_numerator =
+            static_cast<uint64_t>(kProductAudioSampleRateHz) + tick_phase_;
+        const uint64_t tick_frames =
+            tick_numerator / kProductSfxTimelineTicksPerSecond;
+        tick_phase_ = static_cast<uint32_t>(
+            tick_numerator % kProductSfxTimelineTicksPerSecond);
+        mixer_.speaker_tick();
+        const uint64_t end = produced + tick_frames;
+        while (produced != end) {
+            const std::size_t offset = static_cast<std::size_t>(
+                (write + produced) % kProductSfxTimelineFrameCapacity);
+            const std::size_t contiguous = std::min<std::size_t>(
+                static_cast<std::size_t>(end - produced),
+                kProductSfxTimelineFrameCapacity - offset);
+            (void)mixer_.render(frames_.data() + offset, contiguous);
+            produced += contiguous;
+        }
     }
     generated_frames_ += frame_count;
     logical_ticks_ += logical_ticks;

@@ -58,6 +58,10 @@ inline std::vector<skyroads::SettingItem> make_setting_items(const skyroads::Set
         {"Off", "Best run"}, s.ghost ? 1 : 0);
     add("run_timer", "RACING", "Run timer", "Time so far and the gap to your ghost.",
         {"Off", "On"}, s.run_timer ? 1 : 0);
+    add("sound_device", "AUDIO", "Effects device",
+        "Sound Blaster samples, or the PC speaker's tones as on a machine without one.",
+        {"Sound Blaster", "PC speaker"},
+        s.sound_device == skyroads::GameplaySoundDevice::PcSpeaker ? 1 : 0);
     add("stereo", "AUDIO", "Sound effects", "Stereo follows the ship across the road.",
         {"Centered", "Stereo"}, s.stereo ? 1 : 0);
     add("mute", "AUDIO", "Mute", "Turns off music and sound effects.", {"Off", "On"}, s.muted ? 1 : 0);
@@ -91,6 +95,9 @@ inline void apply_setting_item(const skyroads::SettingItem& item, skyroads::Sett
         s.wide_background = static_cast<skyroads::WideBackground>(std::clamp(v, 0, 3));
     } else if (item.key == "perf") {
         s.show_frame_rate = v != 0;
+    } else if (item.key == "sound_device") {
+        s.sound_device = v ? skyroads::GameplaySoundDevice::PcSpeaker
+                           : skyroads::GameplaySoundDevice::SoundBlaster;
     } else if (item.key == "stereo") {
         s.stereo = v != 0;
     } else if (item.key == "mute") {

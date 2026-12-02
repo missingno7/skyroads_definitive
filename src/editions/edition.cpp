@@ -119,8 +119,9 @@ std::vector<EditionProfile> make_profiles() {
                         {{"ROADS.LZS", kRoadsBeta}, {"MUZAX.LZS", kMusicBeta}},
                         {"the beta's own game code (building heights, slab handling, crash "
                          "timing) is not reproduced: its roads play with the release game code",
-                         "no SFX.SND or INTRO.SND: the beta played its effects on the PC "
-                         "speaker, so effects and the intro sample are silent"}));
+                         "no SFX.SND or INTRO.SND: the effects play on the PC speaker with the "
+                         "release code's tones (the beta's own tones are part of its game code), "
+                         "and the intro sample is silent"}));
     // The songs each executable plays (music_layout.hpp). classic-en has no
     // executable on record, so its layout follows its fourteen-song archive.
     for (auto& e : p) {

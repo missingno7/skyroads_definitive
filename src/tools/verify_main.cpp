@@ -155,12 +155,23 @@ void configure_road(const Args& a, RunConfig& c) {
     c.playable_level = static_cast<std::size_t>(road - 1);
 }
 
+// --sound speaker|sound-blaster (default) and --silent 1: the sound device and
+// the game's sound-off option, which decide when a bounce starts its sound.
+void configure_sound(const Args& a, RunConfig& c) {
+    const std::string device = a.get("--sound", "sound-blaster");
+    if (device == "speaker" || device == "pc-speaker") c.sound_device = GameplaySoundDevice::PcSpeaker;
+    else if (device == "sound-blaster") c.sound_device = GameplaySoundDevice::SoundBlaster;
+    else throw std::invalid_argument("--sound must be speaker or sound-blaster");
+    c.sound_silent = a.number("--silent", 0) != 0;
+}
+
 // ------------------------------------------------------------ trace
 
 int cmd_trace(const Args& a) {
     Common g = open_game(a);
     RunConfig c;
     configure_road(a, c);
+    configure_sound(a, c);
     c.max_frames = a.number("--frames", c.demo ? 4000 : 900);
     c.adjust_jumps = !a.has("--no-adjust-jumps");
     c.video = parse_video_kind(a.get("--video", "digest"));
@@ -328,6 +339,7 @@ RoadRunOutcome run_roadrun(const Engine& engine, const RunConfig& c) {
     RoadRunConfig rc;
     rc.adjust_jumps = c.adjust_jumps;
     rc.device = c.demo ? GameplayControlDevice::Demo : GameplayControlDevice::Keyboard;
+    rc.sound = GameplaySoundGate(c.sound_device, c.sound_silent);
     RoadRun run(engine.resources().roads().decode(archive), rc);
     ScriptControls controls(c, o.masks);
     controls.run = &run;
@@ -793,6 +805,7 @@ int cmd_oracle(const Args& a) {
     }
     RunConfig c;
     configure_road(a, c);
+    configure_sound(a, c);
     c.max_frames = a.number("--frames", 4000);
     c.demo_controller = g.engine->demo();
     const InputScript script = script_from(a, c.max_frames);
@@ -810,7 +823,9 @@ int cmd_oracle(const Args& a) {
             {"vx", n.forward_velocity}, {"fuel", n.fuel}, {"oxygen", n.oxygen},
             {"steering_angle", n.steering_angle}, {"vertical_velocity", n.vertical_velocity},
             {"crash", static_cast<long long>(n.crash)}, {"burning_time", n.burning_time},
-            {"clock", t.road_end ? -1 : n.clock}, {"on_ground", t.on_ground}};
+            {"clock", t.road_end ? -1 : n.clock}, {"on_ground", t.on_ground},
+            // when the trace has it: the start of the latest sound effect
+            {"sound_fx_time", n.sound_started_at}};
         for (const auto& [name, value] : fields) {
             if (value == -1 && (std::strcmp(name, "z") == 0 || std::strcmp(name, "clock") == 0)) continue;
             const auto it = o.find(name);
@@ -1117,6 +1132,7 @@ int cmd_frames(const Args& a) {
     Common g = open_game(a);
     RunConfig c;
     configure_road(a, c);
+    configure_sound(a, c);
     c.max_frames = a.number("--frames", 4000);
     c.demo_controller = g.engine->demo();
     if (c.demo && !c.demo_controller) throw std::runtime_error("edition has no DEMO.REC");

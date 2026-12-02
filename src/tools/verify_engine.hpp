@@ -40,6 +40,7 @@
 #include "edition.hpp"
 #include "faithful_frame.hpp"
 #include "gameplay_picture.hpp"
+#include "gameplay_sound.hpp"
 #include "gameplay_scene.hpp"
 #include "product_flow.hpp"
 #include "product_presentation.hpp"
@@ -638,10 +639,12 @@ public:
     uint64_t advanced = 0;       // total logical ticks scheduled
     uint64_t last_advance = 0;   // ticks scheduled by the latest call
 
-    bool sound_busy(const GameplayState& state) const override {
-        return gameplay_detail::timer_sound_playing(state);
+    bool sound_busy(const GameplayState& state, const GameplaySfxTape& tick) const override {
+        return gate_.busy(state, tick);
     }
+    void set_gate(GameplaySoundGate gate) { gate_ = gate; }
     void emit_sfx(const GameplaySfxEmission& e) override {
+        gate_.emitted(e.event, e.clock);
         h_.tag(0x40);
         h_.u16(sfx_selector(e.event));
         h_.u16(e.clock);
@@ -659,6 +662,7 @@ public:
 
 private:
     StateHasher h_;
+    GameplaySoundGate gate_;
 };
 
 // ------------------------------------------------------------- run config
@@ -689,6 +693,10 @@ struct RunConfig {
     bool attract = false;
     std::size_t playable_level = 0;
     bool adjust_jumps = true;  // sky2.c enables it globally
+    // The sound device the original drives (and the game's sound-off option):
+    // it decides when a bounce may start its sound (gameplay_sound.hpp).
+    GameplaySoundDevice sound_device = GameplaySoundDevice::SoundBlaster;
+    bool sound_silent = false;
     uint64_t max_frames = 900;
     bool demo = false;  // GameplayControlDevice::Demo with DEMO.REC
     const InputScript* script = nullptr;
@@ -877,7 +885,9 @@ public:
         if (t.exit == GameplayTickExit::RoadEnd) f |= kFeatureRoadEnd;
     }
 
-    bool sound_busy(const GameplayState& state) { return audio_.sound_busy(state); }
+    bool sound_busy(const GameplayState& state, const GameplaySfxTape& tick) {
+        return audio_.sound_busy(state, tick);
+    }
     void emit_sfx(const GameplaySfxEmission& e) { audio_.emit_sfx(e); ++sfx_; }
 
     uint64_t frames() const { return frames_; }
@@ -971,6 +981,7 @@ public:
         RunSummary out;
         with_video(config, out, [&](AppVideoAdapter& presentation) {
             TraceAudio audio;
+            audio.set_gate(GameplaySoundGate(config.sound_device, config.sound_silent));
             TraceHostVideo tapped(presentation);
             TraceHost host(config, tapped, audio, out);
             tapped.host = &host;
@@ -1020,6 +1031,7 @@ public:
         RunSummary out;
         with_video(config, out, [&](AppVideoAdapter& presentation) {
             TraceAudio audio;
+            audio.set_gate(GameplaySoundGate(config.sound_device, config.sound_silent));
             VideoTap tap(presentation);
             ProductInput input(config, tap, audio, out);
             ProductRunRequest request;
@@ -1027,6 +1039,7 @@ public:
             request.playable_level = config.playable_level;
             request.maximum_displayed_frames = config.max_frames;
             request.adjust_jumps = config.adjust_jumps;
+            request.sound = GameplaySoundGate(config.sound_device, config.sound_silent);
             request.control_device = config.demo ? GameplayControlDevice::Demo
                                                  : GameplayControlDevice::Keyboard;
             request.tick_observer = config.observer;
@@ -1054,6 +1067,7 @@ public:
         RunSummary out;
         with_video(config, out, [&](AppVideoAdapter& presentation) {
             TraceAudio audio;
+            audio.set_gate(GameplaySoundGate(config.sound_device, config.sound_silent));
             VideoTap tap(presentation);
             ProductInput input(config, tap, audio, out);
             ProductRunRequest request;
@@ -1061,6 +1075,7 @@ public:
             request.playable_level = config.playable_level;
             request.maximum_displayed_frames = config.max_frames;
             request.adjust_jumps = config.adjust_jumps;
+            request.sound = GameplaySoundGate(config.sound_device, config.sound_silent);
             request.control_device = config.demo ? GameplayControlDevice::Demo
                                                  : GameplayControlDevice::Keyboard;
             request.tick_observer = config.observer;

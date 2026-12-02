@@ -97,25 +97,44 @@ public:
     SdlGameplayAudio(
         const skyroads::SfxArchive& archive,
         SdlAudioOutput& output,
-        const skyroads::Settings& settings)
+        const skyroads::Settings& settings,
+        bool sampled_sfx = true)
         : gameplay_(archive),
           output_(&output),
-          settings_(&settings) {
+          settings_(&settings),
+          sampled_sfx_(sampled_sfx) {
         gameplay_.set_backend(
             skyroads::GameplayAudioBackend::SoundBlaster);
     }
 
-    bool sound_busy(
-        const skyroads::GameplayState& state) const override {
-        // Busy/not-busy is gameplay authority and is already represented by
-        // the imported state's clock and sound_started_at.  Host mixer cursor
-        // state must never change a bounce or SFX decision.
-        return skyroads::gameplay_detail::timer_sound_playing(state);
+    bool sound_busy(const skyroads::GameplayState& state,
+                    const skyroads::GameplaySfxTape& tick) const override {
+        // Busy/not-busy is gameplay authority: the state's clock and
+        // sound_started_at, and for the PC speaker the effects emitted so
+        // far (GameplaySoundGate). Host mixer cursor state must never change
+        // a bounce or SFX decision.
+        return gate_.busy(state, tick);
     }
 
+    // A road begins: the sound device (the setting; the PC speaker when the
+    // distribution has no SFX.SND) and the sound-off option hold for the
+    // whole road, and runs record them.
     void begin_level() {
+        const bool speaker = !sampled_sfx_ ||
+            settings_->sound_device == skyroads::GameplaySoundDevice::PcSpeaker;
+        gate_ = skyroads::GameplaySoundGate(
+            speaker ? skyroads::GameplaySoundDevice::PcSpeaker
+                    : skyroads::GameplaySoundDevice::SoundBlaster,
+            settings_->muted);
+        gameplay_.set_backend(speaker ? skyroads::GameplayAudioBackend::PcSpeaker
+                                      : skyroads::GameplayAudioBackend::SoundBlaster);
         gameplay_.begin_level();
         output_->begin_sfx_timeline();
+    }
+
+    // The gate the road started with (for the run request and its record).
+    skyroads::GameplaySoundGate sound_gate() const {
+        return skyroads::GameplaySoundGate(gate_.device(), gate_.silent());
     }
 
     void advance_by(std::uint32_t logical_ticks) override {
@@ -124,6 +143,7 @@ public:
 
     void emit_sfx(
         const skyroads::GameplaySfxEmission& emission) override {
+        gate_.emitted(emission.event, emission.clock);
         gameplay_.set_silence(settings_->muted);
         const skyroads::GameplayAudioCommandTape tape =
             gameplay_.dispatch(emission.event, emission.clock);
@@ -152,6 +172,8 @@ private:
     skyroads::GameplayAudio gameplay_;
     SdlAudioOutput* output_;
     const skyroads::Settings* settings_;
+    bool sampled_sfx_ = true;
+    skyroads::GameplaySoundGate gate_;
 };
 
 // A pack map is drawn with the art of one of the base game's worlds; the

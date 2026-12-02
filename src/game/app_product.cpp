@@ -189,8 +189,8 @@ public:
         return actions;
     }
 
-    bool sound_busy(const GameplayState& state) {
-        return audio_.sound_busy(state);
+    bool sound_busy(const GameplayState& state, const GameplaySfxTape& tick) {
+        return audio_.sound_busy(state, tick);
     }
 
     void observe_tick(const InputActions& controls, uint16_t clock,
@@ -463,6 +463,7 @@ RoadRunConfig road_run_config(const ProductRunRequest& request) {
     c.device = request.control_device;
     c.show_level_only = request.show_level_only;
     c.entry_words = request.entry_words;
+    c.sound = request.sound;
     return c;
 }
 

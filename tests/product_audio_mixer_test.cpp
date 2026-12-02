@@ -421,16 +421,48 @@ void check_order_capacity_and_rejections(
             skyroads::ProductAudioSubmitResult::InvalidEvent,
         "invalid selector rejected");
 
-    skyroads::GameplayAudio speaker(archive);
-    speaker.set_backend(
-        skyroads::GameplayAudioBackend::PcSpeaker);
-    check(
-        rejected.submit(
-            speaker.dispatch(
-                skyroads::SfxEvent::Explosion, 0)) ==
-            skyroads::ProductAudioSubmitResult::
-                UnsupportedCommand,
-        "speaker command is outside sampled-output seam");
+    // PC speaker: gen_sound_fx enables the speaker and points at the
+    // effect's words; each timer step (36 Hz) programs word + 2 and moves on
+    // while the word is nonzero. Bounce is {4000, 1700, 0}.
+    {
+        skyroads::GameplayAudio speaker(archive);
+        speaker.set_backend(skyroads::GameplayAudioBackend::PcSpeaker);
+        skyroads::ProductAudioMixer pc(archive);
+        std::vector<skyroads::ProductAudioFrame> out(1333);
+        auto crossings = [&]() {
+            int n = 0;
+            for (std::size_t i = 1; i < out.size(); ++i)
+                if ((out[i - 1].left < 0) != (out[i].left < 0)) ++n;
+            return n;
+        };
+        auto all_quiet = [&]() {
+            for (const auto& f : out)
+                if (std::abs(int(f.left)) > 2 * skyroads::kProductSpeakerAmplitude / 100) return false;
+            return true;
+        };
+        pc.speaker_tick();
+        (void)pc.render(out.data(), out.size());
+        check(all_quiet() && pc.speaker_divisor() == 2, "speaker silent before any effect");
+        check(pc.submit(speaker.dispatch(skyroads::SfxEvent::Bounce, 0)) ==
+                  skyroads::ProductAudioSubmitResult::Accepted,
+              "speaker command accepted");
+        (void)pc.render(out.data(), out.size());
+        check(all_quiet(), "the tone starts at the next timer step, not at the call");
+        pc.speaker_tick();
+        (void)pc.render(out.data(), out.size());
+        // 1193182 / 4002 = 298.1 Hz: about 2 * 298.1 / 36 = 16.6 crossings per tick.
+        check(pc.speaker_divisor() == 4002 && std::abs(crossings() - 17) <= 1, "first bounce tone");
+        check(out[0] == skyroads::ProductAudioFrame{out[0].left, out[0].left}, "speaker is centred mono");
+        pc.speaker_tick();
+        (void)pc.render(out.data(), out.size());
+        // 1193182 / 1702 = 701 Hz: about 38.9 crossings per tick.
+        check(pc.speaker_divisor() == 1702 && std::abs(crossings() - 39) <= 1, "second bounce tone");
+        pc.speaker_tick();
+        (void)pc.render(out.data(), out.size());
+        check(pc.speaker_divisor() == 2 && all_quiet(), "terminator: divisor 2, silence");
+        pc.speaker_tick();
+        check(pc.speaker_divisor() == 2, "the pointer rests on the terminator");
+    }
 
     auto invalid_tape = explosion;
     invalid_tape.count = 3;

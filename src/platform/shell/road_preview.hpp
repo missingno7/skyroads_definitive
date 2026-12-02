@@ -98,7 +98,7 @@ private:
         const std::size_t world = playable_level_ / 3u;
         picture_.begin_level(playable_level_, world, level_, resources_->trek(),
                              visuals_ ? *visuals_ : resources_->visuals(), palette_);
-        stepper_.emplace(level_, replay_->adjust_jumps);
+        stepper_.emplace(level_, replay_->adjust_jumps, replay_->sound_gate());
         shown_ = 0;
         show_state();
     }

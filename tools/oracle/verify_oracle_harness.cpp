@@ -66,6 +66,11 @@ constexpr uint16_t kGameBodyRet = 0x2B0B;
 
 // DS offsets (skyroads_forged tools/gameplay_tick_oracle.cpp kXxxOffset).
 constexpr uint16_t kClock = 0x1600;
+// Sound (1993 EXE, gen_sound_fx at 1010:03C2 and sound_fx_playing at 1010:0476).
+constexpr uint16_t kSoundFxTime = 0xAF38;   // sound_fx_time = Time at gen_sound_fx
+constexpr uint16_t kSilence = 0x451A;       // cfg.silence
+constexpr uint16_t kSbPort = 0x0CB6;        // sbport: 0 selects the PC-speaker path
+constexpr uint16_t kSoundFxPtr = 0x0BD0;    // Sound_FX_Ptr (near, DS)
 constexpr uint16_t kRoadLength = 0x41C0;
 constexpr uint16_t kCrashTime = 0x4558;
 constexpr uint16_t kGravity = 0x4562;
@@ -318,6 +323,10 @@ int main(int argc, char** argv) {
               << ",\"crash_time\":" << rd16(kCrashTime)
               << ",\"burning_time\":" << rd16(kBurningTime)
               << ",\"clock\":" << rd16(kClock)
+              << ",\"sound_fx_time\":" << rd16(kSoundFxTime)
+              << ",\"speaker_word\":" << rd16(rd16(kSoundFxPtr))
+              << ",\"sbport\":" << rd16(kSbPort)
+              << ",\"silence\":" << rd16(kSilence)
               << ",\"computed_time\":" << bpw(kComputedTimeBp)
               << ",\"on_ground\":" << bpw(kOnGroundBp)
               << ",\"jumping\":" << bpw(kJumpingBp)

@@ -202,7 +202,7 @@ void test_sound_busy_is_observed_at_bounce_point() {
 
     const auto clear = tick(
         road, state, persistent, config, {},
-        [](const skyroads::GameplayState&) { return false; });
+        [](const skyroads::GameplayState&, const skyroads::GameplaySfxTape&) { return false; });
     check(clear.sfx.count == 1 &&
               clear.sfx.events[0].event ==
                   skyroads::SfxEvent::Bounce,
@@ -210,7 +210,7 @@ void test_sound_busy_is_observed_at_bounce_point() {
 
     const auto busy = tick(
         road, state, persistent, config, {},
-        [](const skyroads::GameplayState&) { return true; });
+        [](const skyroads::GameplayState&, const skyroads::GameplaySfxTape&) { return true; });
     check(busy.sfx.count == 0,
           "busy sound channel must suppress only the bounce event");
 }

@@ -130,9 +130,11 @@ public:
     // A distribution without SFX.SND or INTRO.SND (the 1992 beta used the
     // PC speaker) plays silent stand-ins generated here, never another
     // edition's files.
-    static skyroads::SfxArchive load_sfx(skyroads::ProductAssetReader& assets) {
+    static skyroads::SfxArchive load_sfx(skyroads::ProductAssetReader& assets, bool* sampled = nullptr) {
         std::vector<uint8_t> bytes;
-        if (!assets.read_optional("SFX.SND", bytes)) return skyroads::silent_sfx_archive();
+        const bool present = assets.read_optional("SFX.SND", bytes);
+        if (sampled != nullptr) *sampled = present;
+        if (!present) return skyroads::silent_sfx_archive();
         return skyroads::decode_sfx_archive(bytes);
     }
 
@@ -163,7 +165,8 @@ public:
                 skyroads::decode_picture_archive_sequence(
                     assets.read_required("GOMENU.LZS"))),
         };
-        skyroads::SfxArchive sfx = load_sfx(assets);
+        bool sampled_sfx = false;
+        skyroads::SfxArchive sfx = load_sfx(assets, &sampled_sfx);
         skyroads::MusicArchive music =
             skyroads::MusicArchive::parse(
                 assets.read_required("MUZAX.LZS"));
@@ -185,11 +188,13 @@ public:
                       std::move(demo_bytes))
                 : skyroads::DemoRecording::parse(
                       std::move(demo_bytes)));
-        return ProductContent(
+        ProductContent content(
             std::move(gameplay), std::move(ui),
             std::move(sfx), std::move(music),
             std::move(animation), std::move(intro_sample),
             std::move(demo));
+        content.sampled_sfx_ = sampled_sfx;
+        return content;
     }
 
     const skyroads::ProductResources& gameplay() const {
@@ -197,6 +202,9 @@ public:
     }
     const ProductUiAssets& ui() const { return ui_; }
     const skyroads::SfxArchive& sfx() const { return sfx_; }
+    // Whether the distribution has SFX.SND. Without it the release code
+    // finds no samples to play and the effects go to the PC speaker.
+    bool sampled_sfx() const { return sampled_sfx_; }
     const skyroads::MusicArchive& music() const { return music_; }
     const skyroads::IntroAnimation& animation() const {
         return animation_;
@@ -230,6 +238,7 @@ private:
     skyroads::IntroAnimation animation_;
     std::vector<uint8_t> intro_sample_;
     skyroads::DemoController demo_;
+    bool sampled_sfx_ = true;
 };
 
 std::vector<uint8_t> read_optional_file(

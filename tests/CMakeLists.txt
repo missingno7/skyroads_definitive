@@ -136,6 +136,7 @@ set(WORLDS WORLD0.LZS WORLD1.LZS WORLD2.LZS WORLD3.LZS WORLD4.LZS
 
 # ------------------------------------------------------------ unit tests
 skyroads_test(gameplay_core_test)
+skyroads_test(gameplay_sound_test)
 skyroads_test(gameplay_session_test)
 skyroads_test(gameplay_game_test)
 skyroads_test(car_inside_something_test)
@@ -442,6 +443,15 @@ if(TARGET skyroads-verify)
         EXECUTABLE skyroads-verify
         ARGS oracle --game "{GAME}" --oracle "${SKYROADS_ORACLE_FIXTURES}/demo_road00.oracle.jsonl"
              --demo
+        REQUIRED_FILES ROADS.LZS DEMO.REC
+        PINNED_SHA256 ${SHA_ROADS} ${SHA_DEMO}
+        EXPECT_PREFIX "PASS verify-oracle ")
+    # The same demo on a machine without a Sound Blaster: the original takes
+    # its PC-speaker path, and sound_fx_time is compared on every tick.
+    skyroads_test(verification_oracle_demo_speaker_test LABEL assets
+        EXECUTABLE skyroads-verify
+        ARGS oracle --game "{GAME}" --oracle "${SKYROADS_ORACLE_FIXTURES}/demo_road00_speaker.oracle.jsonl"
+             --demo --sound speaker
         REQUIRED_FILES ROADS.LZS DEMO.REC
         PINNED_SHA256 ${SHA_ROADS} ${SHA_DEMO}
         EXPECT_PREFIX "PASS verify-oracle ")

@@ -64,7 +64,7 @@ public:
         const std::uint32_t target = displayed_tick();
         bool fresh = false;
         if (!stepper_ || target + 1 < next_state_) {
-            stepper_.emplace(level_, run_.adjust_jumps);
+            stepper_.emplace(level_, run_.adjust_jumps, run_.sound_gate());
             next_state_ = 0;
             fresh = true;
         }

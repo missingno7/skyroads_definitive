@@ -109,6 +109,7 @@ void RoadRun::racing_begin(bool escape, RoadRunFrame& out) {
                 s.gameplay.crash, s.gameplay.burning_time,
             };
             s.gameplay.sound_started_at = s.gameplay.clock;
+            run_.sound.emitted(warning.event, warning.clock);
             out.sfx.push_back(warning);
         }
         s.previous_warning_blink = blink;
@@ -147,16 +148,18 @@ void RoadRun::racing_end(RoadRunControls& controls, RoadRunFrame& out) {
             e.oxygen = s.gameplay.oxygen;
             e.crash = s.gameplay.crash;
             e.burning_time = s.gameplay.burning_time;
+            run_.sound.emitted(e.event, e.clock);
             out.sfx.push_back(e);
         }
 
         const std::uint16_t tick_clock = s.gameplay.clock;
         const GameplayTickResult tick = gameplay_tick(
             s.gameplay, s.persistent, config_, controls_, road_word, max_h, min_h,
-            [](const GameplayState& state) { return gameplay_detail::timer_sound_playing(state); });
+            [&](const GameplayState& state, const GameplaySfxTape& t) { return run_.sound.busy(state, t); });
         s.gameplay = tick.state;
         ++s.physics_ticks;
         s.persistent = tick.persistent;
+        run_.sound.after_tick(tick.sfx);
         for (std::size_t i = 0; i < tick.sfx.count; ++i) out.sfx.push_back(tick.sfx.events[i]);
         if (observer_ != nullptr) observer_->on_tick(controls_, tick_clock, tick);
 

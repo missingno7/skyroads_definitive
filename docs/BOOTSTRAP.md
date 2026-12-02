@@ -96,7 +96,7 @@ driven headless, fresh EXE-vs-native comparisons (`docs/accuracy/oracle.md`).
 | 6 | Timing from the original source: one 36 Hz tick per frame | done |
 | 7 | `.RO` / `ROADS.LZS` writer and LZS encoder; semantic round trip for all editions | done |
 | 8 | Modern editor (document model, undo/redo, map packs, editor view, live GPU preview, playtest from any row) | done |
-| 9 | Verification: state hashing, differential fuzzing, presentation-independence, golden traces, accuracy report | done (92 CTest tests) |
+| 9 | Verification: state hashing, differential fuzzing, presentation-independence, golden traces, accuracy report | done (94 CTest tests) |
 | 9a | Fresh EXE oracle: original SKYROADS.EXE driven headless through PortForge (outside the build); 4 scenarios, 2,565 ticks, 12 fields/tick, 0 mismatches | done ([accuracy/oracle.md](accuracy/oracle.md)) |
 | 9b | Bug found by the harness: DEMO.REC indexed by the last displayed rather than the live position | fixed |
 | 10 | Android ARM64 packaging (debug APK built and run on emulator) | done |
@@ -118,7 +118,8 @@ driven headless, fresh EXE-vs-native comparisons (`docs/accuracy/oracle.md`).
 | 26 | Every executable compared, code for code (`tools/edition_code_diff.py`, the DIET-packed ones unpacked by emulating their stub): all releases share the 1993 game code; the differences are menus, texts, demo gating, the CD-ROM path and the songs. Each edition now plays its executable's songs (German builds: menu 2, roads 1-9; the beta: menu 1, roads 2-7) ([audit/editions.md](audit/editions.md) §4.1) | done |
 | 27 | Oracle scenarios on any road with any input (`oracle_trace.py --script --road`), chosen by `skyroads-verify coverage`: ten feature scenarios (every slab type, tunnels, block tops, jump corrections, wall/explosion/hole/oxygen crashes) and the 72 road-end frames match the original in state and pixels; no porting fault found ([accuracy/oracle.md](accuracy/oracle.md)) | done |
 | 28 | The replay player's faithful view equals the original's frames, from the start and after seeks (it lacked game()'s opening frame, so unchanged areas stayed black, and seeks lost the gauge history); `skyroads-verify frames --replay T` checks it ([accuracy/oracle.md](accuracy/oracle.md)) | done |
-| 29 | Remaining: enhanced view, the explosion hidden by a tall wall or tunnel block (awaiting a replay), faithful-mode ghost, touch and on-screen keyboard, coin-op variant, Xmas shareware build, PC-speaker audio, fuel-out and tunnel-crash oracle runs, pixel comparison of the fades, completion text, menus and intro. The Cosmonaut 2 beta keeps the release game code by decision | planned |
+| 29 | PC-speaker sound: "Effects device" setting (the PC speaker is used anyway when a distribution has no SFX.SND, as the release code does); the mixer plays the effects' PIT-divisor tones one per 36 Hz tick; `GameplaySoundGate` gives the speaker's "still playing" rule, which decides which bounces make a sound, and runs record the device. Matches the original run without a Sound Blaster on every tick ([accuracy/oracle.md](accuracy/oracle.md) "Sound devices") | done |
+| 30 | Remaining: enhanced view, the explosion hidden by a tall wall or tunnel block (awaiting a replay), faithful-mode ghost, touch and on-screen keyboard, coin-op variant, Xmas shareware build, fuel-out and tunnel-crash oracle runs, pixel comparison of the fades, completion text, menus and intro. The Cosmonaut 2 beta keeps the release game code by decision | planned |
 
 ## 6. What was deliberately not imported
 

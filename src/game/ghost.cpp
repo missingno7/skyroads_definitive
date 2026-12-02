@@ -11,7 +11,7 @@ std::optional<GhostRun> GhostRun::make(RunRecord run, const DecodedRoadLevel& le
     // (the ship never drives backwards; this keeps the table sorted anyway).
     std::vector<std::uint32_t> forward;
     forward.reserve(run.ticks.size());
-    GameplayStepper stepper(level, run.adjust_jumps);
+    GameplayStepper stepper(level, run.adjust_jumps, run.sound_gate());
     std::uint32_t furthest = 0;
     for (const RunTick& tick : run.ticks) {
         stepper.step(unpack_controls(tick.controls), tick.clock);
@@ -25,7 +25,7 @@ std::optional<GhostRun> GhostRun::make(RunRecord run, const DecodedRoadLevel& le
 GhostRun::GhostRun(RunRecord run, const DecodedRoadLevel& level, std::vector<std::uint32_t> forward)
     : run_(std::move(run)),
       level_(level),
-      stepper_(level_, run_.adjust_jumps),
+      stepper_(level_, run_.adjust_jumps, run_.sound_gate()),
       forward_(std::move(forward)) {}
 
 void GhostRun::on_tick(const InputActions& controls, std::uint16_t clock, const GameplayTickResult& result) {
@@ -37,7 +37,7 @@ void GhostRun::on_tick(const InputActions& controls, std::uint16_t clock, const 
     stepper_.step(unpack_controls(tick.controls), tick.clock);
 }
 
-void GhostRun::restart() { stepper_ = GameplayStepper(level_, run_.adjust_jumps); }
+void GhostRun::restart() { stepper_ = GameplayStepper(level_, run_.adjust_jumps, run_.sound_gate()); }
 
 std::optional<std::uint32_t> GhostRun::ticks_to_reach(std::uint32_t forward) const {
     const auto at = std::lower_bound(forward_.begin(), forward_.end(), forward);

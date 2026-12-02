@@ -262,10 +262,14 @@ def write_fixture(name: str, forged: Path) -> None:
                     "tick 0 = first 1010:2324 after 1010:1FD9",
         "fields": FIXTURE_FIELDS,
     }
+    raws = [json.loads(raw) for raw in (OUT / f"{name}.oracle.jsonl").read_text().splitlines()]
+    if raws and "sound_fx_time" in raws[0]:
+        header["fields"] = FIXTURE_FIELDS + ["sound_fx_time"]
     lines = [json.dumps(header)]
-    for raw in (OUT / f"{name}.oracle.jsonl").read_text().splitlines():
-        r = json.loads(raw)
+    for r in raws:
         row = {"tick": r["tick"], "frame": r["frame"], **{k: r[k] for k in FIXTURE_FIELDS}}
+        if "sound_fx_time" in r:
+            row["sound_fx_time"] = r["sound_fx_time"]
         lines.append(json.dumps(row, separators=(",", ":")))
     FIXTURES.mkdir(parents=True, exist_ok=True)
     (FIXTURES / f"{name}.oracle.jsonl").write_text("\n".join(lines) + "\n", newline="\n")
@@ -292,7 +296,8 @@ def build(forged: Path, rebuild: bool) -> list[str]:
     return cmd
 
 
-def run(name: str, forged: Path, build_cmd: list[str], frames: bool = False) -> None:
+def run(name: str, forged: Path, build_cmd: list[str], frames: bool = False,
+        no_sb: bool = False) -> None:
     sc = SCENARIOS[name]
     assets = WORK / "assets"
     if not assets.exists():
@@ -300,6 +305,8 @@ def run(name: str, forged: Path, build_cmd: list[str], frames: bool = False) -> 
     script = WORK / f"{name}.input.json"
     script.write_text(json.dumps({"events": sc["events"]}, indent=1))
     stop_args = ["--stop-after-sessions", "1"]
+    if no_sb:
+        stop_args.append("--no-sb")
     if frames:
         frames_dir = OUT / f"{name}.frames"
         shutil.rmtree(frames_dir, ignore_errors=True)
@@ -339,6 +346,9 @@ def run(name: str, forged: Path, build_cmd: list[str], frames: bool = False) -> 
                       "burning_time", "clock", "computed_time", "on_ground",
                       "jumping", "in_throttle", "in_steer", "in_jump"):
                 out[k] = r[k]
+            for k in ("sound_fx_time", "speaker_word", "sbport", "silence"):
+                if k in r:
+                    out[k] = r[k]
             out["exit"] = r["exit"]
             out["t_ms"] = round((r["t_ns"] - first_ns) / 1e6, 3)
             out["irq0"] = r["irq0"]
@@ -418,6 +428,9 @@ def main() -> int:
     ap.add_argument("--script", type=Path, help="frame-indexed SKYROADS_INPUT_V1 script")
     ap.add_argument("--road", type=int, default=1, help="road 1..30 for --script")
     ap.add_argument("--name", help="scenario name for --script outputs")
+    ap.add_argument("--no-sb", action="store_true",
+                    help="no Sound Blaster: the original takes its PC-speaker path")
+    ap.add_argument("--suffix", default="", help="appended to the scenario's output names")
     ap.add_argument("--fixture", action="store_true",
                     help="also write the compact fixture to tests/expected/oracle/")
     ap.add_argument("--fixture-only", action="store_true",
@@ -434,16 +447,20 @@ def main() -> int:
         name = args.name or args.script.name.split(".")[0]
         SCENARIOS[name] = script_scenario(args.script, args.road)
         if not args.fixture_only:
-            run(name, args.forged, build_cmd, args.frames)
+            run(name, args.forged, build_cmd, args.frames, args.no_sb)
         if args.fixture or args.fixture_only:
             write_fixture(name, args.forged)
         return 0
     names = (list(SCENARIOS) if args.scenario == "all" else
              ["road01_slalom", "road01_jump"]
              if args.scenario == "road01_steer_jump" else [args.scenario])
+    if args.suffix:
+        for name in names:
+            SCENARIOS[name + args.suffix] = SCENARIOS[name]
+        names = [name + args.suffix for name in names]
     for name in names:
         if not args.fixture_only:
-            run(name, args.forged, build_cmd, args.frames)
+            run(name, args.forged, build_cmd, args.frames, args.no_sb)
         if args.fixture or args.fixture_only:
             write_fixture(name, args.forged)
     return 0

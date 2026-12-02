@@ -295,13 +295,14 @@ private:
 
 class DigestAudio final : public skyroads::AppAudioAdapter {
 public:
-    bool sound_busy(
-        const skyroads::GameplayState& state) const override {
-        return skyroads::gameplay_detail::timer_sound_playing(state);
+    bool sound_busy(const skyroads::GameplayState& state,
+                    const skyroads::GameplaySfxTape& tick) const override {
+        return gate_.busy(state, tick);
     }
 
     void emit_sfx(
         const skyroads::GameplaySfxEmission& emission) override {
+        gate_.emitted(emission.event, emission.clock);
         digest_.u8(UINT8_C(0x5A));
         digest_.u16(skyroads::sfx_selector(emission.event));
         digest_.u16(emission.clock);
@@ -326,6 +327,7 @@ public:
 private:
     Fnv1a64 digest_;
     std::uint64_t events_ = 0;
+    skyroads::GameplaySoundGate gate_;  // the Sound Blaster the headless run assumes
 };
 
 std::uint64_t parse_unsigned(

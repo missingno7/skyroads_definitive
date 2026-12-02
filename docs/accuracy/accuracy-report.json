@@ -717,13 +717,39 @@
     {
       "id": "audio.pc-speaker",
       "subsystem": "audio",
-      "behaviour": "PC-speaker SFX output.",
-      "status": "unverified",
+      "behaviour": "PC-speaker effects: the speaker \"still playing\" rule that decides which bounces make a sound (and the sound-off case), and the tones: each effect's PIT divisors + 2, one per 36 Hz tick, as a square wave.",
+      "status": "oracle-verified",
       "editions": [
         "all"
       ],
-      "evidence": [],
-      "notes": "The divisor model is unit-tested in gameplay_audio_test, but no PC-speaker output is synthesized (Sound Blaster backend hard-coded)."
+      "evidence": [
+        {
+          "kind": "test",
+          "name": "verification_oracle_demo_speaker_test"
+        },
+        {
+          "kind": "fixture",
+          "path": "tests/expected/oracle/demo_road00_speaker.oracle.jsonl"
+        },
+        {
+          "kind": "test",
+          "name": "gameplay_sound_test"
+        },
+        {
+          "kind": "test",
+          "name": "product_audio_mixer_test"
+        },
+        {
+          "kind": "doc",
+          "path": "docs/accuracy/oracle.md",
+          "section": "Sound devices"
+        },
+        {
+          "kind": "source",
+          "path": "src/game/gameplay_sound.hpp"
+        }
+      ],
+      "notes": "The rule is oracle-verified: the original without a Sound Blaster (sbport 0) matches the native speaker gate on every tick of the attract demo, sound_fx_time included. The tones are source-derived (game.c lists, miscasm.asm timer step); the speaker's sound itself (level, and silence above 20 kHz) is a presentation choice, not measured."
     },
     {
       "id": "flow.road-music-rng",

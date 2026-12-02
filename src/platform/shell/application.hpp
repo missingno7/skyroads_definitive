@@ -420,7 +420,7 @@ public:
               content_.intro_sample(),
               !options.no_audio),
           gameplay_audio_(
-              content_.sfx(), audio_, settings_),
+              content_.sfx(), audio_, settings_, content_.sampled_sfx()),
           flow_(
               config, content_.ui().help.size(),
               content_.music().song_count(), music) {
@@ -1062,6 +1062,7 @@ private:
         request.show_level_only = show_level_only;
         request.adjust_jumps = true;  // sky2.c enables it globally
         request.control_device = gameplay_control_device();
+        request.sound = gameplay_audio_.sound_gate();
         if (source.pack()) {
             request.road = source.level;
             request.world = source.world;
@@ -1076,7 +1077,8 @@ private:
         TickCount ticks;
         if (!show_level_only) {
             const skyroads::DecodedRoadLevel level = level_of(source);
-            recorder.emplace(source.number, level, request.adjust_jumps, content_id_, source.map);
+            recorder.emplace(source.number, level, request.adjust_jumps, content_id_, source.map,
+                             request.sound);
             observers.add(&*recorder);
             ghost = ghost_for(source, level);
             if (ghost) observers.add(&*ghost);
@@ -1530,11 +1532,12 @@ private:
         request.adjust_jumps = true;
         request.control_device = attract ? skyroads::GameplayControlDevice::Demo
                                          : gameplay_control_device();
+        request.sound = gameplay_audio_.sound_gate();
         std::optional<skyroads::RunRecorder> recorder;
         if (record != nullptr && !attract && !show_level_only) {
             recorder.emplace(static_cast<std::uint32_t>(playable_level + 1u),
                              level_of(game_road(playable_level)), request.adjust_jumps, content_id_,
-                             std::string());
+                             std::string(), request.sound);
             request.tick_observer = &*recorder;
         }
         skyroads::ProductRoadDriver driver(content_.gameplay(), request, input_, video_,

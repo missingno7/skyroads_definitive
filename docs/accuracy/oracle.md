@@ -284,6 +284,32 @@ The comparison found three faults, all now fixed:
   as the original does, including the warning lamp's colour exchange on each blink change.
 
 
+## Sound devices
+
+`gen_sound_fx` (1010:03C2) plays the effect on the Sound Blaster when `sbport` (DS:0CB6) is
+nonzero, and otherwise points `Sound_FX_Ptr` (DS:0BD0) at the effect's zero-terminated list of
+PIT divisors, which the timer interrupt plays one word per 36 Hz tick. `sound_fx_playing`
+(1010:0476), which decides whether a bounce starts its sound, differs with them: the Sound Blaster
+counts an effect as playing for 8 ticks after `sound_fx_time` (DS:AF38), the speaker while its
+list has words left (bounce 2 ticks, push 1, fuel-out 5, supplies 6, explosion 13), and a speaker
+game with the sound off (`cfg.silence`, DS:451A) never counts one. The trace records
+`sound_fx_time`, the speaker's current word, `sbport` and `silence` on every tick.
+
+`--no-sb` runs the original without the emulated card: its detection leaves `sbport` at 0 and the
+game takes the speaker path (`python -I tools/oracle_trace.py demo_road00 --no-sb --suffix
+_speaker`). The attract demo then starts 65 effects instead of the Sound Blaster's 51. The native
+`GameplaySoundGate` (`src/game/gameplay_sound.hpp`) reproduces both rules; `skyroads-verify oracle
+--sound speaker` selects the speaker, and `sound_fx_time` is compared whenever a trace has it:
+
+| Scenario | Device | Ticks | Mismatches (13 fields) | CTest |
+|---|---|---:|---:|---|
+| `demo_road00` | Sound Blaster | 1703 | 0 | `verification_oracle_demo_test` |
+| `demo_road00_speaker` | PC speaker | 1703 | 0 | `verification_oracle_demo_speaker_test` |
+
+The speaker demo checked with the Sound Blaster rule diverges at tick 595, so the field does tell
+the two rules apart. The driving itself is the same with either device; only which bounces make a
+sound, and so `sound_fx_time`, changes.
+
 ## Limits and next steps
 
 - **Coverage.** Roads 0, 1, 5, 11, 20, 21, 24, 27 and 30 of the English 1993 data, at one tick

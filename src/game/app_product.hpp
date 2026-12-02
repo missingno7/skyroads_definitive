@@ -15,6 +15,7 @@
 #include <utility>
 
 #include "gameplay_game.hpp"
+#include "gameplay_sound.hpp"
 #include "product_flow.hpp"
 #include "gameplay_visual_assets.hpp"
 #include "product_asset_reader.hpp"
@@ -181,8 +182,10 @@ class AppAudioAdapter {
 public:
     virtual ~AppAudioAdapter() = default;
 
+    // sound_fx_playing() at the bounce test: `tick` holds the effects the
+    // tick has already started (GameplaySoundGate).
     virtual bool sound_busy(
-        const GameplayState& state) const = 0;
+        const GameplayState& state, const GameplaySfxTape& tick) const = 0;
     virtual void emit_sfx(
         const GameplaySfxEmission& emission) = 0;
     // Advances product-owned canonical sampled audio. Host callbacks only
@@ -204,6 +207,8 @@ struct ProductRunRequest {
         GameplayControlDevice::Keyboard;
     bool adjust_jumps = false;
     GameplaySessionEntryWords entry_words{};
+    // The sound device and sound-off option: when a bounce starts its sound.
+    GameplaySoundGate sound{};
     // DEMO_VERSION show_level_only preview (German shareware demo).
     bool show_level_only = false;
     // Optional per-tick observer (ghost recording/playback).

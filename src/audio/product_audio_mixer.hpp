@@ -1,4 +1,5 @@
-// Detached product audio-output seam for sampled gameplay effects.
+// Detached product audio-output seam for gameplay effects: SFX.SND samples
+// (Sound Blaster) or the PC speaker's square-wave tones.
 //
 // GameplayAudio remains the authority for target-faithful command order.
 // This class consumes those immutable commands and the product-owned
@@ -27,6 +28,12 @@ inline constexpr std::size_t kProductSfxTimelineFrameCapacity =
     static_cast<std::size_t>(kProductAudioSampleRateHz) *
     kProductSfxTimelineBufferedSeconds;
 inline constexpr int32_t kProductSfxSemanticPanLimit = 32'767;
+// The PC speaker's output level: a full square wave at about -10 dBFS, near
+// the loudness of the SFX.SND samples.
+inline constexpr int32_t kProductSpeakerAmplitude = 10'000;
+// Channel-2 divisors below this give tones above 20 kHz (1193182 / 60 =
+// 19.9 kHz), which a speaker does not reproduce. Every effect word is >= 300.
+inline constexpr uint16_t kProductSpeakerLowestAudibleDivisor = 60;
 
 struct ProductAudioFrame {
     int16_t left = 0;
@@ -132,6 +139,14 @@ public:
 
     std::size_t pending_commands() const;
 
+    // The timer interrupt's step at a Time increment (miscasm.asm timint):
+    // program PIT channel 2 with the selected effect's next word + 2 and move
+    // the pointer on while the word is nonzero. ProductSfxTimeline calls it at
+    // every 36 Hz tick boundary, before that tick's frames.
+    void speaker_tick();
+
+    uint16_t speaker_divisor() const { return speaker_divisor_; }
+
     // Consumer-side inspection for diagnostics/tests.  A platform adapter
     // must not query these concurrently with render().
     bool active() const {
@@ -169,6 +184,16 @@ private:
         kProductAudioCommandCapacity> commands_{};
     std::atomic<uint64_t> read_cursor_{0};
     std::atomic<uint64_t> write_cursor_{0};
+
+    int16_t speaker_sample();
+
+    // PC speaker: gate (port 61h bits 0-1), Sound_FX_Ptr and channel 2.
+    bool speaker_gate_ = false;
+    bool speaker_selected_ = false;
+    SfxEvent speaker_event_ = SfxEvent::Explosion;
+    std::size_t speaker_cursor_ = 0;
+    uint16_t speaker_divisor_ = 2;  // the terminator's 0 + 2, as at start
+    uint64_t speaker_phase_ = 0;    // in 1/48000 PIT input ticks, within a period
 
     bool active_ = false;
     SfxEvent active_event_ = SfxEvent::Explosion;

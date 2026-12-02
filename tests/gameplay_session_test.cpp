@@ -141,7 +141,7 @@ struct FakeHost {
         return {};
     }
 
-    bool sound_busy(const skyroads::GameplayState&) {
+    bool sound_busy(const skyroads::GameplayState&, const skyroads::GameplaySfxTape&) {
         return sound_is_busy;
     }
 

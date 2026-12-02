@@ -189,7 +189,7 @@ struct FakeHost {
     void display_controls(
         const skyroads::GameplayState&) {}
     skyroads::InputActions read_controls() { return {}; }
-    bool sound_busy(const skyroads::GameplayState&) {
+    bool sound_busy(const skyroads::GameplayState&, const skyroads::GameplaySfxTape&) {
         return false;
     }
     void emit_sfx(

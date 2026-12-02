@@ -344,9 +344,11 @@ inline GameplayState initial_gameplay_state(
 }
 
 // Default faithful Sound Blaster busy rule used by the exact target: a sound
-// is busy while the 16-bit non-volatile clock precedes start+8.
+// is busy while the 16-bit non-volatile clock precedes start+8. Busy
+// predicates also get the effects this tick has already started
+// (GameplaySoundGate, gameplay_sound.hpp, needs them for the PC speaker).
 struct TimerSoundBusy {
-    bool operator()(const GameplayState& state) const {
+    bool operator()(const GameplayState& state, const GameplaySfxTape&) const {
         return gameplay_detail::timer_sound_playing(state);
     }
 };
@@ -483,7 +485,7 @@ inline GameplayTickResult gameplay_tick(
         if (may_bounce) {
             if (result.state.crash == CrashType::None &&
                 result.state.vertical_velocity < 0 &&
-                !is_sound_busy(result.state)) {
+                !is_sound_busy(result.state, result.sfx)) {
                 gameplay_detail::emit(result, SfxEvent::Bounce);
             }
             result.state.vertical_velocity =

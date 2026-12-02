@@ -143,6 +143,8 @@ std::vector<std::uint8_t> encode_run(const RunRecord& r) {
     head.str(r.content_id);
     head.str(r.player);
     head.str(r.map);
+    head.u8(std::uint8_t((r.sound_device == GameplaySoundDevice::PcSpeaker ? 1u : 0u) |
+                         (r.sound_silent ? 2u : 0u)));
     out.chunk("HEAD", head);
 
     // Runs of ticks sharing the same controls and the same clock delta.
@@ -216,6 +218,12 @@ RunRecord decode_run(const std::vector<std::uint8_t>& b) {
             r.content_id = c.str();
             r.player = c.str();
             if (c.left() > 0) r.map = c.str();
+            if (c.left() > 0) {
+                const std::uint8_t sound = c.u8();
+                if (sound > 3) throw std::runtime_error("run file: unknown sound device");
+                r.sound_device = (sound & 1u) ? GameplaySoundDevice::PcSpeaker : GameplaySoundDevice::SoundBlaster;
+                r.sound_silent = (sound & 2u) != 0;
+            }
             head = true;
         } else if (std::memcmp(id, "INPT", 4) == 0) {
             const std::uint32_t n = c.u32();
@@ -289,10 +297,11 @@ void save_run(const std::filesystem::path& file, const RunRecord& run) {
 }
 
 // ------------------------------------------------------------- stepping
-GameplayStepper::GameplayStepper(DecodedRoadLevel level, bool adjust_jumps)
+GameplayStepper::GameplayStepper(DecodedRoadLevel level, bool adjust_jumps, GameplaySoundGate sound)
     : level_(std::move(level)),
       config_(product_gameplay_config(level_, adjust_jumps)),
-      session_(initialize_gameplay_session(config_)) {}
+      session_(initialize_gameplay_session(config_)),
+      sound_(sound) {}
 
 bool GameplayStepper::step(const InputActions& controls, std::uint16_t clock) {
     if (finished_) return false;
@@ -302,10 +311,11 @@ bool GameplayStepper::step(const InputActions& controls, std::uint16_t clock) {
     const auto min_h = [](std::uint16_t s) { return kTargetTunnelProfile.minimum(s); };
     const GameplayTickResult tick = gameplay_tick(
         session_.gameplay, session_.persistent, config_, controls, road_word, max_h, min_h,
-        [](const GameplayState& s) { return gameplay_detail::timer_sound_playing(s); });
+        [&](const GameplayState& s, const GameplaySfxTape& t) { return sound_.busy(s, t); });
     session_.gameplay = tick.state;
     session_.persistent = tick.persistent;
     last_sfx_ = tick.sfx;
+    sound_.after_tick(tick.sfx);
     ++ticks_;
     if (tick.exit == GameplayTickExit::RoadEnd) finished_ = true;
     return true;
@@ -325,7 +335,7 @@ RunCheck check_run(const RunRecord& run, const DecodedRoadLevel& level) {
         check.problem = "checkpoint count does not match the run";
         return check;
     }
-    GameplayStepper stepper(level, run.adjust_jumps);
+    GameplayStepper stepper(level, run.adjust_jumps, run.sound_gate());
     std::uint32_t finish = 0;
     for (std::size_t i = 0; i < run.ticks.size(); ++i) {
         check.tick = std::uint32_t(i + 1);
@@ -357,7 +367,9 @@ RunCheck check_run(const RunRecord& run, const DecodedRoadLevel& level) {
 
 // ------------------------------------------------------------ recording
 RunRecorder::RunRecorder(std::uint32_t road, const DecodedRoadLevel& level, bool adjust_jumps,
-                         std::string content_id, std::string map) {
+                         std::string content_id, std::string map, GameplaySoundGate sound) {
+    record_.sound_device = sound.device();
+    record_.sound_silent = sound.silent();
     record_.road = road;
     record_.map = std::move(map);
     record_.road_digest = road_digest(level);
