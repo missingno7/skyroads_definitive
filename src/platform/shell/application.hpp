@@ -1292,9 +1292,11 @@ private:
             platform_.window_pixel_size(width, height);
             const float density = platform_.window_pixel_density();
             const int margin = std::max(8, height / 60);
-            const int bw = std::max(std::min(width - 2 * margin, 360),
-                                    std::min(width - 2 * margin, std::max(640, width * 7 / 10)));
-            const int bh = skyroads::ReplayBar::height_for(bw);
+            // In proportion to the window; never narrower than its rows.
+            const int bar_scale = skyroads::ReplayBar::scale_for(height);
+            const int bw = std::min(width - 2 * margin,
+                                    std::max(width * 7 / 10, skyroads::ReplayBar::min_width(bar_scale)));
+            const int bh = skyroads::ReplayBar::height_for(bar_scale);
             const int bx = (width - bw) / 2;
             const int by = height - bh - margin;
             const double tick_seconds = 1.0 / skyroads::kGameTicksPerSecond;
@@ -1363,7 +1365,7 @@ private:
                 std::snprintf(speed, sizeof speed, "%gx", playback.speed());
                 st.speed = speed;
                 st.outcome = outcome;
-                bar.draw(canvas, {0, 0, bw, bh}, st);
+                bar.draw(canvas, {0, 0, bw, bh}, st, bar_scale);
                 platform_.set_present_panel(&canvas, bx, by);
             }
             video_.present_frame(playback.alpha());

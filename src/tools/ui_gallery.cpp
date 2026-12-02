@@ -1,0 +1,397 @@
+// skyroads-ui-gallery: draws every screen of the interface (launcher pages
+// and dialogs, settings, pause and results menus, the replay bar, the
+// editor) at common window sizes, sized as the shell sizes them. Each screen
+// is written as a PPM, and every text that did not fit (shortened with an
+// ellipsis, or off the canvas) is listed.
+//
+//   skyroads-ui-gallery [--out DIR] [--game DIR] [--check]
+//
+// --game adds the editor on road 1 of that distribution. --check exits 1
+// when any text did not fit (the CTest gate).
+#include <algorithm>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "editor_view.hpp"
+#include "library_view.hpp"
+#include "menu_view.hpp"
+#include "replay_bar.hpp"
+#include "settings.hpp"
+#include "settings_menu.hpp"
+#include "settings_view.hpp"
+
+using namespace skyroads;
+namespace fs = std::filesystem;
+
+namespace {
+
+struct Window {
+    const char* name;
+    int w, h;
+};
+
+// Windows the interface has to work in. The launcher and the editor draw a
+// half-size canvas above 2400 pixels wide (launcher.hpp, editor_session.hpp).
+const Window kWindows[] = {
+    {"1280x720", 1280, 720},   {"1280x800", 1280, 800},   {"1366x768", 1366, 768},
+    {"1920x1080", 1920, 1080}, {"2560x1440", 2560, 1440}, {"3440x1440", 3440, 1440},
+    {"3840x2160", 3840, 2160},
+};
+
+int canvas_divisor(int window_w) { return window_w > 2400 ? 2 : 1; }
+
+struct Gallery {
+    fs::path out;
+    bool write = true;
+    // problem text -> screens it appears on
+    std::map<std::string, std::set<std::string>> problems;
+    int screens = 0;
+
+    void save(const std::string& name, UiCanvas& cv) {
+        ++screens;
+        for (const std::string& p : cv.take_text_problems()) problems[p].insert(name);
+        if (!write) return;
+        std::ofstream file(out / (name + ".ppm"), std::ios::binary);
+        file << "P6\n" << cv.width() << ' ' << cv.height() << "\n255\n";
+        const auto& px = cv.pixels();
+        for (std::size_t i = 0; i < px.size(); i += 4) file.write(reinterpret_cast<const char*>(&px[i]), 3);
+    }
+};
+
+std::vector<LauncherRoad> roads(std::size_t n) {
+    std::vector<LauncherRoad> r(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        r[i].finished = i < 12 ? 3 : 0;
+        r[i].attempts = 40 + std::uint32_t(i);
+        r[i].completions = i < 12 ? 7 : 0;
+        r[i].best_ticks = i < 12 ? 1234 + std::uint32_t(i) * 97 : 0;
+        r[i].ghost = i < 12;
+    }
+    return r;
+}
+
+LauncherCard game(const std::string& id, const std::string& title, const std::string& subtitle,
+                  const std::string& language, int year, const std::string& edition) {
+    LauncherCard c;
+    c.id = id;
+    c.title = title;
+    c.subtitle = subtitle;
+    c.source = "C:\\Users\\player\\AppData\\Roaming\\SkyRoadsDefinitive\\SkyRoads\\games\\" + id;
+    c.compatibility = "known";
+    c.language = language;
+    c.year = year;
+    c.edition = edition;
+    c.roads = 30;
+    c.completed = 12;
+    c.road_list = roads(30);
+    return c;
+}
+
+LauncherCard pack(const std::string& id, const std::string& title, std::size_t maps) {
+    LauncherCard c;
+    c.id = id;
+    c.pack = true;
+    c.own_pack = true;
+    c.title = title;
+    c.subtitle = std::to_string(maps) + (maps == 1 ? " map" : " maps") + " by Player One";
+    c.author = "Player One";
+    c.description = "Twelve short roads over the original worlds, from gentle to mean.";
+    c.edition = "classic-en";
+    c.roads = maps;
+    for (std::size_t i = 0; i < maps; ++i) {
+        LauncherMap m;
+        m.id = "M" + std::to_string(1000 + i);
+        m.name = i == 2 ? "The long way round the burning sun" : "Map " + std::to_string(i + 1);
+        m.section = i == 0 ? "Warm-up" : i == 4 ? "The hard ones" : "";
+        m.world = int(i % 10);
+        m.look_label = i == 3 ? "World 4 of SkyRoads Xmas Special" : "World " + std::to_string(i % 10 + 1);
+        m.stats = roads(1)[0];
+        c.maps.push_back(m);
+    }
+    return c;
+}
+
+std::vector<LauncherCard> library() {
+    return {
+        game("classic-en-1993", "SkyRoads", "Original release, English, 1993", "en", 1993, "classic-en-1993"),
+        game("classic-en", "SkyRoads", "Full release, English, 1994", "en", 1994, "classic-en"),
+        game("classic-de", "SkyRoads", "Full release, German, 1994", "de", 1994, "classic-de"),
+        game("classic-fr", "SkyRoads", "Full release, French, 1994", "fr", 1994, "classic-fr"),
+        game("demo-de", "SkyRoads", "Shareware demo, German, 1994", "de", 1994, "demo-de"),
+        game("sony-en", "SkyRoads", "Sony bundle demo, English, 1994", "en", 1994, "sony-en"),
+        game("xmas-en", "SkyRoads Xmas Special", "Xmas Special, English, 1993", "en", 1993, "xmas-en"),
+        game("xmas-de", "SkyRoads Xmas Special", "Xmas Special, German, 1993", "de", 1993, "xmas-de"),
+        pack("pack-a", "Sunday drives", 12),
+        pack("pack-b", "msngno", 2),
+    };
+}
+
+std::vector<LauncherRun> runs() {
+    std::vector<LauncherRun> r;
+    auto add = [&](std::string label, std::string detail, bool saved, bool watchable) {
+        LauncherRun run;
+        run.label = std::move(label);
+        run.detail = std::move(detail);
+        run.path = "replays/x.srrun";
+        run.name = saved ? run.label : "";
+        run.saved = saved;
+        run.watchable = watchable;
+        r.push_back(run);
+    };
+    add("Best time (1 Dec 21:59)", "0:10.72", false, true);
+    add("Best of an older version", "0:11.05", false, false);
+    add("My cleanest run so far, no jumps", "0:10.98", true, true);
+    add("2 Dec 09:14", "Crashed 0:04.31", false, true);
+    add("1 Dec 22:10", "Finished 0:11.40", false, true);
+    add("1 Dec 22:05 (older version)", "Stopped 0:02.12", false, false);
+    return r;
+}
+
+void library_screens(Gallery& g, const Window& win) {
+    using K = LauncherInput::Kind;
+    const int d = canvas_divisor(win.w);
+    UiCanvas cv;
+    cv.resize(win.w / d, win.h / d);
+    const std::string at = std::string(win.name);
+    auto view_with = [&]() {
+        LibraryView v;
+        v.set_cards(library());
+        v.set_library_roots({"D:\\Games\\SkyRoads", "C:\\Users\\player\\Documents\\SkyRoads collection"});
+        return v;
+    };
+    auto shot = [&](LibraryView& v, const std::string& name) {
+        cv.clear(rgb(0));
+        v.draw(cv, 1.0);
+        v.draw(cv, 1.0);  // menus lay out on the first draw
+        (void)cv.take_text_problems();
+        cv.clear(rgb(0));
+        v.draw(cv, 1.0);
+        g.save(at + "-" + name, cv);
+    };
+    {
+        LibraryView v = view_with();
+        v.set_status("Imported SkyRoads Xmas Special (German, 1993).");
+        shot(v, "launcher-grid");
+        v.handle(LauncherInput(K::Context, -1, -1));
+        shot(v, "launcher-card-menu");
+    }
+    {
+        LibraryView v = view_with();
+        v.select_id("classic-en");
+        v.open_page(7);
+        shot(v, "launcher-game-page");
+        v.handle(LauncherInput(K::Context, -1, -1));
+        shot(v, "launcher-road-menu");
+    }
+    {
+        LibraryView v = view_with();
+        v.select_id("classic-en");
+        v.open_page(7);
+        v.show_runs("classic-en", 7, "Replays: Road 7", runs());
+        shot(v, "launcher-replays");
+        v.handle(LauncherInput(K::Confirm));
+        shot(v, "launcher-replay-menu");
+        v.handle(LauncherInput(K::Down));
+        v.handle(LauncherInput(K::Down));
+        v.handle(LauncherInput(K::Down));
+        v.handle(LauncherInput(K::Confirm));
+        shot(v, "launcher-replay-delete");
+    }
+    {
+        LibraryView v = view_with();
+        v.select_id("pack-a");
+        v.open_page(3);
+        shot(v, "launcher-pack-page");
+        v.handle(LauncherInput(K::MapMenu));
+        shot(v, "launcher-map-menu");
+    }
+    {
+        LibraryView v = view_with();
+        v.select_id("pack-a");
+        v.open_page(1);
+        v.handle(LauncherInput(K::PackMenu));
+        shot(v, "launcher-pack-menu");
+    }
+    {
+        LibraryView v = view_with();
+        v.select_id("classic-en");
+        v.open_page(4);
+        v.handle(LauncherInput(K::Mark));
+        v.handle(LauncherInput(K::Right));
+        v.handle(LauncherInput(K::Mark));
+        v.handle(LauncherInput(K::Context, -1, -1));
+        shot(v, "launcher-marked-menu");
+    }
+}
+
+void settings_screens(Gallery& g, const Window& win) {
+    const std::vector<SettingItem> items = make_setting_items(default_settings(false), 165.0);
+    // In the launcher: a page on the half-size canvas (launcher.hpp).
+    {
+        const int d = canvas_divisor(win.w);
+        UiCanvas cv;
+        cv.resize(win.w / d, win.h / d);
+        cv.clear(rgb(0x05061a));
+        SettingsView v;
+        v.set_items(items);
+        v.set_footer("Arrows or click to change   Esc Back");
+        const int pw = std::min(cv.width() - 20, std::max(480, cv.width() * 60 / 100));
+        const int ph = std::min(cv.height() - 20, std::max(400, cv.height() * 82 / 100));
+        v.draw(cv, {(cv.width() - pw) / 2, (cv.height() - ph) / 2, pw, ph}, 1.0, false);
+        g.save(std::string(win.name) + "-settings-launcher", cv);
+    }
+    // Over a road: a panel in window pixels (platform.hpp run_settings_panel).
+    {
+        const int pw = std::clamp(win.w * 62 / 100, std::min(win.w, 520), win.w);
+        const int ph = std::clamp(win.h * 64 / 100, std::min(win.h, 400), win.h);
+        UiCanvas cv;
+        cv.resize(pw, ph);
+        cv.clear(rgb(0));
+        SettingsView v;
+        v.set_items(items);
+        v.set_footer("Arrows or click to change   Esc Resume");
+        v.draw(cv, {0, 0, pw, ph}, 1.0, true);
+        g.save(std::string(win.name) + "-settings-panel", cv);
+    }
+}
+
+void menu_screens(Gallery& g, const Window& win) {
+    // platform.hpp run_menu: the panel size and scale.
+    const int pw = std::clamp(win.w * 42 / 100, std::min(win.w, 420), win.w);
+    const int scale = std::max(1, pw / 260);
+    auto shot = [&](MenuView& m, const std::string& name) {
+        const int ph = std::min(win.h, m.preferred_height(scale, pw));
+        UiCanvas cv;
+        cv.resize(pw, ph);
+        cv.clear(rgb(0));
+        m.draw(cv, {0, 0, pw, ph}, 1.0);
+        m.draw(cv, {0, 0, pw, ph}, 1.0);
+        (void)cv.take_text_problems();
+        cv.clear(rgb(0));
+        m.draw(cv, {0, 0, pw, ph}, 1.0);
+        g.save(std::string(win.name) + "-" + name, cv);
+    };
+    {
+        MenuView m;
+        m.set_title("PAUSED");
+        m.set_subtitle("Sunday drives: The long way round the burning sun");
+        m.set_actions({"Resume", "Restart map", "Settings", "Quit to the pack"});
+        shot(m, "menu-pause");
+    }
+    {
+        MenuView m;
+        m.set_title("ROAD COMPLETED");
+        m.set_subtitle("Road 17");
+        m.set_lines({{"Time", "0:42.31", rgb(0x6fff9a)},
+                     {"Best", "0:40.02", rgb(0x9ea3d6)},
+                     {"Behind best", "+2.29 s", rgb(0xffc24f)},
+                     {"Fuel left", "37%", rgb(0xf2f2ff)},
+                     {"Oxygen left", "81%", rgb(0xf2f2ff)}});
+        m.set_actions({"Retry", "Next road", "Watch replay", "Save replay", "Back to roads"});
+        shot(m, "menu-results");
+        m.set_title("PACK COMPLETED");
+        m.set_highlight("New best time!");
+        m.set_actions({"Retry", "Watch replay", "Replay saved", "Back to the pack"});
+        shot(m, "menu-results-best");
+    }
+    {
+        MenuView m;
+        m.set_title("UNSAVED CHANGES");
+        m.set_subtitle("Sunday drives");
+        m.set_actions({"Save", "Discard", "Cancel"});
+        shot(m, "menu-unsaved");
+    }
+}
+
+void replay_screens(Gallery& g, const Window& win) {
+    // application.hpp watch_replay: the bar's width and height.
+    const int margin = std::max(8, win.h / 60);
+    const int bar_scale = ReplayBar::scale_for(win.h);
+    const int bw = std::min(win.w - 2 * margin, std::max(win.w * 7 / 10, ReplayBar::min_width(bar_scale)));
+    const int bh = ReplayBar::height_for(bar_scale);
+    ReplayBarState st;
+    st.title = "Sunday drives: The long way round the burning sun";
+    st.seconds = 12.34;
+    st.length = 61.5;
+    st.speed = "0.25x";
+    st.outcome = "Finished 1:01.50";
+    for (int ended = 0; ended < 2; ++ended) {
+        st.ended = ended != 0;
+        st.paused = st.ended;
+        UiCanvas cv;
+        cv.resize(bw, bh);
+        ReplayBar bar;
+        bar.draw(cv, {0, 0, bw, bh}, st, bar_scale);
+        g.save(std::string(win.name) + (ended ? "-replay-bar-end" : "-replay-bar"), cv);
+    }
+}
+
+void editor_screens(Gallery& g, const Window& win, const std::string& game) {
+    if (game.empty()) return;
+    const int d = canvas_divisor(win.w);
+    const int w = win.w / d;
+    const int h = win.h / d;
+    EditorView view(EditorDocument::import_from_archive(game + "/ROADS.LZS", 1));
+    UiCanvas cv;
+    cv.resize(w, h);
+    view.layout(w, h);
+    view.set_title("Sunday drives: The long way round the burning sun  (3 of 12)");
+    view.draw(cv, 1.0);
+    (void)cv.take_text_problems();
+    view.draw(cv, 1.0);
+    g.save(std::string(win.name) + "-editor", cv);
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    Gallery g;
+    g.out = "ui-gallery";
+    std::string game;
+    bool check = false;
+    for (int i = 1; i < argc; ++i) {
+        const std::string a = argv[i];
+        if (a == "--out" && i + 1 < argc) g.out = argv[++i];
+        else if (a == "--game" && i + 1 < argc) game = argv[++i];
+        else if (a == "--check") check = true;
+        else {
+            std::cerr << "usage: skyroads-ui-gallery [--out DIR] [--game DIR] [--check]\n";
+            return 2;
+        }
+    }
+    try {
+        g.write = !check;
+        if (g.write) fs::create_directories(g.out);
+        for (const Window& win : kWindows) {
+            library_screens(g, win);
+            settings_screens(g, win);
+            menu_screens(g, win);
+            replay_screens(g, win);
+            editor_screens(g, win, game);
+        }
+    } catch (const std::exception& error) {
+        std::cerr << "skyroads-ui-gallery: " << error.what() << '\n';
+        return 1;
+    }
+    for (const auto& [text, where] : g.problems) {
+        std::cout << text << "\n   on";
+        int n = 0;
+        for (const std::string& s : where) {
+            if (n++ == 6) {
+                std::cout << " ... (" << where.size() << " screens)";
+                break;
+            }
+            std::cout << ' ' << s;
+        }
+        std::cout << '\n';
+    }
+    std::cout << (g.problems.empty() ? "PASS" : "FAIL") << " ui-gallery screens=" << g.screens
+              << " problems=" << g.problems.size() << '\n';
+    return check && !g.problems.empty() ? 1 : 0;
+}

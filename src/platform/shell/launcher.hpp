@@ -132,7 +132,7 @@ private:
             const skyroads::SettingsResult r = settings_view_.handle(in);
             if (r.changed >= 0) {
                 platform_.apply_setting(settings_view_.items()[std::size_t(r.changed)]);
-                settings_view_.set_items(make_setting_items(settings_, platform_.display_refresh_hz()));
+                settings_view_.set_items(skyroads::make_setting_items(settings_, platform_.display_refresh_hz()));
             }
             if (r.close) settings_open_ = false;
             return true;
@@ -211,7 +211,7 @@ private:
             settings_open_ = true;
             settings_view_.set_title("SETTINGS");
             settings_view_.set_footer("Arrows or click to change   Esc Back");
-            settings_view_.set_items(make_setting_items(settings_, platform_.display_refresh_hz()));
+            settings_view_.set_items(skyroads::make_setting_items(settings_, platform_.display_refresh_hz()));
             return true;
         }
         return true;

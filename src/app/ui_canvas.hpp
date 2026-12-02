@@ -49,6 +49,35 @@ public:
     }
     // Draws text clipped (with an ellipsis) to max_width.
     void text_clipped(int x, int y, const std::string& s, Rgba color, int scale, int max_width);
+    // The same for a list row whose whole text is shown beside the list
+    // (the selected map's name in the details): shortening it is expected,
+    // so it is not reported as a problem.
+    void text_list_item(int x, int y, const std::string& s, Rgba color, int scale, int max_width) {
+        const std::size_t kept = text_problems_.size();
+        text_clipped(x, y, s, color, scale, max_width);
+        text_problems_.resize(kept);
+    }
+    // Splits text into lines no wider than max_width, breaking at spaces
+    // (a word longer than a line is broken inside it).
+    static std::vector<std::string> wrap(const std::string& s, int scale, int max_width);
+    // Draws text wrapped to max_width in at most max_lines lines, line_height
+    // apart; if it needs more, the last line is shortened with an ellipsis.
+    // Returns the lines drawn.
+    int text_wrapped(int x, int y, const std::string& s, Rgba color, int scale, int max_width, int max_lines,
+                     int line_height);
+
+    // Texts that did not fit since the last call: shortened with an
+    // ellipsis, or running off the canvas. For layout checks (the UI
+    // gallery); drawing is unaffected.
+    // A text a view had to leave out (e.g. a footer hint with no room).
+    void note_text_problem(std::string what) {
+        if (text_problems_.size() < 256) text_problems_.push_back(std::move(what));
+    }
+    std::vector<std::string> take_text_problems() {
+        std::vector<std::string> out;
+        out.swap(text_problems_);
+        return out;
+    }
 
     // Nearest-neighbour blit of an indexed 320x200 image (VGA 6-bit palette).
     void blit_indexed(UiRect dest, const IndexedFrame& pixels, const GameplayPalette& palette);
@@ -78,6 +107,7 @@ private:
 
     int width_ = 0, height_ = 0;
     std::vector<std::uint8_t> pixels_;
+    std::vector<std::string> text_problems_;
 };
 
 // Converts an indexed frame to RGBA (6-bit VGA palette expanded to 8-bit).

@@ -2,11 +2,17 @@
 // menu) over the one Settings record.
 #pragma once
 
-#include "audio_output.hpp"
+#include <algorithm>
+#include <cmath>
+#include <string>
+#include <vector>
 
-namespace shell {
+#include "settings.hpp"
+#include "settings_view.hpp"
 
-std::vector<skyroads::SettingItem> make_setting_items(const skyroads::Settings& s, double display_hz) {
+namespace skyroads {
+
+inline std::vector<skyroads::SettingItem> make_setting_items(const skyroads::Settings& s, double display_hz) {
     using skyroads::SettingItem;
     std::vector<SettingItem> items;
     auto add = [&](const char* key, const char* section, const char* label,
@@ -58,7 +64,7 @@ std::vector<skyroads::SettingItem> make_setting_items(const skyroads::Settings& 
     return items;
 }
 
-void apply_setting_item(const skyroads::SettingItem& item, skyroads::Settings& s) {
+inline void apply_setting_item(const skyroads::SettingItem& item, skyroads::Settings& s) {
     const int v = item.value;
     if (item.key == "mode") {
         s.presentation = v ? skyroads::ProductPresentationMode::EnhancedGeometry
@@ -92,4 +98,4 @@ void apply_setting_item(const skyroads::SettingItem& item, skyroads::Settings& s
     }
 }
 
-} // namespace shell
+} // namespace skyroads

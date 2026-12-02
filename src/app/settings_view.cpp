@@ -90,12 +90,28 @@ void SettingsView::draw(UiCanvas& cv, UiRect area, double t, bool compact) {
     const int pad = 10 * s;
     cv.text(area.x + pad, area.y + pad, title_, kAccent, compact ? s : 2 * s);
     int y = area.y + pad + (compact ? 14 : 24) * s;
-    const int row_h = (compact ? 11 : 13) * s;
+    const int bottom = area.y + area.h - (compact ? 26 : 34) * s;
+    // Rows share the room there is: taller (up to 18 units) when the panel
+    // is roomy, never shorter than the text needs.
+    int sections = 0;
+    {
+        std::string seen;
+        for (const SettingItem& item : items_) {
+            if (item.section != seen) ++sections;
+            seen = item.section;
+        }
+    }
+    const int min_row = (compact ? 11 : 13) * s;
+    const int room = bottom - y - sections * 13 * s;
+    const int row_h = items_.empty() ? min_row : std::clamp(room / int(items_.size()), min_row, 18 * s);
     const int label_w = area.w * 45 / 100;
     rows_.assign(items_.size(), UiRect{});
     std::string section;
-    const int bottom = area.y + area.h - (compact ? 26 : 34) * s;
-    for (std::size_t i = 0; i < items_.size() && y + row_h <= bottom; ++i) {
+    for (std::size_t i = 0; i < items_.size(); ++i) {
+        if (y + row_h > bottom) {
+            cv.note_text_problem("left out: setting " + items_[i].label);
+            continue;
+        }
         const SettingItem& item = items_[i];
         if (item.section != section) {
             section = item.section;

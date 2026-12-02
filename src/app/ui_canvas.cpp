@@ -73,6 +73,10 @@ void UiCanvas::vertical_gradient(UiRect r, Rgba top, Rgba bottom) {
 }
 
 int UiCanvas::text(int x, int y, const std::string& s, Rgba color, int scale) {
+    if (!s.empty() && (x < 0 || y < 0 || x + text_width(s, scale) > width_ || y + 8 * scale > height_) &&
+        text_problems_.size() < 256) {
+        text_problems_.push_back("off canvas: " + s);
+    }
     int cx = x;
     for (const char ch : s) {
         const unsigned code = static_cast<unsigned char>(ch);
@@ -91,8 +95,55 @@ int UiCanvas::text(int x, int y, const std::string& s, Rgba color, int scale) {
     return cx - x;
 }
 
+std::vector<std::string> UiCanvas::wrap(const std::string& s, int scale, int max_width) {
+    const std::size_t max_chars = std::size_t(std::max(1, max_width / (8 * std::max(1, scale))));
+    std::vector<std::string> lines;
+    std::string line;
+    std::size_t i = 0;
+    while (i < s.size()) {
+        while (i < s.size() && s[i] == ' ') ++i;
+        std::size_t end = s.find(' ', i);
+        if (end == std::string::npos) end = s.size();
+        std::string word = s.substr(i, end - i);
+        i = end;
+        if (word.empty()) break;
+        if (!line.empty() && line.size() + 1 + word.size() <= max_chars) {
+            line += ' ' + word;
+            continue;
+        }
+        if (!line.empty()) lines.push_back(std::move(line));
+        line.clear();
+        while (word.size() > max_chars) {  // longer than a line: broken inside
+            lines.push_back(word.substr(0, max_chars));
+            word.erase(0, max_chars);
+        }
+        line = std::move(word);
+    }
+    if (!line.empty()) lines.push_back(std::move(line));
+    return lines;
+}
+
+int UiCanvas::text_wrapped(int x, int y, const std::string& s, Rgba color, int scale, int max_width,
+                           int max_lines, int line_height) {
+    if (max_lines <= 0) return 0;
+    std::vector<std::string> lines = wrap(s, scale, max_width);
+    if (int(lines.size()) > max_lines) {
+        std::string rest;
+        for (std::size_t k = std::size_t(max_lines - 1); k < lines.size(); ++k) {
+            rest += (rest.empty() ? "" : " ") + lines[k];
+        }
+        lines.resize(std::size_t(max_lines));
+        lines.back() = rest;
+    }
+    for (std::size_t k = 0; k < lines.size(); ++k) {
+        text_clipped(x, y + int(k) * line_height, lines[k], color, scale, max_width);
+    }
+    return int(lines.size());
+}
+
 void UiCanvas::text_clipped(int x, int y, const std::string& s, Rgba color, int scale, int max_width) {
     const int max_chars = max_width / (8 * scale);
+    if (int(s.size()) > max_chars && text_problems_.size() < 256) text_problems_.push_back("shortened: " + s);
     if (max_chars <= 0) return;
     if (int(s.size()) <= max_chars) {
         text(x, y, s, color, scale);

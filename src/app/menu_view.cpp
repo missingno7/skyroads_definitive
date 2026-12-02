@@ -58,9 +58,17 @@ MenuResult MenuView::handle(const LauncherInput& in) {
     return r;
 }
 
-int MenuView::preferred_height(int s) const {
+namespace {
+// A long subtitle (a pack map's name) wraps to a second line.
+int subtitle_lines(const std::string& subtitle, int s, int width) {
+    if (subtitle.empty()) return 0;
+    return std::clamp(int(UiCanvas::wrap(subtitle, s, width - 20 * s).size()), 1, 2);
+}
+} // namespace
+
+int MenuView::preferred_height(int s, int width) const {
     int h = 10 * s + 18 * s;                       // padding + title
-    if (!subtitle_.empty()) h += 16 * s;
+    if (const int n = subtitle_lines(subtitle_, s, width)) h += 11 * s * n + 5 * s;
     if (!highlight_.empty()) h += 16 * s;
     h += int(lines_.size()) * 12 * s + (lines_.empty() ? 0 : 6 * s);
     h += int(actions_.size()) * 16 * s + 10 * s;
@@ -76,9 +84,9 @@ void MenuView::draw(UiCanvas& cv, UiRect area, double t) {
     int y = area.y + pad;
     cv.text_clipped(area.x + pad, y, title_, kAccent, 2 * s, area.w - 2 * pad);
     y += 18 * s;
-    if (!subtitle_.empty()) {
-        cv.text_clipped(area.x + pad, y, subtitle_, kDim, s, area.w - 2 * pad);
-        y += 16 * s;
+    if (const int n = subtitle_lines(subtitle_, s, area.w)) {
+        cv.text_wrapped(area.x + pad, y, subtitle_, kDim, s, area.w - 2 * pad, n, 11 * s);
+        y += 11 * s * n + 5 * s;
     }
     if (!highlight_.empty()) {
         const double pulse = 0.6 + 0.4 * std::sin(t * 5.0);

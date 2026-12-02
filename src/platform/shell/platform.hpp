@@ -1,6 +1,7 @@
 // The window, GL context, input, presentation and native dialogs.
 #pragma once
 
+#include "audio_output.hpp"
 #include "settings_menu.hpp"
 
 namespace shell {
@@ -315,7 +316,7 @@ public:
     }
     // Applies one item of the settings list, then saves.
     void apply_setting(const skyroads::SettingItem& item) {
-        apply_setting_item(item, *settings_);
+        skyroads::apply_setting_item(item, *settings_);
         apply_settings();
         next_render_ns_ = SDL_GetTicksNS();
         notify_settings_changed();
@@ -844,14 +845,16 @@ private:
             std::to_string(tps_tenths / 10) + "." + std::to_string(tps_tenths % 10) + " ticks/s";
         const int s = std::max(1, window_height / 300);
         const int pad = 4 * s;
+        // The replay player steps the game itself: no ticks line there.
+        const bool show_ticks = measured_tps_ > 0.0;
         const int w = pad * 2 + std::max(skyroads::UiCanvas::text_width(frames, s),
-                                         skyroads::UiCanvas::text_width(ticks, s));
-        const int h = pad * 2 + 8 * s * 2 + 3 * s;
+                                         show_ticks ? skyroads::UiCanvas::text_width(ticks, s) : 0);
+        const int h = pad * 2 + 8 * s + (show_ticks ? 11 * s : 0);
         if (frame_rate_.width() != w || frame_rate_.height() != h) frame_rate_.resize(w, h);
         frame_rate_.clear(skyroads::rgb(0x0b0d26));
         frame_rate_.frame({0, 0, w, h}, skyroads::rgb(0x3fd0ff, 120), std::max(1, s / 2));
         frame_rate_.text(pad, pad, frames, skyroads::rgb(0xf2f2ff), s);
-        frame_rate_.text(pad, pad + 11 * s, ticks, skyroads::rgb(0x8fa3c7), s);
+        if (show_ticks) frame_rate_.text(pad, pad + 11 * s, ticks, skyroads::rgb(0x8fa3c7), s);
     }
 
     void reset_performance_metrics() {
@@ -1322,9 +1325,10 @@ public:
             int height = 0;
             window_pixel_size(width, height);
             const float density = window_pixel_density();
-            const int pw = std::clamp(width * 42 / 100, std::min(width, 420), std::min(width, 900));
+            // In proportion to the window, so it reads the same at any size.
+            const int pw = std::clamp(width * 42 / 100, std::min(width, 420), width);
             const int scale = std::max(1, pw / 260);
-            const int ph = std::min(height, view.preferred_height(scale));
+            const int ph = std::min(height, view.preferred_height(scale, pw));
             const int px = (width - pw) / 2;
             const int py_top = (height - ph) / 2;
             using K = skyroads::LauncherInput::Kind;
@@ -1398,7 +1402,7 @@ private:
         skyroads::SettingsView view;
         view.set_title("SETTINGS");
         view.set_footer("Arrows or click to change   Esc Resume");
-        view.set_items(make_setting_items(*settings_, display_refresh_hz_));
+        view.set_items(skyroads::make_setting_items(*settings_, display_refresh_hz_));
         skyroads::UiCanvas canvas;
         input_.clear_edges();
         const bool previous_capture = ui_capture_;
@@ -1415,8 +1419,9 @@ private:
             int height = 0;
             window_pixel_size(width, height);
             const float density = window_pixel_density();
-            const int pw = std::clamp(width * 62 / 100, std::min(width, 520), std::min(width, 1400));
-            const int ph = std::clamp(height * 64 / 100, std::min(height, 400), std::min(height, 900));
+            // In proportion to the window, so it reads the same at any size.
+            const int pw = std::clamp(width * 62 / 100, std::min(width, 520), width);
+            const int ph = std::clamp(height * 64 / 100, std::min(height, 400), height);
             const int px = (width - pw) / 2;
             const int py_top = (height - ph) / 2;
             using K = skyroads::LauncherInput::Kind;
@@ -1425,7 +1430,7 @@ private:
                 const skyroads::SettingsResult r = view.handle(in);
                 if (r.changed >= 0) {
                     apply_setting(view.items()[std::size_t(r.changed)]);
-                    view.set_items(make_setting_items(*settings_, display_refresh_hz_));
+                    view.set_items(skyroads::make_setting_items(*settings_, display_refresh_hz_));
                 }
                 close = close || r.close;
             };

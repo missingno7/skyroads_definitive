@@ -184,6 +184,12 @@ if(SKYROADS_BUILD_TOOLS AND NOT ANDROID)
     target_link_libraries(skyroads-tool PRIVATE skyroads-engine)
     skyroads_warnings(skyroads-tool)
 
+    # Every screen of the interface at common window sizes (text fit).
+    add_executable(skyroads-ui-gallery src/tools/ui_gallery.cpp)
+    target_include_directories(skyroads-ui-gallery PRIVATE src/platform)
+    target_link_libraries(skyroads-ui-gallery PRIVATE skyroads-engine)
+    skyroads_warnings(skyroads-ui-gallery)
+
 endif()
 
 include(cmake/verification.cmake OPTIONAL)

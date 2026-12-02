@@ -130,6 +130,8 @@ skyroads-tool roads-roundtrip <dist>    semantic round-trip check of ROADS.LZS
 skyroads-headless --assets <dir> ...    deterministic gameplay record
 skyroads-verify trace|fuzz|golden|demo|oracle ...   verification harness
 skyroads-editor-snapshot ...            render the editor view headless
+skyroads-ui-gallery [--out DIR] [--game DIR] [--check]
+                                        every screen at 720p..4K; lists text that doesn't fit
 ```
 
 ## Layout

@@ -158,6 +158,21 @@ skyroads_test(ghost_test
 skyroads_test(settings_test
     EXPECT_PREFIX "PASS settings")
 
+# Every screen of the interface at common window sizes (1280x720 to 4K and
+# ultrawide): no text shortened or off the screen. The assets variant adds
+# the track editor on a real road.
+if(TARGET skyroads-ui-gallery)
+    skyroads_test(ui_gallery_test
+        EXECUTABLE skyroads-ui-gallery
+        ARGS --check
+        EXPECT_CONTAINS "PASS ui-gallery ")
+    skyroads_test(ui_gallery_editor_test LABEL assets
+        EXECUTABLE skyroads-ui-gallery
+        ARGS --check --game "{GAME}"
+        REQUIRED_FILES ROADS.LZS
+        EXPECT_CONTAINS "PASS ui-gallery ")
+endif()
+
 skyroads_test(replay_playback_test
     EXPECT_PREFIX "PASS replay-playback")
 

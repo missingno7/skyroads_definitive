@@ -96,7 +96,7 @@ driven headless, fresh EXE-vs-native comparisons (`docs/accuracy/oracle.md`).
 | 6 | Timing from the original source: one 36 Hz tick per frame | done |
 | 7 | `.RO` / `ROADS.LZS` writer and LZS encoder; semantic round trip for all editions | done |
 | 8 | Modern editor (document model, undo/redo, map packs, editor view, live GPU preview, playtest from any row) | done |
-| 9 | Verification: state hashing, differential fuzzing, presentation-independence, golden traces, accuracy report | done (64 CTest tests) |
+| 9 | Verification: state hashing, differential fuzzing, presentation-independence, golden traces, accuracy report | done (66 CTest tests) |
 | 9a | Fresh EXE oracle: original SKYROADS.EXE driven headless through PortForge (outside the build); 4 scenarios, 2,565 ticks, 12 fields/tick, 0 mismatches | done ([accuracy/oracle.md](accuracy/oracle.md)) |
 | 9b | Bug found by the harness: DEMO.REC indexed by the last displayed rather than the live position | fixed |
 | 10 | Android ARM64 packaging (debug APK built and run on emulator) | done |
@@ -113,7 +113,8 @@ driven headless, fresh EXE-vs-native comparisons (`docs/accuracy/oracle.md`).
 | 21 | Ghosts: race your best run (or any run of the road) in the 3D view, with a run timer and the gap to the ghost | done |
 | 22 | Forged leftovers retired: one settings record (`settings.json`) instead of the binary `SKYROADS.PORT.CFG` plus a JSON sidecar; the frame-rate counter is a panel like the run timer instead of pixels painted into the 320x200 frame; F1 is handled by the shell between frames instead of inside the frame pacer; the Forged test switches (`--no-interpolation`, `--no-performance-overlay`, `--original-resolution`, `--no-widescreen`, `--vga-aspect`) are gone | done |
 | 23 | Housekeeping: unused lab headers from the earlier projects removed (`rle_sprite`, `road_decoration`, `scene`, `sprite_blit`, `long_math`: guest-memory readers and executable-address blitters nothing included), with the VM-snapshot entry points of the menu flow, unused diagnostics counters and orphaned helpers; comments say what the code is rather than what it does not depend on; the editor's undo/redo status names the step | done |
-| 24 | Remaining: faithful-mode ghost, touch and on-screen keyboard, coin-op variant, Xmas shareware build, PC-speaker audio, pixel-exact faithful oracle comparison, oracle scenarios for the non-1993 editions | planned |
+| 24 | Text fit at every window size: `skyroads-ui-gallery` draws every screen (launcher pages and dialogs, settings, pause and results menus, replay bar, editor) at 1280x720 to 4K and ultrawide and lists every text that is shortened or off the screen (CTest `ui_gallery_test`, `ui_gallery_editor_test`). Cards, dialogs, menus and the pack page wrap long titles and descriptions; the replay bar has its own title row; overlays over a road grow with the window | done |
+| 25 | Remaining: faithful-mode ghost, touch and on-screen keyboard, coin-op variant, Xmas shareware build, PC-speaker audio, pixel-exact faithful oracle comparison, oracle scenarios for the non-1993 editions | planned |
 
 ## 6. What was deliberately not imported
 

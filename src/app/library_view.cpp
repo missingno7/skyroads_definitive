@@ -30,6 +30,15 @@ std::string lower(std::string s) {
 }
 
 // Recognized editions need no badge; only unusual states are shown.
+// The last line of a card: how much of it is finished.
+std::string card_stats(const LauncherCard& c) {
+    if (c.playable) {
+        const char* unit = c.pack ? (c.roads == 1 ? " map" : " maps") : (c.roads == 1 ? " road" : " roads");
+        return std::to_string(c.completed) + " of " + std::to_string(c.roads) + unit + " finished";
+    }
+    return c.pack ? "Its base game is missing" : "";
+}
+
 const char* compat_badge(const std::string& c) {
     if (c == "compatible") return "Unknown version";
     if (c == "incomplete") return "Files missing";
@@ -120,20 +129,44 @@ void LibraryView::layout(int width, int height) {
     const int header = 40 * scale_;
     const int footer = 76 * scale_;
     grid_ = {gap_ * 2, header + gap_, width - gap_ * 4, std::max(1, height - header - footer - gap_ * 2)};
-    const int min_card = 120 * scale_;
+    // Cards are at least as wide as their one-line stats need.
+    const int ds = std::max(1, scale_ - 1);
+    int min_card = 120 * scale_;
+    for (const std::size_t k : visible_) {
+        min_card = std::max(min_card, UiCanvas::text_width(card_stats(cards_[k]), ds) + 12 * scale_);
+    }
+    min_card = std::min(min_card, grid_.w);
     columns_ = std::max(1, (grid_.w + gap_) / (min_card + gap_));
+    // Titles and details wrap to a second line rather than being cut; every
+    // card gets the lines the longest one needs.
+    // The picture is shown 4:3 (as on a VGA monitor) or, when that leaves
+    // room for only one row, 8:5 (square pixels).
+    bool flat = false;
     auto size_cards = [&]() {
         card_w_ = (grid_.w - gap_ * (columns_ - 1)) / columns_;
-        thumb_h_ = card_w_ * 3 / 4;  // VGA 4:3 presentation of the 320x200 frame
-        card_h_ = thumb_h_ + 34 * scale_;
+        thumb_h_ = flat ? card_w_ * 5 / 8 : card_w_ * 3 / 4;
+        const int text_w = card_w_ - 12 * scale_;
+        title_lines_ = 1;
+        detail_lines_ = 1;
+        for (const std::size_t k : visible_) {
+            const LauncherCard& c = cards_[k];
+            title_lines_ = std::max(title_lines_, std::min(2, int(UiCanvas::wrap(c.title, scale_, text_w).size())));
+            detail_lines_ =
+                std::max(detail_lines_, std::min(2, int(UiCanvas::wrap(c.subtitle, ds, text_w).size())));
+        }
+        card_h_ = thumb_h_ + 34 * scale_ + (title_lines_ - 1) * 11 * scale_ + (detail_lines_ - 1) * 10 * ds;
         visible_rows_ = std::max(1, (grid_.h + gap_) / (card_h_ + gap_));
     };
     size_cards();
+    if (visible_rows_ < 2) {
+        flat = true;
+        size_cards();
+    }
     // Wide windows: smaller cards rather than a single row, so games and
     // packs are both in view (cards stay readable).
     while (visible_rows_ < 2 && columns_ < 8) {
         const int next_w = (grid_.w - gap_ * columns_) / (columns_ + 1);
-        if (next_w < 96 * scale_) break;
+        if (next_w < std::max(96 * scale_, min_card * 4 / 5)) break;
         ++columns_;
         size_cards();
     }
@@ -547,7 +580,10 @@ void LibraryView::draw_footer(UiCanvas& cv, int x, int y, int width, std::vector
     int bx = x;
     for (auto& b : buttons) {
         const int w = UiCanvas::text_width(b.label, s) + 8 * s;
-        if (bx + w > x + width) break;
+        if (bx + w > x + width) {
+            cv.note_text_problem("left out: " + b.label);
+            break;
+        }
         b.rect = {bx, y - 2 * s, w, 11 * s};
         cv.fill(b.rect, rgb(0x1d2050, 200));
         cv.text(bx + 4 * s, y, b.label, colour, s);
@@ -1057,35 +1093,33 @@ void LibraryView::draw_grid(UiCanvas& cv, double t) {
             cv.fill({thumb.x + 4 * s, thumb.y + 4 * s, tw, 10 * s}, rgb(0x000000, 160));
             cv.text(thumb.x + 7 * s, thumb.y + 6 * s, tag, c.own_pack ? kAccent2 : kAccent, std::max(1, s - 1));
         }
-        cv.text_clipped(r.x + 6 * s, r.y + thumb_h_ + 2 * s, c.title, kText, s, r.w - 12 * s);
+        cv.text_wrapped(r.x + 6 * s, r.y + thumb_h_ + 2 * s, c.title, kText, s, r.w - 12 * s, title_lines_,
+                        11 * s);
         // Details in a smaller face so they fit narrow cards.
         const int ds = std::max(1, s - 1);
-        cv.text_clipped(r.x + 6 * s, r.y + thumb_h_ + 13 * s, c.subtitle, kDim, ds, r.w - 12 * s);
-        std::string stats;
-        if (c.playable) {
-            stats = std::to_string(c.completed) + " of " + std::to_string(c.roads) +
-                    (c.pack ? " maps finished" : " roads finished");
-        } else if (c.pack) {
-            stats = "Its base game is missing";
-        }
+        const int details_y = r.y + thumb_h_ + 13 * s + (title_lines_ - 1) * 11 * s;
+        // Detail lines are spaced for their own (smaller) face.
+        cv.text_wrapped(r.x + 6 * s, details_y, c.subtitle, kDim, ds, r.w - 12 * s, detail_lines_, 10 * ds);
+        const int stats_y = details_y + 10 * s + 10 * ds * (detail_lines_ - 1);
+        // A version or file warning sits on the picture, like a pack's tag.
         const std::string badge = c.pack ? std::string() : compat_badge(c.compatibility);
-        int bw = 0;
         if (!badge.empty()) {
-            bw = UiCanvas::text_width(badge, ds) + 6 * s;
-            cv.fill({r.x + r.w - bw - 6 * s, r.y + thumb_h_ + 21 * s, bw, 10 * s}, rgb(0x000000, 140));
-            cv.text(r.x + r.w - bw - 3 * s, r.y + thumb_h_ + 23 * s, badge, compat_color(c.compatibility), ds);
+            const int bw = std::min(UiCanvas::text_width(badge, ds) + 6 * s, thumb.w - 8 * s);
+            cv.fill({thumb.x + 4 * s, thumb.y + 4 * s, bw, 10 * s}, rgb(0x000000, 160));
+            cv.text_clipped(thumb.x + 7 * s, thumb.y + 6 * s, badge, compat_color(c.compatibility), ds,
+                            bw - 6 * s);
         }
-        cv.text_clipped(r.x + 6 * s, r.y + thumb_h_ + 23 * s, stats, c.playable ? kDim : kWarn, ds,
-                        r.w - bw - 16 * s);
+        cv.text_clipped(r.x + 6 * s, stats_y, card_stats(c), c.playable ? kDim : kWarn, ds, r.w - 12 * s);
         if (sel) pulse_frame(cv, r, t, 2 * s);
     }
 
     // Detail panel
     const UiRect panel{gap_ * 2, cv.height() - 76 * s + gap_ / 2, cv.width() - gap_ * 4, 66 * s};
     cv.fill(panel, kPanel);
+    const int detail_w = status_.empty() ? panel.w - 16 * s : panel.w / 2 - 16 * s;
     if (const auto* c = selected()) {
         cv.text_clipped(panel.x + 8 * s, panel.y + 6 * s, c->title, kText, s, panel.w / 2 - 16 * s);
-        cv.text_clipped(panel.x + 8 * s, panel.y + 17 * s, c->subtitle, kDim, s, panel.w - 16 * s);
+        cv.text_clipped(panel.x + 8 * s, panel.y + 17 * s, c->subtitle, kDim, s, detail_w);
         std::string line;
         Rgba colour = kDim;
         if (c->pack) {
@@ -1103,12 +1137,12 @@ void LibraryView::draw_grid(UiCanvas& cv, double t) {
         } else if (c->playable) {
             line = std::to_string(c->roads) + " roads, " + std::to_string(c->completed) + " finished";
         }
-        cv.text_clipped(panel.x + 8 * s, panel.y + 30 * s, line, colour, s, panel.w - 16 * s);
+        cv.text_wrapped(panel.x + 8 * s, panel.y + 30 * s, line, colour, s, detail_w, 1, 11 * s);
     } else if (new_pack_tile() && selection_ == visible_.size()) {
         cv.text(panel.x + 8 * s, panel.y + 6 * s, "New pack", kText, s);
-        cv.text_clipped(panel.x + 8 * s, panel.y + 17 * s,
+        cv.text_wrapped(panel.x + 8 * s, panel.y + 17 * s,
                         "A collection of your own maps: make new ones or copy roads from your games.", kDim, s,
-                        panel.w - 16 * s);
+                        detail_w, 2, 13 * s);
     }
     using K = LauncherInput::Kind;
     if (copy_target_.empty()) {
@@ -1123,7 +1157,8 @@ void LibraryView::draw_grid(UiCanvas& cv, double t) {
                     {{"Enter Open", K::Confirm}, {"Esc Cancel copying", K::Back}}, kWarn);
     }
     if (!status_.empty()) {
-        cv.text_clipped(panel.x + panel.w / 2, panel.y + 6 * s, status_, kGood, s, panel.w / 2 - 8 * s);
+        cv.text_wrapped(panel.x + panel.w / 2, panel.y + 6 * s, status_, kGood, s, panel.w / 2 - 8 * s, 2,
+                        11 * s);
     }
 }
 
@@ -1182,12 +1217,13 @@ void LibraryView::draw_game_page(UiCanvas& cv, double t) {
             present += r.present ? 1u : 0u;
             finished += r.finished > 0 ? 1u : 0u;
         }
-        cv.text(preview_rect_.x, y, "The original game", kText, 2 * s);
-        y += 20 * s;
-        cv.text(preview_rect_.x, y, "Intro, menus and road select as in 1993.", kDim, s);
-        y += 11 * s;
-        cv.text(preview_rect_.x, y,
-                std::to_string(finished) + " of " + std::to_string(present) + " roads finished", kDim, s);
+        y += 20 * s * cv.text_wrapped(preview_rect_.x, y, "The original game", kText, 2 * s, preview_rect_.w, 2,
+                                      20 * s);
+        y += 11 * s * cv.text_wrapped(preview_rect_.x, y, "Intro, menus and road select as in the original.",
+                                      kDim, s, preview_rect_.w, 2, 11 * s);
+        cv.text_clipped(preview_rect_.x, y,
+                        std::to_string(finished) + " of " + std::to_string(present) + " roads finished", kDim, s,
+                        preview_rect_.w);
     }
 
     // Road grid grouped by world, labelled with the original road-select
@@ -1297,30 +1333,31 @@ void LibraryView::draw_pack_page(UiCanvas& cv, double t) {
     const int text_w = preview_rect_.w;
     if (has_map) {
         const LauncherMap& m = c.maps[std::size_t(road_cursor_ - 1)];
-        cv.text_clipped(preview_rect_.x, y, m.name, kText, 2 * s, text_w);
-        y += 20 * s;
-        cv.text_clipped(preview_rect_.x, y,
-                        "Map " + std::to_string(road_cursor_) + " of " + std::to_string(c.maps.size()) + "   " +
-                            m.look_label,
-                        kDim, s, text_w);
-        y += 11 * s;
+        if (UiCanvas::wrap(m.name, 2 * s, text_w).size() <= 2) {
+            y += 20 * s * cv.text_wrapped(preview_rect_.x, y, m.name, kText, 2 * s, text_w, 2, 20 * s);
+        } else {
+            y += 11 * s * cv.text_wrapped(preview_rect_.x, y, m.name, kText, s, text_w, 3, 11 * s) + 4 * s;
+        }
+        y += 11 * s * cv.text_wrapped(preview_rect_.x, y,
+                                      "Map " + std::to_string(road_cursor_) + " of " +
+                                          std::to_string(c.maps.size()) + "   " + m.look_label,
+                                      kDim, s, text_w, 2, 11 * s);
         cv.text(preview_rect_.x, y,
                 m.stats.best_ticks ? "Best time  " + RoadStats::format_ticks(m.stats.best_ticks)
                                    : std::string("No best time yet"),
                 m.stats.best_ticks ? kGood : kDim, s);
         y += 11 * s;
     } else {
-        cv.text_clipped(preview_rect_.x, y, c.maps.empty() ? "No maps yet" : c.title, kText, 2 * s, text_w);
-        y += 20 * s;
+        y += 20 * s * cv.text_wrapped(preview_rect_.x, y, c.maps.empty() ? "No maps yet" : c.title, kText,
+                                      2 * s, text_w, 2, 20 * s);
     }
     if (!c.description.empty()) {
         y += 4 * s;
-        cv.text_clipped(preview_rect_.x, y, c.description, kDim, s, text_w);
-        y += 11 * s;
+        y += 11 * s * cv.text_wrapped(preview_rect_.x, y, c.description, kDim, s, text_w, 4, 11 * s);
     }
     if (!c.playable) {
-        cv.text_clipped(preview_rect_.x, y + 4 * s, "Its base game isn't in your library, so it can't be played.",
-                        kWarn, s, text_w);
+        cv.text_wrapped(preview_rect_.x, y + 4 * s, "Its base game isn't in your library, so it can't be played.",
+                        kWarn, s, text_w, 2, 11 * s);
     }
 
     // Map list with section headings.
@@ -1367,7 +1404,10 @@ void LibraryView::draw_pack_page(UiCanvas& cv, double t) {
         cv.text(r.x + 6 * s, r.y + 3 * s, number, kDim, s);
         const std::string best = m.stats.best_ticks ? RoadStats::format_ticks(m.stats.best_ticks) : std::string();
         const int best_w = UiCanvas::text_width(best, s);
-        cv.text_clipped(r.x + 6 * s + 5 * 8 * s, r.y + 3 * s, m.name, kText, s, r.w - 5 * 8 * s - best_w - 20 * s);
+        // The number column is as wide as the longest number ("+12").
+        const int number_w = UiCanvas::text_width("+" + std::to_string(c.maps.size()) + " ", s);
+        cv.text_list_item(r.x + 6 * s + number_w, r.y + 3 * s, m.name, kText, s,
+                          r.w - number_w - best_w - 20 * s);
         if (!best.empty()) cv.text(r.x + r.w - best_w - 6 * s, r.y + 3 * s, best, kGood, s);
         if (sel) pulse_frame(cv, r, t, std::max(1, s));
     }
@@ -1391,8 +1431,8 @@ void LibraryView::draw_pack_page(UiCanvas& cv, double t) {
         if (can_watch) buttons.push_back({"R Watch", K::Watch});
         if (c.own_pack) {
             if (has_map) buttons.push_back({"E Edit", K::Editor});
-            buttons.push_back({"N New map", K::NewMap});
-            buttons.push_back({"C Copy maps in", K::CopyIn});
+            buttons.push_back({"N New", K::NewMap});
+            buttons.push_back({"C Copy in", K::CopyIn});
         }
         if (has_map) buttons.push_back({"M Map", K::MapMenu});
         buttons.push_back({"P Pack", K::PackMenu});
@@ -1414,8 +1454,13 @@ void LibraryView::draw_modal(UiCanvas& cv, double t) {
     for (const auto& o : m.options) details = details || !o.detail.empty();
     const int w = std::min(cv.width() - 4 * gap_, (details ? 380 : 300) * s);
     const int row_h = 14 * s;
-    int h = 26 * s;
-    if (!m.message.empty()) h += 12 * s;
+    // A long title or message wraps (two and three lines).
+    const int text_w = w - 16 * s;
+    const int title_lines = std::clamp(int(UiCanvas::wrap(m.title, s, text_w).size()), 1, 2);
+    const int message_lines =
+        m.message.empty() ? 0 : std::clamp(int(UiCanvas::wrap(m.message, s, text_w).size()), 1, 3);
+    int h = 12 * s + 11 * s * title_lines + 3 * s;
+    if (message_lines > 0) h += 11 * s * message_lines + s;
     // A long list shows the rows that fit and scrolls with the cursor.
     const int room = std::max(row_h + 2 * s, cv.height() - 2 * gap_ - h - 6 * s);
     const std::size_t fit = std::size_t(std::max(1, room / (row_h + 2 * s)));
@@ -1430,11 +1475,11 @@ void LibraryView::draw_modal(UiCanvas& cv, double t) {
     cv.fill(f, rgb(0x10122e));
     cv.frame(f, rgb(0x3fd0ff, 160), std::max(1, s));
     int y = f.y + 8 * s;
-    cv.text_clipped(f.x + 8 * s, y, m.title, kAccent, s, f.w - 16 * s);
-    y += 14 * s;
-    if (!m.message.empty()) {
-        cv.text_clipped(f.x + 8 * s, y, m.message, kDim, s, f.w - 16 * s);
-        y += 12 * s;
+    cv.text_wrapped(f.x + 8 * s, y, m.title, kAccent, s, text_w, title_lines, 11 * s);
+    y += 11 * s * title_lines + 3 * s;
+    if (message_lines > 0) {
+        cv.text_wrapped(f.x + 8 * s, y, m.message, kDim, s, text_w, message_lines, 11 * s);
+        y += 11 * s * message_lines + s;
     }
     if (m.kind == Modal::Kind::Text) {
         const UiRect field{f.x + 8 * s, y, f.w - 16 * s, 14 * s};

@@ -254,6 +254,8 @@ private:
     int scale_ = 2;
     int columns_ = 3;
     int card_w_ = 0, card_h_ = 0, thumb_h_ = 0, gap_ = 0;
+    // Lines the cards' titles and details wrap to (the same on every card).
+    int title_lines_ = 1, detail_lines_ = 1;
     UiRect grid_{};
     int scroll_rows_ = 0;
     int visible_rows_ = 1;

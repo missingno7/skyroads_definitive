@@ -33,8 +33,8 @@ public:
     MenuResult handle(const LauncherInput& input);
     void draw(UiCanvas& canvas, UiRect area, double time_seconds);
 
-    // Natural size for the content at a given text scale.
-    int preferred_height(int scale) const;
+    // Natural height for the content at a given text scale and width.
+    int preferred_height(int scale, int width) const;
 
 private:
     int action_at(float x, float y) const;

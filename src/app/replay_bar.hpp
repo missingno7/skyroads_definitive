@@ -1,5 +1,6 @@
-// The replay player's control bar: play/pause, time, speed and a seek bar.
-// Pure model drawn into a UiCanvas; the shell supplies input and state.
+// The replay player's control bar: what is playing, play/pause, time, speed,
+// a seek bar and the keys. Pure model drawn into a UiCanvas; the shell
+// supplies input and state.
 #pragma once
 
 #include <string>
@@ -9,13 +10,13 @@
 namespace skyroads {
 
 struct ReplayBarState {
-    std::string title;        // e.g. "Road 7  Best run"
+    std::string title;        // e.g. "Road 7"
     double seconds = 0.0;     // position
     double length = 0.0;      // seconds
     bool paused = false;
     bool ended = false;
     std::string speed;        // "1x"
-    std::string outcome;      // shown at the end: "Finished" / "Crashed"
+    std::string outcome;      // shown at the end: "Finished 0:42.31" / "Crashed"
 };
 
 struct ReplayBarHit {
@@ -25,9 +26,13 @@ struct ReplayBarHit {
 
 class ReplayBar {
 public:
-    // Bar height for a given width.
-    static int height_for(int width);
-    void draw(UiCanvas& canvas, UiRect area, const ReplayBarState& state);
+    // Text scale for a window of this height: in proportion to it, like the
+    // other panels over a road.
+    static int scale_for(int window_height);
+    // The bar's size at a text scale; the width fits its widest row.
+    static int height_for(int scale);
+    static int min_width(int scale);
+    void draw(UiCanvas& canvas, UiRect area, const ReplayBarState& state, int scale);
     // Pointer position in the bar's canvas pixels.
     ReplayBarHit hit(float x, float y) const;
 
