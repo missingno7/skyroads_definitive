@@ -93,6 +93,7 @@ struct LauncherInput {
         MapMenu,     // M
         PackMenu,    // P
         Delete,      // Del
+        Runs,        // the selected road's or map's replays (a touch footer button)
     } kind;
     float x = 0, y = 0;  // canvas pixels for pointer events; wheel delta in y
     std::string text;
@@ -205,6 +206,7 @@ private:
         std::string label;
         LauncherInput::Kind kind;
         UiRect rect{};
+        bool keyless = false;  // the label names no key (shown as it is with touch)
     };
     // A row of buttons whose bottom edge is at `bottom`. With touch, the
     // buttons are at least a touch target tall, share the width, and show the
@@ -246,6 +248,9 @@ private:
     int road_cursor_ = 0;            // game: 0 = play from intro, 1..30; pack: 1..N
     int hover_road_ = -1;
     int map_scroll_ = 0;             // pack page: first visible list line
+    int map_line_h_ = 14;            // its line pitch (as last drawn)
+    float map_scroll_rest_ = 0;      // finger scrolling not yet a whole line
+    int map_cursor_shown_ = -1;      // the cursor the list last brought into view
     UiRect preview_rect_{};
     std::vector<UiRect> road_rects_; // game: 0..30; pack: 1..N (index 0 unused)
     std::set<std::size_t> marks_;    // marked roads/maps (1-based) on the open page

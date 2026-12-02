@@ -223,6 +223,15 @@ int LibraryView::road_hit(float x, float y) const {
     for (std::size_t i = 0; i < road_rects_.size(); ++i) {
         if (road_rects_[i].w > 0 && road_rects_[i].contains(int(x), int(y))) return int(i);
     }
+    if (touch_) {
+        // A finger may land just above a thin cell (on its world's name): each
+        // cell answers for a touch target's height above its bottom edge.
+        for (std::size_t i = 0; i < road_rects_.size(); ++i) {
+            const UiRect& r = road_rects_[i];
+            const int h = std::max(r.h, touch_target_);
+            if (r.w > 0 && UiRect{r.x, r.y + r.h - h, r.w, h}.contains(int(x), int(y))) return int(i);
+        }
+    }
     return -1;
 }
 
@@ -500,6 +509,12 @@ void LibraryView::open_pack_menu() {
                 return LauncherCommand{};
             };
         };
+        // The pack page's N and C keys, for a pointer or a finger.
+        if (page_ == Page::Pack) {
+            o.push_back({"New map", [this] { return handle_pack_page(LauncherInput{LauncherInput::Kind::NewMap}); }});
+            o.push_back({"Copy maps in...",
+                         [this] { return handle_pack_page(LauncherInput{LauncherInput::Kind::CopyIn}); }});
+        }
         o.push_back({"Name...", text_field("Pack name", c->title, PackAction::SetName)});
         o.push_back({"Author...", text_field("Author", c->author, PackAction::SetAuthor)});
         o.push_back({"Description...", text_field("Description", c->description, PackAction::SetDescription)});
@@ -605,7 +620,7 @@ void LibraryView::draw_footer(UiCanvas& cv, int x, int bottom, int width, std::v
         // The action alone: the key in front of it means nothing to a finger.
         for (auto& b : buttons) {
             const auto space = b.label.find(' ');
-            if (space != std::string::npos) b.label = b.label.substr(space + 1);
+            if (!b.keyless && space != std::string::npos) b.label = b.label.substr(space + 1);
         }
     }
     int natural = 0;
@@ -860,14 +875,21 @@ LauncherCommand LibraryView::handle_game_page(const LauncherInput& in) {
         break;
     case K::Motion: hover_road_ = road_hit(in.x, in.y); break;
     case K::Click: {
-        // A click selects (and previews); a double click or Enter plays. A
-        // tap plays at once (a long press opens the road's menu), except
-        // while copying or marking roads, where it selects.
+        // A click or tap selects (and previews); a double click/tap or Enter
+        // plays, a long press opens the road's menu. While roads are being
+        // marked for copying, a tap marks or unmarks one.
         const int hit = road_hit(in.x, in.y);
         if (hit >= 0) road_cursor_ = hit;
-        if (hit >= 0 && in.touch && !copying() && marks_.empty()) launch(hit);
+        if (hit > 0 && in.touch && (copying() || !marks_.empty()) && road_ok(hit)) {
+            if (!marks_.erase(std::size_t(hit))) marks_.insert(std::size_t(hit));
+        }
         break;
     }
+    case K::Runs:
+        if (road_cursor_ > 0 && road_ok(road_cursor_)) {
+            cmd = {LauncherCommand::Kind::Runs, c->id, {}, std::size_t(road_cursor_)};
+        }
+        break;
     case K::Context:
     case K::MapMenu: {
         if (copying()) break;
@@ -994,6 +1016,19 @@ LauncherCommand LibraryView::handle_pack_page(const LauncherInput& in) {
             cmd = {LauncherCommand::Kind::Watch, c->id, {}, std::size_t(road_cursor_)};
         }
         break;
+    case K::Runs:
+        if (valid(road_cursor_) && !copying) {
+            cmd = {LauncherCommand::Kind::Runs, c->id, {}, std::size_t(road_cursor_)};
+        }
+        break;
+    case K::Scroll: {
+        // A finger drags the list a line at a time.
+        map_scroll_rest_ -= in.y;
+        const int lines = int(map_scroll_rest_ / float(std::max(1, map_line_h_)));
+        map_scroll_rest_ -= float(lines * map_line_h_);
+        map_scroll_ = std::max(0, map_scroll_ + lines);
+        break;
+    }
     case K::Wheel:
         map_scroll_ = std::max(0, map_scroll_ - int(std::round(in.y)) * 3);
         break;
@@ -1354,6 +1389,16 @@ void LibraryView::draw_game_page(UiCanvas& cv, double t) {
         buttons.push_back({"E Copy " + plural(marks_.size(), "road", "roads") + " to a pack", K::Editor});
         buttons.push_back({"Space Mark", K::Mark});
         buttons.push_back({"Esc Clear", K::Back});
+    } else if (touch_) {
+        // A finger: the selected road's common actions; the rest (copying,
+        // marking) under More.
+        buttons.push_back({"Play", K::Confirm, {}, true});
+        if (can_watch) buttons.push_back({"Best run", K::Watch, {}, true});
+        if (road_selected) {
+            buttons.push_back({"Replays", K::Runs, {}, true});
+            buttons.push_back({"More...", K::MapMenu, {}, true});
+        }
+        buttons.push_back({"Back", K::Back, {}, true});
     } else {
         buttons.push_back({"Enter Play", K::Confirm});
         if (can_watch) buttons.push_back({"R Watch", K::Watch});
@@ -1434,8 +1479,12 @@ void LibraryView::draw_pack_page(UiCanvas& cv, double t) {
         lines.push_back({int(i) + 1, {}});
     }
     const int rows = std::max(1, list.h / line_h);
-    // Keep the cursor's line in view.
-    for (std::size_t k = 0; k < lines.size(); ++k) {
+    map_line_h_ = line_h;
+    // Bring the cursor's line into view when the cursor has moved (scrolling
+    // by wheel or finger leaves it be).
+    const bool cursor_moved = road_cursor_ != map_cursor_shown_;
+    map_cursor_shown_ = road_cursor_;
+    for (std::size_t k = 0; cursor_moved && k < lines.size(); ++k) {
         if (lines[k].map == road_cursor_) {
             if (int(k) < map_scroll_) map_scroll_ = std::max(0, int(k) - 1);
             if (int(k) >= map_scroll_ + rows) map_scroll_ = int(k) - rows + 1;
@@ -1483,6 +1532,15 @@ void LibraryView::draw_pack_page(UiCanvas& cv, double t) {
                            K::Confirm});
         buttons.push_back({"Space Mark", K::Mark});
         buttons.push_back({"Esc Back", K::Back});
+    } else if (touch_) {
+        // A finger: the selected map's common actions; editing, renaming and
+        // the rest under Map, the pack's own (new map, copy in) under Pack.
+        if (has_map && c.playable) buttons.push_back({"Play", K::Confirm, {}, true});
+        if (can_watch) buttons.push_back({"Best run", K::Watch, {}, true});
+        if (has_map) buttons.push_back({"Replays", K::Runs, {}, true});
+        if (has_map) buttons.push_back({"Map...", K::MapMenu, {}, true});
+        buttons.push_back({"Pack...", K::PackMenu, {}, true});
+        buttons.push_back({"Back", K::Back, {}, true});
     } else {
         if (has_map && c.playable) buttons.push_back({"Enter Play", K::Confirm});
         if (can_watch) buttons.push_back({"R Watch", K::Watch});
