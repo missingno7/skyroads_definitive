@@ -58,6 +58,9 @@ constexpr uint16_t kAfterDisplay = 0x22F8;
 constexpr uint16_t kSwitchPages = 0x2304;
 constexpr uint16_t kTickEntry = 0x2324;
 constexpr uint16_t kRoadEndCall = 0x241B;
+// display_road_end (1010:0F05) shows each of its frames with its own
+// switch_pages call: display(0), wait_for_time_tick(), then this.
+constexpr uint16_t kRoadEndSwitchPages = 0x0F3C;
 constexpr uint16_t kTickPost = 0x2AF9;
 constexpr uint16_t kGameBodyRet = 0x2B0B;
 
@@ -399,6 +402,10 @@ int main(int argc, char** argv) {
                     ++frame;
                     // The finished frame: display() and display_controls()
                     // have drawn it into A000h, switch_pages() shows it.
+                    if (!frames_dir.empty()) write_frame(frames_dir, session, frame);
+                } else if (ip == kRoadEndSwitchPages && in_body) {
+                    // A road-end frame, numbered on from the gameplay frames.
+                    ++frame;
                     if (!frames_dir.empty()) write_frame(frames_dir, session, frame);
                 } else if (ip == kTickEntry && in_body) {
                     if (tick == 0) {

@@ -96,7 +96,7 @@ driven headless, fresh EXE-vs-native comparisons (`docs/accuracy/oracle.md`).
 | 6 | Timing from the original source: one 36 Hz tick per frame | done |
 | 7 | `.RO` / `ROADS.LZS` writer and LZS encoder; semantic round trip for all editions | done |
 | 8 | Modern editor (document model, undo/redo, map packs, editor view, live GPU preview, playtest from any row) | done |
-| 9 | Verification: state hashing, differential fuzzing, presentation-independence, golden traces, accuracy report | done (70 CTest tests) |
+| 9 | Verification: state hashing, differential fuzzing, presentation-independence, golden traces, accuracy report | done (90 CTest tests) |
 | 9a | Fresh EXE oracle: original SKYROADS.EXE driven headless through PortForge (outside the build); 4 scenarios, 2,565 ticks, 12 fields/tick, 0 mismatches | done ([accuracy/oracle.md](accuracy/oracle.md)) |
 | 9b | Bug found by the harness: DEMO.REC indexed by the last displayed rather than the live position | fixed |
 | 10 | Android ARM64 packaging (debug APK built and run on emulator) | done |
@@ -116,7 +116,8 @@ driven headless, fresh EXE-vs-native comparisons (`docs/accuracy/oracle.md`).
 | 24 | Text fit at every window size: `skyroads-ui-gallery` draws every screen (launcher pages and dialogs, settings, pause and results menus, replay bar, editor) at 1280x720 to 4K and ultrawide and lists every text that is shortened or off the screen (CTest `ui_gallery_test`, `ui_gallery_editor_test`). Cards, dialogs, menus and the pack page wrap long titles and descriptions; the replay bar has its own title row; overlays over a road grow with the window | done |
 | 25 | Pixel-exact faithful mode: every displayed gameplay frame of the four oracle runs (2,565 frames) equals the original's mode 13h page, indices and DAC (`skyroads-verify frames`, hash fixtures, CTest `verification_frames_*`). Found and fixed on the way: the dashboard is painted incrementally like `display_controls()` (an unlit gauge segment keeps the "off" colours), and the verifier draws through the shell's own `GameplayPicture` ([accuracy/oracle.md](accuracy/oracle.md)) | done |
 | 26 | Every executable compared, code for code (`tools/edition_code_diff.py`, the DIET-packed ones unpacked by emulating their stub): all releases share the 1993 game code; the differences are menus, texts, demo gating, the CD-ROM path and the songs. Each edition now plays its executable's songs (German builds: menu 2, roads 1-9; the beta: menu 1, roads 2-7) ([audit/editions.md](audit/editions.md) §4.1) | done |
-| 27 | Remaining: the Cosmonaut 2 beta's own game code (building heights, slab handling, crash timing; needs a beta oracle), faithful-mode ghost, touch and on-screen keyboard, coin-op variant, Xmas shareware build, PC-speaker audio, pixel comparison of the road end, menus and intro | planned |
+| 27 | Oracle scenarios on any road with any input (`oracle_trace.py --script --road`), chosen by `skyroads-verify coverage`: ten feature scenarios (every slab type, tunnels, block tops, jump corrections, wall/explosion/hole/oxygen crashes) and the 72 road-end frames match the original in state and pixels; no porting fault found ([accuracy/oracle.md](accuracy/oracle.md)) | done |
+| 28 | Remaining: faithful-mode ghost, touch and on-screen keyboard, coin-op variant, Xmas shareware build, PC-speaker audio, fuel-out and tunnel-crash oracle runs, pixel comparison of the fades, completion text, menus and intro. The Cosmonaut 2 beta keeps the release game code by decision | planned |
 
 ## 6. What was deliberately not imported
 

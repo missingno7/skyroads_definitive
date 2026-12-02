@@ -465,6 +465,29 @@ if(TARGET skyroads-verify)
         REQUIRED_FILES ROADS.LZS DEMO.REC
         PINNED_SHA256 ${SHA_ROADS} ${SHA_DEMO}
         EXPECT_PREFIX "PASS verify-frames ")
+    # Feature scenarios (skyroads-verify coverage, then tools/oracle_trace.py
+    # --script --road N --frames --fixture): the committed frame-indexed input
+    # script on road N, state per tick and every frame against the original.
+    foreach(scenario road05_roof road11_jump_adjust road20_tunnel road21_slippery
+            road24_supplies road27_brake road27_oxygen_out road30_explosion road30_fire
+            road30_wall)
+        string(REGEX REPLACE "^road0*([0-9]+)_.*$" "\\1" scenario_road "${scenario}")
+        skyroads_test(verification_oracle_${scenario}_test LABEL assets
+            EXECUTABLE skyroads-verify
+            ARGS oracle --game "{GAME}" --oracle "${SKYROADS_ORACLE_FIXTURES}/${scenario}.oracle.jsonl"
+                 --road ${scenario_road} --script "${SKYROADS_ORACLE_FIXTURES}/${scenario}.input.txt"
+            REQUIRED_FILES ROADS.LZS
+            PINNED_SHA256 ${SHA_ROADS}
+            EXPECT_PREFIX "PASS verify-oracle ")
+        skyroads_test(verification_frames_${scenario}_test LABEL assets
+            EXECUTABLE skyroads-verify
+            ARGS frames --game "{GAME}" --edition skyroads-english
+                 --check "${SKYROADS_ORACLE_FIXTURES}/${scenario}.frames.txt"
+                 --road ${scenario_road} --script "${SKYROADS_ORACLE_FIXTURES}/${scenario}.input.txt"
+            REQUIRED_FILES ROADS.LZS
+            PINNED_SHA256 ${SHA_ROADS}
+            EXPECT_PREFIX "PASS verify-frames ")
+    endforeach()
     # Second fuzz edition with entirely different roads (Xmas), if present.
     if(IS_DIRECTORY "${CMAKE_SOURCE_DIR}/games/skyroads-engxmas")
         skyroads_test(verification_fuzz_engxmas_test LABEL assets

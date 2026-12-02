@@ -12,9 +12,18 @@ artifacts/oracle/work/assets (the guest may rewrite SKYROADS.CFG).
 
 usage: python -I tools/oracle_trace.py [road01_cruise|road01_slalom|road01_jump|road01_steer_jump|demo_road00|all]
                                        [--forged DIR] [--rebuild] [--frames]
+       python -I tools/oracle_trace.py --script FILE --road N --name NAME [--frames]
 
 --frames also writes every displayed gameplay frame of the traced session to
 artifacts/oracle/<scenario>.frames/ (see `skyroads-verify frames`).
+
+--fixture writes the compact trace (SKYROADS_ORACLE_TRACE_V1) to
+tests/expected/oracle/<scenario>.oracle.jsonl and, for --script, copies the script
+next to it as <scenario>.input.txt. The frame hashes come from
+`skyroads-verify frames --oracle-frames DIR --write FILE`.
+
+--script plays a frame-indexed SKYROADS_INPUT_V1 script (as `skyroads-verify
+--script` reads it) on road N, chosen with Down presses in level select.
 """
 
 from __future__ import annotations
@@ -45,6 +54,94 @@ MENU_TO_ROAD1 = [
     {"time_ms": 16150, "scancodes": [0x9C], "desc": "Enter up"},
 ]
 FRAME_SCRIPT_LIMIT = 4000  # frames scheduled; the run stops at game_body return
+
+# Level select: road N is N-1 Down presses below the default (playable level 0).
+LEVEL_SELECT_MS = 16000
+PRESS_STEP_MS = 300
+
+
+def menu_to_road(road: int) -> tuple[list[dict], int]:
+    """Intro skip, main menu Start, N-1 Down presses, Enter; returns (events, end_ms)."""
+    ev = MENU_TO_ROAD1[:4]
+    t = LEVEL_SELECT_MS
+    for i in range(road - 1):
+        ev.append({"time_ms": t, "scancodes": [0x50], "desc": f"Down down ({i + 1})"})
+        ev.append({"time_ms": t + 100, "scancodes": [0xD0], "desc": "Down up"})
+        t += PRESS_STEP_MS
+    t += 1000
+    ev.append({"time_ms": t, "scancodes": [0x1C], "desc": f"Enter down (level select: road {road})"})
+    ev.append({"time_ms": t + 150, "scancodes": [0x9C], "desc": "Enter up"})
+    return ev, t + 150
+
+
+# SKYROADS_INPUT_V1 mask bits (src/tools/verify_engine.hpp) -> make codes
+# (miscasm.asm Scancode table: Up 48h, Down 50h, Left 4Bh, Right 4Dh, Space 39h).
+MASK_KEYS = [(0x01, 0x48), (0x02, 0x50), (0x04, 0x4B), (0x08, 0x4D), (0x10, 0x39)]
+
+
+def parse_input_script(path: Path) -> list[int]:
+    letters = {"U": 0x01, "D": 0x02, "L": 0x04, "R": 0x08, "J": 0x10}
+    masks: list[int] = []
+    header = False
+    for raw in path.read_text().splitlines():
+        line = raw.split("#", 1)[0].split()
+        if not line:
+            continue
+        if not header:
+            if line[0] != "SKYROADS_INPUT_V1":
+                raise SystemExit(f"{path}: not SKYROADS_INPUT_V1")
+            header = True
+            continue
+        if line[0] == "unit":
+            if line[1] != "frame":
+                raise SystemExit(f"{path}: only 'unit frame' maps onto the oracle's frames")
+            continue
+        count, tok = int(line[0]), line[1]
+        if tok == "-":
+            m = 0
+        elif tok.lower().startswith("0x"):
+            m = int(tok, 16)
+        else:
+            m = 0
+            for c in tok.upper():
+                m |= letters[c]
+        masks.extend([m] * count)
+    return masks
+
+
+def script_events(masks: list[int]) -> list[dict]:
+    """Key changes per displayed frame; frames past the script read no input."""
+    ev = []
+    prev = 0
+    for f, m in enumerate(masks + [0]):
+        if m == prev:
+            continue
+        codes = [k | 0x80 for bit, k in MASK_KEYS if prev & bit and not m & bit]
+        codes += [k for bit, k in MASK_KEYS if m & bit and not prev & bit]
+        ev.append(frame_event(f, codes, f"mask {prev:#04x} -> {m:#04x}"))
+        prev = m
+    return ev
+
+
+def script_scenario(path: Path, road: int, extra_frames: int = 400) -> dict:
+    masks = parse_input_script(path)
+    menu, end_ms = menu_to_road(road)
+    frames = len(masks) + extra_frames
+    return {
+        "description": f"Road {road} via menu ({road - 1} Down presses), then the frame-indexed "
+                       f"input script {path.name} ({len(masks)} frames). Traced until the first "
+                       "game_body return.",
+        "events": menu + script_events(masks),
+        "max_ms": end_ms + 6000 + frames * 1000 // 36 * 2,
+        "road": road,
+        "script": str(path),
+        "intended": lambda f, masks=masks: {
+            "in_throttle": (1 if (masks[f] if f < len(masks) else 0) & 0x01 else 0)
+                           - (1 if (masks[f] if f < len(masks) else 0) & 0x02 else 0),
+            "in_steer": (1 if (masks[f] if f < len(masks) else 0) & 0x08 else 0)
+                        - (1 if (masks[f] if f < len(masks) else 0) & 0x04 else 0),
+        },
+    }
 
 
 def frame_event(f: int, scancodes: list[int], desc: str) -> dict:
@@ -126,6 +223,16 @@ SCENARIOS = {
         ],
         "max_ms": 32000,
     },
+    "road01_idle": {
+        "description": (
+            "Road 1 via menu; no gameplay input at all: the ship stands at the "
+            "start until the oxygen runs out (crash 5). Traced until the first "
+            "game_body return."
+        ),
+        "events": MENU_TO_ROAD1,
+        "max_ms": 250000,
+        "intended": lambda f: {"in_steer": 0, "in_jump": 0, "in_throttle": 0},
+    },
     "demo_road00": {
         "description": (
             "No input at all: the intro runs out and the attract demo "
@@ -136,6 +243,36 @@ SCENARIOS = {
         "max_ms": 95000,
     },
 }
+
+
+FIXTURES = ROOT / "tests" / "expected" / "oracle"
+FIXTURE_FIELDS = ["x", "y", "z", "vx", "fuel", "oxygen", "steering_angle",
+                  "vertical_velocity", "crash", "burning_time", "clock", "on_ground"]
+
+
+def write_fixture(name: str, forged: Path) -> None:
+    """Compact SKYROADS_ORACLE_TRACE_V1 fixture from the full trace."""
+    header = {
+        "format": "SKYROADS_ORACLE_TRACE_V1",
+        "scenario": name,
+        "source": "PortForge real-mode interpreter running SKYROADS.EXE sha256 "
+                  + sha256(forged / "assets" / "SKYROADS.EXE")
+                  + "; produced by tools/oracle_trace.py; see docs/accuracy/oracle.md",
+        "sampling": "after tick n at 1010:2AF9 (1010:241B on road-end exit); "
+                    "tick 0 = first 1010:2324 after 1010:1FD9",
+        "fields": FIXTURE_FIELDS,
+    }
+    lines = [json.dumps(header)]
+    for raw in (OUT / f"{name}.oracle.jsonl").read_text().splitlines():
+        r = json.loads(raw)
+        row = {"tick": r["tick"], "frame": r["frame"], **{k: r[k] for k in FIXTURE_FIELDS}}
+        lines.append(json.dumps(row, separators=(",", ":")))
+    FIXTURES.mkdir(parents=True, exist_ok=True)
+    (FIXTURES / f"{name}.oracle.jsonl").write_text("\n".join(lines) + "\n", newline="\n")
+    sc = SCENARIOS[name]
+    if "script" in sc:
+        shutil.copyfile(sc["script"], FIXTURES / f"{name}.input.txt")
+    print(f"wrote fixture {FIXTURES / (name + '.oracle.jsonl')}")
 
 
 def sha256(path: Path) -> str:
@@ -189,6 +326,8 @@ def run(name: str, forged: Path, build_cmd: list[str], frames: bool = False) -> 
     inputs = [r for r in records if r["type"] == "input"]
     if not ticks:
         raise SystemExit("no gameplay ticks reached")
+    if "road" in sc and (road is None or sc["road"] not in road["road_archive_matches"]):
+        raise SystemExit(f"session 1 is not road {sc['road']}: {road}")
     first_ns = enter["t_ns"] if enter else ticks[0]["t_ns"]
     trace = OUT / f"{name}.oracle.jsonl"
     with trace.open("w", newline="\n") as fh:
@@ -276,6 +415,13 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("scenario", nargs="?", default="road01_cruise",
                     choices=[*SCENARIOS, "all", "road01_steer_jump"])
+    ap.add_argument("--script", type=Path, help="frame-indexed SKYROADS_INPUT_V1 script")
+    ap.add_argument("--road", type=int, default=1, help="road 1..30 for --script")
+    ap.add_argument("--name", help="scenario name for --script outputs")
+    ap.add_argument("--fixture", action="store_true",
+                    help="also write the compact fixture to tests/expected/oracle/")
+    ap.add_argument("--fixture-only", action="store_true",
+                    help="write the fixture from an existing trace without running")
     ap.add_argument("--forged", type=Path, default=DEFAULT_FORGED)
     ap.add_argument("--rebuild", action="store_true")
     ap.add_argument("--frames", action="store_true",
@@ -284,11 +430,22 @@ def main() -> int:
     WORK.mkdir(parents=True, exist_ok=True)
     HARNESS_EXE.parent.mkdir(parents=True, exist_ok=True)
     build_cmd = build(args.forged, args.rebuild)
+    if args.script:
+        name = args.name or args.script.name.split(".")[0]
+        SCENARIOS[name] = script_scenario(args.script, args.road)
+        if not args.fixture_only:
+            run(name, args.forged, build_cmd, args.frames)
+        if args.fixture or args.fixture_only:
+            write_fixture(name, args.forged)
+        return 0
     names = (list(SCENARIOS) if args.scenario == "all" else
              ["road01_slalom", "road01_jump"]
              if args.scenario == "road01_steer_jump" else [args.scenario])
     for name in names:
-        run(name, args.forged, build_cmd, args.frames)
+        if not args.fixture_only:
+            run(name, args.forged, build_cmd, args.frames)
+        if args.fixture or args.fixture_only:
+            write_fixture(name, args.forged)
     return 0
 
 

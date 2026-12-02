@@ -751,19 +751,26 @@ int cmd_demo(const Args& a) {
 
 // Flat JSON object of integer fields (the compact SKYROADS_ORACLE_TRACE_V1
 // lines under tests/expected/oracle/).
+// The integer members of one JSON object line, top level only: the raw
+// oracle traces nest the state before the tick under "pre", whose keys must
+// not replace the state after it.
 std::map<std::string, long long> parse_flat_ints(const std::string& line) {
     std::map<std::string, long long> out;
+    int depth = 0;
     std::size_t i = 0;
-    while ((i = line.find('"', i)) != std::string::npos) {
+    while (i < line.size()) {
+        const char ch = line[i];
+        if (ch == '{' || ch == '[') { ++depth; ++i; continue; }
+        if (ch == '}' || ch == ']') { --depth; ++i; continue; }
+        if (ch != '"') { ++i; continue; }
         const std::size_t end = line.find('"', i + 1);
         if (end == std::string::npos) break;
-        const std::string key = line.substr(i + 1, end - i - 1);
         std::size_t v = end + 1;
-        if (v < line.size() && line[v] == ':') {
+        if (depth == 1 && v < line.size() && line[v] == ':') {
             ++v;
             if (v < line.size() && (line[v] == '-' || std::isdigit(static_cast<unsigned char>(line[v])))) {
                 std::size_t used = 0;
-                out[key] = std::stoll(line.substr(v), &used);
+                out[line.substr(i + 1, end - i - 1)] = std::stoll(line.substr(v), &used);
                 i = v + used;
                 continue;
             }
@@ -824,6 +831,170 @@ int cmd_oracle(const Args& a) {
     if (first != SIZE_MAX) std::cout << " first_mismatch_tick=" << first;
     std::cout << '\n';
     return ok ? 0 : 1;
+}
+
+// ------------------------------------------------------------ coverage
+
+// Greedy lookahead planner: builds a frame-indexed script chunk by chunk,
+// keeping the candidate that survives a lookahead (then throttle only) and
+// gets furthest. Used only to find scenarios that random input never reaches.
+InputScript plan_road(Engine& engine, std::size_t road, uint64_t frames, uint64_t seed,
+                      uint8_t base) {
+    constexpr std::size_t kChunk = 6;
+    constexpr std::size_t kLook = 90;
+    std::vector<uint8_t> cands = {base, uint8_t(base | kInLeft), uint8_t(base | kInRight),
+                                  uint8_t(base | kInJump), uint8_t(base | kInLeft | kInJump),
+                                  uint8_t(base | kInRight | kInJump), 0, kInDown};
+    uint64_t rng = seed * 0x9E3779B97F4A7C15ull + road;
+    InputScript script;
+    script.unit = ScriptUnit::Frame;
+    auto simulate = [&](const std::vector<uint8_t>& masks, uint64_t limit, RunSummary& out) {
+        InputScript s2;
+        s2.unit = ScriptUnit::Frame;
+        s2.masks = masks;
+        RunConfig c;
+        c.playable_level = road - 1;
+        c.max_frames = limit;
+        c.script = &s2;
+        c.video = VideoKind::Null;
+        out = engine.trace(c);
+    };
+    while (script.masks.size() < frames) {
+        rng ^= rng << 13; rng ^= rng >> 7; rng ^= rng << 17;
+        const std::size_t rot = rng % cands.size();
+        long long best_score = LLONG_MIN;
+        uint8_t best = base;
+        bool finished = false;
+        for (std::size_t k = 0; k < cands.size(); ++k) {
+            const uint8_t m = cands[(k + rot) % cands.size()];
+            std::vector<uint8_t> trial = script.masks;
+            trial.insert(trial.end(), kChunk, m);
+            trial.insert(trial.end(), kLook, base);
+            RunSummary r;
+            simulate(trial, trial.size(), r);
+            long long score;
+            if (r.exit == "complete") {
+                score = LLONG_MAX - 1;
+            } else if (r.tick_events.empty()) {
+                score = LLONG_MIN + 1;
+            } else {
+                const GameplayState& st = r.tick_events.back().state;
+                const bool alive = st.crash == CrashType::None && st.burning_time == 0;
+                score = alive ? (1ll << 40) + st.position.x
+                              : static_cast<long long>(r.tick_events.size());
+            }
+            if (score > best_score) { best_score = score; best = m; }
+        }
+        script.masks.insert(script.masks.end(), kChunk, best);
+        if (best_score == LLONG_MAX - 1) finished = true;
+        if (best_score < (1ll << 40) && !finished) break;  // every candidate dies
+        if (finished) {
+            script.masks.insert(script.masks.end(), kLook, base);
+            break;
+        }
+    }
+    return script;
+}
+
+// Random frame-indexed runs on every road, each logged with the features it
+// exercised (RunFeature). Prints every run and then, per feature, the shortest
+// run that has it; --dump DIR writes those scripts (SKYROADS_INPUT_V1) for
+// tools/oracle_trace.py --script.
+int cmd_coverage(const Args& a) {
+    Common g = open_game(a);
+    const uint64_t seeds = a.number("--seeds", 40);
+    const uint64_t frames = a.number("--frames", 2000);
+    const bool verbose = a.has("--verbose");
+    struct Found {
+        std::size_t road = 0;
+        uint64_t seed = 0;
+        uint64_t ticks = 0;
+        uint32_t features = 0;
+    };
+    std::vector<Found> runs;
+    for (std::size_t road = 1; road <= kPlayableLevelCount; ++road) {
+        if (!g.engine->road_present(road_archive_index_for_playable(road - 1))) continue;
+        for (uint64_t seed = 0; seed < seeds; ++seed) {
+            InputScript script = InputScript::random(seed * 1000 + road, frames + 16);
+            script.unit = ScriptUnit::Frame;
+            RunConfig c;
+            c.playable_level = road - 1;
+            c.max_frames = frames;
+            c.script = &script;
+            c.video = VideoKind::Null;
+            c.keep_events = false;
+            const RunSummary r = g.engine->trace(c);
+            runs.push_back({road, seed, r.ticks, r.features});
+            if (verbose)
+                std::cout << "run road=" << road << " seed=" << seed << " ticks=" << r.ticks
+                          << " exit=" << r.exit << " features=" << feature_names(r.features) << '\n';
+        }
+    }
+    std::vector<InputScript> planned;
+    if (a.has("--plan")) {
+        for (std::size_t road = 1; road <= kPlayableLevelCount; ++road) {
+            if (!g.engine->road_present(road_archive_index_for_playable(road - 1))) continue;
+            for (const uint8_t base : {uint8_t(kInUp), uint8_t(0)}) {
+                InputScript script = plan_road(*g.engine, road, frames, a.number("--plan", 1), base);
+                RunConfig c;
+                c.playable_level = road - 1;
+                c.max_frames = script.masks.size() + 400;
+                c.script = &script;
+                c.video = VideoKind::Null;
+                c.keep_events = false;
+                const RunSummary r = g.engine->trace(c);
+                const uint64_t seed = 900000 + road * 10 + (base ? 1 : 0);
+                runs.push_back({road, seed, r.ticks, r.features});
+                char name[64];
+                std::snprintf(name, sizeof name, "road%02zu_plan%s", road, base ? "U" : "0");
+                script.name = name;
+                planned.push_back(script);
+                std::cout << "plan road=" << road << " base=" << (base ? "U" : "-") << " ticks=" << r.ticks
+                          << " exit=" << r.exit << " features=" << feature_names(r.features) << std::endl;
+            }
+        }
+    }
+    std::vector<const Found*> chosen;
+    for (unsigned bit = 0; bit < 32; ++bit) {
+        const Found* best = nullptr;
+        for (const Found& f : runs)
+            if ((f.features & (1u << bit)) && (best == nullptr || f.ticks < best->ticks)) best = &f;
+        if (best == nullptr) continue;
+        std::cout << "feature " << feature_names(1u << bit) << ": road=" << best->road
+                  << " seed=" << best->seed << " ticks=" << best->ticks << '\n';
+        if (std::find(chosen.begin(), chosen.end(), best) == chosen.end()) chosen.push_back(best);
+    }
+    if (a.has("--dump")) {
+        const std::filesystem::path dir = a.get("--dump");
+        std::filesystem::create_directories(dir);
+        for (const Found* f : chosen) {
+            if (f->seed >= 900000) {
+                const bool up = f->seed % 10 == 1;
+                char name[64];
+                std::snprintf(name, sizeof name, "road%02zu_plan%s", f->road, up ? "U" : "0");
+                for (InputScript script : planned)
+                    if (script.name == name) {
+                        script.name = std::string(name) + " " + feature_names(f->features);
+                        std::ofstream out(dir / (std::string(name) + ".input.txt"), std::ios::binary);
+                        out << script.serialize();
+                    }
+                continue;
+            }
+            InputScript script = InputScript::random(f->seed * 1000 + f->road, frames + 16);
+            script.unit = ScriptUnit::Frame;
+            char name[64];
+            std::snprintf(name, sizeof name, "road%02zu_seed%03llu", f->road,
+                          static_cast<unsigned long long>(f->seed));
+            script.name = std::string(name) + " " + feature_names(f->features);
+            std::ofstream out(dir / (std::string(name) + ".input.txt"), std::ios::binary);
+            out << script.serialize();
+        }
+    }
+    uint32_t all = 0;
+    for (const Found& f : runs) all |= f.features;
+    std::cout << "PASS coverage runs=" << runs.size() << " chosen=" << chosen.size()
+              << " features=" << feature_names(all) << '\n';
+    return 0;
 }
 
 // ------------------------------------------------------------ frames
@@ -1107,6 +1278,8 @@ void usage() {
         "  record       --road N --out FILE [--pattern P | --random SEED] [--frames N]\n"
         "  run-check    --run FILE|DIR: check saved .srrun replays against the game\n"
         "  oracle       compare with the original executable\n"
+        "  coverage     random runs on every road, logged by feature [--seeds N] [--frames N]\n"
+        "               [--dump DIR] [--verbose]\n"
         "  frames       faithful frames vs the original's: --oracle-frames DIR | --check FILE\n"
         "               [--write FILE] [--diff-out DIR] (road/pattern/demo as for oracle)\n";
 }
@@ -1135,6 +1308,7 @@ int main(int argc, char** argv) {
         if (command == "golden") return cmd_golden(args);
         if (command == "demo") return cmd_demo(args);
         if (command == "oracle") return cmd_oracle(args);
+        if (command == "coverage") return cmd_coverage(args);
         if (command == "frames") return cmd_frames(args);
         usage();
         return 2;

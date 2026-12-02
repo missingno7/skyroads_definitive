@@ -267,17 +267,102 @@
           "section": "Results"
         }
       ],
-      "notes": "Road 1 only. adjust_jumps is enabled in both engines (sky2.c global) but no trace shows a mid-air adjustment."
+      "notes": "Road 1 here; adjust_jumps is enabled in both engines (sky2.c global), and its mid-air correction is oracle-traced in road11_jump_adjust (gameplay.collision-slabs-planner)."
     },
     {
       "id": "gameplay.collision-slabs-planner",
       "subsystem": "gameplay",
-      "behaviour": "Walls/explosions, tunnels, supply/brake/speed/fire/slippery slabs, bounce, sink-off-edge and the adjust_jumps planner in general (beyond the oracle-traced paths).",
-      "status": "source-derived",
+      "behaviour": "Walls/explosions, tunnels, block tops, supply/brake/speed/fire/slippery slabs, bounce, oxygen running out and mid-air adjust_jumps corrections.",
+      "status": "oracle-verified",
       "editions": [
         "all"
       ],
       "evidence": [
+        {
+          "kind": "test",
+          "name": "verification_oracle_road05_roof_test"
+        },
+        {
+          "kind": "test",
+          "name": "verification_oracle_road11_jump_adjust_test"
+        },
+        {
+          "kind": "test",
+          "name": "verification_oracle_road20_tunnel_test"
+        },
+        {
+          "kind": "test",
+          "name": "verification_oracle_road21_slippery_test"
+        },
+        {
+          "kind": "test",
+          "name": "verification_oracle_road24_supplies_test"
+        },
+        {
+          "kind": "test",
+          "name": "verification_oracle_road27_brake_test"
+        },
+        {
+          "kind": "test",
+          "name": "verification_oracle_road27_oxygen_out_test"
+        },
+        {
+          "kind": "test",
+          "name": "verification_oracle_road30_explosion_test"
+        },
+        {
+          "kind": "test",
+          "name": "verification_oracle_road30_fire_test"
+        },
+        {
+          "kind": "test",
+          "name": "verification_oracle_road30_wall_test"
+        },
+        {
+          "kind": "fixture",
+          "path": "tests/expected/oracle/road05_roof.oracle.jsonl"
+        },
+        {
+          "kind": "fixture",
+          "path": "tests/expected/oracle/road11_jump_adjust.oracle.jsonl"
+        },
+        {
+          "kind": "fixture",
+          "path": "tests/expected/oracle/road20_tunnel.oracle.jsonl"
+        },
+        {
+          "kind": "fixture",
+          "path": "tests/expected/oracle/road21_slippery.oracle.jsonl"
+        },
+        {
+          "kind": "fixture",
+          "path": "tests/expected/oracle/road24_supplies.oracle.jsonl"
+        },
+        {
+          "kind": "fixture",
+          "path": "tests/expected/oracle/road27_brake.oracle.jsonl"
+        },
+        {
+          "kind": "fixture",
+          "path": "tests/expected/oracle/road27_oxygen_out.oracle.jsonl"
+        },
+        {
+          "kind": "fixture",
+          "path": "tests/expected/oracle/road30_explosion.oracle.jsonl"
+        },
+        {
+          "kind": "fixture",
+          "path": "tests/expected/oracle/road30_fire.oracle.jsonl"
+        },
+        {
+          "kind": "fixture",
+          "path": "tests/expected/oracle/road30_wall.oracle.jsonl"
+        },
+        {
+          "kind": "doc",
+          "path": "docs/accuracy/oracle.md",
+          "section": "Results"
+        },
         {
           "kind": "test",
           "name": "gameplay_core_test"
@@ -308,7 +393,7 @@
           "section": "1.4-1.5"
         }
       ],
-      "notes": "DEMO.REC playback (oracle-verified) crosses road 0's bounces, steering and jumps; other roads' slab types and wall crashes are not oracle-traced. Forged's PortForge helper oracles are historical."
+      "notes": "Ten frame-indexed scenarios on roads 5, 11, 20, 21, 24, 27 and 30 (chosen by skyroads-verify coverage) match the original SKYROADS.EXE tick for tick, 12 fields. Not reached by any traced run: running out of fuel and the tunnel crash."
     },
     {
       "id": "gameplay.session-lifecycle",
@@ -330,9 +415,13 @@
         {
           "kind": "test",
           "name": "product_headless_level1_test"
+        },
+        {
+          "kind": "test",
+          "name": "verification_frames_demo_test"
         }
       ],
-      "notes": "The oracle demo trace ends at the road-end call; the 72-tick road-end sequence itself is not oracle-traced."
+      "notes": "The oracle demo trace compares state up to the road-end call; the 72 road-end frames that follow are compared by pixels (verification_frames_demo_test). Fades and the completion text are not compared."
     },
     {
       "id": "input.sampling",
@@ -491,9 +580,49 @@
         {
           "kind": "test",
           "name": "gameplay_visual_assets_test"
+        },
+        {
+          "kind": "test",
+          "name": "verification_frames_road05_roof_test"
+        },
+        {
+          "kind": "test",
+          "name": "verification_frames_road11_jump_adjust_test"
+        },
+        {
+          "kind": "test",
+          "name": "verification_frames_road20_tunnel_test"
+        },
+        {
+          "kind": "test",
+          "name": "verification_frames_road21_slippery_test"
+        },
+        {
+          "kind": "test",
+          "name": "verification_frames_road24_supplies_test"
+        },
+        {
+          "kind": "test",
+          "name": "verification_frames_road27_brake_test"
+        },
+        {
+          "kind": "test",
+          "name": "verification_frames_road27_oxygen_out_test"
+        },
+        {
+          "kind": "test",
+          "name": "verification_frames_road30_explosion_test"
+        },
+        {
+          "kind": "test",
+          "name": "verification_frames_road30_fire_test"
+        },
+        {
+          "kind": "test",
+          "name": "verification_frames_road30_wall_test"
         }
       ],
-      "notes": "Every displayed gameplay frame of the four oracle runs (2,565 frames: road 1 cruise, slalom and jump, and DEMO.REC on the attract road to its end) equals the original SKYROADS.EXE's mode 13h page under PortForge: 64000 indices and the 768-byte DAC. The 72-frame road-end sequence and the menus are not yet compared."
+      "notes": "Every displayed gameplay frame and the 72 road-end frames equal the original SKYROADS.EXE's mode 13h page under PortForge (64000 indices and the 768-byte DAC): road 1 cruise, slalom and jump, DEMO.REC on the attract road, and the ten feature scenarios on roads 5-30. Fades, menus and the intro are not yet compared."
     },
     {
       "id": "render.enhanced-gpu",

@@ -58,8 +58,36 @@ build-verify/skyroads-verify oracle --game games/skyroads-english \
 python -I tools/oracle_compare.py artifacts/oracle/X.oracle.jsonl native.jsonl   # native from `skyroads-verify trace --out`
 ```
 
-To promote a trace to a fixture, compact it into `tests/expected/oracle/` (fields as in the
-existing files) and add a `verification_oracle_*` test.
+The raw traces nest the state *before* each tick under `"pre"`; `skyroads-verify oracle` reads
+only the top-level fields (the state after the tick), so raw traces and fixtures compare alike.
+
+To promote a trace to a fixture, rerun it with `--fixture` (or `--fixture-only` for a trace that
+already exists). This writes the compact trace to `tests/expected/oracle/` and, for a script
+scenario, copies the script beside it. Then write the frame hashes with `skyroads-verify frames
+... --write` and add the scenario to the list in `tests/CMakeLists.txt`.
+
+### Any road, any input
+
+`--script FILE --road N --name NAME` plays a frame-indexed `SKYROADS_INPUT_V1` script (the format
+`skyroads-verify --script` reads) on road *N*. Road *N* is chosen with *N*−1 Down presses in level
+select, from 16.0 s, 300 ms apart (the level select does not take keys before about 15 s), and
+Enter 1 s after the last. Each mask change becomes one delivery of break and make codes at that
+frame's input point (below). The driver refuses a session whose road table is not road *N*, and
+checks that the guest's throttle and steering inputs equal the script on every tick.
+
+```sh
+python -I tools/oracle_trace.py --script tests/expected/oracle/road27_brake.input.txt \
+    --road 27 --name road27_brake --frames [--fixture]
+build-verify/skyroads-verify oracle --game games/skyroads-english --road 27 \
+    --script tests/expected/oracle/road27_brake.input.txt --oracle artifacts/oracle/road27_brake.oracle.jsonl
+```
+
+The scripts come from `skyroads-verify coverage`. It runs seeded random frame-indexed inputs on
+every road (45,000 runs take about 7 s) and logs what each run exercised: brake, slippery,
+supplies and speed slabs, burning, tunnels, block tops, `adjust_jumps` corrections, each crash
+type and the road end. It then prints the shortest run per feature, and `--dump DIR` writes those
+scripts. `--plan SEED` adds a greedy lookahead planner per road that finds longer runs (it found
+oxygen running out, which random input reaches only on road 27).
 
 ### Reaching gameplay
 
@@ -156,6 +184,26 @@ vertical_velocity, crash, burning_time, clock and on_ground.
 | `road01_jump` | Up held; Space on frames where f%72==8 | 289 | 289 | 0 | `verification_oracle_road01_jump_test` |
 | `demo_road00` | DEMO.REC (attract, road 0) to road end, 51 SFX | 1703 | 1703 | 0 | `verification_oracle_demo_test` |
 
+Ten feature scenarios, frame-indexed scripts from `skyroads-verify coverage`, each until the first
+`game_body` return:
+
+| Scenario | Road | Exercises | Oracle ticks | Native ticks | Mismatches |
+|---|---:|---|---:|---:|---:|
+| `road05_roof` | 5 | driving on block tops (roof surface), hole crash | 125 | 125 | 0 |
+| `road11_jump_adjust` | 11 | a mid-air `adjust_jumps` correction | 100 | 100 | 0 |
+| `road20_tunnel` | 20 | a tunnel | 113 | 113 | 0 |
+| `road21_slippery` | 21 | slippery slabs | 143 | 143 | 0 |
+| `road24_supplies` | 24 | a supplies slab (fuel and oxygen refill), a tunnel | 125 | 125 | 0 |
+| `road27_brake` | 27 | brake (sticky) slabs | 303 | 303 | 0 |
+| `road27_oxygen_out` | 27 | running out of oxygen (crash 5) | 222 | 222 | 0 |
+| `road30_explosion` | 30 | an explosion crash (crash 2, burning) | 93 | 93 | 0 |
+| `road30_fire` | 30 | speed and fire slabs, burning, hole crash | 60 | 60 | 0 |
+| `road30_wall` | 30 | a wall crash (crash 1) | 60 | 60 | 0 |
+
+Each has the CTest `verification_oracle_<scenario>_test`. Eight more runs that were traced and
+matched but not committed (they repeat these features) were on roads 3, 9 (oxygen running out
+after 840 ticks), 16 (two), 21, 27, 30 and the first road 3 check.
+
 What the oracle traces show:
 - **Cruise:** acceleration of 75 per tick up to 10922 (MAX_SPEED) and oxygen −4 per tick.
   The car falls into a hole (crash 3) at tick 174, with z falling 115 per tick, and the
@@ -168,12 +216,14 @@ On the road-end tick, z and clock are not compared. The native trace records tha
 
 ## Pixels
 
-The same four runs are compared frame by frame. `--frames` makes the harness write every displayed
+The same runs are compared frame by frame. `--frames` makes the harness write every displayed
 gameplay frame: at each 1010:2304 (`switch_pages`, after `display()` and `display_controls()` have
-drawn the frame into A000h), the 64000 mode 13h indices and the DAC as 768 six-bit values.
+drawn the frame into A000h), the 64000 mode 13h indices and the DAC as 768 six-bit values. The
+road end is included: `display_road_end` (1010:0F05) shows each of its 72 frames with its own
+`switch_pages` call at 1010:0F3C, and those frames are numbered on after the gameplay frames.
 `skyroads-verify frames` renders the same run through the shell's own faithful path
 (`GameplayPicture`: the opening ship, the copydif presenter and the dashboard). It then compares
-every displayed frame before the road end, indices and palette:
+every displayed frame, the road end included, indices and palette:
 
 ```sh
 python -I tools/oracle_trace.py road01_slalom --frames      # artifacts/oracle/road01_slalom.frames/
@@ -192,7 +242,17 @@ the indices and one of the DAC per frame, and the tests check against those.
 | `road01_cruise` | 283 | 283 | `verification_frames_road01_cruise_test` |
 | `road01_slalom` | 290 | 290 | `verification_frames_road01_slalom_test` |
 | `road01_jump` | 289 | 289 | `verification_frames_road01_jump_test` |
-| `demo_road00` | 1703 | 1703 | `verification_frames_demo_test` |
+| `demo_road00` | 1775 (1703 + 72 road end) | 1775 | `verification_frames_demo_test` |
+| `road05_roof` | 125 | 125 | `verification_frames_road05_roof_test` |
+| `road11_jump_adjust` | 100 | 100 | `verification_frames_road11_jump_adjust_test` |
+| `road20_tunnel` | 113 | 113 | `verification_frames_road20_tunnel_test` |
+| `road21_slippery` | 143 | 143 | `verification_frames_road21_slippery_test` |
+| `road24_supplies` | 125 | 125 | `verification_frames_road24_supplies_test` |
+| `road27_brake` | 303 | 303 | `verification_frames_road27_brake_test` |
+| `road27_oxygen_out` | 222 | 222 | `verification_frames_road27_oxygen_out_test` |
+| `road30_explosion` | 93 | 93 | `verification_frames_road30_explosion_test` |
+| `road30_fire` | 60 | 60 | `verification_frames_road30_fire_test` |
+| `road30_wall` | 60 | 60 | `verification_frames_road30_wall_test` |
 
 The comparison found two faults, both now fixed:
 
@@ -212,17 +272,19 @@ The comparison found two faults, both now fixed:
 
 ## Limits and next steps
 
-- **Coverage.** Road 1 and the attract road of one edition, at one tick per frame. Not yet
-  traced: other roads, editions, slab types (supply, brake, speed, fire, slippery), wall and
-  explosion crashes, tunnels, mid-air `adjust_jumps` corrections, and the 72-tick road-end
-  sequence. Each needs only a new scenario in `tools/oracle_trace.py`; select the level with
-  Down presses in level select. The other releases share the 1993 build's game code
+- **Coverage.** Roads 0, 1, 5, 11, 20, 21, 24, 27 and 30 of the English 1993 data, at one tick
+  per frame. Every slab type, tunnels, block tops, `adjust_jumps` corrections, the wall,
+  explosion, hole and oxygen crashes, and the road end (state up to the road-end call, then its
+  72 frames by pixels) are traced. Not reached by any run: running out of fuel (crash 4) and the
+  tunnel crash (crash 6); a scripted route to them needs a longer survival than the random
+  search and the planner find. The other releases share the 1993 build's game code
   ([audit/editions.md](../audit/editions.md) §4.1), so their roads exercise the same code with
-  other data; the Cosmonaut 2 beta does not, and it would need a boot snapshot of its own.
+  other data. The Cosmonaut 2 beta plays its roads with the release game code by decision; its
+  own code is documented but not reproduced.
 - **Sound Blaster projection.** The SB projection is unproven historically, according to
   Forged. It could only affect the bounce SFX-busy gate. The native busy rule is the
   timer-based `timer_sound_playing`. The demo's per-tick state, including its bounces,
   matched, but SFX events themselves were not read from the guest.
-- **Pixels.** Compared: gameplay frames from the first displayed frame to the road end, in the
-  four runs. Not yet compared: the 72-frame road-end sequence (`display_road_end` draws outside
-  game_body's loop), the opening ship, the fades, the menus and the intro.
+- **Pixels.** Compared: every displayed gameplay frame and the 72 road-end frames, in all the
+  runs above. Not yet compared: the opening ship before frame 0, the fades, the completion text,
+  the menus and the intro.

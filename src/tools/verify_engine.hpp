@@ -296,7 +296,35 @@ struct RunSummary {
     std::vector<ReadEvent> read_events;
     std::vector<TickEvent> tick_events;
     std::vector<std::string> invariant_failures;
+    uint32_t features = 0;  // RunFeature bits seen during the run
 };
+
+// What a run exercised, for choosing oracle scenarios (skyroads-verify coverage).
+enum RunFeature : uint32_t {
+    kFeatureBrakeSlab = 1u << 0,
+    kFeatureSlipperySlab = 1u << 1,
+    kFeatureSuppliesSlab = 1u << 2,
+    kFeatureSpeedSlab = 1u << 3,
+    kFeatureBurning = 1u << 4,
+    kFeatureTunnel = 1u << 5,
+    kFeatureJumpAdjusted = 1u << 6,
+    kFeatureRoof = 1u << 7,        // driving on a block top
+    kFeatureCrashBase = 1u << 8,   // shifted by crash type 1..7
+    kFeatureRoadEnd = 1u << 16,
+};
+
+inline std::string feature_names(uint32_t f) {
+    static const char* const names[] = {"brake", "slippery", "supplies", "speed", "burning",
+                                        "tunnel", "jump-adjusted", "roof"};
+    static const char* const crashes[] = {"", "crash-wall", "crash-explosion", "crash-hole",
+                                          "crash-fuel", "crash-oxygen", "crash-tunnel", "crash-abort"};
+    std::string out;
+    auto add = [&](const char* n) { if (!out.empty()) out += ','; out += n; };
+    for (unsigned i = 0; i < 8; ++i) if (f & (1u << i)) add(names[i]);
+    for (unsigned c = 1; c < 8; ++c) if (f & (kFeatureCrashBase << c)) add(crashes[c]);
+    if (f & kFeatureRoadEnd) add("road-end");
+    return out.empty() ? "-" : out;
+}
 
 inline const char* exit_name(GameplaySessionExit exit) {
     switch (exit) {
@@ -456,10 +484,7 @@ public:
                      const GameplayVisualAssets& visuals, const IndexedFrame&,
                      const GameplayPalette& palette) override {
         picture_.begin_level(playable_level, world, level, trek, visuals, palette);
-        road_end_ = false;
     }
-    // display_road_end() draws its own frames, outside game_body's loop.
-    void begin_road_end() override { road_end_ = true; }
     void begin_game_scratch() override {}
     void reset_dashboard(const GameplayDashboardReset&) override {}
     void reset_page() override {}
@@ -488,11 +513,10 @@ private:
         for (uint8_t p : result.pixels) h_.u8(p);
         for (const auto& c : result.palette) { h_.u8(c.red); h_.u8(c.green); h_.u8(c.blue); }
         ++frames_;
-        if (displayed && !road_end_ && sink_ != nullptr && *sink_) (*sink_)(result.pixels, result.palette);
+        if (displayed && sink_ != nullptr && *sink_) (*sink_)(result.pixels, result.palette);
     }
 
     GameplayPicture picture_;
-    bool road_end_ = false;
     const Sink* sink_ = nullptr;
     StateHasher h_;
     uint64_t frames_ = 0;
@@ -826,6 +850,31 @@ public:
         record_read(e);
         ++reads_;
         return actions;
+    }
+
+    // Every physics step (gameplay_session's observe_host_tick): feature log only.
+    void observe_tick(const InputActions&, uint16_t, const GameplayTickResult& t) {
+        const GameplayState& g = t.state;
+        uint32_t& f = out_.features;
+        if (t.persistent.on_ground != 0) {
+            switch (t.road_word & kSlabMask) {
+            case kBrakeSlab: f |= kFeatureBrakeSlab; break;
+            case kSlipperySlab: f |= kFeatureSlipperySlab; break;
+            case kSuppliesSlab: f |= kFeatureSuppliesSlab; break;
+            case kSpeedSlab: f |= kFeatureSpeedSlab; break;
+            default: break;
+            }
+            if (g.position.z > kGameplayGround && t.road_word != 0) f |= kFeatureRoof;
+        }
+        if (g.burning_time != 0) f |= kFeatureBurning;
+        if (car_inside_tunnel_supported_road_kind(
+                static_cast<uint16_t>(t.cell_word & kCarInsideTunnelRoadKindMask)) &&
+            g.position.z < kGameplayRoof)
+            f |= kFeatureTunnel;
+        if (g.current_jump_adjusted != 0) f |= kFeatureJumpAdjusted;
+        const unsigned crash = static_cast<unsigned>(g.crash);
+        if (crash >= 1 && crash <= 7) f |= kFeatureCrashBase << crash;
+        if (t.exit == GameplayTickExit::RoadEnd) f |= kFeatureRoadEnd;
     }
 
     bool sound_busy(const GameplayState& state) { return audio_.sound_busy(state); }

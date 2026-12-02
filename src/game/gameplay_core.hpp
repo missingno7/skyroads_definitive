@@ -123,6 +123,7 @@ struct GameplayTickResult {
     // Useful semantic evidence for adapters/tests; none is required to
     // continue product execution.
     uint16_t road_word = 0;
+    uint16_t cell_word = 0;  // the current cell's word before the ground test
     bool hole = false;
     Coordinates requested{};
     ChangeCoordinatesResult movement{};
@@ -397,6 +398,7 @@ inline GameplayTickResult gameplay_tick(
         ? road_word_at(current_cell)
         : 0;
     result.hole = slab == 0;
+    result.cell_word = slab;
 
     if (result.persistent.on_ground != 0) {
         if (result.state.position.z > kGameplayGround) {
