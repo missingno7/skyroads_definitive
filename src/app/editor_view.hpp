@@ -236,6 +236,9 @@ private:
     // A cell word seen from the front (the structure buttons); `structures`
     // false draws only the deck.
     void draw_cell_picture(UiCanvas& cv, UiRect r, std::uint16_t word, std::uint8_t alpha, bool structures) const;
+    // The BRUSH sample: what the brush makes of an empty cell, drawn as the
+    // structure buttons draw theirs.
+    void draw_brush_sample(UiCanvas& cv, UiRect r) const;
     void draw_minimap(UiCanvas& cv);
     void draw_right(UiCanvas& cv, double t);
     void draw_status(UiCanvas& cv, double t);

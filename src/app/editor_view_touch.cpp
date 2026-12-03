@@ -266,17 +266,8 @@ int EditorView::draw_brush_page(UiCanvas& cv, int x0, int y, int w) {
 
     header("BRUSH", Action::None, false);
     {
-        const std::uint16_t sample = brush_.apply(0);
         const UiRect r{x0, y, 24 * s, 16 * s};
-        cv.fill(r, kGridBg);
-        const RoadCellFields f = decode_cell(sample);
-        if (f.slab && tool_ != Tool::Erase) cv.fill(r, pal(f.slab));
-        const CellPaletteRoles roles = cell_palette_roles(sample);
-        if (roles.top != kNoPaletteEntry && tool_ != Tool::Erase) {
-            cv.fill({r.x + 3 * s, r.y + 3 * s, r.w - 6 * s, r.h - 7 * s}, pal(roles.top));
-            cv.fill({r.x + 3 * s, r.y + r.h - 4 * s, r.w - 6 * s, s}, pal(roles.front));
-        }
-        cv.frame(r, kFaint, 1);
+        draw_brush_sample(cv, r);
         std::string d;
         if (tool_ == Tool::Erase) {
             d = "erase";

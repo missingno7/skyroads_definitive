@@ -1078,17 +1078,8 @@ void EditorView::draw_tools(UiCanvas& cv) {
     // Brush summary.
     if (y + 32 * s <= p.y + p.h) {
         header("BRUSH", Action::None, false);
-        const std::uint16_t sample = brush_.apply(0);
         const UiRect r{x0, y, 24 * s, 16 * s};
-        cv.fill(r, kGridBg);
-        const RoadCellFields f = decode_cell(sample);
-        if (f.slab && tool_ != Tool::Erase) cv.fill(r, pal(f.slab));
-        const CellPaletteRoles roles = cell_palette_roles(sample);
-        if (roles.top != kNoPaletteEntry && tool_ != Tool::Erase) {
-            cv.fill({r.x + 3 * s, r.y + 3 * s, r.w - 6 * s, r.h - 7 * s}, pal(roles.top));
-            cv.fill({r.x + 3 * s, r.y + r.h - 4 * s, r.w - 6 * s, s}, pal(roles.front));
-        }
-        cv.frame(r, kFaint, 1);
+        draw_brush_sample(cv, r);
         std::string d;
         if (tool_ == Tool::Erase) {
             d = "erase";
@@ -1274,6 +1265,12 @@ void EditorView::draw_cell(UiCanvas& cv, UiRect r, std::size_t row, std::size_t 
     } else {
         cv.fill({r.x + r.w / 2 - s, r.y + r.h / 2 - s / 2, 2 * s, std::max(1, s)}, rgb(0xffffff, 200));
     }
+}
+
+void EditorView::draw_brush_sample(UiCanvas& cv, UiRect r) const {
+    cv.fill(r, kGridBg);
+    if (tool_ != Tool::Erase) draw_cell_picture(cv, r, brush_.apply(0), 255, true);
+    cv.frame(r, kFaint, 1);
 }
 
 // A cell as the game builds it, seen from the front and squeezed to the row's
