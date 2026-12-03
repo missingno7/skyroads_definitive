@@ -70,7 +70,7 @@ public:
         // surviving a renderer update with different recovered selector
         // semantics.
         hash_u64(UINT64_C(0x534B59524D455348));
-        hash_u64(10);
+        hash_u64(11);
         hash_u64(static_cast<uint64_t>(geometry_->playable_level()));
         hash_u64(static_cast<uint64_t>(geometry_->archive_index()));
         hash_u64(static_cast<uint64_t>(geometry_->rows()));
@@ -338,31 +338,38 @@ private:
             cell, RoadFaceRole::RaisedRoof,
             {x0, height, front_z}, {x1, height, front_z},
             {x1, height, back_z}, {x0, height, back_z});
-        append_quad_with_material(
-            cell, RoadFaceRole::RaisedSide,
-            resolved_face_selector(63, true),
-            {x0, 0.0f, back_z}, {x0, 0.0f, front_z},
-            {x0, std::min(height, kProductHalfStructureHeight), front_z},
-            {x0, std::min(height, kProductHalfStructureHeight), back_z});
-        append_quad_with_material(
-            cell, RoadFaceRole::RaisedSide,
-            resolved_face_selector(63, false),
-            {x1, 0.0f, front_z}, {x1, 0.0f, back_z},
-            {x1, std::min(height, kProductHalfStructureHeight), back_z},
-            {x1, std::min(height, kProductHalfStructureHeight), front_z});
-        if (height > kProductHalfStructureHeight) {
-            append_quad_with_material(
-                cell, RoadFaceRole::RaisedSide,
-                resolved_face_selector(63, true),
-                {x0, kProductHalfStructureHeight, back_z},
-                {x0, kProductHalfStructureHeight, front_z},
-                {x0, height, front_z}, {x0, height, back_z});
-            append_quad_with_material(
-                cell, RoadFaceRole::RaisedSide,
-                resolved_face_selector(63, false),
-                {x1, kProductHalfStructureHeight, front_z},
-                {x1, kProductHalfStructureHeight, back_z},
-                {x1, height, back_z}, {x1, height, front_z});
+        // Sides only over a lower neighbour lane, tier by tier, as for a
+        // block (the original's WallSide/DoubleWallSide tests). A side
+        // between two arches is inside the solid: drawn, it showed through
+        // the openings as a flat wall at the lane's edge.
+        const int left_tiers = raised_tiers(
+            cell.row, static_cast<int>(cell.lane) - 1);
+        const int right_tiers = raised_tiers(
+            cell.row, static_cast<int>(cell.lane) + 1);
+        const int tiers =
+            cell.structure == RoadStructure::FullTunnel ? 2 : 1;
+        for (int tier = 1; tier <= tiers; ++tier) {
+            const float y0 =
+                static_cast<float>(tier - 1) *
+                kProductHalfStructureHeight;
+            const float y1 = std::min(
+                height,
+                static_cast<float>(tier) *
+                    kProductHalfStructureHeight);
+            if (left_tiers < tier) {
+                append_quad_with_material(
+                    cell, RoadFaceRole::RaisedSide,
+                    resolved_face_selector(63, true),
+                    {x0, y0, back_z}, {x0, y0, front_z},
+                    {x0, y1, front_z}, {x0, y1, back_z});
+            }
+            if (right_tiers < tier) {
+                append_quad_with_material(
+                    cell, RoadFaceRole::RaisedSide,
+                    resolved_face_selector(63, false),
+                    {x1, y0, front_z}, {x1, y0, back_z},
+                    {x1, y1, back_z}, {x1, y1, front_z});
+            }
         }
 
         const auto tunnel_tiers_at = [&](int row) {
@@ -456,8 +463,31 @@ private:
         if (entrance) append_end(front_z, false);
         if (exit) append_end(back_z, true);
 
-        // No inner faces: the original draws none for a slab tunnel (see
-        // kProductTunnelOpeningHeight); the road beyond shows through.
+        if (entrance) {
+            // The original's Inside element in colour 65 (faithful arch()
+            // and double_arch()): the opening's arch carried through the
+            // entrance cell, as the tube's Inside is. Only that first cell:
+            // beyond it the road shows through.
+            for (int segment = 0; segment < segments; ++segment) {
+                const auto a = arch_point(
+                    center, 0.0f,
+                    kProductTunnelOpeningHalfWidth,
+                    kProductTunnelOpeningHeight,
+                    segment, segments);
+                const auto b = arch_point(
+                    center, 0.0f,
+                    kProductTunnelOpeningHalfWidth,
+                    kProductTunnelOpeningHeight,
+                    segment + 1, segments);
+                append_quad_with_material(
+                    cell, RoadFaceRole::Interior,
+                    resolved_face_selector(65, false),
+                    {a[0], a[1], front_z},
+                    {a[0], a[1], back_z},
+                    {b[0], b[1], back_z},
+                    {b[0], b[1], front_z});
+            }
+        }
     }
 
     bool same_tunnel_family(

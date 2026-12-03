@@ -48,8 +48,9 @@ inline constexpr float kProductTubeInnerHalfWidth = 0.43f;
 // The slab tunnels (selectors 3 and 5): makeroad.c cuts archfront1/2 out of
 // the block's front with that same smallellips() over the lane and the tube
 // height, so the opening is the tube's inner arch, a half-ellipse standing
-// upright on the deck. The element list gives them no "inside" element (only
-// the tube has one, colour 65): through the opening the road beyond shows.
+// upright on the deck. Their entrance cell also paints the Inside element in
+// colour 65 (the faithful arch()/double_arch()): that arch carried one cell
+// deep. Beyond it the road shows through the opening.
 inline constexpr float kProductTunnelOpeningHalfWidth = kProductTubeInnerHalfWidth;
 inline constexpr float kProductTunnelOpeningHeight = kProductTubeInnerHeight;
 

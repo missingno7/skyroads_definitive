@@ -62,6 +62,7 @@ int main(int argc, char** argv) {
         // Direct launch: --assets (one distribution), --game (library
         // lookup), or any non-interactive verification mode.
         std::optional<LaunchTarget> direct;
+        ProductOptions run_options = options;
         if (!options.asset_directory.empty()) {
             auto provider = open_distribution(options.asset_directory);
             skyroads::LibraryEntry entry;
@@ -101,6 +102,14 @@ int main(int argc, char** argv) {
                     throw std::runtime_error(
                         "selected game is not playable: " + entry->title);
                 }
+                if (entry->pack) {
+                    // A pack plays its own maps (--road: which one), as
+                    // from the launcher.
+                    LookResolver looks{library};
+                    run_options.pack = entry->pack_data;
+                    run_options.pack_pictures = looks.pictures(*entry->pack_data);
+                    if (run_options.start_road == 0) run_options.start_road = 1;
+                }
                 direct = LaunchTarget{entry->provider,
                                       store.installation_dir(*entry),
                                       entry->title, entry->report.profile,
@@ -119,7 +128,7 @@ int main(int argc, char** argv) {
             return 0;
         }
         if (direct) {
-            return run_game_session(options, platform, settings, hooks, *direct);
+            return run_game_session(run_options, platform, settings, hooks, *direct);
         }
         Launcher launcher(options, platform, settings, hooks, store, library);
         return launcher.run();
