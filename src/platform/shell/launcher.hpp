@@ -500,6 +500,7 @@ private:
         std::set<std::string> runs;
         if (c.playable) {
             stats = skyroads::RoadStats(store_.installation_dir(e) / "stats.json");
+            if (!stats.load_problem().empty()) SDL_Log("%s", stats.load_problem().c_str());
             runs = slots_with_runs(e);
         }
         c.edition = pack.details.base_edition;
@@ -940,6 +941,7 @@ private:
             ProductPersistence persistence(dir);
             const skyroads::ProductConfig config = persistence.load_config(reader);
             const skyroads::RoadStats stats(dir / "stats.json");
+            if (!stats.load_problem().empty()) SDL_Log("%s", stats.load_problem().c_str());
             const std::set<std::string> runs = slots_with_runs(entry);
             for (std::size_t i = 0; i < roads.size(); ++i) {
                 roads[i].present = archive.present(i + 1);

@@ -54,6 +54,8 @@ set(SKYROADS_ENGINE_INCLUDES
 
 # ---------------------------------------------------------------- engine
 set(SKYROADS_ENGINE_EXTRA_SOURCES
+    src/core/file_format.cpp
+    src/core/file_io.cpp
     src/core/hash.cpp
     src/core/inflate.cpp
     src/core/png.cpp

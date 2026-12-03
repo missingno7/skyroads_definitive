@@ -3,12 +3,10 @@
 #include "file_format.hpp"
 
 #include <algorithm>
-#include <fstream>
-#include <sstream>
+#include <exception>
 #include <system_error>
 
-#include "hash.hpp"
-#include "road_format.hpp"
+#include "file_io.hpp"
 
 namespace skyroads {
 
@@ -143,8 +141,7 @@ void GameLibrary::scan() {
 void GameLibrary::scan_directory(const std::filesystem::path& dir, int depth) {
     std::error_code ec;
     if (!user_packs_root_.empty() && dir == user_packs_root_) return;  // scanned on its own
-    if (has_name(dir, "ROADS.LZS") || has_name(dir, kPackManifestName) ||
-        has_name(dir, kLegacyCampaignManifestName)) {
+    if (has_name(dir, "ROADS.LZS") || has_name(dir, kPackManifestName)) {
         try {
             add_candidate(std::shared_ptr<const AssetProvider>(open_directory_provider(dir)), dir, {});
         } catch (const std::exception& error) {
@@ -322,8 +319,6 @@ UserDataStore::UserDataStore(std::filesystem::path root) : root_(std::move(root)
 std::filesystem::path UserDataStore::installation_dir(const LibraryEntry& entry) const {
     const std::string key = entry.id.size() > 16 ? entry.id.substr(0, 16) : entry.id;
     const auto dir = root_ / (entry.pack ? "pack-data" : "installations") / key;
-    std::filesystem::create_directories(dir);
-    const auto info = dir / "info.json";
     Json j = Json::object();
     j["format"] = "skyroads-installation-info/1";
     j["written_by"] = written_by();
@@ -331,7 +326,20 @@ std::filesystem::path UserDataStore::installation_dir(const LibraryEntry& entry)
     j["title"] = entry.title;
     j["subtitle"] = entry.subtitle;
     j["last_source"] = entry.source_label();
-    std::ofstream(info, std::ios::trunc) << j.dump() << '\n';
+    const std::string text = j.dump() + '\n';
+    std::string& written = info_written_[dir];
+    if (written == text) return dir;
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    try {
+        const auto current = read_file_if_exists(dir / "info.json");
+        if (!current || std::string(current->begin(), current->end()) != text) {
+            write_file_atomic(dir / "info.json", text);
+        }
+        written = text;
+    } catch (const std::exception&) {
+        // Informational only: the folder is usable without it.
+    }
     return dir;
 }
 

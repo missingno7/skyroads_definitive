@@ -12,8 +12,6 @@
 //   TITLE.PNG   optional title image
 //   M0001.RO    one editor-format road per map, named by the map's id
 //   *.PNG       optional custom backgrounds
-//
-// Older skyroads-campaign/1 packages (CAMPAIGN.JSON) are read as packs.
 #pragma once
 
 #include <cstdint>
@@ -38,7 +36,6 @@ inline constexpr int kPackFormatVersion = 1;
 //   definitive-limits  maps beyond the original game's limits
 inline constexpr const char* kPackFeatures[] = {"definitive-limits"};
 inline constexpr const char* kPackTitleImage = "TITLE.PNG";
-inline constexpr const char* kLegacyCampaignManifestName = "CAMPAIGN.JSON";
 inline constexpr int kPackWorlds = 10;
 
 // How a map looks: the background (and road palette context) of one of
@@ -89,7 +86,7 @@ public:
     // A new, empty pack with a fresh id.
     static Pack create(const std::string& name);
 
-    // Whether a mounted package is a pack (or a legacy campaign).
+    // Whether a mounted package is a pack.
     static bool is_package(const AssetProvider& provider);
     // Reads a package; throws with a short message on errors.
     static Pack read(const AssetProvider& provider);
@@ -118,8 +115,12 @@ public:
     std::string manifest_json() const;
     std::vector<std::pair<std::string, std::vector<std::uint8_t>>> package_files() const;
 
-    // Writes the whole pack into a folder: every file, then removes map
-    // files that are no longer part of it. Refuses game distributions.
+    // Writes the whole pack into a folder: roads and pictures first, the
+    // manifest last (a save cut short leaves the pack as it was saved
+    // before), then removes the roads and pictures that left the pack.
+    // Only files the folder's previous manifest named are removed; any
+    // other file in the folder is left alone. Refuses game distributions
+    // and a folder holding a pack of a newer format version.
     void save(const std::filesystem::path& folder) const;
     // Writes one map's road and the manifest (the editor's Save).
     void save_map(const std::filesystem::path& folder, std::size_t index) const;

@@ -5,6 +5,7 @@
 #pragma once
 
 #include <filesystem>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -90,12 +91,16 @@ public:
     const std::filesystem::path& root() const { return root_; }
     // Directory for one installation or pack, keyed by content identity
     // (a pack by its id) so moving or renaming keeps progress. Created on
-    // demand.
+    // demand, with an info.json saying whose it is (for a person looking
+    // at the folder; nothing reads it).
     std::filesystem::path installation_dir(const LibraryEntry& entry) const;
     std::filesystem::path settings_path() const { return root_ / "settings.json"; }
 
 private:
     std::filesystem::path root_;
+    // info.json as last written per directory, so it is written when it
+    // changes and not at every call.
+    mutable std::map<std::filesystem::path, std::string> info_written_;
 };
 
 } // namespace skyroads

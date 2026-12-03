@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <exception>
 #include <map>
+#include <stdexcept>
+#include <system_error>
 
 #include "app_product.hpp"
 #include "hash.hpp"
@@ -292,6 +294,25 @@ InstallationReport identify_installation(const AssetProvider& provider) {
                                " of 30 playable roads");
     }
     return report;
+}
+
+bool looks_like_distribution(const std::filesystem::path& folder) {
+    std::error_code ec;
+    if (!std::filesystem::is_directory(folder, ec)) return false;
+    bool marker = false;
+    for (const auto& e : std::filesystem::directory_iterator(folder, ec)) {
+        std::string name;
+        try {
+            name = normalize_asset_name(e.path().filename().string());
+        } catch (const std::invalid_argument&) {
+            continue;
+        }
+        if (name == "PACK.JSON") return false;  // a map pack
+        if (name == "ROADS.LZS" || name == "TREKDAT.LZS" || name == "SKYROADS.EXE" || name == "CONVROAD.EXE") {
+            marker = true;
+        }
+    }
+    return marker;
 }
 
 } // namespace skyroads

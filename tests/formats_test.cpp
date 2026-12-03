@@ -208,7 +208,7 @@ void settings(const fs::path& data, const fs::path& out, bool write) {
     const std::string text = read_text(file);
     const Settings s = settings_from_json(text, false);
     check(s.presentation == ProductPresentationMode::FaithfulIndexed && s.crt == 1 && s.music_volume == 70 &&
-              !s.newer_format,
+              !s.keep_file,
           "settings sample: values read");
     const std::string again = settings_to_json(s);
     check(again.find("\"future_option\"") != std::string::npos && again.find("\"level\"") != std::string::npos,
@@ -217,7 +217,7 @@ void settings(const fs::path& data, const fs::path& out, bool write) {
     std::string newer = text;
     newer.replace(newer.find("settings/1"), 10, "settings/2");
     const Settings n = settings_from_json(newer, false);
-    check(n.newer_format && n.crt == 1, "settings of a newer format: read, marked");
+    check(n.keep_file && n.crt == 1, "settings of a newer format: read, marked");
     const fs::path saved = out / "settings-newer.json";
     fs::remove(saved);
     save_settings(saved, n);
@@ -326,7 +326,7 @@ void stats(const fs::path& data, const fs::path& out, bool write) {
     RoadStats n(copy);
     n.record("1", true, 100);
     n.save();
-    check(n.newer_format() && read_text(copy) == newer, "stats of a newer format are never written over");
+    check(n.keep_file() && read_text(copy) == newer, "stats of a newer format are never written over");
 }
 
 } // namespace

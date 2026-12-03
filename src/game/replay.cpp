@@ -2,10 +2,10 @@
 
 #include <cstring>
 #include <ctime>
-#include <fstream>
 #include <stdexcept>
 
 #include "file_format.hpp"
+#include "file_io.hpp"
 #include "hash.hpp"
 #include "state_hash.hpp"
 #include "tunnel_profile.hpp"
@@ -204,7 +204,7 @@ RunRecord decode_run(const std::vector<std::uint8_t>& b) {
     Reader in(b.data(), b.size());
     in.take(8);
     const std::uint32_t version = in.u32();
-    if (version > kRunFormatVersion) throw std::runtime_error(newer_version_message("this run file"));
+    if (version > kRunFormatVersion) throw NewerVersionError("this run file");
     if (version != kRunFormatVersion) throw std::runtime_error("run file: unsupported version");
     RunRecord r;
     bool head = false, input = false, result = false, crc = false;
@@ -232,7 +232,7 @@ RunRecord decode_run(const std::vector<std::uint8_t>& b) {
             if (c.left() > 0) r.rules_version = c.u16();
             if (c.left() > 0) r.pack = c.str();
             if (r.rules_version > kGameplayRulesVersion) {
-                throw std::runtime_error(newer_version_message("this run (its gameplay rules)"));
+                throw NewerVersionError("this run (its gameplay rules)");
             }
             head = true;
         } else if (std::memcmp(id, "INPT", 4) == 0) {
@@ -278,8 +278,7 @@ RunRecord decode_run(const std::vector<std::uint8_t>& b) {
         }
         else if (id[0] >= 'A' && id[0] <= 'Z') {
             // A chunk that changes the run, from a later version.
-            throw std::runtime_error(newer_version_message("this run file (section " +
-                                                           std::string(reinterpret_cast<const char*>(id), 4) + ")"));
+            throw NewerVersionError("this run file (section " + std::string(reinterpret_cast<const char*>(id), 4) + ")");
         }
         // Other unknown chunks are optional: skipped.
     }
@@ -288,28 +287,14 @@ RunRecord decode_run(const std::vector<std::uint8_t>& b) {
 }
 
 std::optional<RunRecord> load_run(const std::filesystem::path& file) {
-    std::ifstream in(file, std::ios::binary);
-    if (!in) return std::nullopt;
-    std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), {});
     try {
-        return decode_run(bytes);
+        return decode_run(read_file(file));
     } catch (const std::exception&) {
         return std::nullopt;
     }
 }
 
-void save_run(const std::filesystem::path& file, const RunRecord& run) {
-    if (file.has_parent_path()) std::filesystem::create_directories(file.parent_path());
-    const auto bytes = encode_run(run);
-    std::filesystem::path tmp = file;
-    tmp += ".tmp";
-    {
-        std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
-        out.write(reinterpret_cast<const char*>(bytes.data()), std::streamsize(bytes.size()));
-        if (!out) throw std::runtime_error("cannot write " + tmp.string());
-    }
-    std::filesystem::rename(tmp, file);
-}
+void save_run(const std::filesystem::path& file, const RunRecord& run) { write_file_atomic(file, encode_run(run)); }
 
 // ------------------------------------------------------------- stepping
 GameplayStepper::GameplayStepper(DecodedRoadLevel level, bool adjust_jumps, GameplaySoundGate sound)

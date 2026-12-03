@@ -36,6 +36,7 @@
 #include <vector>
 
 #include "asset_provider.hpp"
+#include "file_io.hpp"
 #include "car_inside_tunnel.hpp"
 #include "pack.hpp"
 #include "png.hpp"

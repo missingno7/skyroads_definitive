@@ -53,6 +53,7 @@ int main(int argc, char** argv) {
         const std::filesystem::path settings_file = store.settings_path();
         skyroads::Settings settings =
             smoke ? skyroads::original_presentation_settings() : skyroads::load_settings(settings_file, kPhone);
+        if (!settings.load_problem.empty()) std::cerr << "skyroads: " << settings.load_problem << std::endl;
         if (options.force_enhanced) settings.presentation = skyroads::ProductPresentationMode::EnhancedGeometry;
         if (options.force_faithful) settings.presentation = skyroads::ProductPresentationMode::FaithfulIndexed;
         if (options.crt) settings.crt = 2;
@@ -63,7 +64,13 @@ int main(int argc, char** argv) {
             options.capture_frame,
             settings,
             [&]() {
-                if (!smoke) skyroads::save_settings(settings_file, settings);
+                if (!smoke) {
+                    try {
+                        skyroads::save_settings(settings_file, settings);
+                    } catch (const std::exception& error) {
+                        std::cerr << "skyroads: settings not saved: " << error.what() << std::endl;
+                    }
+                }
                 if (hooks.settings_changed) hooks.settings_changed();
             },
             [&](bool suspended) {

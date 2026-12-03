@@ -8,6 +8,9 @@
 #include <system_error>
 #include <vector>
 
+#include "file_format.hpp"
+#include "file_io.hpp"
+
 namespace skyroads {
 
 namespace {
@@ -67,9 +70,20 @@ std::optional<RunRecord> RunLibrary::best(const std::string& slot, std::uint64_t
 
 bool RunLibrary::offer_best(const RunRecord& run) {
     if (!run.completed() || run.finish_ticks == 0) return false;
-    const auto current = best(run_slot(run), run.road_digest);
-    if (current && current->finish_ticks <= run.finish_ticks) return false;
-    save_run(best_path(run_slot(run), run.road_digest), run);
+    const std::filesystem::path file = best_path(run_slot(run), run.road_digest);
+    // The stored best as it is on disk: a run of a newer version is never
+    // written over, and a damaged file is kept beside the new best.
+    if (const auto bytes = read_file_if_exists(file)) {
+        try {
+            const RunRecord current = decode_run(*bytes);
+            if (current.completed() && current.finish_ticks <= run.finish_ticks) return false;
+        } catch (const NewerVersionError&) {
+            return false;
+        } catch (const std::exception&) {
+            if (set_aside_corrupt(file).empty()) return false;
+        }
+    }
+    save_run(file, run);
     return true;
 }
 

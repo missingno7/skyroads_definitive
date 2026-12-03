@@ -2,10 +2,10 @@
 
 #include <algorithm>
 #include <cstring>
-#include <fstream>
 #include <set>
 #include <stdexcept>
 
+#include "file_io.hpp"
 #include "hash.hpp"
 #include "inflate.hpp"
 
@@ -41,18 +41,6 @@ std::vector<std::uint8_t> AssetProvider::read_required(const std::string& name) 
 }
 
 namespace {
-
-std::vector<std::uint8_t> read_file(const std::filesystem::path& path) {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) throw std::runtime_error("cannot open " + path.string());
-    in.seekg(0, std::ios::end);
-    const std::streamoff end = in.tellg();
-    in.seekg(0, std::ios::beg);
-    std::vector<std::uint8_t> bytes(static_cast<std::size_t>(end < 0 ? 0 : end));
-    if (!bytes.empty()) in.read(reinterpret_cast<char*>(bytes.data()), std::streamsize(bytes.size()));
-    if (!in) throw std::runtime_error("cannot read " + path.string());
-    return bytes;
-}
 
 class DirectoryProvider final : public AssetProvider {
 public:
@@ -330,14 +318,7 @@ void write_zip_stored(
     put32(out, 0x06054b50u); put16(out, 0); put16(out, 0);
     put16(out, unsigned(files.size())); put16(out, unsigned(files.size()));
     put32(out, std::uint32_t(central.size())); put32(out, cd_offset); put16(out, 0);
-    const auto tmp = archive.string() + ".tmp";
-    {
-        std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
-        if (!f) throw std::runtime_error("cannot write " + tmp);
-        f.write(reinterpret_cast<const char*>(out.data()), std::streamsize(out.size()));
-        if (!f) throw std::runtime_error("cannot write " + tmp);
-    }
-    std::filesystem::rename(tmp, archive);
+    write_file_atomic(archive, out);
 }
 
 } // namespace skyroads

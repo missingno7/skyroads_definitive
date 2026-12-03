@@ -7,6 +7,7 @@
 #pragma once
 
 #include <cstdint>
+#include <filesystem>
 #include <memory>
 #include <optional>
 #include <string>
@@ -121,5 +122,10 @@ const std::vector<std::string>& optional_sound_files();
 // Identifies an installation. Never throws for malformed data; problems
 // are reported in `missing`/`notes` with Compatibility::Incomplete.
 InstallationReport identify_installation(const AssetProvider& provider);
+
+// True for a folder that holds original game data (ROADS.LZS, TREKDAT.LZS
+// or the game's executables) and is not a map pack. Nothing of ours is
+// ever written into such a folder.
+bool looks_like_distribution(const std::filesystem::path& folder);
 
 } // namespace skyroads

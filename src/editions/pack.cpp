@@ -9,8 +9,8 @@
 #include <stdexcept>
 #include <system_error>
 
-#include "editor_document.hpp"
-#include "hash.hpp"
+#include "edition.hpp"
+#include "file_io.hpp"
 
 namespace skyroads {
 
@@ -46,44 +46,23 @@ std::unique_ptr<AssetProvider> open_package(const std::filesystem::path& package
     throw std::runtime_error("no pack in " + package.filename().string());
 }
 
-// skyroads-campaign/1: a name, a base edition and ROADxx.RO files (or a
-// packed ROADS.LZS) that replaced the base game's roads 1..N. Read as a
-// pack whose maps keep the worlds of their old positions.
-Pack read_legacy_campaign(const AssetProvider& provider) {
-    const Json j = Json::parse(text_of(provider.read_required(kLegacyCampaignManifestName)));
-    if (!j.is_object()) throw std::runtime_error("CAMPAIGN.JSON is not a JSON object");
-    Pack p;
-    p.raw = Json::object();
-    p.details.name = j["name"].as_string("");
-    if (p.details.name.empty()) throw std::runtime_error("the campaign has no name");
-    p.details.author = j["author"].as_string("");
-    p.details.description = j["description"].as_string("");
-    p.details.version = j["version"].as_string("1.0");
-    p.details.base_edition = j["base_edition"].as_string("classic-en");
-    p.details.base_content_id = j["base_content_id"].as_string("");
-    // Stable identity for an old package: its name.
-    Sha256 id;
-    id.update("campaign:" + p.details.name);
-    p.details.id = id.finish_hex().substr(0, 16);
-
-    std::vector<RoadDocument> roads;
-    if (j["roads"].is_array() && j["roads"].size() > 0) {
-        for (const Json& name : j["roads"].items()) {
-            RoadDocument road = parse_ro(provider.read_required(name.as_string("")));
-            roads.push_back(std::move(road));
+// The files a manifest names besides itself: each map's road and own
+// picture, and the title image. Names that are not plain file names are
+// left out.
+std::set<std::string> manifest_files(const Json& manifest) {
+    std::set<std::string> names{kPackTitleImage};
+    const auto add = [&](const std::string& name) {
+        try {
+            if (!name.empty()) names.insert(normalize_asset_name(name));
+        } catch (const std::invalid_argument&) {
         }
-    } else if (provider.exists("ROADS.LZS")) {
-        auto all = decode_roads_archive(provider.read_required("ROADS.LZS"));
-        for (std::size_t i = 1; i < all.size(); ++i) {
-            if (all[i].present) roads.push_back(std::move(all[i]));
-        }
+    };
+    for (const Json& m : manifest["maps"].items()) {
+        const std::string file = m["file"].as_string("");
+        add(file.empty() ? m["id"].as_string("") + ".RO" : file);
+        add(m["look"]["image"].as_string(""));
     }
-    for (std::size_t i = 0; i < roads.size(); ++i) {
-        PackLook look;
-        look.world = int(std::min<std::size_t>(i / 3, kPackWorlds - 1));
-        p.add_map(std::move(roads[i]), "Road " + std::to_string(i + 1), look);
-    }
-    return p;
+    return names;
 }
 
 } // namespace
@@ -120,22 +99,21 @@ Pack Pack::create(const std::string& name) {
 }
 
 bool Pack::is_package(const AssetProvider& provider) {
-    return provider.exists(kPackManifestName) || provider.exists(kLegacyCampaignManifestName);
+    return provider.exists(kPackManifestName);
 }
 
 Pack Pack::read(const AssetProvider& provider) {
-    if (!provider.exists(kPackManifestName)) return read_legacy_campaign(provider);
     const Json j = Json::parse(text_of(provider.read_required(kPackManifestName)));
     if (!j.is_object()) throw std::runtime_error("PACK.JSON is not a JSON object");
     const std::string format = j["format"].as_string("");
     const int version = format_version(format, kPackFormatName);
     if (version == 0) throw std::runtime_error("unsupported pack format: " + format);
-    if (version > kPackFormatVersion) throw std::runtime_error(newer_version_message("this pack"));
+    if (version > kPackFormatVersion) throw NewerVersionError("this pack");
     for (const Json& feature : j["requires"].items()) {
         const std::string name = feature.as_string("");
         bool known = false;
         for (const char* f : kPackFeatures) known = known || name == f;
-        if (!known) throw std::runtime_error(newer_version_message("this pack (it needs " + name + ")"));
+        if (!known) throw NewerVersionError("this pack (it needs " + name + ")");
     }
     Pack p;
     p.raw = j;
@@ -161,7 +139,7 @@ Pack Pack::read(const AssetProvider& provider) {
         if (!map.road_file.empty()) {
             const std::size_t dot = map.road_file.rfind('.');
             if (dot == std::string::npos || map.road_file.substr(dot) != ".RO") {
-                throw std::runtime_error(newer_version_message("this pack (road file " + map.road_file + ")"));
+                throw NewerVersionError("this pack (road file " + map.road_file + ")");
             }
             if (map.road_file == map.id + ".RO") map.road_file.clear();
         }
@@ -365,22 +343,36 @@ void Pack::save(const std::filesystem::path& folder) const {
     if (looks_like_distribution(folder)) {
         throw std::runtime_error("refusing to write into a game distribution");
     }
-    const auto all = package_files();
-    std::error_code ec;
-    std::filesystem::create_directories(folder, ec);
-    std::set<std::string> keep;
-    for (const auto& [name, bytes] : all) {
-        write_file_atomic(folder / name, bytes);
-        keep.insert(upper(name));
+    const auto all = package_files();  // the manifest, then every other file
+
+    // What the pack saved here before was made of. A manifest that cannot
+    // be read names nothing, so nothing is removed below.
+    std::set<std::string> previous;
+    if (const auto old = read_file_if_exists(folder / kPackManifestName)) {
+        Json manifest;
+        try {
+            manifest = Json::parse(text_of(*old));
+        } catch (const std::exception&) {
+        }
+        if (format_version(manifest["format"].as_string(""), kPackFormatName) > kPackFormatVersion) {
+            throw NewerVersionError("the pack in " + folder.filename().string());
+        }
+        previous = manifest_files(manifest);
     }
-    // Maps and pictures that left the pack.
+
+    std::set<std::string> keep;
+    for (std::size_t i = 1; i < all.size(); ++i) {
+        write_file_atomic(folder / all[i].first, all[i].second);
+        keep.insert(upper(all[i].first));
+    }
+    write_file_atomic(folder / all.front().first, all.front().second);
+
+    // Roads and pictures that left the pack.
+    std::error_code ec;
     for (const auto& e : std::filesystem::directory_iterator(folder, ec)) {
         const std::string name = upper(e.path().filename().string());
-        const std::string ext = upper(e.path().extension().string());
-        if ((ext == ".RO" || ext == ".PNG") && !keep.count(name)) std::filesystem::remove(e.path(), ec);
+        if (previous.count(name) && !keep.count(name)) std::filesystem::remove(e.path(), ec);
     }
-    // A converted old campaign: its manifest is replaced by PACK.JSON.
-    std::filesystem::remove(folder / kLegacyCampaignManifestName, ec);
 }
 
 void Pack::save_map(const std::filesystem::path& folder, std::size_t index) const {
@@ -396,17 +388,7 @@ void Pack::save_map(const std::filesystem::path& folder, std::size_t index) cons
 }
 
 void Pack::export_zip(const std::filesystem::path& zip) const {
-    const auto all = package_files();
-    std::error_code ec;
-    if (zip.has_parent_path()) std::filesystem::create_directories(zip.parent_path(), ec);
-    const auto tmp = std::filesystem::path(zip.string() + ".tmp~");
-    write_zip_stored(tmp, all);
-    std::filesystem::rename(tmp, zip, ec);
-    if (ec) {
-        std::filesystem::remove(zip, ec);
-        std::filesystem::rename(tmp, zip, ec);
-        if (ec) throw std::runtime_error("cannot write " + zip.filename().string());
-    }
+    write_zip_stored(zip, package_files());
 }
 
 std::vector<std::string> Pack::dos_export_problems(const std::vector<std::uint8_t>& base_archive) const {

@@ -105,8 +105,10 @@ struct RunRecord {
 
 std::vector<std::uint8_t> encode_run(const RunRecord& run);
 RunRecord decode_run(const std::vector<std::uint8_t>& bytes);  // throws std::runtime_error
+// A run file for listing: std::nullopt for a file that is missing, damaged
+// or from a newer version (decode_run says which).
 std::optional<RunRecord> load_run(const std::filesystem::path& file);
-void save_run(const std::filesystem::path& file, const RunRecord& run);  // atomic
+void save_run(const std::filesystem::path& file, const RunRecord& run);  // write_file_atomic
 
 // Native tick-level simulation of one road: the same initialization as
 // initialize_gameplay_session and the same gameplay_tick as the session

@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "editor_document.hpp"
+#include "file_io.hpp"
 #include "gameplay_scene.hpp"
 #include "road_cell_semantics.hpp"
 
@@ -347,7 +348,7 @@ void test_files(const std::filesystem::path& out) {
     check(!d.dirty() && d.save_path() == path, "save marks clean");
     EditorDocument back = EditorDocument::load_ro(path);
     check(back.road() == d.road() && back.save_path() == path && back.road().name == "test_road", "load .RO");
-    check(read_file_bytes(path) == write_ro(d.road()), "saved bytes");
+    check(read_file(path) == write_ro(d.road()), "saved bytes");
 
     // Archive import/export by index.
     std::vector<RoadDocument> roads{EditorDocument::blank_road(8), numbered_road(9), EditorDocument::blank_road(7)};
@@ -363,15 +364,15 @@ void test_files(const std::filesystem::path& out) {
     imported.set_cell(0, 0, 0x0175);  // normalized on export
     const auto exported = out / "export" / "ROADS.LZS";
     imported.export_to_archive(archive_path, 1, exported);
-    const auto decoded = decode_roads_archive(read_file_bytes(exported));
+    const auto decoded = decode_roads_archive(read_file(exported));
     RoadDocument expect = imported.road();
     normalize_road_cells(expect);
     check(decoded.size() == 3 && decoded[1] == expect && decoded[0] == roads[0] && decoded[2] == roads[2],
           "export replaces one road");
     check(decoded[1].rows[0][0] == 0x0105, "export normalizes tunnel roof");
-    const auto appended = imported.archive_with(read_file_bytes(archive_path), 3);
+    const auto appended = imported.archive_with(read_file(archive_path), 3);
     check(decode_roads_archive(appended).size() == 4, "archive append");
-    check_throws([&] { (void)imported.archive_with(read_file_bytes(archive_path), 5); }, "index past end");
+    check_throws([&] { (void)imported.archive_with(read_file(archive_path), 5); }, "index past end");
     check_throws([&] { (void)EditorDocument::import_from_archive(archive_path, 3); }, "import past end");
 
     // Distribution detection.
@@ -384,8 +385,8 @@ void test_files(const std::filesystem::path& out) {
     const auto camp = out / "camp";
     std::filesystem::create_directories(camp);
     write_file_atomic(camp / "ROADS.LZS", {1});
-    write_file_atomic(camp / "CAMPAIGN.JSON", {'{', '}'});
-    check(!any.is_protected(camp / "ROAD01.RO"), "campaign dirs writable");
+    write_file_atomic(camp / "PACK.JSON", std::vector<std::uint8_t>{'{', '}'});
+    check(!any.is_protected(camp / "M0001.RO"), "pack folders writable");
     any.protect_path(out / "locked");
     check(any.is_protected(out / "locked" / "x.ro") && !any.is_protected(out / "unlocked.ro"), "explicit protect");
 }
@@ -443,7 +444,7 @@ int edit_session(EditorDocument& d, std::mt19937& rng) {
 }
 
 int run_archive(const std::string& path) {
-    const auto bytes = read_file_bytes(path);
+    const auto bytes = read_file(path);
     // Demo archives keep 31 directory entries but omit roads (present()).
     const RoadsArchive archive = RoadsArchive::parse(bytes);
     std::vector<RoadDocument> roads(archive.level_count());
@@ -543,7 +544,7 @@ int run_ro(const std::filesystem::path& dir, const std::filesystem::path& out) {
     }
     std::sort(paths.begin(), paths.end());
     for (const auto& p : paths) {
-        const auto bytes = read_file_bytes(p);
+        const auto bytes = read_file(p);
         EditorDocument d = EditorDocument::load_ro(p);
         check(write_ro(d.road()) == bytes, "byte round trip " + p.filename().string());
         // The historical directory ships CONVROAD.EXE: it is protected.
@@ -558,7 +559,7 @@ int run_ro(const std::filesystem::path& dir, const std::filesystem::path& out) {
         check(write_ro(d.road()) == bytes, "undo keeps bytes " + p.filename().string());
         const auto copy = out / p.filename();
         d.save_ro(copy);
-        check(read_file_bytes(copy) == bytes, "save copy " + p.filename().string());
+        check(read_file(copy) == bytes, "save copy " + p.filename().string());
         rows += d.rows();
         ++files;
     }

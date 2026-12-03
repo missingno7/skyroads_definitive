@@ -1,10 +1,10 @@
 #include "road_stats.hpp"
 
 #include <cstdio>
-#include <fstream>
-#include <sstream>
+#include <cstdlib>
 
 #include "file_format.hpp"
+#include "file_io.hpp"
 #include "json.hpp"
 
 namespace skyroads {
@@ -22,46 +22,42 @@ std::string hex64(std::uint64_t v) {
 void RoadStats::load() {
     roads_ = {};
     unknown_ = Json::object();
-    newer_format_ = false;
+    keep_file_ = false;
+    load_problem_.clear();
     if (file_.empty()) return;
-    std::ifstream in(file_, std::ios::binary);
-    if (!in) return;
-    std::stringstream text;
-    text << in.rdbuf();
-    try {
-        const Json j = Json::parse(text.str());
-        newer_format_ = format_version(j["format"].as_string(""), "skyroads-road-stats") > 1;
-        for (const auto& [key, value] : j.members()) {
-            if (key != "format" && key != "written_by" && key != "tick_rate_hz" && key != "roads") {
-                unknown_[key] = value;
+    // Damaged stats never block play: the file is moved aside and the
+    // records start again (read_stored_json).
+    const StoredJson stored = read_stored_json(file_, "skyroads-road-stats", 1);
+    keep_file_ = stored.keep_file;
+    load_problem_ = stored.problem;
+    const Json& j = stored.value;
+    for (const auto& [key, value] : j.members()) {
+        if (key != "format" && key != "written_by" && key != "tick_rate_hz" && key != "roads") {
+            unknown_[key] = value;
+        }
+    }
+    const Json& roads = j["roads"];
+    if (!roads.is_object()) return;
+    for (const auto& [key, r] : roads.members()) {
+        if (!r.is_object()) continue;
+        RoadRecord& out = roads_[key];
+        out.attempts = std::uint32_t(r["attempts"].as_int());
+        out.completions = std::uint32_t(r["completions"].as_int());
+        out.best_ticks = std::uint32_t(r["best_ticks"].as_int());
+        out.last_ticks = std::uint32_t(r["last_ticks"].as_int());
+        out.road_digest = std::strtoull(r["road_digest"].as_string("0").c_str(), nullptr, 16);
+        out.unknown = Json::object();
+        for (const auto& [name, value] : r.members()) {
+            if (name != "attempts" && name != "completions" && name != "best_ticks" && name != "last_ticks" &&
+                name != "road_digest") {
+                out.unknown[name] = value;
             }
         }
-        const Json& roads = j["roads"];
-        if (roads.is_object()) {
-            for (const auto& [key, r] : roads.members()) {
-                if (!r.is_object()) continue;
-                RoadRecord& out = roads_[key];
-                out.attempts = std::uint32_t(r["attempts"].as_int());
-                out.completions = std::uint32_t(r["completions"].as_int());
-                out.best_ticks = std::uint32_t(r["best_ticks"].as_int());
-                out.last_ticks = std::uint32_t(r["last_ticks"].as_int());
-                out.road_digest = std::strtoull(r["road_digest"].as_string("0").c_str(), nullptr, 16);
-                out.unknown = Json::object();
-                for (const auto& [name, value] : r.members()) {
-                    if (name != "attempts" && name != "completions" && name != "best_ticks" &&
-                        name != "last_ticks" && name != "road_digest") {
-                        out.unknown[name] = value;
-                    }
-                }
-            }
-        }
-    } catch (const std::exception&) {
-        roads_ = {};  // corrupt stats never block play
     }
 }
 
 void RoadStats::save() const {
-    if (file_.empty() || newer_format_) return;
+    if (file_.empty() || keep_file_) return;
     Json j = Json::object();
     j["format"] = "skyroads-road-stats/1";
     j["written_by"] = written_by();
@@ -88,13 +84,7 @@ void RoadStats::save() const {
             if (!j.contains(key)) j[key] = value;
         }
     }
-    std::filesystem::create_directories(file_.parent_path());
-    const auto tmp = file_.string() + ".tmp";
-    {
-        std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
-        out << j.dump() << '\n';
-    }
-    std::filesystem::rename(tmp, file_);
+    write_file_atomic(file_, j.dump() + '\n');
 }
 
 const RoadRecord& RoadStats::road(const std::string& key, std::uint64_t digest) const {

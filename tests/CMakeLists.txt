@@ -167,6 +167,12 @@ skyroads_test(ghost_test
 skyroads_test(settings_test
     EXPECT_PREFIX "PASS settings")
 
+# Writing our own files: one step, nothing lost when it fails, damaged and
+# newer files kept (file_io.hpp).
+skyroads_test(file_io_test
+    ARGS "{OUT}"
+    EXPECT_PREFIX "PASS file-io")
+
 # The file formats against kept samples (docs/FORMATS.md).
 skyroads_test(formats_test
     ARGS "${CMAKE_CURRENT_SOURCE_DIR}/data/formats" "{OUT}"
@@ -384,7 +390,7 @@ skyroads_test(editor_archive_roundtrip_test LABEL assets
 skyroads_test(pack_test LABEL assets
     ARGS "{GAME}" "{OUT}"
     REQUIRED_FILES ROADS.LZS
-    EXPECT_PREFIX "PASS pack packs=3 ")
+    EXPECT_PREFIX "PASS pack packs=2 ")
 
 # ------------------------------------------------------- verification
 # Gameplay verification harness (docs/accuracy/README.md, cmake/verification.cmake).

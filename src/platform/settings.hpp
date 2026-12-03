@@ -9,13 +9,11 @@
 #include <cstdint>
 #include <exception>
 #include <filesystem>
-#include <fstream>
-#include <iterator>
-#include <sstream>
 #include <string>
 
 #include "gameplay_sound.hpp"
 #include "file_format.hpp"
+#include "file_io.hpp"
 #include "json.hpp"
 #include "product_presentation.hpp"
 
@@ -65,10 +63,12 @@ struct Settings {
     int sound_volume = 100;
 
     // Not settings: keys this version does not know (written back as they
-    // were), and whether the file came from a newer format version (then it
-    // is never written over).
+    // were); whether the file must be kept as it is (a newer format
+    // version, or a file that could not be read); and what was wrong with
+    // the file when it was loaded, for the log.
     Json unknown;
-    bool newer_format = false;
+    bool keep_file = false;
+    std::string load_problem;
 
     bool operator==(const Settings& o) const {
         return fullscreen == o.fullscreen && presentation == o.presentation &&
@@ -105,7 +105,11 @@ inline float crt_strength(int level) {
     return level <= 0 ? 0.0f : level == 1 ? 0.45f : 0.8f;
 }
 
+inline constexpr int kSettingsFormatVersion = 1;
+
 namespace settings_detail {
+
+inline constexpr const char* kSettingsFormatName = "skyroads-definitive-settings";
 
 inline constexpr const char* kWide[] = {"mirror", "fill", "stretch", "black"};
 // Every key this version reads or writes (the rest are kept as they were).
@@ -124,19 +128,13 @@ int index_of(const std::string& value, const char* const (&names)[N], int otherw
 
 } // namespace settings_detail
 
-// Reads settings.json text. Anything absent or not understood keeps its
-// default, so older and newer files both load.
-inline Settings settings_from_json(const std::string& text, bool phone) {
+// Reads the settings.json object. Anything absent or not understood keeps
+// its default, so older and newer files both load.
+inline Settings settings_from_object(const Json& j, bool phone) {
     using namespace settings_detail;
     Settings s = default_settings(phone);
-    Json j;
-    try {
-        j = Json::parse(text);
-    } catch (const std::exception&) {
-        return s;
-    }
     if (!j.is_object()) return s;
-    s.newer_format = format_version(j["format"].as_string(""), "skyroads-definitive-settings") > 1;
+    s.keep_file = format_version(j["format"].as_string(""), kSettingsFormatName) > kSettingsFormatVersion;
     s.unknown = Json::object();
     for (const auto& [key, value] : j.members()) {
         bool known = false;
@@ -173,7 +171,7 @@ inline Settings settings_from_json(const std::string& text, bool phone) {
 inline std::string settings_to_json(const Settings& s) {
     using namespace settings_detail;
     Json j = Json::object();
-    j["format"] = "skyroads-definitive-settings/1";
+    j["format"] = std::string(kSettingsFormatName) + "/" + std::to_string(kSettingsFormatVersion);
     j["written_by"] = written_by();
     j["fullscreen"] = s.fullscreen;
     j["display"] = s.presentation == ProductPresentationMode::EnhancedGeometry ? "3d" : "faithful";
@@ -199,18 +197,30 @@ inline std::string settings_to_json(const Settings& s) {
     return j.dump() + '\n';
 }
 
-inline Settings load_settings(const std::filesystem::path& file, bool phone) {
-    std::ifstream in(file, std::ios::binary);
-    if (!in) return default_settings(phone);
-    std::stringstream text;
-    text << in.rdbuf();
-    return settings_from_json(text.str(), phone);
+// The same from text; text that is not JSON gives the defaults.
+inline Settings settings_from_json(const std::string& text, bool phone) {
+    try {
+        return settings_from_object(Json::parse(text), phone);
+    } catch (const std::exception&) {
+        return default_settings(phone);
+    }
 }
 
-// A file from a newer format version is left as it is.
+// The settings file. No file is the defaults; a damaged one is moved aside
+// (settings.json.corrupt) and the defaults returned (read_stored_json).
+inline Settings load_settings(const std::filesystem::path& file, bool phone) {
+    const StoredJson stored = read_stored_json(file, settings_detail::kSettingsFormatName, kSettingsFormatVersion);
+    Settings s = settings_from_object(stored.value, phone);
+    s.keep_file = stored.keep_file;
+    s.load_problem = stored.problem;
+    return s;
+}
+
+// Replaces the file (write_file_atomic); a file that must be kept is left
+// as it is. Throws when it cannot be written.
 inline void save_settings(const std::filesystem::path& file, const Settings& s) {
-    if (s.newer_format) return;
-    std::ofstream(file, std::ios::binary | std::ios::trunc) << settings_to_json(s);
+    if (s.keep_file) return;
+    write_file_atomic(file, settings_to_json(s));
 }
 
 } // namespace skyroads

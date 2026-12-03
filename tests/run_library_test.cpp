@@ -9,6 +9,7 @@
 #include <stdexcept>
 
 #include "hash.hpp"
+#include "file_io.hpp"
 #include "run_library.hpp"
 #include "state_hash.hpp"
 
@@ -176,6 +177,28 @@ int main(int argc, char** argv) {
         edited.road_digest ^= 1;
         check(library.offer_best(edited), "edited road starts its own best");
         check(library.best(road_slot(7), run.road_digest)->finish_ticks == 1400, "old version's best kept");
+
+        // A stored best that cannot be used is never simply written over.
+        {
+            const RunRecord first = sample(9, 1500, 1);
+            const std::filesystem::path file = library.best_path(road_slot(9), first.road_digest);
+            check(library.offer_best(first), "a best to damage");
+            std::vector<std::uint8_t> bytes = read_file(file);
+            // From a later version of the format: it stays, whatever is offered.
+            std::vector<std::uint8_t> newer = bytes;
+            newer[8] = std::uint8_t(newer[8] + 1);
+            write_file_atomic(file, newer);
+            check(!library.offer_best(sample(9, 1000, 2)) && read_file(file) == newer,
+                  "a best of a newer version is never written over");
+            // Damaged: kept beside the new best.
+            bytes.resize(bytes.size() / 2);
+            write_file_atomic(file, bytes);
+            check(library.offer_best(sample(9, 1700, 3)), "a damaged best gives way to a new one");
+            std::filesystem::path aside = file;
+            aside += ".corrupt";
+            check(read_file(aside) == bytes, "and is kept beside it");
+            check(library.best(road_slot(9), first.road_digest)->finish_ticks == 1700, "the new best is stored");
+        }
 
         for (std::int64_t t = 0; t < 8; ++t) library.add_recent(sample(7, 100, 1764600000 + t * 60));
         library.add_recent(sample(8, 100, 1764600000));

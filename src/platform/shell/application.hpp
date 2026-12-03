@@ -1447,6 +1447,7 @@ private:
         const std::filesystem::path dir = persistence_->directory();
         try {
             skyroads::RoadStats stats(dir / "stats.json");
+            if (!stats.load_problem().empty()) SDL_Log("%s", stats.load_problem().c_str());
             const std::uint64_t digest = skyroads::road_digest(level_of(source));
             out.previous_best = stats.road(source.stats_key(), digest).best_ticks;
             out.new_best = stats.record(source.stats_key(), completed, result.game.session.physics_ticks, digest);

@@ -252,12 +252,6 @@ private:
     std::uint64_t revision_ = 0;
 };
 
-std::vector<std::uint8_t> read_file_bytes(const std::filesystem::path& path);
-// Writes via a temporary sibling and rename.
-void write_file_atomic(const std::filesystem::path& path, const std::vector<std::uint8_t>& bytes);
 bool palette_equal(const LevelPalette& a, const LevelPalette& b);
-// True for a directory that holds original game data markers (and is not a
-// campaign package).
-bool looks_like_distribution(const std::filesystem::path& dir);
 
 } // namespace skyroads

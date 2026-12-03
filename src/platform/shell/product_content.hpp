@@ -241,102 +241,46 @@ private:
     bool sampled_sfx_ = true;
 };
 
-std::vector<uint8_t> read_optional_file(
-    const std::filesystem::path& path) {
-    std::ifstream input(path, std::ios::binary);
-    if (!input) return {};
-    input.seekg(0, std::ios::end);
-    const std::streamoff end = input.tellg();
-    if (end < 0) {
-        throw std::runtime_error(
-            "cannot determine user file size: " + path.string());
-    }
-    input.seekg(0, std::ios::beg);
-    std::vector<uint8_t> bytes(
-        static_cast<std::size_t>(end));
-    if (!bytes.empty()) {
-        input.read(
-            reinterpret_cast<char*>(bytes.data()),
-            static_cast<std::streamsize>(bytes.size()));
-    }
-    if (!input) {
-        throw std::runtime_error(
-            "cannot read complete user file: " + path.string());
-    }
-    return bytes;
-}
-
-void write_user_file(
-    const std::filesystem::path& path,
-    const std::vector<uint8_t>& bytes) {
-    std::filesystem::create_directories(path.parent_path());
-    const std::filesystem::path temporary =
-        path.string() + ".tmp";
-    {
-        std::ofstream output(
-            temporary,
-            std::ios::binary | std::ios::trunc);
-        if (!output) {
-            throw std::runtime_error(
-                "cannot create user file: " +
-                temporary.string());
-        }
-        if (!bytes.empty()) {
-            output.write(
-                reinterpret_cast<const char*>(bytes.data()),
-                static_cast<std::streamsize>(bytes.size()));
-        }
-        if (!output) {
-            throw std::runtime_error(
-                "cannot write complete user file: " +
-                temporary.string());
-        }
-    }
-    std::error_code error;
-    std::filesystem::rename(temporary, path, error);
-    if (error) {
-        std::filesystem::remove(path, error);
-        error.clear();
-        std::filesystem::rename(temporary, path, error);
-    }
-    if (error) {
-        throw std::runtime_error(
-            "cannot replace user file: " +
-            path.string() + " (" + error.message() + ")");
-    }
-}
-
 class ProductPersistence {
 public:
     // `installation` holds per-installation progress (SKYROADS.CFG).
     explicit ProductPersistence(std::filesystem::path installation)
         : directory_(std::move(installation)) {}
 
+    // The player's progress for this installation. A damaged file is kept
+    // as SKYROADS.CFG.corrupt; without a sound one the installation starts
+    // from the distribution's own SKYROADS.CFG, never another edition's.
     skyroads::ProductConfig load_config(
         skyroads::ProductAssetReader& assets) const {
-        std::vector<uint8_t> bytes =
-            read_optional_file(config_path());
-        if (bytes.empty()) {
-            // First launch of this installation: start from the
-            // distribution's own SKYROADS.CFG, never another edition's.
-            (void)assets.read_optional(
-                "SKYROADS.CFG", bytes);
+        if (!directory_.empty()) {
+            if (const auto stored = skyroads::read_file_if_exists(config_path())) {
+                const skyroads::ProductConfigLoad load = skyroads::load_product_config(*stored);
+                if (load.accepted()) return load.value;
+                SDL_Log("SKYROADS.CFG in %s is damaged; kept as SKYROADS.CFG.corrupt",
+                        directory_.string().c_str());
+                (void)skyroads::set_aside_corrupt(config_path());
+            }
         }
-        const skyroads::ProductConfigLoad load =
-            bytes.empty()
-            ? skyroads::load_product_config(nullptr, 0)
-            : skyroads::load_product_config(bytes);
-        return load.accepted()
-            ? load.value
-            : skyroads::ProductConfig{};
+        std::vector<uint8_t> bytes;
+        if (assets.read_optional("SKYROADS.CFG", bytes)) {
+            const skyroads::ProductConfigLoad load = skyroads::load_product_config(bytes);
+            if (load.accepted()) return load.value;
+        }
+        return skyroads::ProductConfig{};
     }
 
     void save_config(
         const skyroads::ProductConfig& config) const {
         if (directory_.empty()) return;
-        write_user_file(
-            config_path(),
-            skyroads::encode_product_config(config));
+        // Progress that cannot be written stays in memory for this
+        // session; the game goes on.
+        try {
+            skyroads::write_file_atomic(
+                config_path(),
+                skyroads::encode_product_config(config));
+        } catch (const std::exception& error) {
+            SDL_Log("progress not saved: %s", error.what());
+        }
     }
 
     const std::filesystem::path& directory() const {

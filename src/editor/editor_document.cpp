@@ -1,10 +1,12 @@
 #include "editor_document.hpp"
 
 #include <algorithm>
-#include <fstream>
 #include <limits>
 #include <stdexcept>
 #include <system_error>
+
+#include "edition.hpp"
+#include "file_io.hpp"
 
 namespace skyroads {
 
@@ -59,50 +61,6 @@ bool palette_equal(const LevelPalette& a, const LevelPalette& b) {
         if (a[i].red != b[i].red || a[i].green != b[i].green || a[i].blue != b[i].blue) return false;
     }
     return true;
-}
-
-// ------------------------------------------------------------------ files
-
-std::vector<std::uint8_t> read_file_bytes(const std::filesystem::path& path) {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) throw std::runtime_error("cannot open " + path.string());
-    std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    if (in.bad()) throw std::runtime_error("cannot read " + path.string());
-    return bytes;
-}
-
-void write_file_atomic(const std::filesystem::path& path, const std::vector<std::uint8_t>& bytes) {
-    std::error_code ec;
-    if (path.has_parent_path()) std::filesystem::create_directories(path.parent_path(), ec);
-    std::filesystem::path tmp = path;
-    tmp += ".tmp~";
-    {
-        std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
-        if (!out) throw std::runtime_error("cannot write " + tmp.string());
-        out.write(reinterpret_cast<const char*>(bytes.data()), std::streamsize(bytes.size()));
-        if (!out) throw std::runtime_error("cannot write " + tmp.string());
-    }
-    std::filesystem::rename(tmp, path, ec);
-    if (ec) {
-        std::filesystem::remove(path, ec);
-        std::filesystem::rename(tmp, path, ec);
-        if (ec) {
-            std::filesystem::remove(tmp, ec);
-            throw std::runtime_error("cannot replace " + path.string());
-        }
-    }
-}
-
-bool looks_like_distribution(const std::filesystem::path& dir) {
-    std::error_code ec;
-    if (!std::filesystem::is_directory(dir, ec)) return false;
-    bool marker = false;
-    for (const auto& e : std::filesystem::directory_iterator(dir, ec)) {
-        const std::string n = upper(e.path().filename().string());
-        if (n == "PACK.JSON" || n == "CAMPAIGN.JSON") return false;  // a map pack
-        if (n == "ROADS.LZS" || n == "TREKDAT.LZS" || n == "SKYROADS.EXE" || n == "CONVROAD.EXE") marker = true;
-    }
-    return marker;
 }
 
 // --------------------------------------------------------------- geometry
@@ -593,7 +551,7 @@ std::vector<RoadIssue> EditorDocument::validate(std::size_t* packed_bytes) const
 // ---- files
 
 EditorDocument EditorDocument::load_ro(const std::filesystem::path& path) {
-    RoadDocument road = parse_ro(read_file_bytes(path));
+    RoadDocument road = parse_ro(read_file(path));
     road.name = path.stem().string();
     DocumentSource src;
     src.kind = DocumentSource::Kind::RoFile;
@@ -615,7 +573,7 @@ EditorDocument EditorDocument::from_archive_bytes(const std::vector<std::uint8_t
 }
 
 EditorDocument EditorDocument::import_from_archive(const std::filesystem::path& archive, std::size_t index) {
-    return from_archive_bytes(read_file_bytes(archive), index, archive);
+    return from_archive_bytes(read_file(archive), index, archive);
 }
 
 void EditorDocument::protect_path(const std::filesystem::path& path) {
@@ -668,7 +626,7 @@ void EditorDocument::export_to_archive(const std::filesystem::path& base_archive
     if (is_protected(out_archive)) {
         throw std::runtime_error("refusing to write original game data: " + out_archive.string());
     }
-    write_file_atomic(out_archive, archive_with(read_file_bytes(base_archive), index));
+    write_file_atomic(out_archive, archive_with(read_file(base_archive), index));
 }
 
 } // namespace skyroads

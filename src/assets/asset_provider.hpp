@@ -111,8 +111,8 @@ private:
     std::shared_ptr<const AssetProvider> provider_;
 };
 
-// Writes a ZIP archive with stored (uncompressed) entries. Used for
-// exporting campaign packages.
+// Writes a ZIP archive with stored (uncompressed) entries, replacing
+// `archive` in one step (write_file_atomic). Used to export packs.
 void write_zip_stored(
     const std::filesystem::path& archive,
     const std::vector<std::pair<std::string, std::vector<std::uint8_t>>>& files);
