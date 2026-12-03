@@ -7,6 +7,8 @@
 
 #include <SDL3/SDL.h>
 
+#include "build_info.hpp"
+
 #include <cstdio>
 #include <ctime>
 #include <filesystem>
@@ -99,7 +101,8 @@ public:
         char when[32] = {};
         const std::time_t now = std::time(nullptr);
         if (const std::tm* local = std::localtime(&now)) std::strftime(when, sizeof when, "%Y-%m-%d %H:%M:%S", local);
-        file_ << "SkyRoads Definitive log, " << when << '\n';
+        file_ << "SkyRoads Definitive " << SKYROADS_VERSION << " (" << SKYROADS_COMMIT << ") log, " << when
+              << '\n';
         file_.flush();
     }
 

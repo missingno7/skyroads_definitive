@@ -6,7 +6,8 @@ project(skyroads_definitive VERSION 0.1.0 LANGUAGES C CXX)
 #
 # Dependency graph (shipping):
 #   skyroads-engine  (core, assets, game, editions, faithful renderer; no SDL/GL)
-#   skyroads-audio   (OPL sequencer + Nuked OPL3 + PCM mixing; no SDL)
+#   skyroads-audio   (OPL sequencer + PCM mixing; no SDL)
+#   nuked-opl3       (the OPL3 emulator, LGPL: its own DLL on Windows)
 #   skyroads-gpu     (GLES3 enhanced renderer; GL via a small API table)
 #   skyroads         (SDL3 platform shell)
 # reference/, tools/ and tests/ oracle code are never linked into `skyroads`.
@@ -87,23 +88,47 @@ add_library(skyroads-engine STATIC
     ${SKYROADS_ENGINE_EXTRA_SOURCES}
 )
 target_include_directories(skyroads-engine PUBLIC ${SKYROADS_ENGINE_INCLUDES})
-target_compile_definitions(skyroads-engine PRIVATE
-    SKYROADS_VERSION="${PROJECT_VERSION}")
+
+# build_info.hpp: the version and the git commit (cmake/build_info.cmake),
+# refreshed at every build.
+set(SKYROADS_GENERATED "${CMAKE_CURRENT_BINARY_DIR}/generated")
+add_custom_target(skyroads-build-info
+    COMMAND ${CMAKE_COMMAND}
+        -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
+        -DVERSION=${PROJECT_VERSION}
+        -DOUT=${SKYROADS_GENERATED}/build_info.hpp
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/build_info.cmake
+    BYPRODUCTS ${SKYROADS_GENERATED}/build_info.hpp
+    VERBATIM)
+add_dependencies(skyroads-engine skyroads-build-info)
+target_include_directories(skyroads-engine PUBLIC ${SKYROADS_GENERATED})
 skyroads_warnings(skyroads-engine)
 
 
 # ----------------------------------------------------------------- audio
+# Nuked OPL3 is LGPL-2.1-or-later. On Windows it ships as its own
+# nuked-opl3.dll, so a player can replace it with their own build (the
+# licence's relinking terms); see docs/PROVENANCE.md and THIRD_PARTY.md.
+if(WIN32 AND NOT ANDROID)
+    add_library(nuked-opl3 SHARED third_party/nuked_opl3/opl3.c)
+    # nuked-opl3.dll (no "lib" prefix), with no MinGW runtime DLL of its own.
+    set_target_properties(nuked-opl3 PROPERTIES PREFIX "")
+    if(NOT MSVC)
+        target_link_options(nuked-opl3 PRIVATE -static-libgcc)
+    endif()
+else()
+    add_library(nuked-opl3 STATIC third_party/nuked_opl3/opl3.c)
+endif()
+target_include_directories(nuked-opl3 PUBLIC third_party/nuked_opl3)
+if(ANDROID)
+    target_compile_options(nuked-opl3 PRIVATE -Wno-static-in-inline)
+endif()
+
 add_library(skyroads-audio STATIC
     src/audio/product_audio_mixer.cpp
     src/audio/product_music_mixer.cpp
-    third_party/nuked_opl3/opl3.c
 )
-target_include_directories(skyroads-audio PUBLIC third_party/nuked_opl3)
-target_link_libraries(skyroads-audio PUBLIC skyroads-engine)
-if(ANDROID)
-    target_compile_options(skyroads-audio PRIVATE
-        $<$<COMPILE_LANGUAGE:C>:-Wno-static-in-inline>)
-endif()
+target_link_libraries(skyroads-audio PUBLIC skyroads-engine nuked-opl3)
 
 # ------------------------------------------------------------------- gpu
 add_library(skyroads-gpu STATIC
@@ -130,6 +155,14 @@ if(ANDROID)
     find_library(SKYROADS_GLES_LIBRARY GLESv3 REQUIRED)
     find_library(SKYROADS_EGL_LIBRARY EGL REQUIRED)
 else()
+    if(WIN32)
+        # The icon and version information (src/platform/resources).
+        enable_language(RC)
+        set(SKYROADS_ICON "${CMAKE_CURRENT_SOURCE_DIR}/src/platform/resources/skyroads.ico")
+        configure_file(src/platform/resources/skyroads.rc.in
+                       ${SKYROADS_GENERATED}/skyroads.rc @ONLY)
+        list(APPEND SKYROADS_APP_SOURCES ${SKYROADS_GENERATED}/skyroads.rc)
+    endif()
     add_executable(skyroads ${SKYROADS_APP_SOURCES})
     if(WIN32)
         # A window app: no console window. Its messages go to the terminal it
@@ -173,6 +206,7 @@ if(WIN32 AND NOT ANDROID)
             "${SKYROADS_ANGLE_ROOT}/bin/libstdc++-6.dll"
             "${SKYROADS_ANGLE_ROOT}/bin/libgcc_s_seh-1.dll"
             "${SKYROADS_ANGLE_ROOT}/bin/libwinpthread-1.dll"
+            "${SKYROADS_ANGLE_ROOT}/bin/zlib1.dll"
             $<TARGET_FILE_DIR:skyroads>
         VERBATIM)
 endif()

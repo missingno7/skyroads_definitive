@@ -25,4 +25,6 @@ extract "$pkgs/mingw-w64-x86_64-angleproject-2.1.r25748.890b5d8f-3-any.pkg.tar.z
 # ANGLE's DLLs need this newer C++ runtime than the MinGW 12 compiler ships.
 extract "$pkgs/mingw-w64-x86_64-gcc-libs-16.1.0-5-any.pkg.tar.zst" "$out/angle-mingw64"
 extract "$pkgs/mingw-w64-x86_64-libwinpthread-14.0.0.r92.g818fa6510-1-any.pkg.tar.zst" "$out/angle-mingw64"
+# libGLESv2.dll imports zlib1.dll.
+extract "$pkgs/mingw-w64-x86_64-zlib-1.3.2-2-any.pkg.tar.zst" "$out/angle-mingw64"
 echo "prebuilt dependencies ready in $out"

@@ -44,6 +44,13 @@ function(skyroads_test name)
         target_include_directories(${name} PRIVATE ${SKYROADS_SRC}/platform)
         target_link_libraries(${name} PRIVATE skyroads-engine ${T_LIBS})
         skyroads_warnings(${name})
+        if(WIN32 AND TARGET nuked-opl3 AND "skyroads-audio" IN_LIST T_LIBS)
+            # The OPL3 DLL beside the test (tests/ is not the build root).
+            add_custom_command(TARGET ${name} POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    $<TARGET_FILE:nuked-opl3> $<TARGET_FILE_DIR:${name}>
+                VERBATIM)
+        endif()
     endif()
     if(NOT T_LABEL)
         set(T_LABEL unit)

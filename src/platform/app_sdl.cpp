@@ -14,6 +14,14 @@ int main(int argc, char** argv) {
     try {
         const ProductOptions options =
             parse_options(argc, argv);
+        if (options.version) {
+            std::cout << "SkyRoads Definitive " << SKYROADS_VERSION << " (" << SKYROADS_COMMIT << ")"
+                      << std::endl;
+            return 0;
+        }
+        // The window's icon is the executable's (resource 1).
+        SDL_SetHint(SDL_HINT_WINDOWS_INTRESOURCE_ICON, "1");
+        SDL_SetHint(SDL_HINT_WINDOWS_INTRESOURCE_ICON_SMALL, "1");
         // --data: another user data folder (a test that must not touch the
         // player's own packs and settings).
         const std::filesystem::path data_root =
