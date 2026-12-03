@@ -26,10 +26,6 @@ int main() {
                   desktop.ghost && desktop.run_timer && !desktop.show_frame_rate && desktop.crt == 0 &&
                   !desktop.fullscreen && desktop.frame_limit == FrameLimit::Display,
               "defaults: the 3D view filling a wide screen, stereo effects");
-        const Settings original = original_presentation_settings();
-        check(original.presentation == ProductPresentationMode::FaithfulIndexed && !original.widescreen &&
-                  !original.stereo,
-              "smoke runs: the original picture");
 
         // Every field survives a round trip.
         Settings s;

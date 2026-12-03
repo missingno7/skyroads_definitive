@@ -162,7 +162,6 @@ int run_game_session(
     }
     ProductContent content = ProductContent::load(
         assets, target.profile != nullptr && target.profile->prerelease_demo);
-    trace("content-loaded");
     platform.set_window_title(
         target.title.empty() ? "SkyRoads Definitive"
                              : target.title + " - SkyRoads Definitive");
@@ -177,7 +176,6 @@ int run_game_session(
         (void)target.provider->read(target.profile->demo.order_screen, order);
         application.set_demo_gating(target.profile->demo, std::move(order));
     }
-    trace("application-constructed");
     return application.run();
 }
 

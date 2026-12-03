@@ -87,17 +87,6 @@ struct Settings {
 // setting away (Display mode).
 inline Settings default_settings() { return Settings{}; }
 
-// The original's presentation (smoke runs, which must repeat exactly):
-// the faithful 320x200 picture, no widescreen, centred effects.
-inline Settings original_presentation_settings() {
-    Settings s;
-    s.presentation = ProductPresentationMode::FaithfulIndexed;
-    s.widescreen = false;
-    s.wide_background = WideBackground::Mirror;
-    s.stereo = false;
-    return s;
-}
-
 inline float crt_strength(int level) {
     return level <= 0 ? 0.0f : level == 1 ? 0.45f : 0.8f;
 }

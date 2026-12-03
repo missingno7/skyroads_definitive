@@ -10,20 +10,6 @@ namespace shell {
         operation + " failed: " + SDL_GetError());
 }
 
-void trace(const char* message) {
-    if (std::getenv("SKYROADS_TRACE") != nullptr) {
-        std::cerr << "skyroads-trace: "
-                  << message << std::endl;
-    }
-}
-
-void trace_song(const char* phase, std::size_t song) {
-    if (std::getenv("SKYROADS_TRACE") != nullptr) {
-        std::cerr << "skyroads-trace: music-" << phase
-                  << " song=" << song << std::endl;
-    }
-}
-
 std::uint64_t parse_unsigned(
     const std::string& text, const char* option) {
     std::size_t consumed = 0;
@@ -49,9 +35,6 @@ struct ProductOptions {
     std::vector<std::string> library_dirs;
     std::size_t start_road = 0;          // 1..30, 0 = normal intro flow
     bool list_games = false;
-    std::uint64_t smoke_frames = 0;
-    std::size_t smoke_level = 0;
-    bool hidden = false;
     bool no_audio = false;
     bool force_enhanced = false;      // --enhanced / --faithful: display mode
     bool force_faithful = false;
@@ -75,14 +58,8 @@ struct ProductOptions {
 
 void print_usage(const char* executable) {
     std::cout
-        << "usage: " << executable
-        << " [--assets <directory>] [--hidden] [--no-audio]\n"
-           "       "
-        << executable
-        << " --smoke-frames N [--smoke-level 1..30]"
-           " [--assets <directory>] [--hidden] [--no-audio]\n";
-    std::cout
-        << "\nWithout options, opens the game library.\n"
+        << "usage: " << executable << " [options]\n"
+           "\nWithout options, opens the game library.\n"
            "F1 opens the settings over a road or an original menu.\n"
            "\nLibrary options:\n"
            "  --library <dir|zip>   add a game library location (repeatable)\n"
@@ -94,10 +71,14 @@ void print_usage(const char* executable) {
            "  --replay FILE         watch a recorded run (.srrun)\n"
            "  --replay-at SECONDS   open the replay paused at that moment\n"
            "  --assets <dir|zip>    play one distribution directly\n"
-           "  --edit <id|profile|path>  open the track editor on that game\n"
+           "  --edit <pack>         open one of your packs in the track editor\n"
            "  --enhanced | --faithful  display mode (3D or the original 320x200)\n"
            "  --crt                 strong CRT effect\n"
-           "  --window-size WxH     initial window size\n";
+           "  --window-size WxH     initial window size\n"
+           "\nDeveloper options:\n"
+           "  --no-audio            run without sound\n"
+           "  --capture-frame FILE  write the frame as a .ppm and exit\n"
+           "  --capture-after N     presents to skip before capturing\n";
 }
 
 ProductOptions parse_options(int argc, char** argv) {
@@ -168,10 +149,6 @@ ProductOptions parse_options(int argc, char** argv) {
             }
             continue;
         }
-        if (option == "--hidden") {
-            result.hidden = true;
-            continue;
-        }
         if (option == "--no-audio") {
             result.no_audio = true;
             continue;
@@ -185,8 +162,6 @@ ProductOptions parse_options(int argc, char** argv) {
             continue;
         }
         if (option == "--assets" ||
-            option == "--smoke-frames" ||
-            option == "--smoke-level" ||
             option == "--capture-frame") {
             if (index + 1 >= argc) {
                 throw std::invalid_argument(
@@ -195,36 +170,13 @@ ProductOptions parse_options(int argc, char** argv) {
             const std::string value = argv[++index];
             if (option == "--assets") {
                 result.asset_directory = value;
-            } else if (option == "--capture-frame") {
-                result.capture_frame = value;
-            } else if (option == "--smoke-frames") {
-                result.smoke_frames =
-                    parse_unsigned(value, "--smoke-frames");
-                if (result.smoke_frames == 0) {
-                    throw std::out_of_range(
-                        "--smoke-frames must be positive");
-                }
             } else {
-                const std::uint64_t parsed =
-                    parse_unsigned(value, "--smoke-level");
-                if (parsed < 1 ||
-                    parsed > skyroads::kPlayableLevelCount) {
-                    throw std::out_of_range(
-                        "--smoke-level must be between 1 and 30");
-                }
-                result.smoke_level =
-                    static_cast<std::size_t>(parsed - 1u);
+                result.capture_frame = value;
             }
             continue;
         }
         throw std::invalid_argument(
             "unknown option: " + option);
-    }
-    if (result.smoke_frames != 0) {
-        result.hidden = true;
-    } else if (result.smoke_level != 0) {
-        throw std::invalid_argument(
-            "--smoke-level requires --smoke-frames");
     }
     if (result.force_enhanced && result.force_faithful) {
         throw std::invalid_argument(

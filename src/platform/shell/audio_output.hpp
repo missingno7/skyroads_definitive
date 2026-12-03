@@ -17,7 +17,6 @@ public:
           intro_player_(intro_sample),
           enabled_(enabled) {
         if (!enabled_) return;
-        trace("audio-open-begin");
         const SDL_AudioSpec spec{
             SDL_AUDIO_S16,
             static_cast<int>(
@@ -31,7 +30,6 @@ public:
         if (stream_ == nullptr) {
             fail_sdl("SDL_OpenAudioDeviceStream");
         }
-        trace("audio-opened");
     }
 
     ~SdlAudioOutput() {
@@ -60,7 +58,6 @@ public:
                 stream_, nullptr, nullptr);
             fail_sdl("SDL_ResumeAudioStreamDevice");
         }
-        trace("audio-resumed");
     }
 
     void set_muted(bool muted) {
@@ -109,7 +106,6 @@ public:
         // only the stale queued PCM.  Repeated play_song(n) calls retain the
         // original no-restart behaviour.
         if (requested_song_ == static_cast<int>(song)) {
-            trace_song("duplicate", song);
             return skyroads::ProductMusicSubmitResult::Accepted;
         }
         if (!SDL_LockAudioStream(stream_)) {
@@ -122,7 +118,6 @@ public:
                 fail_sdl("SDL_ClearAudioStream");
             }
             requested_song_ = static_cast<int>(song);
-            trace_song("queued", song);
         }
         if (!SDL_UnlockAudioStream(stream_)) {
             fail_sdl("SDL_UnlockAudioStream");
@@ -147,23 +142,11 @@ public:
         if (enabled_) sfx_timeline_.advance_by(logical_ticks);
     }
 
-    bool enabled() const { return enabled_; }
-
-    std::uint64_t render_batches() const {
-        return render_batches_.load(std::memory_order_acquire);
-    }
-
-    bool callback_failed() const {
-        return callback_failed_.load(std::memory_order_acquire);
-    }
-
     void set_suspended(bool suspended) {
         const bool previous =
             suspended_.exchange(
                 suspended, std::memory_order_acq_rel);
         if (previous == suspended) return;
-        suspension_transitions_.fetch_add(
-            1, std::memory_order_release);
         if (!enabled_) return;
         const bool succeeded =
             suspended
@@ -175,20 +158,6 @@ public:
                 ? "SDL_PauseAudioStreamDevice"
                 : "SDL_ResumeAudioStreamDevice");
         }
-    }
-
-    bool suspended() const {
-        return suspended_.load(std::memory_order_acquire);
-    }
-
-    std::uint64_t suspension_transitions() const {
-        return suspension_transitions_.load(
-            std::memory_order_acquire);
-    }
-
-    std::uint64_t intro_frames_rendered() const {
-        return intro_frames_rendered_.load(
-            std::memory_order_acquire);
     }
 
 private:
@@ -258,13 +227,9 @@ private:
             if (!SDL_PutAudioStreamData(
                     stream, samples.data(),
                     static_cast<int>(produced_bytes))) {
-                callback_failed_.store(
-                    true, std::memory_order_release);
                 return;
             }
             frames_remaining -= requested_frames;
-            render_batches_.fetch_add(
-                1, std::memory_order_release);
         }
     }
 
@@ -282,10 +247,7 @@ private:
                 intro_player_.stop();
             }
         }
-        const std::size_t mixed =
-            intro_player_.mix(output, frame_count);
-        intro_frames_rendered_.fetch_add(
-            mixed, std::memory_order_release);
+        (void)intro_player_.mix(output, frame_count);
     }
 
     skyroads::ProductAudibleMixer mixer_;
@@ -296,13 +258,9 @@ private:
     std::atomic<bool> muted_{false};
     std::atomic<std::int32_t> music_gain_q15_{32768};
     std::atomic<std::int32_t> sound_gain_q15_{32768};
-    std::atomic<bool> callback_failed_{false};
-    std::atomic<std::uint64_t> render_batches_{0};
     std::atomic<bool> intro_desired_{false};
     std::atomic<std::uint64_t> intro_command_{0};
-    std::atomic<std::uint64_t> intro_frames_rendered_{0};
     std::atomic<bool> suspended_{false};
-    std::atomic<std::uint64_t> suspension_transitions_{0};
     std::uint64_t intro_seen_command_ = 0;
     // Accessed only by the application's control thread.  The callback owns
     // mixer_ consumption and is excluded during a score transition above.

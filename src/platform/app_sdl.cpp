@@ -26,10 +26,8 @@ int main(int argc, char** argv) {
         // player's own packs and settings).
         const std::filesystem::path data_root =
             options.data_dir.empty() ? user_data_root() : std::filesystem::path(options.data_dir);
-        // Smoke runs leave the log alone, as they do the settings.
-        if (options.smoke_frames == 0) log.open(data_root);
+        log.open(data_root);
         SdlLifetime sdl(!options.no_audio);
-        trace("sdl-initialized");
         skyroads::UserDataStore store(data_root);
         skyroads::GameLibrary library(
             default_library_roots(options, store.root()));
@@ -47,29 +45,22 @@ int main(int argc, char** argv) {
             return 0;
         }
 
-        // One settings record for every edition. Smoke runs neither read
-        // nor write it.
-        const bool smoke = options.smoke_frames != 0;
+        // One settings record for every edition.
         const std::filesystem::path settings_file = store.settings_path();
-        skyroads::Settings settings =
-            smoke ? skyroads::original_presentation_settings() : skyroads::load_settings(settings_file);
+        skyroads::Settings settings = skyroads::load_settings(settings_file);
         if (!settings.load_problem.empty()) std::cerr << "skyroads: " << settings.load_problem << std::endl;
         if (options.force_enhanced) settings.presentation = skyroads::ProductPresentationMode::EnhancedGeometry;
         if (options.force_faithful) settings.presentation = skyroads::ProductPresentationMode::FaithfulIndexed;
         if (options.crt) settings.crt = 2;
         SessionHooks hooks;
         ProductPlatform platform(
-            options.hidden,
-            smoke,
             options.capture_frame,
             settings,
             [&]() {
-                if (!smoke) {
-                    try {
-                        skyroads::save_settings(settings_file, settings);
-                    } catch (const std::exception& error) {
-                        std::cerr << "skyroads: settings not saved: " << error.what() << std::endl;
-                    }
+                try {
+                    skyroads::save_settings(settings_file, settings);
+                } catch (const std::exception& error) {
+                    std::cerr << "skyroads: settings not saved: " << error.what() << std::endl;
                 }
                 if (hooks.settings_changed) hooks.settings_changed();
             },
@@ -79,8 +70,8 @@ int main(int argc, char** argv) {
 
         platform.set_capture_after(options.capture_after);
         if (options.window_width > 0) platform.set_window_size(options.window_width, options.window_height);
-        // Direct launch: --assets (one distribution), --game (library
-        // lookup), or any non-interactive verification mode.
+        // Direct launch: --assets (one distribution) or --game (library
+        // lookup).
         std::optional<LaunchTarget> direct;
         ProductOptions run_options = options;
         if (!options.asset_directory.empty()) {
@@ -92,21 +83,10 @@ int main(int argc, char** argv) {
             direct = LaunchTarget{provider, store.installation_dir(entry),
                                   entry.report.profile ? entry.report.profile->title : "",
                                   entry.report.profile, entry.report.content_id};
-        } else if (!options.game.empty() || options.smoke_frames != 0
-        ) {
+        } else if (!options.game.empty()) {
             library.scan();
-            const skyroads::LibraryEntry* entry =
-                options.game.empty() ? nullptr : library.find(options.game);
-            if (entry == nullptr && options.game.empty()) {
-                for (const auto& e : library.entries()) {
-                    if (e.report.playable()) {
-                        entry = &e;
-                        break;
-                    }
-                }
-            }
-            if (entry == nullptr && !options.game.empty() &&
-                std::filesystem::exists(options.game)) {
+            const skyroads::LibraryEntry* entry = library.find(options.game);
+            if (entry == nullptr && std::filesystem::exists(options.game)) {
                 auto provider = open_distribution(options.game);
                 skyroads::LibraryEntry e;
                 e.report = skyroads::identify_installation(*provider);

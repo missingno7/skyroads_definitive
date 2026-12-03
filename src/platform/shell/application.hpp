@@ -452,9 +452,6 @@ public:
     }
 
     int run() {
-        if (options_.smoke_frames != 0) {
-            return run_smoke();
-        }
         if (options_.replay || !options_.replay_file.empty()) {
             std::shared_ptr<const skyroads::RunRecord> run = options_.replay;
             if (!run) {
@@ -490,7 +487,7 @@ public:
         if (options_.start_road != 0) {
             // Launcher play (and --road): the native road loop.
             const int status = play_roads(options_.start_road);
-            if (persistent_writes_enabled()) persistence_->save_config(flow_.config());
+            persistence_->save_config(flow_.config());
             return status;
         }
         apply_effects(flow_.start());
@@ -525,7 +522,6 @@ public:
                     demo_.active() &&
                     flow_.selected_level() >= demo_.full_roads;
                 const bool keep_records = !preview && !options_.playtest &&
-                                          persistent_writes_enabled() &&
                                           !persistence_->directory().empty();
                 std::optional<skyroads::RunRecord> record;
                 const auto result = run_road(
@@ -638,7 +634,7 @@ public:
             }
             SDL_Delay(8);
         }
-        if (persistent_writes_enabled()) persistence_->save_config(flow_.config());
+        persistence_->save_config(flow_.config());
         return 0;
     }
 
@@ -873,7 +869,6 @@ private:
         for (const auto& effect : effects) {
             switch (effect.kind) {
             case skyroads::ProductFlowEffectKind::PlaySong: {
-                trace_song("flow", effect.value);
                 const auto result =
                     audio_.start_song(effect.value);
                 if (result !=
@@ -884,9 +879,7 @@ private:
                 break;
             }
             case skyroads::ProductFlowEffectKind::SaveConfig:
-                if (persistent_writes_enabled()) {
-                    persistence_->save_config(flow_.config());
-                }
+                persistence_->save_config(flow_.config());
                 break;
             case skyroads::ProductFlowEffectKind::Quit:
                 return;
@@ -1179,8 +1172,7 @@ private:
             }
         };
         confirm();
-        const bool keep_records = !options_.playtest && persistent_writes_enabled() &&
-                                  !persistence_->directory().empty();
+        const bool keep_records = !options_.playtest && !persistence_->directory().empty();
         while (!platform_.quitting()) {
             const std::size_t level = flow_.selected_level();
             const bool preview =
@@ -1201,7 +1193,7 @@ private:
                 break;
             }
             apply_effects(flow_.finish_game(product_game_result(result)));
-            if (persistent_writes_enabled()) persistence_->save_config(flow_.config());
+            persistence_->save_config(flow_.config());
             if (!completed) continue;  // RestartPlayerLevel: same road, same song
             if (options_.playtest) break;
             if (!keep_records) record.reset();
@@ -1236,8 +1228,7 @@ private:
         const skyroads::Pack& pack = *options_.pack;
         if (pack.maps.empty()) return 0;
         start_road_music();
-        const bool keep_records = !options_.playtest && persistent_writes_enabled() &&
-                                  !persistence_->directory().empty();
+        const bool keep_records = !options_.playtest && !persistence_->directory().empty();
         std::size_t index = std::min(first, pack.maps.size() - 1);
         while (!platform_.quitting()) {
             const RoadSource source = pack_map(index);
@@ -1543,7 +1534,7 @@ private:
         }
     }
 
-    // One road of the original menus (attract demo, level select, smoke)
+    // One road of the original menus (attract demo, level select)
     // through the native RoadRun. Esc ends the road at once, as in the
     // original; there is no pause menu here. A player road is recorded
     // into `record` when it is given.
@@ -1609,16 +1600,10 @@ private:
         audio_.apply_settings(settings_);
     }
 
-    bool persistent_writes_enabled() const {
-        return options_.smoke_frames == 0
-            ;
-    }
-
     // sky2.c rnd(): one timer-noise byte per road-music pick.
     uint16_t next_random() { return timer_noise_.next(); }
 
-    static std::uint64_t timer_noise_seed(bool fixed) {
-        if (fixed) return UINT64_C(0x534B5952);  // smoke runs repeat exactly
+    static std::uint64_t timer_noise_seed() {
         std::uint64_t seed = SDL_GetPerformanceCounter();
         try {
             std::random_device device;
@@ -1626,115 +1611,6 @@ private:
         } catch (const std::exception&) {
         }
         return seed;
-    }
-
-    int run_smoke() {
-        trace("smoke-begin");
-        if (content_.animation().frames.size() != 100u ||
-            content_.animation().patch_count() != 221u) {
-            throw std::runtime_error(
-                "intro animation smoke shape differs");
-        }
-        skyroads::ProductUiSurface intro =
-            make_intro_animation_surface(
-                content_.ui(), content_.animation());
-        for (const auto& frame : content_.animation().frames) {
-            skyroads::paint_intro_animation_frame(
-                intro.pixels.data(), intro.pixels.size(), frame);
-        }
-        trace("smoke-intro-painted");
-        audio_.play_intro_sample();
-        const auto music_result = audio_.start_song(1);
-        trace("smoke-music-started");
-        if (music_result !=
-            skyroads::ProductMusicSubmitResult::Accepted) {
-            throw std::runtime_error(
-                "smoke music command was rejected");
-        }
-        constexpr std::uint64_t attract_frames = 8;
-        const skyroads::ProductRunResult attract =
-            run_road(true, 0, attract_frames);
-        trace("smoke-attract-done");
-        const skyroads::ProductRunResult player =
-            run_road(
-                false, options_.smoke_level,
-                options_.smoke_frames);
-        trace("smoke-player-done");
-        video_.smoke_draw_both_paths();
-        trace("smoke-draws-one");
-        platform_.smoke_recreate_context();
-        trace("smoke-context-recreated");
-        if (audio_.suspension_transitions() != 2 ||
-            audio_.suspended()) {
-            throw std::runtime_error(
-                "background/foreground audio lifecycle differs");
-        }
-        video_.smoke_draw_both_paths();
-        trace("smoke-draws-two");
-
-        // One tick per displayed frame.
-        const std::uint64_t expected_attract_ticks = attract_frames;
-        if (attract.archive_index != 0 ||
-            attract.world != 0 ||
-            attract.simulation_ticks != expected_attract_ticks) {
-            throw std::runtime_error(
-                "deterministic attract smoke differs: archive=" +
-                std::to_string(attract.archive_index) +
-                " world=" + std::to_string(attract.world) +
-                " ticks=" +
-                std::to_string(attract.simulation_ticks) +
-                " expected_ticks=" +
-                std::to_string(expected_attract_ticks));
-        }
-        if (player.archive_index !=
-                options_.smoke_level + 1u ||
-            player.displayed_frames != options_.smoke_frames) {
-            throw std::runtime_error(
-                "deterministic player smoke differs");
-        }
-        if (audio_.enabled()) {
-            const std::uint64_t deadline =
-                SDL_GetTicksNS() + UINT64_C(500000000);
-            while ((audio_.render_batches() == 0 ||
-                    audio_.intro_frames_rendered() == 0) &&
-                   !audio_.callback_failed() &&
-                   SDL_GetTicksNS() < deadline) {
-                platform_.pump_events();
-                SDL_Delay(2);
-            }
-            trace("smoke-audio-checked");
-            if (audio_.callback_failed()) {
-                throw std::runtime_error(
-                    "SDL audio stream callback failed");
-            }
-            if (audio_.render_batches() == 0) {
-                throw std::runtime_error(
-                    "SDL audio callback was not requested");
-            }
-            if (audio_.intro_frames_rendered() == 0) {
-                throw std::runtime_error(
-                    "intro PCM did not reach the SDL audio callback");
-            }
-        }
-        audio_.stop_intro_sample();
-        trace("smoke-before-record");
-        std::cout
-            << "SKYROADS_SDL_SMOKE_V1"
-            << " level=" << (options_.smoke_level + 1u)
-            << " archive=" << player.archive_index
-            << " frames=" << player.displayed_frames
-            << " ticks=" << player.simulation_ticks
-            << " attract_archive=" << attract.archive_index
-            << " attract_ticks=" << attract.simulation_ticks
-            << " draws=faithful+enhanced"
-            << " context_generations="
-            << platform_.context_generation()
-            << " audio="
-            << (audio_.enabled() ? "stream" : "disabled")
-            << " assets=27"
-            << std::endl;
-        trace("smoke-after-record");
-        return 0;
     }
 
     ProductOptions options_;
@@ -1752,7 +1628,7 @@ private:
     SdlAudioOutput audio_;
     SdlGameplayAudio gameplay_audio_;
     skyroads::ProductFlow flow_;
-    skyroads::ProductTimerNoise timer_noise_{timer_noise_seed(options_.smoke_frames != 0)};
+    skyroads::ProductTimerNoise timer_noise_{timer_noise_seed()};
     bool main_menu_entry_pending_ = false;
     bool level_select_entry_pending_ = false;
     bool level_select_game_return_pending_ = false;

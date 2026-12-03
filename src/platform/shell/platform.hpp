@@ -27,13 +27,11 @@ public:
     // `settings` is the player's one settings record; `settings_changed`
     // runs after every change to it (it is saved there).
     ProductPlatform(
-        bool hidden, bool smoke,
         std::string capture_frame,
         skyroads::Settings& settings,
         std::function<void()> settings_changed,
         std::function<void(bool)> suspension_changed)
-        : smoke_(smoke),
-          capture_frame_(std::move(capture_frame)),
+        : capture_frame_(std::move(capture_frame)),
           settings_(&settings),
           settings_changed_(std::move(settings_changed)),
           suspension_changed_(std::move(suspension_changed)) {
@@ -58,16 +56,14 @@ public:
         }
         const SDL_WindowFlags flags =
             SDL_WINDOW_OPENGL |
-            SDL_WINDOW_RESIZABLE |
-            (hidden ? SDL_WINDOW_HIDDEN : 0);
+            SDL_WINDOW_RESIZABLE;
         window_ = SDL_CreateWindow("SkyRoads Definitive", 1280, 800, flags);
         if (window_ == nullptr) {
             fail_sdl("SDL_CreateWindow");
         }
         // Fullscreen is borderless at the desktop resolution (no mode
-        // change); hidden and smoke runs always stay windowed.
+        // change).
         SDL_SetWindowFullscreenMode(window_, nullptr);
-        window_locked_ = hidden || smoke;
         create_context(false);
         display_refresh_hz_ = detect_display_refresh_hz();
         apply_settings();
@@ -94,7 +90,6 @@ public:
     }
 
     ~ProductPlatform() {
-        trace("platform-destroy-begin");
         if (watch_installed_) {
             SDL_RemoveEventWatch(
                 &ProductPlatform::lifecycle_watch, this);
@@ -104,11 +99,9 @@ public:
         }
         gamepads_.clear();
         destroy_context();
-        trace("platform-context-destroyed");
         if (window_ != nullptr) {
             SDL_DestroyWindow(window_);
         }
-        trace("platform-window-destroyed");
     }
 
     ProductPlatform(const ProductPlatform&) = delete;
@@ -123,19 +116,9 @@ public:
     // is (a game session, the launcher, the editor, the replay player).
     bool quitting() const { return quitting_ || (!capture_frame_.empty() && capture_written_); }
 
-    bool smoke() const { return smoke_; }
-
     bool enhanced_presentation() const {
         return settings_->presentation ==
             skyroads::ProductPresentationMode::EnhancedGeometry;
-    }
-
-    std::uint64_t context_generation() const {
-        return renderer_.context_generation();
-    }
-
-    std::size_t mesh_upload_count() const {
-        return renderer_.mesh_upload_count();
     }
 
     void set_gameplay_active(bool active) {
@@ -463,9 +446,8 @@ public:
         const skyroads::ProductUiSurface& surface,
         bool fade_in,
         std::uint16_t logical_ticks = 18) {
-        const std::size_t steps = smoke_
-            ? 1u
-            : std::max<std::size_t>(1u, logical_ticks);
+        const std::size_t steps =
+            std::max<std::size_t>(1u, logical_ticks);
         std::uint64_t next_step_ns = SDL_GetTicksNS();
         for (std::size_t step = 0;
              step <= steps && !quitting_; ++step) {
@@ -494,7 +476,7 @@ public:
             }
             present_indexed(surface.pixels, palette);
             pump_events();
-            if (!smoke_ && step != steps) {
+            if (step != steps) {
                 const std::uint64_t nanoseconds =
                     UINT64_C(1000000000) *
                     logical_ticks /
@@ -583,39 +565,8 @@ public:
         return true;
     }
 
-    void present_enhanced_for_smoke(
-        const std::shared_ptr<const skyroads::ProductSceneMesh>& mesh,
-        const skyroads::GameplayScene& previous,
-        const skyroads::GameplayScene& current,
-        const skyroads::ProductEnhancedRasterLayers& raster_layers) {
-        if (suspended_) return;
-        make_current();
-        int width = 0;
-        int height = 0;
-        if (!SDL_GetWindowSizeInPixels(
-                window_, &width, &height)) {
-            fail_sdl("SDL_GetWindowSizeInPixels");
-        }
-        const auto packet =
-            skyroads::make_product_presentation_packet(
-                mesh, previous, current, 0.5,
-                {
-                    width, height,
-                    skyroads::ProductPresentationMode::EnhancedGeometry,
-                    settings_->pixel_aspect,
-                    true,
-                });
-        renderer_.draw_enhanced(api_, packet, raster_layers);
-        finish_present();
-    }
-
     void wait_until_next_outer_frame(
         const std::function<void(double)>& present) {
-        if (smoke_) {
-            pump_events();
-            present(1.0);
-            return;
-        }
         note_gameplay_tick();
         constexpr std::uint64_t second =
             UINT64_C(1000000000);
@@ -710,15 +661,6 @@ public:
         run_settings_panel();
         settings_menu_ = nullptr;
         resync_frame_clock();
-    }
-
-    void smoke_recreate_context() {
-        if (!smoke_) {
-            throw std::logic_error(
-                "context recreation seam is smoke-only");
-        }
-        enter_background();
-        enter_foreground();
     }
 
 private:
@@ -958,7 +900,6 @@ private:
 
     void destroy_context() {
         if (context_ == nullptr) return;
-        trace("context-destroy-begin");
         if (SDL_GL_MakeCurrent(window_, context_)) {
             glFinish();
             if (renderer_.ready()) {
@@ -967,7 +908,6 @@ private:
                 // the EGL surface/context are unquestionably live.
                 glFinish();
             }
-            trace("context-resources-destroyed");
         } else {
             // A genuinely lost platform context cannot accept deletion
             // commands.  The renderer's tested loss seam discards names.
@@ -975,9 +915,7 @@ private:
             SDL_ClearError();
         }
         (void)SDL_GL_MakeCurrent(window_, nullptr);
-        trace("context-unbound");
         SDL_GL_DestroyContext(context_);
-        trace("context-handle-destroyed");
         context_ = nullptr;
     }
 
@@ -1662,8 +1600,7 @@ private:
         input_.clear_edges();
     }
 
-    bool smoke_ = false;
-    bool window_locked_ = false;  // hidden, smoke or fixed size: never fullscreen
+    bool window_locked_ = false;  // fixed size: never fullscreen
     std::string capture_frame_;
 public:
     struct FileChoice {

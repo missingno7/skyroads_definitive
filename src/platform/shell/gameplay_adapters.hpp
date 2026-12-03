@@ -395,10 +395,6 @@ public:
     }
 
     void delay_ticks(uint16_t ticks) override {
-        if (platform_->smoke()) {
-            platform_->pump_events();
-            return;
-        }
         const std::uint64_t deadline =
             SDL_GetTicksNS() +
             UINT64_C(1000000000) * ticks /
@@ -417,17 +413,6 @@ public:
 
     // Presents the last drawn state, interpolated by alpha (replay player).
     bool present_frame(double alpha) { return present(alpha); }
-
-    void smoke_draw_both_paths() {
-        if (!picture_.has_scenes()) {
-            throw std::logic_error(
-                "SDL smoke has no gameplay scene");
-        }
-        platform_->present_indexed(frame_, palette_);
-        platform_->present_enhanced_for_smoke(
-            picture_.mesh(), picture_.previous_scene(), picture_.current_scene(),
-            picture_.layers());
-    }
 
 private:
     void update_enhanced_presentation(
