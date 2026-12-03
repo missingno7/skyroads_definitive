@@ -1303,8 +1303,7 @@ void EditorView::draw_start_marker(UiCanvas& cv) const {
     const UiRect r = cell_rect(start.row, start.lane);
     const float size = float(std::max(4, std::min(r.h * 9 / 10, r.w * 3 / 5)));
     chevron(cv, float(r.x) + float(r.w) * 0.5f, float(r.y) + float(r.h) * 0.5f, size, rgb(0x6fff9a));
-    // "START" at the road's left edge, as "END" marks the other end.
-    if (r.h >= 9 * s) cv.text(grid_.x + 2 * s, r.y + (r.h - 8 * s) / 2, "START", rgb(0x6fff9a), s);
+    (void)s;
 }
 
 void EditorView::draw_brush_sample(UiCanvas& cv, UiRect r) const {
@@ -1459,10 +1458,22 @@ void EditorView::draw_grid(UiCanvas& cv, double t) {
     // Row numbers.
     cv.fill(gutter_, rgb(0x000000, 90));
     const int label_every = cell_h_ >= 12 * s ? 1 : cell_h_ >= 8 * s ? 2 : cell_h_ >= 4 * s ? 5 : 10;
+    const std::size_t start_row = start_cell().row;
     for (std::size_t k = 0; k < vis; ++k) {
         const std::size_t row = scroll_row_ + k;
         const UiRect r = cell_rect(row, 0);
         if (row == cursor_.row) cv.fill({gutter_.x, r.y, gutter_.w, r.h}, with_alpha(kAccent2, 70));
+        if (row == start_row) {
+            // The ship's start row: "START" in place of its number, as large
+            // as the column allows.
+            const int scale = std::min(s, std::max(1, (gutter_.w - 4 * s) / UiCanvas::text_width("START", 1)));
+            const int ty = r.y + r.h / 2 - 4 * scale;
+            if (r.h >= 8 * scale && ty >= grid_.y - 4 * s && ty + 8 * scale <= grid_.y + grid_.h + 4 * s) {
+                cv.text(gutter_.x + gutter_.w - UiCanvas::text_width("START", scale) - 3 * s, ty, "START",
+                        rgb(0x6fff9a), scale);
+                continue;
+            }
+        }
         if (!show_row_numbers || row % std::size_t(label_every) != 0) continue;
         const std::string n = std::to_string(row);
         const int ty = r.y + r.h / 2 - 4 * s;

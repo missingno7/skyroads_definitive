@@ -218,7 +218,7 @@ The format and the launcher flow are in [PACK_FORMAT.md](PACK_FORMAT.md) and
     the decks, like the original "buildings" toggle).
   - Also shown: the START marker (a green chevron on the cell the ship
     starts on, row 3 of the middle lane, where the game puts it, and
-    "START" at the road's edge), the END marker, the selection with
+    "START" in place of that row's number), the END marker, the selection with
     marching dashes, the hover cell and the cursor. The cell inspector says
     START on that cell.
 - **Minimap:** the whole road at up to 2 pixels per row, with a frame for the
