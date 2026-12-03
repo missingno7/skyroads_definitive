@@ -76,6 +76,7 @@ struct LauncherCard {
     // A pack.
     bool pack = false;
     bool own_pack = false;     // yours: editable
+    bool deletable = false;    // its folder or ZIP holds only this pack: it can be deleted
     std::string author;
     std::string description;
     std::string base_note;     // plays with another edition than it was made with

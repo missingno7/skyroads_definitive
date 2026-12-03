@@ -2,6 +2,7 @@
 #pragma once
 
 #include "editor_session.hpp"
+#include "trash.hpp"
 
 namespace shell {
 
@@ -487,6 +488,7 @@ private:
         c.source = e.source_label();
         c.pack = true;
         c.own_pack = e.own_pack();
+        c.deletable = pack_deletable(e);
         c.playable = e.report.playable() && e.provider != nullptr;
         if (!e.pack_data) return c;
         const skyroads::Pack& pack = *e.pack_data;
@@ -652,6 +654,19 @@ private:
             view_.set_status("This copy is yours to edit");
             return;
         }
+        if (command.action == A::DeletePack) {
+            // Its folder or ZIP, to the Recycle Bin (Windows) or deleted.
+            if (!pack_deletable(*entry)) return;
+            const std::filesystem::path path = entry->own_pack() ? entry->pack_folder : entry->source;
+            const std::string title = entry->title;
+            if (const std::string problem = move_to_trash(path); !problem.empty()) {
+                view_.set_status(title + " was not deleted: " + problem);
+                return;
+            }
+            refresh();
+            view_.set_status(kDeletesToTrash ? title + " is in the Recycle Bin" : title + " deleted");
+            return;
+        }
         if (!entry->own_pack()) return;
         const std::filesystem::path folder = entry->pack_folder;
         skyroads::Pack pack = skyroads::Pack::load(folder);
@@ -729,21 +744,32 @@ private:
             platform_.ask_save_file("dos:" + entry->id, "SkyRoads roads", "lzs", "ROADS.LZS");
             return;
         }
-        case A::DeletePack: {
-            // Kept in a "Deleted packs" folder, not destroyed.
-            const auto bin = store_.root() / "Deleted packs";
-            std::filesystem::create_directories(bin);
-            std::filesystem::rename(folder, skyroads::unused_pack_folder(bin, folder.filename().string()));
-            refresh();
-            view_.set_status("Moved to Deleted packs");
-            return;
-        }
+        case A::DeletePack:
         case A::ExportZip:
         case A::EditCopy: return;
         }
         pack.save(folder);
         if (i == 0) thumbnails_.erase(entry->id);
         reopen(entry->id, show);
+    }
+
+    // Whether a pack's own folder or ZIP holds only it, so deleting that
+    // deletes the pack and nothing else: one of your packs, or a pack added
+    // to the library as its own folder or ZIP (not one inside a game's
+    // folder or a ZIP with other things in it).
+    bool pack_deletable(const skyroads::LibraryEntry& e) const {
+        if (!e.pack) return false;
+        if (e.own_pack()) return true;
+        std::error_code ec;
+        if (e.source.empty() || !std::filesystem::exists(e.source, ec)) return false;
+        if (skyroads::looks_like_distribution(e.source)) return false;
+        for (const auto& other : library_.entries()) {
+            if (&other != &e && other.source == e.source) return false;
+        }
+        if (std::filesystem::is_directory(e.source, ec)) {
+            return e.zip_prefix.empty() && std::filesystem::exists(e.source / skyroads::kPackManifestName, ec);
+        }
+        return true;  // a ZIP of its own
     }
 
     // A file chosen in a native dialog (title image, exports).

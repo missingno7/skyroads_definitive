@@ -522,17 +522,26 @@ void LibraryView::open_pack_menu() {
         o.push_back({"Remove title image", [action] { return action(PackAction::ClearTitleImage); }});
         o.push_back({"Export as ZIP", [action] { return action(PackAction::ExportZip); }});
         o.push_back({"Export for DOS", [action] { return action(PackAction::ExportDos); }});
-        o.push_back({"Delete pack...", [this, action, name = c->title] {
-                         open_menu("Delete " + name + "?",
-                                   {{"Delete", [action] { return action(PackAction::DeletePack); }},
-                                    {"Keep", [] { return LauncherCommand{}; }}},
-                                   "It's moved to the Deleted packs folder.");
-                         modal_.cursor = 1;
-                         return LauncherCommand{};
-                     }});
     } else {
         o.push_back({"Edit a copy", [action] { return action(PackAction::EditCopy); }});
         o.push_back({"Export as ZIP", [action] { return action(PackAction::ExportZip); }});
+    }
+    if (c->deletable) {
+        // Yours or added to the library: its folder or ZIP goes (records and
+        // replays stay, should it come back).
+#if defined(_WIN32)
+        const char* where = "It goes to the Recycle Bin.";
+#else
+        const char* where = "This can't be undone.";
+#endif
+        o.push_back({"Delete pack...", [this, action, name = c->title, where] {
+                         open_menu("Delete " + name + "?",
+                                   {{"Delete", [action] { return action(PackAction::DeletePack); }},
+                                    {"Keep", [] { return LauncherCommand{}; }}},
+                                   where);
+                         modal_.cursor = 1;
+                         return LauncherCommand{};
+                     }});
     }
     open_menu(c->title, std::move(o));
 }
@@ -791,6 +800,14 @@ LauncherCommand LibraryView::handle_grid(const LauncherInput& in) {
         break;
     }
     case K::PackMenu: if (copy_target_.empty()) open_card_menu(); break;
+    case K::Delete: {
+        // Del on a pack's card: its menu, at Delete pack.
+        const LauncherCard* c = selected();
+        if (c == nullptr || !c->pack || !c->deletable || !copy_target_.empty()) break;
+        open_card_menu();
+        modal_.cursor = modal_.options.size() - 1;
+        break;
+    }
     case K::Wheel:
         scroll_grid_by(-int(std::round(in.y)) * row_pitch());
         break;

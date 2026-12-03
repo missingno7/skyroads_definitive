@@ -12,7 +12,9 @@ case-insensitively):
 
 Your own packs live in `<user data>/packs/<name>/` and can be edited. Packs
 found in a library folder (a folder or a ZIP) are read-only; "Edit a copy"
-makes them yours. A pack plays on its base game's art, sounds and rules, which
+makes them yours. Any pack whose folder or ZIP holds only it can be deleted
+(its menu, or Del on its card): on Windows it goes to the Recycle Bin.
+Records and replays of a deleted pack are kept, should it come back. A pack plays on its base game's art, sounds and rules, which
 must be in the library; its maps are played in order through the native road
 loop.
 

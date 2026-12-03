@@ -951,17 +951,16 @@ void EditorView::draw_top_bar(UiCanvas& cv, double) {
         const char* label;
         EditorCommand::Kind kind;
     };
+    // (The side panel's 3D preview turns on from its own slot, or F6.)
     const Btn btns[] = {
         {"PLAY", EditorCommand::Kind::Playtest},
-        {"PREVIEW", EditorCommand::Kind::Preview3D},
         {"SAVE", EditorCommand::Kind::Save},
     };
     int bx = top_.w - 6 * s;
     for (int i = int(sizeof(btns) / sizeof(btns[0])) - 1; i >= 0; --i) {
         const int w = UiCanvas::text_width(btns[i].label, s) + 10 * s;
         bx -= w;
-        const bool active = btns[i].kind == EditorCommand::Kind::Preview3D && preview_active_;
-        button(cv, {bx, 3 * s, w, 12 * s}, btns[i].label, active, Action::Command, int(btns[i].kind));
+        button(cv, {bx, 3 * s, w, 12 * s}, btns[i].label, false, Action::Command, int(btns[i].kind));
         bx -= 3 * s;
     }
     {
