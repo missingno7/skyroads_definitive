@@ -4,6 +4,7 @@
 
 #include <system_error>
 
+#include "file_io.hpp"
 #include "sdl_runtime.hpp"
 
 namespace shell {
@@ -13,7 +14,8 @@ std::filesystem::path user_data_root() {
     if (path == nullptr) {
         fail_sdl("SDL_GetPrefPath");
     }
-    std::filesystem::path root = path;
+    // SDL gives UTF-8, whatever the encoding of the system.
+    std::filesystem::path root = skyroads::path_from_utf8(path);
     SDL_free(path);
     return root;
 }
@@ -31,10 +33,10 @@ std::vector<std::filesystem::path> default_library_roots(
         }
         roots.push_back(key);
     };
-    for (const auto& dir : library_dirs) add(dir);
+    for (const auto& dir : library_dirs) add(skyroads::path_from_utf8(dir));
     if (!library_dirs.empty()) return roots;
     if (const char* base = SDL_GetBasePath()) {
-        add(std::filesystem::path(base) / "games");
+        add(skyroads::path_from_utf8(base) / "games");
     }
     add(std::filesystem::current_path() / "games");
 #if defined(__ANDROID__)
@@ -43,8 +45,8 @@ std::vector<std::filesystem::path> default_library_roots(
     if (const char* external = SDL_GetAndroidExternalStoragePath()) {
         std::error_code ec_android;
         std::filesystem::create_directories(
-            std::filesystem::path(external) / "games", ec_android);
-        add(std::filesystem::path(external) / "games");
+            skyroads::path_from_utf8(external) / "games", ec_android);
+        add(skyroads::path_from_utf8(external) / "games");
     }
 #endif
     const auto user_games = user_root / "games";
