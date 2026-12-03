@@ -44,7 +44,7 @@ loop.
 | `id` | yes | stable identity (16 hex digits); keys the pack's stats and runs |
 | `name` | yes | shown in the library |
 | `author`, `description`, `version` | no | details |
-| `base_edition` | no (default `classic-en`) | the edition profile whose art and sounds the pack uses |
+| `base_edition` | no (default `classic-en`) | the edition the pack was made with. Every release runs the same game, so when that edition is not in the library another one plays the pack (a full release first, then a demo, then the beta), and the pack's card says which |
 | `base_content_id` | no | an exact base data set, preferred when present |
 | `maps[].id` | yes | up to 8 characters, unique; the road is `<id>.RO` unless `file` names another |
 | `maps[].file` | no (default `<id>.RO`) | the map's road file. Only the `.RO` format is known today; another extension is a later version's road format and is refused |
@@ -63,9 +63,12 @@ entry and in its `look`.
 A map is drawn with its base game's art, with one world swapped when its look
 asks for it:
 
-- **another game's world** (`look.game`): that installed game's world picture
-  and palette; when the game isn't in the library the base game's world is
-  used;
+- **a world** (`look.world`, of `look.game` or else of `base_edition`): the
+  picture that world has in that edition. Editions keep the same pictures in
+  other slots (the French release and the Xmas Special reuse and reorder the
+  1993 worlds), so the picture is taken from whichever installed game has
+  it. When none has it, the base game's world of that number stands in, and
+  the map's details name the edition with the real one;
 - **own picture** (`look.image`): the PNG is cover-cropped to the 320x138
   world area (shown 1.2 times taller, as on VGA), reduced to 113 colours in
   the world's palette band (median cut, light error diffusion) and drawn

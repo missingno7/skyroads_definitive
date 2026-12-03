@@ -220,27 +220,56 @@ void GameLibrary::add_candidate(std::shared_ptr<const AssetProvider> provider,
 }
 
 // A pack plays on its base game: that game's art, sounds and rules, with
-// the pack's own maps.
+// the pack's own maps. Every release runs the same game (docs/audit/
+// editions.md section 4.1), so when the edition a pack was made with is not
+// in the library, another one plays it: a full release first, ideally of
+// the same kind and language, then a demo, then the beta.
 void GameLibrary::resolve_packs() {
     for (auto& p : pending_packs_) {
         const PackDetails& d = p.pack_data->details;
+        const EditionProfile* wanted = find_edition_profile(d.base_edition);
         const LibraryEntry* base = nullptr;
+        int best = -1;
         for (const auto& e : entries_) {
             if (e.pack || !e.report.playable()) continue;
+            const EditionProfile* profile = e.report.profile;
+            int score = 0;
             if (!d.base_content_id.empty() && e.report.content_id == d.base_content_id) {
-                base = &e;
-                break;
+                score = 10000;
+            } else if (profile && profile->id == d.base_edition) {
+                score = 5000;
+            } else if (profile) {
+                switch (profile->family) {
+                case EditionFamily::Classic:
+                case EditionFamily::XmasSpecial: score = 300; break;
+                case EditionFamily::Demo: score = 100; break;
+                case EditionFamily::Prerelease: score = 50; break;
+                default: score = 10; break;
+                }
+                if (wanted && profile->family == wanted->family) score += 50;
+                if (wanted && profile->language == wanted->language) score += 20;
+                if (profile->verified_gameplay) score += 5;
+            } else {
+                score = 1;
             }
-            if (base == nullptr && e.report.profile && e.report.profile->id == d.base_edition) base = &e;
+            if (score > best) {
+                best = score;
+                base = &e;
+            }
         }
         p.id = d.id;
         if (base == nullptr) {
-            p.report.notes.push_back("needs " + d.base_edition + ", which is not in the library");
+            p.report.notes.push_back("needs a SkyRoads game in the library");
         } else {
             p.base_entry_id = base->id;
             p.provider = base->provider;
             p.report = base->report;
             p.report.notes.clear();
+            if (best < 5000) {
+                const std::string made = wanted ? wanted->title + " (" + wanted->edition + ")" : d.base_edition;
+                p.base_note = "Made with " + made + "; plays with your " + base->title + " (" + base->subtitle +
+                              "), the same game.";
+            }
         }
         describe(p);
         entries_.push_back(std::move(p));

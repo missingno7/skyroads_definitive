@@ -13,6 +13,75 @@ class LookResolver {
 public:
     explicit LookResolver(const skyroads::GameLibrary& library) : library_(library) {}
 
+    // Where a map's world picture comes from: a world slot of an installed
+    // game. The world it was made with (a slot of the pack's base edition,
+    // or of `look.game`) is found by its picture in whichever installed game
+    // has it (editions put the same pictures in other slots, and any of
+    // them will do); without one, a stand-in: the base game's own world.
+    struct WorldSource {
+        const skyroads::LibraryEntry* game = nullptr;  // null: no base game
+        std::size_t slot = 0;
+        bool stand_in = false;
+        std::string wanted;  // a stand-in: the edition that has the real one
+    };
+
+    WorldSource world_source(const skyroads::Pack& pack, const skyroads::PackMap& map) const {
+        const skyroads::PackLook& look = map.look;
+        const int world = std::clamp(look.world, 0, skyroads::kPackWorlds - 1);
+        const std::string edition = look.game.empty() ? pack.details.base_edition : look.game;
+        const skyroads::LibraryEntry* pack_entry = library_.find(pack.details.id);
+        const skyroads::LibraryEntry* base =
+            pack_entry && !pack_entry->base_entry_id.empty() ? library_.find(pack_entry->base_entry_id) : nullptr;
+        const auto profile_of = [](const skyroads::LibraryEntry* e) {
+            return e && e->report.profile ? e->report.profile->id : std::string();
+        };
+        const auto has_world = [](const skyroads::LibraryEntry* e, int slot) {
+            return e && e->provider && e->provider->exists("WORLD" + std::to_string(slot) + ".LZS");
+        };
+        WorldSource out;
+        out.game = base;
+        out.slot = std::size_t(world);
+        if (base == nullptr) return out;
+        // The edition itself.
+        std::vector<const skyroads::LibraryEntry*> games{base};
+        for (const auto& e : library_.entries()) {
+            if (!e.pack && e.report.playable() && &e != base) games.push_back(&e);
+        }
+        for (const auto* g : games) {
+            if (profile_of(g) == edition && has_world(g, world)) {
+                out.game = g;
+                return out;
+            }
+        }
+        // Its picture, in any installed game.
+        const std::string picture = skyroads::world_picture(edition, world);
+        if (!picture.empty()) {
+            for (const auto* g : games) {
+                for (int slot = 0; slot < skyroads::kPackWorlds; ++slot) {
+                    if (skyroads::world_picture(profile_of(g), slot) == picture && has_world(g, slot)) {
+                        out.game = g;
+                        out.slot = std::size_t(slot);
+                        return out;
+                    }
+                }
+            }
+        }
+        // A stand-in: the base game's world of that number (or its first).
+        out.stand_in = true;
+        if (!has_world(base, world)) out.slot = 0;
+        const skyroads::EditionProfile* p = skyroads::find_edition_profile(edition);
+        out.wanted = p ? p->title + " (" + p->edition + ")" : edition;
+        return out;
+    }
+
+    // A sentence for a map whose world is a stand-in; empty otherwise.
+    std::string note(const skyroads::Pack& pack, const skyroads::PackMap& map) const {
+        if (!map.look.image.empty()) return {};
+        const WorldSource source = world_source(pack, map);
+        if (!source.stand_in || source.game == nullptr) return {};
+        return "Its background is in " + source.wanted + ", which isn't in your library: shown with a stand-in.";
+    }
+
     // nullopt: the map uses one of the base game's own worlds.
     std::optional<skyroads::PictureArchive> picture(const skyroads::Pack& pack, const skyroads::PackMap& map) {
         const skyroads::PackLook& look = map.look;
@@ -29,18 +98,16 @@ public:
             }
             return it->second;
         }
-        if (!look.game.empty() && look.game != pack.details.base_edition) {
-            for (const auto& e : library_.entries()) {
-                if (e.pack || !e.report.playable() || !e.report.profile || e.report.profile->id != look.game) continue;
-                auto& res = games_[e.id];
-                if (!res) {
-                    skyroads::ProviderAssetReader reader(e.provider);
-                    res = std::make_unique<skyroads::ProductResources>(skyroads::ProductResources::load(reader));
-                }
-                return res->visuals().world(world);
-            }
+        const WorldSource source = world_source(pack, map);
+        const skyroads::LibraryEntry* pack_entry = library_.find(pack.details.id);
+        const std::string base_id = pack_entry ? pack_entry->base_entry_id : std::string();
+        if (source.game == nullptr || (source.game->id == base_id && source.slot == world)) return std::nullopt;
+        auto& res = games_[source.game->id];
+        if (!res) {
+            skyroads::ProviderAssetReader reader(source.game->provider);
+            res = std::make_unique<skyroads::ProductResources>(skyroads::ProductResources::load(reader));
         }
-        return std::nullopt;
+        return res->visuals().world(source.slot);
     }
 
     // The art a map is drawn with: the base art, with the map's world

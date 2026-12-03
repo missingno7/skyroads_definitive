@@ -26,6 +26,10 @@ struct LibraryEntry {
     std::shared_ptr<const Pack> pack_data;  // when pack
     std::filesystem::path pack_folder;      // one of your packs: its folder (writable)
     std::string base_entry_id;    // when pack: the base game it plays on
+    // When pack: the base game it plays on is not the edition it was made
+    // with (every release is the same game, so any will do): which, in a
+    // sentence. Empty when it is that edition.
+    std::string base_note;
 
     bool own_pack() const { return pack && !pack_folder.empty(); }
     InstallationReport report;

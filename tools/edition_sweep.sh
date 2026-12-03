@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env bash
+#!/usr/bin/env bash
 # Plays every edition in games/ briefly in both presentations and reports
 # what happened: the original menus, road 1, a recorded run's replay, and
 # the first start with no games at all.

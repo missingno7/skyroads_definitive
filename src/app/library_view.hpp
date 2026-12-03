@@ -37,6 +37,7 @@ struct LauncherMap {
     std::string game;      // edition whose world it shows; empty = the pack's base game
     bool own_picture = false;
     std::string look_label;  // "World 3", "World 3 of ...", "Own picture"
+    std::string look_note;   // its world is a stand-in: which edition has the real one
     LauncherRoad stats;
 };
 
@@ -77,6 +78,7 @@ struct LauncherCard {
     bool own_pack = false;     // yours: editable
     std::string author;
     std::string description;
+    std::string base_note;     // plays with another edition than it was made with
     std::vector<LauncherMap> maps;
 };
 

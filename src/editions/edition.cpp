@@ -156,6 +156,21 @@ bool is_game_data(const std::string& name) {
 
 } // namespace
 
+std::string world_picture(const std::string& profile_id, int slot) {
+    if (slot < 0 || slot > 9) return {};
+    static const char* const kFrench[10] = {"Xw0", "Xw1", "F2", "E4", "E0", "E2", "E6", "E9", "F8", "F9"};
+    static const char* const kXmas[10] = {"Xw0", "Xw1", "E4", "E9", "E5", "E8", "E6", "F8", "F2", "F9"};
+    if (profile_id == "classic-fr") return kFrench[slot];
+    if (profile_id == "xmas-en" || profile_id == "xmas-de") return kXmas[slot];
+    if (profile_id == "classic-en-1993" || profile_id == "classic-en" || profile_id == "classic-de" ||
+        profile_id == "demo-de" || profile_id == "sony-en" || profile_id == "sony-de") {
+        return "E" + std::to_string(slot);
+    }
+    // The beta's worlds are its own, but for World 5: the 1993 picture.
+    if (profile_id == "beta-cosmonaut2") return slot == 4 ? std::string("E4") : "B" + std::to_string(slot);
+    return {};
+}
+
 const std::vector<EditionProfile>& builtin_edition_profiles() {
     static const std::vector<EditionProfile> profiles = make_profiles();
     return profiles;

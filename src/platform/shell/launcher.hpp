@@ -492,6 +492,7 @@ private:
         const skyroads::Pack& pack = *e.pack_data;
         c.author = pack.details.author;
         c.description = pack.details.description;
+        c.base_note = e.base_note;
         c.roads = pack.maps.size();
         skyroads::RoadStats stats;
         std::set<std::string> runs;
@@ -514,6 +515,7 @@ private:
             } else {
                 lm.look_label = "World " + std::to_string(m.look.world + 1);
                 if (!lm.game.empty()) lm.look_label += " of " + game_title(lm.game);
+                if (c.playable) lm.look_note = looks_.note(pack, m);
             }
             // As the map is now: a record of an earlier version does not count.
             const skyroads::RoadRecord& r = stats.road(m.id, skyroads::road_digest(decoded(m.road, index++)));

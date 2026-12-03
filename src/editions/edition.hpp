@@ -81,6 +81,14 @@ inline MusicLayout edition_music_layout(const EditionProfile* profile, std::size
                                                 : music_layout_for_song_count(song_count);
 }
 
+// The picture in world slot `slot` (0..9) of an edition: the same id means
+// the same picture, in whichever edition and slot it is (docs/audit/
+// editions.md section 3.2, checked against the files' hashes). "E0".."E9"
+// are the 1993 worlds, "Xw0", "Xw1", "F2", "F8", "F9" the Xmas and French
+// ones, "B0".."B9" the beta's own. Empty for unknown data sets: such a world
+// is only ever its own edition's.
+std::string world_picture(const std::string& profile_id, int slot);
+
 // All built-in profiles (known editions plus generic compatibility ones).
 const std::vector<EditionProfile>& builtin_edition_profiles();
 const EditionProfile* find_edition_profile(const std::string& id);

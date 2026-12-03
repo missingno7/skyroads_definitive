@@ -228,15 +228,35 @@ int main(int argc, char** argv) {
         check(lib.entries().front().title == base.title, "games before packs");
         check(own && lib.find(own->id) == own, "find by id");
 
-        // A pack whose base game is missing is listed but not playable.
+        // Every release is the same game: a pack made with an edition that is
+        // not in the library plays with the one that is, and says so.
         Pack orphan = Pack::create("Orphan");
-        orphan.details.base_edition = "no-such-edition";
+        orphan.details.base_edition = profile == "classic-fr" ? "xmas-en" : "classic-fr";
         orphan.add_map(originals[1], "One", {});
         orphan.save(unused_pack_folder(mine, "Orphan"));
         lib.scan();
         const LibraryEntry* orphan_entry = by_title(lib, "Orphan");
-        check(orphan_entry && !orphan_entry->report.playable() && !orphan_entry->report.notes.empty(),
-              "missing base game reported");
+        check(orphan_entry && orphan_entry->report.playable() && orphan_entry->base_entry_id == base.id &&
+                  orphan_entry->base_note.find("same game") != std::string::npos,
+              "a pack of another edition plays with the installed one");
+        own = by_title(lib, "Test Pack");
+        check(own && own->base_note.empty(), "a pack of the installed edition needs no note");
+        {
+            // Without any game it cannot be played.
+            GameLibrary bare({out / "pack_no_games"});
+            fs::create_directories(out / "pack_no_games");
+            bare.set_user_packs_root(mine);
+            bare.scan();
+            const LibraryEntry* alone = by_title(bare, "Orphan");
+            check(alone && !alone->report.playable() && !alone->report.notes.empty(), "no game at all reported");
+        }
+
+        // The same picture in other editions' world slots.
+        check(world_picture("classic-en", 4) == "E4" && world_picture("classic-fr", 3) == "E4" &&
+                  world_picture("xmas-de", 2) == "E4" && world_picture("xmas-en", 0) == world_picture("classic-fr", 0) &&
+                  world_picture("beta-cosmonaut2", 4) == "E4" && world_picture("beta-cosmonaut2", 1) == "B1" &&
+                  world_picture("compatible", 1).empty() && world_picture("classic-en", 10).empty(),
+              "world pictures by edition");
 
         // The rescan rebuilt the entry list: look the pack up again.
         own = by_title(lib, "Test Pack");

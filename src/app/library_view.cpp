@@ -1478,6 +1478,9 @@ void LibraryView::draw_pack_page(UiCanvas& cv, double t) {
                                       "Map " + std::to_string(road_cursor_) + " of " +
                                           std::to_string(c.maps.size()) + "   " + m.look_label,
                                       kDim, s, text_w, 2, 11 * s);
+        if (!m.look_note.empty()) {
+            y += 11 * s * cv.text_wrapped(preview_rect_.x, y, m.look_note, kWarn, s, text_w, 3, 11 * s);
+        }
         cv.text(preview_rect_.x, y,
                 m.stats.best_ticks ? "Best time  " + RoadStats::format_ticks(m.stats.best_ticks)
                                    : std::string("No best time yet"),
@@ -1491,8 +1494,12 @@ void LibraryView::draw_pack_page(UiCanvas& cv, double t) {
         y += 4 * s;
         y += 11 * s * cv.text_wrapped(preview_rect_.x, y, c.description, kDim, s, text_w, 4, 11 * s);
     }
+    if (!c.base_note.empty()) {
+        y += 4 * s;
+        y += 11 * s * cv.text_wrapped(preview_rect_.x, y, c.base_note, kDim, s, text_w, 3, 11 * s);
+    }
     if (!c.playable) {
-        cv.text_wrapped(preview_rect_.x, y + 4 * s, "Its base game isn't in your library, so it can't be played.",
+        cv.text_wrapped(preview_rect_.x, y + 4 * s, "It needs a SkyRoads game in your library to be played.",
                         kWarn, s, text_w, 2, 11 * s);
     }
 
