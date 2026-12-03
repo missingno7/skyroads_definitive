@@ -256,8 +256,11 @@ same document: tools, brush, selection, clipboard and undo/redo are shared.
 - The mouse wheel drives along the road; arrow keys move the cursor and the
   view follows it.
 - The cursor (cyan), the selection (magenta) and the cell under the pointer
-  are outlined on their top surfaces; the grid (F2) is drawn on the cells'
-  tops as far as the lens shows.
+  are outlined on their top surfaces. The grid (F2) is drawn on the cells'
+  tops as the game builds them (decks at the road, blocks on their tops,
+  tubes along their feet with the tube's arc across each row; empty cells
+  faint), and blocks and tubes hide the lines behind them.
+- The camera stops at row 0, where the road view starts.
 - With the paint tool, the cell under the pointer shows the brush's ghost: a
   see-through solid of the cell a click would make, in the game's shapes
   (deck, block, an arch's opening, the tube), only the faces turned to the

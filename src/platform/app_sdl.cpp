@@ -14,7 +14,10 @@ int main(int argc, char** argv) {
             parse_options(argc, argv);
         SdlLifetime sdl(!options.no_audio);
         trace("sdl-initialized");
-        skyroads::UserDataStore store(user_data_root());
+        // --data: another user data folder (a test that must not touch the
+        // player's own packs and settings).
+        skyroads::UserDataStore store(options.data_dir.empty() ? user_data_root()
+                                                               : std::filesystem::path(options.data_dir));
         skyroads::GameLibrary library(
             default_library_roots(options, store.root()));
         library.set_user_packs_root(store.root() / "packs");

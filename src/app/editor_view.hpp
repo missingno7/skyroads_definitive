@@ -310,6 +310,8 @@ private:
     bool painting_ghost() const;
     std::uint16_t ghost_word() const;
     void draw_ghost3d(UiCanvas& overlay) const;
+    // The grid (F2) on the cells' tops, hidden where blocks and tubes hide it.
+    void draw_grid3d(UiCanvas& overlay) const;
 
     std::string status_;
     bool status_error_ = false;

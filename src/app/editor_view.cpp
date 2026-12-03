@@ -5,6 +5,7 @@
 #include "product_scene_mesh.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -289,7 +290,7 @@ void EditorView::minimap_scroll(float y) {
     const std::size_t row = std::min(doc_.rows(), std::size_t(k));
     if (view3d_) {
         // In 3D the minimap drives the camera.
-        camera_row_ = std::clamp(double(row), -2.0, double(std::max<std::size_t>(1, doc_.rows())));
+        camera_row_ = std::clamp(double(row), 0.0, double(std::max<std::size_t>(1, doc_.rows())));
         scroll_row_ = row;
         return;
     }
@@ -328,7 +329,7 @@ EditorCommand EditorView::handle(const EditorInput& in) {
         if (view3d_ && grid_area_.contains(int(in.x), int(in.y))) {
             // Wheel up drives forward along the road, as in 2D.
             const double max_row = double(std::max<std::size_t>(1, doc_.rows()));
-            camera_row_ = std::clamp(camera_row_ + double(steps), -2.0, max_row);
+            camera_row_ = std::clamp(camera_row_ + double(steps), 0.0, max_row);
             scroll_row_ = std::size_t(std::max(0.0, camera_row_));
             return {};
         }
@@ -776,7 +777,7 @@ void EditorView::on_pointer_motion(const EditorInput& in) {
         if (view3d_) {
             // A view's height of drag is about eight rows.
             const double rows = double(in.y - pan_origin_y_) * 8.0 / double(std::max(1, view3d_rect_.h));
-            camera_row_ = std::clamp(pan_origin_camera_ + rows, -2.0,
+            camera_row_ = std::clamp(pan_origin_camera_ + rows, 0.0,
                                      double(std::max<std::size_t>(1, doc_.rows())));
             scroll_row_ = std::size_t(std::max(0.0, camera_row_));
             return;
@@ -1815,7 +1816,7 @@ void EditorView::set_view3d(bool on) {
         // The game's lens shows the camera row in the upper half and the rows
         // just behind it (where the ship sits) large in the lower half: put
         // the cursor there.
-        camera_row_ = std::max(-2.0, double(cursor_.row) + 0.8);
+        camera_row_ = std::max(0.0, double(cursor_.row) + 0.8);
         set_status("3D editing: wheel moves along the road, click to edit");
     } else {
         scroll_to_row(cursor_.row > std::size_t(visible_rows() / 2) ? cursor_.row - std::size_t(visible_rows() / 2) : 0);
@@ -1830,8 +1831,10 @@ void EditorView::follow_cursor3d() {
     const double row = double(cursor_.row);
     if (row < camera_row_ - 1.8) camera_row_ = row + 1.8;
     if (row > camera_row_ + 2.5) camera_row_ = row - 2.5;
-    camera_row_ = std::max(-2.0, camera_row_);
-    scroll_row_ = std::size_t(std::max(0.0, camera_row_));
+    // The road view starts at row 0 (the ship's position is unsigned), so
+    // the camera stops there as well.
+    camera_row_ = std::max(0.0, camera_row_);
+    scroll_row_ = std::size_t(camera_row_);
 }
 
 bool EditorView::to_screen3d(float x, float y, float z, float& sx, float& sy) const {
@@ -1845,7 +1848,9 @@ bool EditorView::to_screen3d(float x, float y, float z, float& sx, float& sy) co
     request.widescreen = true;
     const ProductViewportLayout layout = make_product_viewport_layout(request);
     ProductRecoveredProjection projection;
-    projection.camera_track = float(camera_row_) + kProductRoadCellDepthOffset;
+    // As make_product_presentation_packet places it: the camera row, the
+    // cells' depth offset, less the original's average phase lag.
+    projection.camera_track = float(camera_row_) + kProductRoadCellDepthOffset - kProductOriginalPhaseLag;
     projection.central_x_scale = float(layout.central_logical.width) / float(std::max(1, layout.content.width));
     const float depth = z - projection.camera_track;
     if (depth <= projection.near_clip || depth >= projection.vanishing_depth) return false;
@@ -1947,7 +1952,7 @@ void EditorView::draw_ghost3d(UiCanvas& cv) const {
     // middle, near_bias behind the camera row.
     const ProductRecoveredProjection lens;
     const float eye_y = lens.camera_height;
-    const float eye_z = float(camera_row_) + kProductRoadCellDepthOffset - lens.near_bias;
+    const float eye_z = float(camera_row_) + kProductRoadCellDepthOffset - kProductOriginalPhaseLag - lens.near_bias;
     struct P3 {
         float x, y, z;
     };
@@ -2025,6 +2030,195 @@ void EditorView::draw_ghost3d(UiCanvas& cv) const {
     }
 }
 
+namespace {
+// The 3D grid's lines before they go onto the overlay: a strength per pixel.
+// A line drawn twice (an edge two cells share) stays as light as once, and a
+// block or a tube erases what it hides of the lines drawn before it.
+class GridMask {
+public:
+    GridMask(int w, int h) : w_(std::max(0, w)), h_(std::max(0, h)), a_(std::size_t(w_) * std::size_t(h_), 0) {}
+
+    void line(float ax, float ay, float bx, float by, std::uint8_t v) {
+        int x0 = int(std::floor(ax)), y0 = int(std::floor(ay));
+        const int x1 = int(std::floor(bx)), y1 = int(std::floor(by));
+        const int dx = std::abs(x1 - x0), dy = -std::abs(y1 - y0);
+        const int sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+        int err = dx + dy;
+        for (int guard = 0; guard < 100000; ++guard) {
+            put(x0, y0, v);
+            if (x0 == x1 && y0 == y1) break;
+            const int e2 = 2 * err;
+            if (e2 >= dy) {
+                err += dy;
+                x0 += sx;
+            }
+            if (e2 <= dx) {
+                err += dx;
+                y0 += sy;
+            }
+        }
+    }
+
+    // Clears the pixels whose centres are inside a convex polygon.
+    void erase(const float* xs, const float* ys, int n) {
+        if (n < 3) return;
+        float top = ys[0], bottom = ys[0];
+        for (int i = 1; i < n; ++i) {
+            top = std::min(top, ys[i]);
+            bottom = std::max(bottom, ys[i]);
+        }
+        const int y0 = std::max(0, int(std::ceil(top - 0.5f)));
+        const int y1 = std::min(h_ - 1, int(std::floor(bottom - 0.5f)));
+        for (int y = y0; y <= y1; ++y) {
+            const float yc = float(y) + 0.5f;
+            float left = 1e30f, right = -1e30f;
+            for (int i = 0; i < n; ++i) {
+                const int j = (i + 1) % n;
+                const float ya = ys[i], yb = ys[j];
+                if (yc < std::min(ya, yb) || yc > std::max(ya, yb) || ya == yb) continue;
+                const float x = xs[i] + (xs[j] - xs[i]) * (yc - ya) / (yb - ya);
+                left = std::min(left, x);
+                right = std::max(right, x);
+            }
+            if (left > right) continue;
+            const int xa = std::max(0, int(std::ceil(left - 0.5f)));
+            const int xb = std::min(w_ - 1, int(std::floor(right - 0.5f)));
+            for (int x = xa; x <= xb; ++x) a_[std::size_t(y) * std::size_t(w_) + std::size_t(x)] = 0;
+        }
+    }
+
+    template <typename F>
+    void each(F f) const {
+        for (int y = 0; y < h_; ++y) {
+            for (int x = 0; x < w_; ++x) {
+                const std::uint8_t v = a_[std::size_t(y) * std::size_t(w_) + std::size_t(x)];
+                if (v) f(x, y, v);
+            }
+        }
+    }
+
+private:
+    void put(int x, int y, std::uint8_t v) {
+        if (x < 0 || y < 0 || x >= w_ || y >= h_) return;
+        std::uint8_t& p = a_[std::size_t(y) * std::size_t(w_) + std::size_t(x)];
+        p = std::max(p, v);
+    }
+
+    int w_, h_;
+    std::vector<std::uint8_t> a_;
+};
+} // namespace
+
+// The grid on the cells' tops as the scene mesh builds them: decks at the
+// road, walls and arches on their tops, tubes along their feet with the
+// tube's arc across each row. Painted far rows first and, in a row, the outer
+// lanes first (the lens looks from over the road's middle); a block or a tube
+// first erases the lines it hides, then draws its own. Rows 0, 10, 20...
+// stronger; cells with nothing in them faint, at the road's level.
+void EditorView::draw_grid3d(UiCanvas& cv) const {
+    if (doc_.rows() == 0) return;
+    const float ox = float(view3d_rect_.x), oy = float(view3d_rect_.y);
+    GridMask mask(cv.width(), cv.height());
+    struct P3 {
+        float x, y, z;
+    };
+    const auto project = [&](const P3& p, float& sx, float& sy) {
+        if (!to_screen3d(p.x, p.y, p.z, sx, sy)) return false;
+        sx -= ox;
+        sy -= oy;
+        return true;
+    };
+    const auto edge = [&](P3 a, P3 b, std::uint8_t v) {
+        float ax, ay, bx, by;
+        if (project(a, ax, ay) && project(b, bx, by)) mask.line(ax, ay, bx, by, v);
+    };
+    constexpr int kArc = 12;
+    const auto hide = [&](std::initializer_list<P3> corners) {
+        float xs[kArc + 2], ys[kArc + 2];
+        int k = 0;
+        for (const P3& p : corners) {
+            if (k == kArc + 2 || !project(p, xs[k], ys[k])) return;
+            ++k;
+        }
+        mask.erase(xs, ys, k);
+    };
+    // The tube's outer arc, left foot to right foot.
+    const auto arc = [](float xc, float z, int k) {
+        const float angle = 3.14159265f * (1.0f - float(k) / float(kArc));
+        return P3{xc + 0.5f * std::cos(angle), kProductTubeOuterHeight * std::sin(angle), z};
+    };
+    constexpr std::uint8_t kStrong = 255, kNormal = 150, kFaint = 60;
+    // Outer lanes first.
+    std::array<std::size_t, kRoadLanes> lanes{};
+    for (std::size_t i = 0; i < kRoadLanes; ++i) lanes[i] = i;
+    std::stable_sort(lanes.begin(), lanes.end(), [](std::size_t a, std::size_t b) {
+        return std::abs(float(a) + 0.5f - float(kRoadLanes) * 0.5f) > std::abs(float(b) + 0.5f - float(kRoadLanes) * 0.5f);
+    });
+    const long first = std::max(0L, long(std::floor(camera_row_ - 2.5)));
+    const long last = std::min(long(doc_.rows()) - 1, long(std::ceil(camera_row_ + 8.0)));
+    for (long row = last; row >= first; --row) {
+        const float z0 = float(row) + kProductRoadCellDepthOffset, z1 = z0 + 1.0f;
+        const std::uint8_t front_v = row % 10 == 0 ? kStrong : kNormal;
+        const std::uint8_t back_v = (row + 1) % 10 == 0 ? kStrong : kNormal;
+        for (const std::size_t lane : lanes) {
+            const float x0 = float(lane) - float(kRoadLanes) * 0.5f, x1 = x0 + 1.0f, xc = x0 + 0.5f;
+            const RoadCellFields f = decode_cell(doc_.cell(std::size_t(row), lane));
+            const auto outline = [&](float y, std::uint8_t front, std::uint8_t back, std::uint8_t side) {
+                edge({x0, y, z0}, {x1, y, z0}, front);
+                edge({x0, y, z1}, {x1, y, z1}, back);
+                edge({x0, y, z0}, {x0, y, z1}, side);
+                edge({x1, y, z0}, {x1, y, z1}, side);
+            };
+            if (f.slab == 0 && f.structure == 0) {
+                outline(0.0f, kFaint, kFaint, kFaint);
+                continue;
+            }
+            if (f.structure_valid() && f.structure != 0 && f.structure_type() == CellStructure::Tunnel) {
+                // The tube as a solid: its front and its skin.
+                hide({arc(xc, z0, 0), arc(xc, z0, 1), arc(xc, z0, 2), arc(xc, z0, 3), arc(xc, z0, 4),
+                      arc(xc, z0, 5), arc(xc, z0, 6), arc(xc, z0, 7), arc(xc, z0, 8), arc(xc, z0, 9),
+                      arc(xc, z0, 10), arc(xc, z0, 11), arc(xc, z0, 12)});
+                for (int k = 0; k < kArc; ++k) {
+                    const P3 a = arc(xc, z0, k), b = arc(xc, z0, k + 1);
+                    hide({a, b, {b.x, b.y, z1}, {a.x, a.y, z1}});
+                }
+                edge({x0, 0.0f, z0}, {x0, 0.0f, z1}, kNormal);
+                edge({x1, 0.0f, z0}, {x1, 0.0f, z1}, kNormal);
+                for (int k = 0; k < kArc; ++k) {
+                    edge(arc(xc, z0, k), arc(xc, z0, k + 1), front_v);
+                    edge(arc(xc, z1, k), arc(xc, z1, k + 1), back_v);
+                }
+                continue;
+            }
+            const float h = cell_top3d(std::size_t(row), lane);
+            if (h > 0.0f) {
+                // What the block hides: its top, its front (round an arch's
+                // opening, through which the road beyond shows) and the side
+                // turned to the lens.
+                hide({{x0, h, z0}, {x1, h, z0}, {x1, h, z1}, {x0, h, z1}});
+                if (structure_is_open(f.structure_type())) {
+                    const float a = kProductTunnelOpeningHalfWidth, b = kProductTunnelOpeningHeight;
+                    hide({{x0, 0, z0}, {xc - a, 0, z0}, {xc - a, h, z0}, {x0, h, z0}});
+                    hide({{xc + a, 0, z0}, {x1, 0, z0}, {x1, h, z0}, {xc + a, h, z0}});
+                    for (int k = 0; k < kArc; ++k) {
+                        const float pa = 3.14159265f * (1.0f - float(k) / float(kArc));
+                        const float pb = 3.14159265f * (1.0f - float(k + 1) / float(kArc));
+                        const float xa = xc + a * std::cos(pa), ya = b * std::sin(pa);
+                        const float xb = xc + a * std::cos(pb), yb = b * std::sin(pb);
+                        hide({{xa, ya, z0}, {xb, yb, z0}, {xb, h, z0}, {xa, h, z0}});
+                    }
+                } else {
+                    hide({{x0, 0, z0}, {x1, 0, z0}, {x1, h, z0}, {x0, h, z0}});
+                }
+                if (x0 > 0.0f) hide({{x0, 0, z0}, {x0, 0, z1}, {x0, h, z1}, {x0, h, z0}});
+                if (x1 < 0.0f) hide({{x1, 0, z0}, {x1, 0, z1}, {x1, h, z1}, {x1, h, z0}});
+            }
+            outline(h, front_v, back_v, kNormal);
+        }
+    }
+    mask.each([&](int x, int y, std::uint8_t v) { cv.fill({x, y, 1, 1}, rgb(0xffffff, std::uint8_t(v * 90 / 255))); });
+}
+
 void EditorView::draw_overlay3d(UiCanvas& cv, double t) const {
     cv.clear_transparent();
     const int ox = view3d_rect_.x, oy = view3d_rect_.y;
@@ -2053,31 +2247,7 @@ void EditorView::draw_overlay3d(UiCanvas& cv, double t) const {
             edge(xr, cell_top3d(row, l1 - 1), z0, xr, cell_top3d(row, l1 - 1), z1);                 // right
         }
     };
-    if (show_grid) {
-        // The grid (F2) on the cells' tops, as far as the lens shows: each
-        // cell's front and left edges (the last lane's right, the last row's
-        // back), every 10th row stronger.
-        const long first = std::max(0L, long(std::floor(camera_row_ - 2.5)));
-        const long last = std::min(long(doc_.rows()) - 1, long(std::ceil(camera_row_ + 8.0)));
-        for (long row = first; row <= last; ++row) {
-            const float z0 = float(row) + kProductRoadCellDepthOffset, z1 = z0 + 1.0f;
-            const Rgba front = rgb(0xffffff, row % 10 == 0 ? 90 : 45), along = rgb(0xffffff, 45);
-            for (std::size_t lane = 0; lane < kRoadLanes; ++lane) {
-                const float x0 = float(lane) - float(kRoadLanes) * 0.5f, x1 = x0 + 1.0f;
-                const float y = cell_top3d(std::size_t(row), lane);
-                float ax, ay, bx, by;
-                const auto edge = [&](float xa, float za, float xb, float zb, Rgba c) {
-                    if (to_screen3d(xa, y, za, ax, ay) && to_screen3d(xb, y, zb, bx, by)) {
-                        cv.line(int(ax) - ox, int(ay) - oy, int(bx) - ox, int(by) - oy, c, 1);
-                    }
-                };
-                edge(x0, z0, x1, z0, front);
-                edge(x0, z0, x0, z1, along);
-                if (lane + 1 == kRoadLanes) edge(x1, z0, x1, z1, along);
-                if (row == last) edge(x0, z1, x1, z1, along);
-            }
-        }
-    }
+    if (show_grid) draw_grid3d(cv);
     if (painting_ghost()) draw_ghost3d(cv);
     if (has_selection_) {
         const double pulse = 0.5 + 0.5 * std::sin(t * 4.0);

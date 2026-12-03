@@ -68,6 +68,7 @@ struct ProductOptions {
     // The pack's backgrounds that aren't the base game's own worlds, by map id.
     std::map<std::string, skyroads::PictureArchive> pack_pictures;
     std::string edit_game;            // --edit: open the track editor directly
+    std::string data_dir;             // --data: user data folder (settings, packs, records)
     bool crt = false;                 // --crt: strong CRT effect
 };
 
@@ -85,6 +86,7 @@ void print_usage(const char* executable) {
            "\nLibrary options:\n"
            "  --library <dir|zip>   add a game library location (repeatable)\n"
            "  --list-games          print the discovered library and exit\n"
+           "  --data <dir>          keep settings, packs and records in <dir>\n"
            "  --game <id|profile|path>  bypass the launcher and start that game\n"
            "  --road N              start road N directly (1..30)\n"
            "  --replay FILE         watch a recorded run (.srrun)\n"
@@ -103,6 +105,10 @@ ProductOptions parse_options(int argc, char** argv) {
         if (option == "--help" || option == "-h") {
             print_usage(argv[0]);
             std::exit(0);
+        }
+        if (option == "--data" && index + 1 < argc) {
+            result.data_dir = argv[++index];
+            continue;
         }
         if (option == "--edit" && index + 1 < argc) {
             result.edit_game = argv[++index];
