@@ -20,14 +20,12 @@ void check(bool ok, const char* what) {
 
 int main() {
     try {
-        const Settings desktop = default_settings(false);
+        const Settings desktop = default_settings();
         check(desktop.presentation == ProductPresentationMode::EnhancedGeometry && desktop.widescreen &&
                   desktop.wide_background == WideBackground::Fill && desktop.stereo && desktop.interpolation &&
                   desktop.ghost && desktop.run_timer && !desktop.show_frame_rate && desktop.crt == 0 &&
                   !desktop.fullscreen && desktop.frame_limit == FrameLimit::Display,
               "defaults: the 3D view filling a wide screen, stereo effects");
-        const Settings phone = default_settings(true);
-        check(phone == desktop, "a phone starts the same");
         const Settings original = original_presentation_settings();
         check(original.presentation == ProductPresentationMode::FaithfulIndexed && !original.widescreen &&
                   !original.stereo,
@@ -51,37 +49,36 @@ int main() {
         s.sound_device = GameplaySoundDevice::PcSpeaker;
         s.music_volume = 40;
         s.sound_volume = 70;
-        check(settings_from_json(settings_to_json(s), false) == s, "round trip");
+        check(settings_from_json(settings_to_json(s)) == s, "round trip");
         check(desktop.music_volume == 100 && desktop.sound_volume == 100, "full volume by default");
         for (int f = 0; f <= int(FrameLimit::Unlimited); ++f) {
             Settings t;
             t.frame_limit = FrameLimit(f);
-            check(settings_from_json(settings_to_json(t), false).frame_limit == t.frame_limit,
+            check(settings_from_json(settings_to_json(t)).frame_limit == t.frame_limit,
                   "every frame limit round trips");
         }
 
         // A file from before the settings were one record: what it has is
         // kept, the rest is the default.
         const Settings older = settings_from_json(
-            R"({"format":"skyroads-definitive-settings/1","crt":0,"fullscreen":true,"wide_background":"fill"})",
-            false);
+            R"({"format":"skyroads-definitive-settings/1","crt":0,"fullscreen":true,"wide_background":"fill"})");
         Settings expected = desktop;
         expected.fullscreen = true;
         expected.wide_background = WideBackground::Fill;
         check(older == expected, "an older file keeps its values");
-        check(settings_from_json("{}", true) == phone, "an empty file is the platform's defaults");
+        check(settings_from_json("{}") == desktop, "an empty file is the defaults");
 
         // Damaged or unknown values fall back field by field.
         const Settings odd = settings_from_json(
-            R"({"display":"hologram","frame_limit":"999","crt":7,"ghost":"yes","stereo":true})", false);
+            R"({"display":"hologram","frame_limit":"999","crt":7,"ghost":"yes","stereo":true})");
         check(odd.presentation == desktop.presentation, "unknown display mode");
         check(odd.frame_limit == FrameLimit::Display, "unknown frame limit");
         check(odd.crt == 2, "CRT level clamped");
         check(odd.ghost, "a wrong type keeps the default");
         check(odd.stereo, "known values still read");
-        const Settings loud = settings_from_json(R"({"music_volume":250,"sound_volume":-5})", false);
+        const Settings loud = settings_from_json(R"({"music_volume":250,"sound_volume":-5})");
         check(loud.music_volume == 100 && loud.sound_volume == 0, "volumes clamped to 0..100");
-        check(settings_from_json("not json", false) == desktop, "unreadable text is the defaults");
+        check(settings_from_json("not json") == desktop, "unreadable text is the defaults");
 
         // The volume rows are bars: a click on one picks the level under
         // it, the arrows step and stop at the ends.

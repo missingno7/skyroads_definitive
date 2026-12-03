@@ -1371,7 +1371,7 @@ private:
     }
 
     void update_android_touch_overlay_bounds() {
-#if defined(SKYROADS_PRODUCT_DEFAULT_ENHANCED)
+#if defined(__ANDROID__)
         int width = 0;
         int height = 0;
         if (!SDL_GetWindowSizeInPixels(window_, &width, &height) ||

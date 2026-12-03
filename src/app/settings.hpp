@@ -85,10 +85,7 @@ struct Settings {
 // wide screen (the world picture zoomed to fill it), smooth motion, the
 // ghost and the run timer, stereo effects. The original picture is one
 // setting away (Display mode).
-inline Settings default_settings(bool phone) {
-    (void)phone;
-    return Settings{};
-}
+inline Settings default_settings() { return Settings{}; }
 
 // The original's presentation (smoke runs, which must repeat exactly):
 // the faithful 320x200 picture, no widescreen, centred effects.
@@ -130,9 +127,9 @@ int index_of(const std::string& value, const char* const (&names)[N], int otherw
 
 // Reads the settings.json object. Anything absent or not understood keeps
 // its default, so older and newer files both load.
-inline Settings settings_from_object(const Json& j, bool phone) {
+inline Settings settings_from_object(const Json& j) {
     using namespace settings_detail;
-    Settings s = default_settings(phone);
+    Settings s = default_settings();
     if (!j.is_object()) return s;
     s.keep_file = format_version(j["format"].as_string(""), kSettingsFormatName) > kSettingsFormatVersion;
     s.unknown = Json::object();
@@ -198,19 +195,19 @@ inline std::string settings_to_json(const Settings& s) {
 }
 
 // The same from text; text that is not JSON gives the defaults.
-inline Settings settings_from_json(const std::string& text, bool phone) {
+inline Settings settings_from_json(const std::string& text) {
     try {
-        return settings_from_object(Json::parse(text), phone);
+        return settings_from_object(Json::parse(text));
     } catch (const std::exception&) {
-        return default_settings(phone);
+        return default_settings();
     }
 }
 
 // The settings file. No file is the defaults; a damaged one is moved aside
 // (settings.json.corrupt) and the defaults returned (read_stored_json).
-inline Settings load_settings(const std::filesystem::path& file, bool phone) {
+inline Settings load_settings(const std::filesystem::path& file) {
     const StoredJson stored = read_stored_json(file, settings_detail::kSettingsFormatName, kSettingsFormatVersion);
-    Settings s = settings_from_object(stored.value, phone);
+    Settings s = settings_from_object(stored.value);
     s.keep_file = stored.keep_file;
     s.load_problem = stored.problem;
     return s;

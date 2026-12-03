@@ -1,14 +1,16 @@
 # SkyRoads Definitive test suite.
 #
-# C++ tests ported from Forged (skyroads_forged/tests) plus new tests for
-# Definitive-only code. Every test runs through run_test.cmake, which also
-# performs the pinned-input, stdout-record and output-digest checks that
-# Forged's scripts/test_*.py wrappers did.
+# Every test runs through run_test.cmake, which checks the files a test
+# reads against their pinned hashes, what it prints, and the digests of
+# what it writes.
 #
 # Labels: "unit"   - self-contained, no game data
 #         "assets" - read the original distribution named by
 #                    SKYROADS_TEST_GAME_DIR (skipped, exit 77, if absent)
 #         "gpu"    - additionally needs an ANGLE GLES3 context
+#
+#   ctest -L unit      what runs anywhere (and in CI)
+#   ctest              everything; "assets" tests need your own game data
 
 set(SKYROADS_TEST_GAME_DIR_DEFAULT "${CMAKE_SOURCE_DIR}/games/skyroads-english")
 if(DEFINED ENV{SKYROADS_TEST_GAME_DIR} AND NOT "$ENV{SKYROADS_TEST_GAME_DIR}" STREQUAL "")
@@ -41,7 +43,8 @@ function(skyroads_test name)
             set(T_SOURCE ${name}.cpp)
         endif()
         add_executable(${name} ${T_SOURCE})
-        target_include_directories(${name} PRIVATE ${SKYROADS_SRC}/platform)
+        # The audio models are headers; only the mixers need skyroads-audio.
+        target_include_directories(${name} PRIVATE ${SKYROADS_SRC}/audio)
         target_link_libraries(${name} PRIVATE skyroads-engine ${T_LIBS})
         skyroads_warnings(${name})
         if(WIN32 AND TARGET nuked-opl3 AND "skyroads-audio" IN_LIST T_LIBS)
@@ -100,8 +103,8 @@ function(skyroads_test name)
         ENVIRONMENT "SKYROADS_TEST_GAME_DIR=${SKYROADS_TEST_GAME_DIR}")
 endfunction()
 
-# Distribution pins (SHA-256 of the English 1993 release files) asserted by
-# the Forged wrappers before running each binary.
+# Distribution pins (SHA-256 of the English 1993 release files), checked
+# before a test that depends on them runs.
 set(SHA_ANIM      "ANIM.LZS=6630fcf84f568dd505303ab0dd5f8c79e576ee2c93c585f973c62956ef667afc")
 set(SHA_DEMO      "DEMO.REC=2bb53c6cd62f2cd2a8657cd05bf9e33054570c1e3e98dd89e18587156867016e")
 set(SHA_MUZAX     "MUZAX.LZS=917cb69a9274a9cbed7c30235a61e1f5cf9141957e65edccaf160867ffeda794")
@@ -131,7 +134,7 @@ set(SHA_PICTURES
     "SETMENU.LZS=86fd9ad57ea787beda20f00b4dce1ed4d1ae0e4b2645cb529b65ae734f6df636"
     "HELPMENU.LZS=dea84716632272948c8c76626b51d9c0f559494dc5f4c45346eb052f16832049"
     "GOMENU.LZS=8852c378ecdb9165183924ca81b3b0ace9ed73b1cca5ac364fbfe18f6abc885f")
-# Vendored Nuked OPL3 v1.8 pins (scripts/test_product_music_mixer.py).
+# Vendored Nuked OPL3 v1.8 pins.
 set(OPL "${CMAKE_SOURCE_DIR}/third_party/nuked_opl3")
 set(SHA_NUKED_OPL3
     "${OPL}/opl3.c=52f921ef63e8d142acda128366dca723d2fa476b3549df7c88b6c188f112d0d1"
@@ -144,7 +147,7 @@ set(WORLDS WORLD0.LZS WORLD1.LZS WORLD2.LZS WORLD3.LZS WORLD4.LZS
 # ------------------------------------------------------------ unit tests
 skyroads_test(gameplay_core_test)
 skyroads_test(gameplay_sound_test)
-skyroads_test(touch_gestures_test)
+skyroads_test(touch_gestures_test LIBS skyroads-ui)
 skyroads_test(gameplay_session_test)
 skyroads_test(gameplay_game_test)
 skyroads_test(car_inside_something_test)
@@ -152,7 +155,7 @@ skyroads_test(car_inside_tunnel_test)
 skyroads_test(change_coordinates_test)
 skyroads_test(jump_planning_test)
 skyroads_test(process_slab_test)
-skyroads_test(android_touch_controls_test)
+skyroads_test(android_touch_controls_test LIBS skyroads-ui)
 
 skyroads_test(road_stats_test
     ARGS "{OUT}"
@@ -164,34 +167,32 @@ skyroads_test(run_library_test
 skyroads_test(ghost_test
     EXPECT_PREFIX "PASS ghost")
 
-skyroads_test(settings_test
+skyroads_test(settings_test LIBS skyroads-ui
     EXPECT_PREFIX "PASS settings")
 
 # Writing our own files: one step, nothing lost when it fails, damaged and
 # newer files kept (file_io.hpp).
-skyroads_test(file_io_test
+skyroads_test(file_io_test LIBS skyroads-ui
     ARGS "{OUT}"
     EXPECT_PREFIX "PASS file-io")
 
 # The file formats against kept samples (docs/FORMATS.md).
-skyroads_test(formats_test
+skyroads_test(formats_test LIBS skyroads-ui
     ARGS "${CMAKE_CURRENT_SOURCE_DIR}/data/formats" "{OUT}"
     EXPECT_PREFIX "PASS formats")
 
 # Every screen of the interface at common window sizes (1280x720 to 4K and
 # ultrawide): no text shortened or off the screen. The assets variant adds
 # the track editor on a real road.
-if(TARGET skyroads-ui-gallery)
-    skyroads_test(ui_gallery_test
-        EXECUTABLE skyroads-ui-gallery
-        ARGS --check
-        EXPECT_CONTAINS "PASS ui-gallery ")
-    skyroads_test(ui_gallery_editor_test LABEL assets
-        EXECUTABLE skyroads-ui-gallery
-        ARGS --check --game "{GAME}"
-        REQUIRED_FILES ROADS.LZS
-        EXPECT_CONTAINS "PASS ui-gallery ")
-endif()
+skyroads_test(ui_gallery_test
+    EXECUTABLE skyroads-ui-gallery
+    ARGS --check
+    EXPECT_CONTAINS "PASS ui-gallery ")
+skyroads_test(ui_gallery_editor_test LABEL assets
+    EXECUTABLE skyroads-ui-gallery
+    ARGS --check --game "{GAME}"
+    REQUIRED_FILES ROADS.LZS
+    EXPECT_CONTAINS "PASS ui-gallery ")
 
 skyroads_test(replay_playback_test
     EXPECT_PREFIX "PASS replay-playback")
@@ -320,36 +321,33 @@ skyroads_test(asset_provider_editions_test LABEL assets
          "${CMAKE_SOURCE_DIR}/games/skyroads-french-zipped.zip" "{GAME}"
     EXPECT_PREFIX "PASS asset-provider editions ")
 
-# Headless product regression (standalone half of Forged
-# scripts/test_detached_product.py; its build-severance half is excluded).
-if(TARGET skyroads-headless)
-    skyroads_test(product_headless_level1_test LABEL assets
-        EXECUTABLE skyroads-headless
-        ARGS --assets "{GAME}" --level 1 --ticks 96 --pattern cruise
-        REQUIRED_FILES ROADS.LZS
-        RUNS 2
-        EXPECT_STDOUT "SKYROADS_HEADLESS_V1 level=1 archive=1 world=0 frames=96 ticks=96 exit=budget crash=7 x=545808 y=32768 z=10240 fuel=28983 oxygen=29616 sfx=0 state_digest=bf26fc5b4f0cb945 video_digest=150f690000745b2e audio_digest=cbf29ce484222325")
-    skyroads_test(product_headless_level30_test LABEL assets
-        EXECUTABLE skyroads-headless
-        ARGS --assets "{GAME}" --level 30 --ticks 8 --pattern idle
-        REQUIRED_FILES ROADS.LZS
-        EXPECT_PREFIX "SKYROADS_HEADLESS_V1 "
-        EXPECT_CONTAINS " archive=30 " " world=9 " " ticks=8 ")
-    # A distribution without its files must fail loudly and name the cause.
-    set(empty_assets "${CMAKE_CURRENT_BINARY_DIR}/empty-assets")
-    file(MAKE_DIRECTORY "${empty_assets}")
-    add_test(NAME product_headless_missing_asset_test
-        COMMAND skyroads-headless --assets "${empty_assets}"
-                --level 1 --ticks 96 --pattern cruise)
-    set_tests_properties(product_headless_missing_asset_test PROPERTIES
-        LABELS unit
-        PASS_REGULAR_EXPRESSION "required asset is unavailable: ROADS.LZS"
-        TIMEOUT ${SKYROADS_TEST_TIMEOUT})
-endif()
+# One road through the headless tool: its record is pinned.
+skyroads_test(product_headless_level1_test LABEL assets
+    EXECUTABLE skyroads-headless
+    ARGS --assets "{GAME}" --level 1 --ticks 96 --pattern cruise
+    REQUIRED_FILES ROADS.LZS
+    RUNS 2
+    EXPECT_STDOUT "SKYROADS_HEADLESS_V1 level=1 archive=1 world=0 frames=96 ticks=96 exit=budget crash=7 x=545808 y=32768 z=10240 fuel=28983 oxygen=29616 sfx=0 state_digest=bf26fc5b4f0cb945 video_digest=150f690000745b2e audio_digest=cbf29ce484222325")
+skyroads_test(product_headless_level30_test LABEL assets
+    EXECUTABLE skyroads-headless
+    ARGS --assets "{GAME}" --level 30 --ticks 8 --pattern idle
+    REQUIRED_FILES ROADS.LZS
+    EXPECT_PREFIX "SKYROADS_HEADLESS_V1 "
+    EXPECT_CONTAINS " archive=30 " " world=9 " " ticks=8 ")
+# A distribution without its files must fail loudly and name the cause.
+set(empty_assets "${CMAKE_CURRENT_BINARY_DIR}/empty-assets")
+file(MAKE_DIRECTORY "${empty_assets}")
+add_test(NAME product_headless_missing_asset_test
+    COMMAND skyroads-headless --assets "${empty_assets}"
+            --level 1 --ticks 96 --pattern cruise)
+set_tests_properties(product_headless_missing_asset_test PROPERTIES
+    LABELS unit
+    PASS_REGULAR_EXPRESSION "required asset is unavailable: ROADS.LZS"
+    TIMEOUT ${SKYROADS_TEST_TIMEOUT})
 
 # ------------------------------------------------------------- GPU smoke
 # Real ANGLE EGL pbuffer + GLES3 context (no window), using the same
-# prebuilt ANGLE the SDL product links. Windows-only, as in Forged.
+# prebuilt ANGLE the game links. Windows only.
 if(SKYROADS_TEST_GLES3 AND WIN32 AND SKYROADS_GLES_LIBRARY AND SKYROADS_EGL_LIBRARY)
     skyroads_test(gles3_hidden_context_smoke LABEL assets
         SOURCE gles3_hidden_context_smoke.cpp
@@ -363,7 +361,7 @@ if(SKYROADS_TEST_GLES3 AND WIN32 AND SKYROADS_GLES_LIBRARY AND SKYROADS_EGL_LIBR
     target_include_directories(gles3_hidden_context_smoke PRIVATE
         "${SKYROADS_GLES_INCLUDE_DIR}")
     # ANGLE's DLLs (and the newer libstdc++/libgcc they were built against)
-    # must precede the toolchain's runtime on PATH, as in the Forged wrapper.
+    # must precede the toolchain's runtime on PATH.
     file(TO_NATIVE_PATH "${SKYROADS_ANGLE_ROOT}/bin" angle_bin)
     set_property(TEST gles3_hidden_context_smoke APPEND PROPERTY
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${angle_bin}")
@@ -373,9 +371,9 @@ endif()
 skyroads_test(editor_document_test
     ARGS unit "{OUT}"
     EXPECT_PREFIX "PASS editor-document unit ")
-skyroads_test(editor_view_test
+skyroads_test(editor_view_test LIBS skyroads-ui
     EXPECT_PREFIX "PASS editor-view")
-skyroads_test(library_view_test
+skyroads_test(library_view_test LIBS skyroads-ui
     EXPECT_PREFIX "PASS library-view")
 # Historical editor-format roads (skipped, exit 77, when the tree is absent).
 skyroads_test(editor_ro_roundtrip_test
@@ -393,168 +391,166 @@ skyroads_test(pack_test LABEL assets
     EXPECT_PREFIX "PASS pack packs=2 ")
 
 # ------------------------------------------------------- verification
-# Gameplay verification harness (docs/accuracy/README.md, cmake/verification.cmake).
+# Gameplay verification harness (docs/accuracy/README.md).
 skyroads_test(verification_state_hash_test
     EXPECT_CONTAINS "PASS verification-state-hash fields=31 padding_independent=yes version=2"
                     "session_hash=0f52be9015d6436a initial_hash=000f65e2817fe72e")
 
-if(TARGET skyroads-verify)
-    # TraceHost mirror == shipping ProductHost (run_product_level) on every
-    # displayed frame, control read, SFX and final session; all roads,
-    # patterns + a tick-indexed random script + DEMO.REC.
-    skyroads_test(verification_cross_check_test LABEL assets
+# TraceHost mirror == shipping ProductHost (run_product_level) on every
+# displayed frame, control read, SFX and final session; all roads,
+# patterns + a tick-indexed random script + DEMO.REC.
+skyroads_test(verification_cross_check_test LABEL assets
+    EXECUTABLE skyroads-verify
+    ARGS cross-check --game "{GAME}" --frames 600
+    REQUIRED_FILES ROADS.LZS DEMO.REC
+    EXPECT_PREFIX "PASS verify-cross-check ")
+# Differential fuzzing: run-to-run determinism, presentation independence
+# (null vs digest vs faithful indexed vs enhanced scene/mesh, widescreen,
+# interpolation off), invariants, product-driver agreement.
+# Longer manual mode: skyroads-verify fuzz --game <dir> --long
+skyroads_test(verification_fuzz_test LABEL assets
+    EXECUTABLE skyroads-verify
+    ARGS fuzz --game "{GAME}" --seeds 3 --frames 500
+    REQUIRED_FILES ROADS.LZS
+    EXPECT_PREFIX "PASS verify-fuzz ")
+# Ghost runs: real product runs recorded tick by tick (controls + clock)
+# replay identically through the native GameplayStepper.
+skyroads_test(verification_ghost_test LABEL assets
+    EXECUTABLE skyroads-verify
+    ARGS ghost-check --game "{GAME}" --seeds 2 --frames 600
+    REQUIRED_FILES ROADS.LZS
+    EXPECT_PREFIX "PASS verify-ghost ")
+# Native RoadRun state machine vs the session through run_product_level:
+# identical frames, control reads, SFX, exit and final state on every
+# road (patterns + random scripts) and DEMO.REC to the road end.
+skyroads_test(verification_roadrun_test LABEL assets
+    EXECUTABLE skyroads-verify
+    ARGS roadrun-check --game "{GAME}" --seeds 2 --frames 700
+    REQUIRED_FILES ROADS.LZS
+    EXPECT_PREFIX "PASS verify-roadrun ")
+# DEMO.REC to completion through DemoController.
+skyroads_test(verification_demo_playback_test LABEL assets
+    EXECUTABLE skyroads-verify
+    ARGS demo --game "{GAME}"
+    REQUIRED_FILES DEMO.REC
+    PINNED_SHA256 ${SHA_DEMO}
+    EXPECT_CONTAINS "DEMO exit=complete product_equals_trace=yes")
+# Per-tick trace file + input script: format and determinism pinned.
+skyroads_test(verification_trace_file_test LABEL assets
+    EXECUTABLE skyroads-verify
+    ARGS trace --game "{GAME}" --edition skyroads-english --road 7
+         --frames 400
+         --script "${CMAKE_CURRENT_SOURCE_DIR}/verification_scripts/road07_mixed.inp"
+         --out "{OUT}/trace.jsonl"
+    REQUIRED_FILES ROADS.LZS
+    PINNED_SHA256 ${SHA_ROADS}
+    RUNS 2
+    EXPECT_PREFIX "SKYROADS_VERIFY_V1 edition=skyroads-english road=7 script=road07_mixed.inp "
+    DIGEST_SPEC verification_trace_file.digests)
+# Oracle-verified fixtures: original SKYROADS.EXE under PortForge
+# (docs/accuracy/oracle.md), compared field by field per tick.
+set(SKYROADS_ORACLE_FIXTURES "${CMAKE_CURRENT_SOURCE_DIR}/expected/oracle")
+foreach(pattern cruise slalom jump)
+    skyroads_test(verification_oracle_road01_${pattern}_test LABEL assets
         EXECUTABLE skyroads-verify
-        ARGS cross-check --game "{GAME}" --frames 600
-        REQUIRED_FILES ROADS.LZS DEMO.REC
-        EXPECT_PREFIX "PASS verify-cross-check ")
-    # Differential fuzzing: run-to-run determinism, presentation independence
-    # (null vs digest vs faithful indexed vs enhanced scene/mesh, widescreen,
-    # interpolation off), invariants, product-driver agreement.
-    # Longer manual mode: skyroads-verify fuzz --game <dir> --long
-    skyroads_test(verification_fuzz_test LABEL assets
-        EXECUTABLE skyroads-verify
-        ARGS fuzz --game "{GAME}" --seeds 3 --frames 500
-        REQUIRED_FILES ROADS.LZS
-        EXPECT_PREFIX "PASS verify-fuzz ")
-    # Ghost runs: real product runs recorded tick by tick (controls + clock)
-    # replay identically through the native GameplayStepper.
-    skyroads_test(verification_ghost_test LABEL assets
-        EXECUTABLE skyroads-verify
-        ARGS ghost-check --game "{GAME}" --seeds 2 --frames 600
-        REQUIRED_FILES ROADS.LZS
-        EXPECT_PREFIX "PASS verify-ghost ")
-    # Native RoadRun state machine vs the session through run_product_level:
-    # identical frames, control reads, SFX, exit and final state on every
-    # road (patterns + random scripts) and DEMO.REC to the road end.
-    skyroads_test(verification_roadrun_test LABEL assets
-        EXECUTABLE skyroads-verify
-        ARGS roadrun-check --game "{GAME}" --seeds 2 --frames 700
-        REQUIRED_FILES ROADS.LZS
-        EXPECT_PREFIX "PASS verify-roadrun ")
-    # DEMO.REC to completion through DemoController.
-    skyroads_test(verification_demo_playback_test LABEL assets
-        EXECUTABLE skyroads-verify
-        ARGS demo --game "{GAME}"
-        REQUIRED_FILES DEMO.REC
-        PINNED_SHA256 ${SHA_DEMO}
-        EXPECT_CONTAINS "DEMO exit=complete product_equals_trace=yes")
-    # Per-tick trace file + input script: format and determinism pinned.
-    skyroads_test(verification_trace_file_test LABEL assets
-        EXECUTABLE skyroads-verify
-        ARGS trace --game "{GAME}" --edition skyroads-english --road 7
-             --frames 400
-             --script "${CMAKE_CURRENT_SOURCE_DIR}/verification_scripts/road07_mixed.inp"
-             --out "{OUT}/trace.jsonl"
+        ARGS oracle --game "{GAME}" --oracle "${SKYROADS_ORACLE_FIXTURES}/road01_${pattern}.oracle.jsonl"
+             --road 1 --pattern ${pattern}
         REQUIRED_FILES ROADS.LZS
         PINNED_SHA256 ${SHA_ROADS}
-        RUNS 2
-        EXPECT_PREFIX "SKYROADS_VERIFY_V1 edition=skyroads-english road=7 script=road07_mixed.inp "
-        DIGEST_SPEC verification_trace_file.digests)
-    # Oracle-verified fixtures: original SKYROADS.EXE under PortForge
-    # (docs/accuracy/oracle.md), compared field by field per tick.
-    set(SKYROADS_ORACLE_FIXTURES "${CMAKE_CURRENT_SOURCE_DIR}/expected/oracle")
-    foreach(pattern cruise slalom jump)
-        skyroads_test(verification_oracle_road01_${pattern}_test LABEL assets
-            EXECUTABLE skyroads-verify
-            ARGS oracle --game "{GAME}" --oracle "${SKYROADS_ORACLE_FIXTURES}/road01_${pattern}.oracle.jsonl"
-                 --road 1 --pattern ${pattern}
-            REQUIRED_FILES ROADS.LZS
-            PINNED_SHA256 ${SHA_ROADS}
-            EXPECT_PREFIX "PASS verify-oracle ")
-    endforeach()
-    skyroads_test(verification_oracle_demo_test LABEL assets
-        EXECUTABLE skyroads-verify
-        ARGS oracle --game "{GAME}" --oracle "${SKYROADS_ORACLE_FIXTURES}/demo_road00.oracle.jsonl"
-             --demo
-        REQUIRED_FILES ROADS.LZS DEMO.REC
-        PINNED_SHA256 ${SHA_ROADS} ${SHA_DEMO}
         EXPECT_PREFIX "PASS verify-oracle ")
-    # The same demo on a machine without a Sound Blaster: the original takes
-    # its PC-speaker path, and sound_fx_time is compared on every tick.
-    skyroads_test(verification_oracle_demo_speaker_test LABEL assets
-        EXECUTABLE skyroads-verify
-        ARGS oracle --game "{GAME}" --oracle "${SKYROADS_ORACLE_FIXTURES}/demo_road00_speaker.oracle.jsonl"
-             --demo --sound speaker
-        REQUIRED_FILES ROADS.LZS DEMO.REC
-        PINNED_SHA256 ${SHA_ROADS} ${SHA_DEMO}
-        EXPECT_PREFIX "PASS verify-oracle ")
-    # Pixel-exact faithful mode: every displayed frame of the same runs
-    # (64000 indices and the DAC) equals the original's, by hash. Only the
-    # hashes are committed (docs/accuracy/oracle.md).
-    foreach(pattern cruise slalom jump)
-        skyroads_test(verification_frames_road01_${pattern}_test LABEL assets
-            EXECUTABLE skyroads-verify
-            ARGS frames --game "{GAME}" --edition skyroads-english
-                 --check "${SKYROADS_ORACLE_FIXTURES}/road01_${pattern}.frames.txt"
-                 --road 1 --pattern ${pattern}
-            REQUIRED_FILES ROADS.LZS
-            PINNED_SHA256 ${SHA_ROADS}
-            EXPECT_PREFIX "PASS verify-frames ")
-    endforeach()
-    skyroads_test(verification_frames_demo_test LABEL assets
+endforeach()
+skyroads_test(verification_oracle_demo_test LABEL assets
+    EXECUTABLE skyroads-verify
+    ARGS oracle --game "{GAME}" --oracle "${SKYROADS_ORACLE_FIXTURES}/demo_road00.oracle.jsonl"
+         --demo
+    REQUIRED_FILES ROADS.LZS DEMO.REC
+    PINNED_SHA256 ${SHA_ROADS} ${SHA_DEMO}
+    EXPECT_PREFIX "PASS verify-oracle ")
+# The same demo on a machine without a Sound Blaster: the original takes
+# its PC-speaker path, and sound_fx_time is compared on every tick.
+skyroads_test(verification_oracle_demo_speaker_test LABEL assets
+    EXECUTABLE skyroads-verify
+    ARGS oracle --game "{GAME}" --oracle "${SKYROADS_ORACLE_FIXTURES}/demo_road00_speaker.oracle.jsonl"
+         --demo --sound speaker
+    REQUIRED_FILES ROADS.LZS DEMO.REC
+    PINNED_SHA256 ${SHA_ROADS} ${SHA_DEMO}
+    EXPECT_PREFIX "PASS verify-oracle ")
+# Pixel-exact faithful mode: every displayed frame of the same runs
+# (64000 indices and the DAC) equals the original's, by hash. Only the
+# hashes are committed (docs/accuracy/oracle.md).
+foreach(pattern cruise slalom jump)
+    skyroads_test(verification_frames_road01_${pattern}_test LABEL assets
         EXECUTABLE skyroads-verify
         ARGS frames --game "{GAME}" --edition skyroads-english
-             --check "${SKYROADS_ORACLE_FIXTURES}/demo_road00.frames.txt" --demo
-        REQUIRED_FILES ROADS.LZS DEMO.REC
-        PINNED_SHA256 ${SHA_ROADS} ${SHA_DEMO}
+             --check "${SKYROADS_ORACLE_FIXTURES}/road01_${pattern}.frames.txt"
+             --road 1 --pattern ${pattern}
+        REQUIRED_FILES ROADS.LZS
+        PINNED_SHA256 ${SHA_ROADS}
         EXPECT_PREFIX "PASS verify-frames ")
-    # Feature scenarios (skyroads-verify coverage, then tools/oracle_trace.py
-    # --script --road N --frames --fixture): the committed frame-indexed input
-    # script on road N, state per tick and every frame against the original.
-    foreach(scenario road05_roof road11_jump_adjust road20_tunnel road21_slippery
-            road24_supplies road27_brake road27_oxygen_out road30_explosion road30_fire
-            road30_wall)
-        string(REGEX REPLACE "^road0*([0-9]+)_.*$" "\\1" scenario_road "${scenario}")
-        skyroads_test(verification_oracle_${scenario}_test LABEL assets
-            EXECUTABLE skyroads-verify
-            ARGS oracle --game "{GAME}" --oracle "${SKYROADS_ORACLE_FIXTURES}/${scenario}.oracle.jsonl"
-                 --road ${scenario_road} --script "${SKYROADS_ORACLE_FIXTURES}/${scenario}.input.txt"
-            REQUIRED_FILES ROADS.LZS
-            PINNED_SHA256 ${SHA_ROADS}
-            EXPECT_PREFIX "PASS verify-oracle ")
-        skyroads_test(verification_frames_${scenario}_test LABEL assets
-            EXECUTABLE skyroads-verify
-            ARGS frames --game "{GAME}" --edition skyroads-english
-                 --check "${SKYROADS_ORACLE_FIXTURES}/${scenario}.frames.txt"
-                 --road ${scenario_road} --script "${SKYROADS_ORACLE_FIXTURES}/${scenario}.input.txt"
-            REQUIRED_FILES ROADS.LZS
-            PINNED_SHA256 ${SHA_ROADS}
-            EXPECT_PREFIX "PASS verify-frames ")
-    endforeach()
-    # The replay player (ReplayPlayback + show_view_state) shows the same
-    # frames as the original: from the start, and after a seek mid-run.
-    foreach(start 0 150)
-        skyroads_test(verification_frames_replay_road27_brake_${start}_test LABEL assets
-            EXECUTABLE skyroads-verify
-            ARGS frames --game "{GAME}" --edition skyroads-english
-                 --check "${SKYROADS_ORACLE_FIXTURES}/road27_brake.frames.txt"
-                 --road 27 --script "${SKYROADS_ORACLE_FIXTURES}/road27_brake.input.txt" --replay ${start}
-            REQUIRED_FILES ROADS.LZS
-            PINNED_SHA256 ${SHA_ROADS}
-            EXPECT_PREFIX "PASS verify-frames ")
-    endforeach()
-    # Second fuzz edition with entirely different roads (Xmas), if present.
-    if(IS_DIRECTORY "${CMAKE_SOURCE_DIR}/games/skyroads-engxmas")
-        skyroads_test(verification_fuzz_engxmas_test LABEL assets
-            EXECUTABLE skyroads-verify
-            ARGS fuzz --game "${CMAKE_SOURCE_DIR}/games/skyroads-engxmas"
-                 --seeds 1 --frames 500 --seed-base 7
-            EXPECT_PREFIX "PASS verify-fuzz ")
-    endif()
-    # Golden trace digests per edition. Registered only for
-    # editions present under games/ (the data is not redistributable).
-    foreach(edition skyroads-english skyroads-english-1994 skyroads-french
-                    skyroads-german skyroads-engxmas skyroads-germxmas)
-        set(edition_dir "${CMAKE_SOURCE_DIR}/games/${edition}")
-        if(IS_DIRECTORY "${edition_dir}")
-            skyroads_test(verification_golden_${edition}_test LABEL assets
-                EXECUTABLE skyroads-verify
-                ARGS golden --game "${edition_dir}"
-                     --check "${SKYROADS_TEST_EXPECTED}/verification_golden_${edition}.txt"
-                EXPECT_PREFIX "PASS verify-golden ")
-        endif()
-    endforeach()
+endforeach()
+skyroads_test(verification_frames_demo_test LABEL assets
+    EXECUTABLE skyroads-verify
+    ARGS frames --game "{GAME}" --edition skyroads-english
+         --check "${SKYROADS_ORACLE_FIXTURES}/demo_road00.frames.txt" --demo
+    REQUIRED_FILES ROADS.LZS DEMO.REC
+    PINNED_SHA256 ${SHA_ROADS} ${SHA_DEMO}
+    EXPECT_PREFIX "PASS verify-frames ")
+# Feature scenarios (skyroads-verify coverage, then tools/oracle_trace.py
+# --script --road N --frames --fixture): the committed frame-indexed input
+# script on road N, state per tick and every frame against the original.
+foreach(scenario road05_roof road11_jump_adjust road20_tunnel road21_slippery
+        road24_supplies road27_brake road27_oxygen_out road30_explosion road30_fire
+        road30_wall)
+    string(REGEX REPLACE "^road0*([0-9]+)_.*$" "\\1" scenario_road "${scenario}")
+    skyroads_test(verification_oracle_${scenario}_test LABEL assets
+        EXECUTABLE skyroads-verify
+        ARGS oracle --game "{GAME}" --oracle "${SKYROADS_ORACLE_FIXTURES}/${scenario}.oracle.jsonl"
+             --road ${scenario_road} --script "${SKYROADS_ORACLE_FIXTURES}/${scenario}.input.txt"
+        REQUIRED_FILES ROADS.LZS
+        PINNED_SHA256 ${SHA_ROADS}
+        EXPECT_PREFIX "PASS verify-oracle ")
+    skyroads_test(verification_frames_${scenario}_test LABEL assets
+        EXECUTABLE skyroads-verify
+        ARGS frames --game "{GAME}" --edition skyroads-english
+             --check "${SKYROADS_ORACLE_FIXTURES}/${scenario}.frames.txt"
+             --road ${scenario_road} --script "${SKYROADS_ORACLE_FIXTURES}/${scenario}.input.txt"
+        REQUIRED_FILES ROADS.LZS
+        PINNED_SHA256 ${SHA_ROADS}
+        EXPECT_PREFIX "PASS verify-frames ")
+endforeach()
+# The replay player (ReplayPlayback + show_view_state) shows the same
+# frames as the original: from the start, and after a seek mid-run.
+foreach(start 0 150)
+    skyroads_test(verification_frames_replay_road27_brake_${start}_test LABEL assets
+        EXECUTABLE skyroads-verify
+        ARGS frames --game "{GAME}" --edition skyroads-english
+             --check "${SKYROADS_ORACLE_FIXTURES}/road27_brake.frames.txt"
+             --road 27 --script "${SKYROADS_ORACLE_FIXTURES}/road27_brake.input.txt" --replay ${start}
+        REQUIRED_FILES ROADS.LZS
+        PINNED_SHA256 ${SHA_ROADS}
+        EXPECT_PREFIX "PASS verify-frames ")
+endforeach()
+# Second fuzz edition with entirely different roads (Xmas), if present.
+if(IS_DIRECTORY "${CMAKE_SOURCE_DIR}/games/skyroads-engxmas")
+    skyroads_test(verification_fuzz_engxmas_test LABEL assets
+        EXECUTABLE skyroads-verify
+        ARGS fuzz --game "${CMAKE_SOURCE_DIR}/games/skyroads-engxmas"
+             --seeds 1 --frames 500 --seed-base 7
+        EXPECT_PREFIX "PASS verify-fuzz ")
 endif()
+# Golden trace digests per edition. Registered only for
+# editions present under games/ (the data is not redistributable).
+foreach(edition skyroads-english skyroads-english-1994 skyroads-french
+                skyroads-german skyroads-engxmas skyroads-germxmas)
+    set(edition_dir "${CMAKE_SOURCE_DIR}/games/${edition}")
+    if(IS_DIRECTORY "${edition_dir}")
+        skyroads_test(verification_golden_${edition}_test LABEL assets
+            EXECUTABLE skyroads-verify
+            ARGS golden --game "${edition_dir}"
+                 --check "${SKYROADS_TEST_EXPECTED}/verification_golden_${edition}.txt"
+            EXPECT_PREFIX "PASS verify-golden ")
+    endif()
+endforeach()
 
 # Machine-readable accuracy report: schema + every referenced test exists.
 find_package(Python3 COMPONENTS Interpreter QUIET)

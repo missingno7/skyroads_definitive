@@ -206,7 +206,7 @@ void settings(const fs::path& data, const fs::path& out, bool write) {
         return;
     }
     const std::string text = read_text(file);
-    const Settings s = settings_from_json(text, false);
+    const Settings s = settings_from_json(text);
     check(s.presentation == ProductPresentationMode::FaithfulIndexed && s.crt == 1 && s.music_volume == 70 &&
               !s.keep_file,
           "settings sample: values read");
@@ -216,7 +216,7 @@ void settings(const fs::path& data, const fs::path& out, bool write) {
 
     std::string newer = text;
     newer.replace(newer.find("settings/1"), 10, "settings/2");
-    const Settings n = settings_from_json(newer, false);
+    const Settings n = settings_from_json(newer);
     check(n.keep_file && n.crt == 1, "settings of a newer format: read, marked");
     const fs::path saved = out / "settings-newer.json";
     fs::remove(saved);

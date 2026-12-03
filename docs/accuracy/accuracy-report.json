@@ -103,7 +103,7 @@
         },
         {
           "kind": "source",
-          "path": "src/game/product_flow.hpp"
+          "path": "src/runtime/product_flow.hpp"
         }
       ],
       "notes": "The oracle machine shows exactly one tick per frame with IRQ0 +5 per tick; the native trace including the Time (clock) field matches tick for tick."

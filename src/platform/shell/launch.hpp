@@ -98,7 +98,7 @@ private:
 // Packaged distributions: assets/games/<name>/ (private test builds), or a
 // single distribution at the asset root.
 void register_packaged_distributions(skyroads::GameLibrary& library) {
-#if defined(SKYROADS_PRODUCT_PACKAGED_ASSETS)
+#if defined(__ANDROID__)
     std::vector<std::string> folders;
     SDL_EnumerateDirectory(
         "games",

@@ -753,7 +753,7 @@ inline void check_state_invariants(const GameplayState& s, uint64_t tick,
 
 // ------------------------------------------------------------- trace host
 
-// Mirror of ProductHost (src/game/app_product.cpp) plus tick observation.
+// Mirror of ProductHost (src/runtime/app_product.cpp) plus tick observation.
 // Keep in sync: the cross-check (verify_cross_check_test) fails otherwise.
 class TraceHost {
 public:

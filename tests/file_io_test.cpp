@@ -136,25 +136,25 @@ void settings_file(const fs::path& dir) {
     chosen.crt = 2;
     chosen.music_volume = 40;
     save_settings(file, chosen);
-    check(load_settings(file, false) == chosen && load_settings(file, false).load_problem.empty(),
+    check(load_settings(file) == chosen && load_settings(file).load_problem.empty(),
           "settings round trip through the file");
 
     // Damaged: the defaults, the damaged file kept, and saving works again.
     const std::string damaged = text_of(file).substr(0, 60);
     write_file_atomic(file, std::string_view(damaged));
-    Settings fresh = load_settings(file, false);
-    check(fresh == default_settings(false) && !fresh.keep_file && !fresh.load_problem.empty(),
+    Settings fresh = load_settings(file);
+    check(fresh == default_settings() && !fresh.keep_file && !fresh.load_problem.empty(),
           "damaged settings: the defaults, and a note for the log");
     check(text_of(dir / "settings.json.corrupt") == damaged, "the damaged settings are kept");
     fresh.crt = 1;
     save_settings(file, fresh);
-    check(load_settings(file, false).crt == 1, "new settings are saved in their place");
+    check(load_settings(file).crt == 1, "new settings are saved in their place");
 
     // Newer: read as far as understood, never written over.
     std::string newer = text_of(file);
     newer.replace(newer.find("settings/1"), 10, "settings/7");
     write_file_atomic(file, std::string_view(newer));
-    Settings later = load_settings(file, false);
+    Settings later = load_settings(file);
     check(later.keep_file && later.crt == 1, "newer settings: read, to be kept");
     later.crt = 0;
     save_settings(file, later);
@@ -167,7 +167,7 @@ void settings_file(const fs::path& dir) {
     Settings changed = chosen;
     changed.music_volume = 10;
     check(!error_of([&] { save_settings(blocked, changed); }).empty(), "a failed settings save is an error");
-    check(load_settings(blocked, false) == chosen, "and the saved settings are as they were");
+    check(load_settings(blocked) == chosen, "and the saved settings are as they were");
     fs::remove(dir / "blocked" / "settings.json.tmp");
 }
 

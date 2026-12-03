@@ -450,7 +450,7 @@ private:
 
     static void add_android_menu_button(skyroads::ProductEnhancedRasterLayers& layers) {
         (void)layers;
-#if defined(SKYROADS_PRODUCT_DEFAULT_ENHANCED)
+#if defined(__ANDROID__)
         // A discoverable Android-only replacement for the former invisible
         // top-screen F1 zone.  It is a 40 logical-pixel (>48 dp on the
         // supported landscape layouts) top-right button drawn above the HUD.

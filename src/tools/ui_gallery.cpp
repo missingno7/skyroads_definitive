@@ -232,7 +232,7 @@ void library_screens(Gallery& g, const Window& win) {
 
 void settings_screens(Gallery& g, const Window& win) {
     // Volumes part way, so the bars show lit and unlit segments.
-    Settings shown = default_settings(false);
+    Settings shown = default_settings();
     shown.music_volume = 60;
     shown.sound_volume = 30;
     const std::vector<SettingItem> items = make_setting_items(shown, 165.0);

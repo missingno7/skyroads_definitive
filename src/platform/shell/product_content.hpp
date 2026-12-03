@@ -5,14 +5,6 @@
 
 namespace shell {
 
-// Phones start in the 3D view filling the screen (default_settings).
-constexpr bool kPhone =
-#if defined(SKYROADS_PRODUCT_DEFAULT_ENHANCED)
-    true;
-#else
-    false;
-#endif
-
 struct ProductUiAssets {
     std::vector<skyroads::PictureArchive> intro;
     std::vector<
