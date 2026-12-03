@@ -414,7 +414,7 @@
         },
         {
           "kind": "test",
-          "name": "product_headless_level1_test"
+          "name": "verification_driven_road01_test"
         },
         {
           "kind": "test",

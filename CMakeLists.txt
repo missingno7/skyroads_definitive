@@ -225,11 +225,6 @@ endif()
 
 # ----------------------------------------------------------------- tools
 if(SKYROADS_BUILD_TOOLS)
-    # One road without a window: a state, picture and sound digest.
-    add_executable(skyroads-headless src/tools/app_headless.cpp)
-    target_link_libraries(skyroads-headless PRIVATE skyroads-engine)
-    skyroads_warnings(skyroads-headless)
-
     # The library, editions and road files from the command line.
     add_executable(skyroads-tool src/tools/skyroads_tool.cpp)
     target_link_libraries(skyroads-tool PRIVATE skyroads-engine)

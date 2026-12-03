@@ -1,9 +1,9 @@
 // Native, caller-driven road run.
 //
 // RoadRun is the same game as run_gameplay_game_parent/run_gameplay_session
-// with ProductHost, expressed as a state machine the shell advances one
-// outer frame at a time instead of a blocking loop that calls the host
-// back. Every step below mirrors a line of gameplay_session.hpp (itself
+// with the verifier's ProductHost (src/tools/reference_host.hpp), expressed
+// as a state machine the shell advances one outer frame at a time instead
+// of a blocking loop that calls the host back. Every step below mirrors a line of gameplay_session.hpp (itself
 // mapped to game.c game_body); skyroads-verify roadrun-check requires
 // identical displayed-frame states, control reads, SFX and final session
 // state against run_product_level for every road and DEMO.REC.

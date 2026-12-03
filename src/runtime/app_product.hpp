@@ -3,8 +3,8 @@
 //
 // It sits over the gameplay, level, TREK and indexed-picture models.
 // Presentation, input and audio are adapters: the SDL shell supplies the
-// faithful and GPU ones, app_headless.cpp a headless one, and the verifier
-// recording ones. All of them see the same immutable state.
+// faithful and GPU ones and the verifier recording ones. All of them see
+// the same immutable state.
 #pragma once
 
 #include <cstddef>
@@ -249,8 +249,9 @@ class RoadRun;
 // prologue, then one outer frame per frame() call through the native
 // RoadRun, then the game() epilogue. Between frames the caller owns the
 // time: it may pause, show menus or abort. Adapter calls are made in
-// exactly the order ProductHost makes them, so presentation and audio
-// match run_product_level (skyroads-verify roadrun-check).
+// exactly the order the verifier's reference host makes them
+// (src/tools/reference_host.hpp), so presentation and audio match the
+// session transliteration of game.c (skyroads-verify roadrun-check).
 class ProductRoadDriver {
 public:
     ProductRoadDriver(const ProductResources& resources,
@@ -274,16 +275,5 @@ private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };
-
-// The whole road in one call through the session transliteration of game.c
-// (ProductHost). Nothing ships on it any more: the shell and the headless
-// runner use ProductRoadDriver. It stays as the reference the verifier
-// compares the driver with (roadrun-check, cross-check).
-ProductRunResult run_product_level(
-    const ProductResources& resources,
-    const ProductRunRequest& request,
-    AppInputAdapter& input,
-    AppVideoAdapter& video,
-    AppAudioAdapter& audio);
 
 } // namespace skyroads

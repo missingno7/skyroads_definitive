@@ -321,30 +321,6 @@ skyroads_test(asset_provider_editions_test LABEL assets
          "${CMAKE_SOURCE_DIR}/games/skyroads-french-zipped.zip" "{GAME}"
     EXPECT_PREFIX "PASS asset-provider editions ")
 
-# One road through the headless tool: its record is pinned.
-skyroads_test(product_headless_level1_test LABEL assets
-    EXECUTABLE skyroads-headless
-    ARGS --assets "{GAME}" --level 1 --ticks 96 --pattern cruise
-    REQUIRED_FILES ROADS.LZS
-    RUNS 2
-    EXPECT_STDOUT "SKYROADS_HEADLESS_V1 level=1 archive=1 world=0 frames=96 ticks=96 exit=budget crash=7 x=545808 y=32768 z=10240 fuel=28983 oxygen=29616 sfx=0 state_digest=bf26fc5b4f0cb945 video_digest=150f690000745b2e audio_digest=cbf29ce484222325")
-skyroads_test(product_headless_level30_test LABEL assets
-    EXECUTABLE skyroads-headless
-    ARGS --assets "{GAME}" --level 30 --ticks 8 --pattern idle
-    REQUIRED_FILES ROADS.LZS
-    EXPECT_PREFIX "SKYROADS_HEADLESS_V1 "
-    EXPECT_CONTAINS " archive=30 " " world=9 " " ticks=8 ")
-# A distribution without its files must fail loudly and name the cause.
-set(empty_assets "${CMAKE_CURRENT_BINARY_DIR}/empty-assets")
-file(MAKE_DIRECTORY "${empty_assets}")
-add_test(NAME product_headless_missing_asset_test
-    COMMAND skyroads-headless --assets "${empty_assets}"
-            --level 1 --ticks 96 --pattern cruise)
-set_tests_properties(product_headless_missing_asset_test PROPERTIES
-    LABELS unit
-    PASS_REGULAR_EXPRESSION "required asset is unavailable: ROADS.LZS"
-    TIMEOUT ${SKYROADS_TEST_TIMEOUT})
-
 # ------------------------------------------------------------- GPU smoke
 # Real ANGLE EGL pbuffer + GLES3 context (no window), using the same
 # prebuilt ANGLE the game links. Windows only.
@@ -396,9 +372,10 @@ skyroads_test(verification_state_hash_test
     EXPECT_CONTAINS "PASS verification-state-hash fields=31 padding_independent=yes version=2"
                     "session_hash=0f52be9015d6436a initial_hash=000f65e2817fe72e")
 
-# TraceHost mirror == shipping ProductHost (run_product_level) on every
-# displayed frame, control read, SFX and final session; all roads,
-# patterns + a tick-indexed random script + DEMO.REC.
+# The two reference hosts agree: the script read directly (TraceHost) and
+# through the input adapter (ProductHost), on every displayed frame,
+# control read, SFX and final session; all roads, patterns + a
+# tick-indexed random script + DEMO.REC.
 skyroads_test(verification_cross_check_test LABEL assets
     EXECUTABLE skyroads-verify
     ARGS cross-check --game "{GAME}" --frames 600
@@ -435,6 +412,34 @@ skyroads_test(verification_demo_playback_test LABEL assets
     REQUIRED_FILES DEMO.REC
     PINNED_SHA256 ${SHA_DEMO}
     EXPECT_CONTAINS "DEMO exit=complete product_equals_trace=yes")
+# One road as the game runs it (ProductRoadDriver over RoadRun), its record
+# pinned: the same frames and final state as the session's (trace and
+# product drivers give this line too), here without jump adjustment, which
+# no other run uses. The last tick is x=545808 y=32768 z=10240 fuel=28983
+# oxygen=29616.
+skyroads_test(verification_driven_road01_test LABEL assets
+    EXECUTABLE skyroads-verify
+    ARGS trace --game "{GAME}" --edition skyroads-english --road 1 --frames 96
+         --pattern cruise --no-adjust-jumps --driver driven
+    REQUIRED_FILES ROADS.LZS
+    PINNED_SHA256 ${SHA_ROADS}
+    RUNS 2
+    EXPECT_STDOUT "SKYROADS_VERIFY_V1 edition=skyroads-english road=1 script=cruise frames=96 reads=96 ticks=96 exit=budget crash=7 sfx=0 trace_digest=0000000000000000 frame_digest=9b0b05b8b9dc0f25 final_hash=2dd5ed0e35b2c0c3 video_digest=16e163292d8556c4")
+skyroads_test(verification_driven_road30_test LABEL assets
+    EXECUTABLE skyroads-verify
+    ARGS trace --game "{GAME}" --edition skyroads-english --road 30 --frames 8
+         --pattern idle --driver driven
+    REQUIRED_FILES ROADS.LZS
+    EXPECT_PREFIX "SKYROADS_VERIFY_V1 edition=skyroads-english road=30 script=idle frames=8 reads=8 ticks=8 ")
+# A distribution without its files must fail loudly and name the cause.
+set(empty_assets "${CMAKE_CURRENT_BINARY_DIR}/empty-assets")
+file(MAKE_DIRECTORY "${empty_assets}")
+add_test(NAME verification_missing_asset_test
+    COMMAND skyroads-verify trace --game "${empty_assets}" --road 1)
+set_tests_properties(verification_missing_asset_test PROPERTIES
+    LABELS unit
+    PASS_REGULAR_EXPRESSION "required asset is unavailable: ROADS.LZS"
+    TIMEOUT ${SKYROADS_TEST_TIMEOUT})
 # Per-tick trace file + input script: format and determinism pinned.
 skyroads_test(verification_trace_file_test LABEL assets
     EXECUTABLE skyroads-verify
