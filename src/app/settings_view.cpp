@@ -111,14 +111,20 @@ void SettingsView::draw(UiCanvas& cv, UiRect area, double t, bool compact) {
     cv.fill(area, kPanel);
     cv.frame(area, rgb(0x3fd0ff, 160), std::max(1, s));
     const int pad = 10 * s;
-    cv.text(area.x + pad, area.y + pad, title_, kAccent, compact ? s : 2 * s);
     // Close: a square in the corner (a touch target with a finger).
     const int close_size = std::max(14 * s, touch_ ? touch_target_ : 0);
     close_ = {area.x + area.w - close_size - s, area.y + s, close_size, close_size};
     cv.fill(close_, rgb(0x1d2050, 220));
     cv.text(close_.x + (close_.w - 8 * s) / 2, close_.y + (close_.h - 8 * s) / 2, "x", kAccent, s);
+    // The title; by touch beside the (finger-sized) close square, in its
+    // middle, so the two make one header row.
+    const int title_scale = compact ? s : 2 * s;
+    const int title_y = touch_ ? std::max(area.y + s, close_.y + (close_.h - 8 * title_scale) / 2) : area.y + pad;
+    cv.text(area.x + pad, title_y, title_, kAccent, title_scale);
 
-    const int top = area.y + std::max(pad + (compact ? 14 : 24) * s, close_.y + close_.h + 2 * s);
+    // The list starts under the title and the close square (close_ is in
+    // canvas coordinates already).
+    const int top = std::max(area.y + pad + (compact ? 14 : 24) * s, close_.y + close_.h + 2 * s);
     const int bottom = area.y + area.h - (compact ? 26 : 34) * s;
     list_ = {area.x, top, area.w, std::max(1, bottom - top)};
     // Rows share the room there is: taller (up to 18 units) when the panel is
