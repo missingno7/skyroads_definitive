@@ -441,9 +441,17 @@ void EditorView::draw_field_banner(UiCanvas& cv, double t) {
     cv.fill(bar, rgb(0x0a0c26));
     cv.fill({0, bar.y + bar.h - s, bar.w, s}, kAccent);
     const int g = std::max(2, bar.h / 16);
-    const char* const names[5] = {"", "GRAVITY", "FUEL", "OXYGEN", "NAME"};  // by Field
+    const char* name = "";
+    switch (field_) {
+    case Field::None: break;
+    case Field::Gravity: name = "GRAVITY"; break;
+    case Field::Fuel: name = "FUEL"; break;
+    case Field::Oxygen: name = "OXYGEN"; break;
+    case Field::Rows: name = "ROWS"; break;
+    case Field::Name: name = "NAME"; break;
+    }
     int x = 8 * s;
-    x += cv.text(x, (bar.h - 7 * s) / 2, names[int(field_)], kAccent, s) + 6 * s;
+    x += cv.text(x, (bar.h - 7 * s) / 2, name, kAccent, s) + 6 * s;
     const int dw = std::max(bar.h - 2 * g, UiCanvas::text_width("DONE", s) + 12 * s);
     const UiRect done{bar.w - g - dw, g, dw, bar.h - 2 * g};
     field_rect_ = {x, g, std::max(1, done.x - g - x), bar.h - 2 * g};
