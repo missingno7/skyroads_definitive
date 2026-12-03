@@ -6,7 +6,6 @@
 #include <vector>
 
 #include "gameplay_game.hpp"
-#include "gameplay_completion_raster.hpp"
 
 namespace {
 
@@ -285,32 +284,6 @@ void test_helpers() {
                 skyroads::gameplay_completion_text(end.message),
                 "The End") == 0,
         "completion strings must follow target capitalization");
-
-    skyroads::IndexedFrame completion{};
-    completion.fill(7);
-    skyroads::draw_gameplay_completion_text(
-        completion, road,
-        skyroads::gameplay_completion_text(road.message));
-    const std::size_t road_pixels = static_cast<std::size_t>(
-        std::count(
-            completion.begin(), completion.end(), uint8_t{99}));
-    check(
-        road_pixels == 289 &&
-            completion[80u * 320u + 104u] == 99 &&
-            completion[80u * 320u + 110u] == 7 &&
-            completion[87u * 320u + 104u] == 7 &&
-            completion[67u * 320u + 82u] == 7,
-        "completion raster must preserve the gameplay page and use "
-        "the transparent BIOS 8x8 glyph");
-
-    completion.fill(7);
-    skyroads::draw_gameplay_completion_text(
-        completion, end,
-        skyroads::gameplay_completion_text(end.message));
-    check(
-        std::count(
-            completion.begin(), completion.end(), uint8_t{99}) == 145,
-        "final-road completion must use the exact BIOS glyph raster");
 }
 
 void test_vga_completed_shell() {

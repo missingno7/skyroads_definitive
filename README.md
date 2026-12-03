@@ -96,6 +96,10 @@ app with NDK r27 ([android/README.md](android/README.md)). The game has not
 been built on Linux or macOS: it needs SDL3 and an OpenGL ES 3 library there.
 `tools/package_release.sh` makes the Windows release ZIP.
 
+The SDL3 and ANGLE packages a build uses are committed in
+`third_party/packages`, with their checksums, so that a build never depends
+on a mirror still carrying those exact versions.
+
 ## Tests
 
 ```bash

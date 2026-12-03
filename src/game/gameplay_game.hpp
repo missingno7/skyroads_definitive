@@ -167,6 +167,16 @@ gameplay_completion_display(bool final_road) {
 
 // The original English source and the recorded executable framebuffer both
 // use an uppercase C in "Completed".
+//
+// What the original does with it: after the road-end frames game() calls
+// ega_init() (a no-op in mode 13h) and text(), which draws the message over
+// the last gameplay frame at gameplay_completion_display()'s place and
+// colour, eight pixels per character, in the BIOS 8x8 font;
+// miscasm.asm:putv_char writes the set bits only, so the frame shows
+// through. It stays for the completion delay. SkyRoads Definitive passes
+// the message to its video adapter and does not draw it: by decision, as
+// its own results follow (docs/accuracy/README.md, "Intentional
+// deviations").
 inline constexpr const char* gameplay_completion_text(
     GameplayCompletionMessage message) {
     return message == GameplayCompletionMessage::TheEnd

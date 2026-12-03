@@ -309,13 +309,13 @@ void SdlGameplayVideo::draw_completion_message(
     const char* text) {
     (void)display;
     (void)text;
-    // The recorded VGA target leaves the final road-end page unchanged.
-    // Its parent text call does not produce an observable A000 page
-    // change in this executable/path.
-    // Completion is still the final gameplay page.  Route it through the
-    // same presentation selector as road-end frames so enhanced mode
-    // keeps its geometry, HUD, ship, and palette transition alive until
-    // the product flow actually takes ownership of the next menu.
+    // The original's "Road Completed" / "The End" is not drawn, by
+    // decision: the results card that follows says it (docs/accuracy/
+    // README.md, "Intentional deviations"). The completion delay runs as
+    // in the original, on the final gameplay page: it goes through the
+    // same presentation selector as the road-end frames, so the enhanced
+    // view keeps its geometry, HUD, ship and palette transition until the
+    // flow moves on.
     present(1.0);
 }
 

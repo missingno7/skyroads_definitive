@@ -39,7 +39,7 @@ everything that ships is required to agree with it.
 - **Not reached by any oracle trace:** running out of fuel (crash 4) and the
   tunnel crash (crash 6).
 - **Not compared by pixels:** the opening ship before the first frame, the
-  fades, the completion text, the menus and the intro.
+  fades, the menus and the intro.
 - **Audio:** when each effect starts is compared with the original in the
   attract demo; the OPL register stream and the mixed output are not.
 - **Road music** is picked like the original (`first + rnd() % count`), but
@@ -54,6 +54,21 @@ everything that ships is required to agree with it.
   it does not influence gameplay (fuzzing). An explosion directly behind a
   tall block or a tunnel can be hidden by it. The ghost is drawn in the
   enhanced view only.
+
+## Intentional deviations
+
+Where SkyRoads Definitive differs from the original on purpose. Each is an
+entry of `accuracy-report.json` with the status `known-discrepancy`.
+
+- **The completion message is not shown.** After a finished road the
+  original draws "Road Completed" ("The End" after the last road) over the
+  final gameplay frame, in the BIOS 8x8 font at (104, 80) or (132, 80) in
+  colour 99, for the 27 ticks of the completion delay; some editions show
+  it, not all. Definitive leaves the frame as it is in every edition: its own results follow, and the message would say the same
+  thing twice. Only the picture differs. When a road counts as finished, the
+  delay, statistics, replays and the original game's progression are as in
+  the original; the message, its place and its colour stay in
+  `src/game/gameplay_game.hpp`, and the video adapter is still handed them.
 
 ## Status vocabulary
 

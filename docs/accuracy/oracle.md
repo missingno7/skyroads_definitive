@@ -104,7 +104,8 @@ device; only which bounces make a sound differs.
   code is documented but not reproduced.
 - **Pixels.** Compared: every displayed gameplay frame and the 72 road-end
   frames of the runs above. Not compared: the opening ship before frame 0,
-  the fades, the completion text, the menus and the intro.
+  the fades, the menus and the intro. The completion text is not drawn at
+  all, by decision ([README.md](README.md), "Intentional deviations").
 - **Sound.** `sound_fx_time` is compared in the two demo traces only; the
   other traces do not carry the field. The emulated card is PortForge's
   Sound Blaster compatibility projection (SB-2, 0x220, IRQ 7, DMA 1), not a

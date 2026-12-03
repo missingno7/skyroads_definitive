@@ -430,7 +430,7 @@
           "name": "verification_frames_demo_test"
         }
       ],
-      "notes": "The oracle demo trace compares state up to the road-end call; the 72 road-end frames that follow are compared by pixels (verification_frames_demo_test). Fades and the completion text are not compared. verification_driven_road01_test pins one road as the game runs it (ProductRoadDriver over RoadRun)."
+      "notes": "The oracle demo trace compares state up to the road-end call; the 72 road-end frames that follow are compared by pixels (verification_frames_demo_test). Fades are not compared. The completion text is deliberately not drawn (presentation.completion-text); its descriptor and the delay are pinned by gameplay_game_test. verification_driven_road01_test pins one road as the game runs it (ProductRoadDriver over RoadRun)."
     },
     {
       "id": "input.sampling",
@@ -784,6 +784,36 @@
         }
       ],
       "repro": "Compare the song order of successive roads with DOS: both vary from play to play; the native value comes from ProductTimerNoise (target_road_music_index in src/runtime/product_flow.hpp)."
+    },
+    {
+      "id": "presentation.completion-text",
+      "subsystem": "render",
+      "behaviour": "After a finished road the original draws \"Road Completed\" (\"The End\" after the last road) over the final gameplay frame for the 27-tick completion delay. Some editions show it, not all. SkyRoads Definitive does not draw the message in any.",
+      "status": "known-discrepancy",
+      "editions": [
+        "all"
+      ],
+      "evidence": [
+        {
+          "kind": "source",
+          "path": "src/game/gameplay_game.hpp"
+        },
+        {
+          "kind": "source",
+          "path": "src/shell/gameplay_adapters.cpp"
+        },
+        {
+          "kind": "test",
+          "name": "gameplay_game_test"
+        },
+        {
+          "kind": "doc",
+          "path": "docs/accuracy/README.md",
+          "section": "Intentional deviations"
+        }
+      ],
+      "repro": "Finish any road in the Faithful display mode: the last road-end frame stays unchanged for the completion delay. The original (game.c game(): ega_init(), then text() at x 104 or 132, y 80, colour 99, BIOS 8x8 font through miscasm.asm putv_char, set bits only) shows the message over that frame.",
+      "notes": "A deliberate presentation decision, not an open accuracy question: Definitive shows its own results after a road, so the message would repeat them. The completion logic, the delay, statistics, replays and the original game's progression are unchanged. The message text, position and colour remain in gameplay_game.hpp (gameplay_completion_text, gameplay_completion_display), checked by gameplay_game_test, and the video adapter still receives them; the glyph raster that drew it was removed as unused."
     },
     {
       "id": "flow.menus-intro",
