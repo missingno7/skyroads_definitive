@@ -4,6 +4,19 @@ What `tools/edition_sweep.sh`, the test suite and `tools/package_release.sh`
 cannot check. Do these with the release ZIP (`out/release/`), unpacked
 somewhere new, before handing it out.
 
+The packages are made by CI: push a tag `v<version>` and the Release
+workflow builds both and opens a draft release with them
+(`.github/workflows/release.yml`); run by hand, it keeps them as artifacts of
+the run. Publishing the draft is the last step, after these checks.
+
+## Linux
+
+- [ ] A Linux desktop (not WSL): unpack the `tar.gz`, start `./skyroads`. It
+      opens, plays a road with sound, and goes fullscreen and back.
+- [ ] Both Wayland and X11 sessions, if available.
+- [ ] A gamepad, and a file dialog (pack menu: import a picture).
+- [ ] `ldd ./skyroads`: SDL and Nuked OPL3 come from the program's folder.
+
 ## Install and first start
 
 - [ ] A Windows PC that never had the build tools (no MSYS2, no Visual

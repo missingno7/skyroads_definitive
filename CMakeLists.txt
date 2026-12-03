@@ -117,11 +117,11 @@ skyroads_warnings(skyroads-ui)
 
 # ----------------------------------------------------------------- audio
 # Nuked OPL3 is LGPL-2.1-or-later. The game ships it as its own library
-# (nuked-opl3.dll on Windows, libnuked-opl3.so in the Android APK), so a
-# player can replace it with their own build (the licence's relinking
-# terms); see docs/PROVENANCE.md and THIRD_PARTY.md. Elsewhere (Linux
-# builds, nothing shipped) it is linked in.
-if(WIN32 OR ANDROID)
+# (nuked-opl3.dll on Windows, libnuked-opl3.so on Linux and in the Android
+# APK), so a player can replace it with their own build (the licence's
+# relinking terms); see docs/PROVENANCE.md and THIRD_PARTY.md. Where no game
+# is built (the headless tools and tests) it is linked in.
+if(WIN32 OR ANDROID OR (SKYROADS_BUILD_APP AND CMAKE_SYSTEM_NAME STREQUAL "Linux"))
     add_library(nuked-opl3 SHARED third_party/nuked_opl3/opl3.c)
     if(WIN32)
         # nuked-opl3.dll (no "lib" prefix), with no MinGW runtime DLL of its own.
@@ -245,6 +245,14 @@ if(SKYROADS_BUILD_APP)
         add_executable(skyroads ${SKYROADS_APP_SOURCES})
         find_library(SKYROADS_GLES_LIBRARY NAMES GLESv2 REQUIRED)
         find_library(SKYROADS_EGL_LIBRARY NAMES EGL REQUIRED)
+        if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+            # tools/package_linux.sh installs the program and its own
+            # library into one folder; installed, the program looks for its
+            # libraries (libnuked-opl3.so, the bundled libSDL3.so.0) there.
+            set_target_properties(skyroads PROPERTIES INSTALL_RPATH "$ORIGIN")
+            install(TARGETS skyroads RUNTIME DESTINATION .)
+            install(TARGETS nuked-opl3 LIBRARY DESTINATION .)
+        endif()
     endif()
     target_include_directories(skyroads PRIVATE src/platform src/shell)
     target_link_libraries(skyroads PRIVATE

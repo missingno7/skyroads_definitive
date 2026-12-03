@@ -47,11 +47,17 @@ Known issues
     as editions.
   - In the 3D view an explosion right behind a tall block or a tunnel can
     be hidden by it. The ghost is shown in the 3D view only.
-  - The 3D view needs Direct3D 11 (through ANGLE). On a graphics card or
-    driver without it the game stops with a message.
+  - Windows: the game needs Direct3D 11 (through ANGLE). On a graphics
+    card or driver without it the game stops with a message.
   - Windows 10 and computers other than the developer's are not tested yet,
     and the program is not signed: Windows SmartScreen may warn when it is
     first started.
+  - Linux: this is the first Linux build. It has been run under WSLg
+    (Ubuntu 26.04) only, not yet on a Linux desktop: sound devices,
+    fullscreen, gamepads and file dialogs there are untested. It needs
+    glibc 2.39 or newer and OpenGL ES 3. Deleting a pack deletes it for
+    good.
+  - There is no macOS build.
   - The launcher uses a little CPU while idle (about 15% of one core, 5%
     after half a minute untouched), as it draws its page in software.
   - The Android build is experimental and not part of this release.

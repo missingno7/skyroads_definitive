@@ -13,10 +13,15 @@ are in the `licenses/` folder of a release.
 | Nuked OPL3 1.8, by Nuke.YKT | `nuked-opl3.dll` | GNU LGPL 2.1 or later (`licenses/nuked-opl3/`) |
 | VGA 8x8 font (SeaBIOS `vgafonts.c`, from Joseph Gil's fntcol16) | built into `skyroads.exe` | public domain |
 
+The table is the Windows release. The Linux release contains SDL
+(`libSDL3.so.0`, the same version, built from its source), Nuked OPL3
+(`libnuked-opl3.so`) and the font; it uses the system's OpenGL ES and C
+library, and none of the other libraries above.
+
 ## Nuked OPL3 (LGPL)
 
 The OPL3 emulator that plays the music is a separate library,
-`nuked-opl3.dll` (`libnuked-opl3.so` in the Android app), so you may replace it with your own build of Nuked OPL3
+`nuked-opl3.dll` (`libnuked-opl3.so` on Linux and in the Android app), so you may replace it with your own build of Nuked OPL3
 (any version with the same `OPL3_*` functions). Its complete, unmodified
 source (`opl3.c`, `opl3.h`) and the licence text are in
 `licenses/nuked-opl3/`; the upstream project is
