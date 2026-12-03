@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "background_chooser.hpp"
+#include "edition.hpp"
 #include "picture_grid.hpp"
 #include "ui_canvas.hpp"
 
@@ -57,7 +58,7 @@ struct LauncherCard {
     std::string title;
     std::string subtitle;      // edition · language · year, or the pack's maps and author
     std::string source;
-    std::string compatibility; // verified/known/compatible/incomplete
+    Compatibility compatibility = Compatibility::Verified;  // a game: how its files were recognized
     std::string language;
     int year = 0;
     std::string edition;       // edition profile id (a game), or the base game's (a pack)

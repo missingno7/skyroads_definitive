@@ -85,7 +85,7 @@ LauncherCard game(const std::string& id, const std::string& title, const std::st
     c.title = title;
     c.subtitle = subtitle;
     c.source = "C:\\Users\\player\\AppData\\Roaming\\SkyRoadsDefinitive\\SkyRoads\\games\\" + id;
-    c.compatibility = "known";
+    c.compatibility = Compatibility::Known;
     c.language = language;
     c.year = year;
     c.edition = edition;
@@ -248,8 +248,8 @@ void library_screens(Gallery& g, const Window& win) {
         // The unusual cards: an unknown version, a game with files missing,
         // a pack without a game to play it with, somebody else's pack.
         std::vector<LauncherCard> cards = library();
-        cards[1].compatibility = "compatible";
-        cards[2].compatibility = "incomplete";
+        cards[1].compatibility = Compatibility::Compatible;
+        cards[2].compatibility = Compatibility::Incomplete;
         cards[2].playable = false;
         cards[9].playable = false;
         cards[9].description.clear();

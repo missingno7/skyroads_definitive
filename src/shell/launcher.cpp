@@ -398,7 +398,7 @@ void Launcher::refresh_completion() {
         c.title = e.title;
         c.subtitle = e.subtitle;
         c.source = e.source_label();
-        c.compatibility = skyroads::to_string(e.report.compatibility);
+        c.compatibility = e.report.compatibility;
         c.playable = e.report.playable() && e.provider != nullptr;
         if (e.report.profile) c.edition = e.report.profile->id;
         c.roads = e.report.road_count;

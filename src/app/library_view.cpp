@@ -45,14 +45,18 @@ std::string card_stats(const LauncherCard& c, bool brief = false) {
     return !c.pack ? "" : brief ? "Needs a game" : kNeedsGameShort;
 }
 
-const char* compat_badge(const std::string& c) {
-    if (c == "compatible") return "Unknown version";
-    if (c == "incomplete") return "Files missing";
+const char* compat_badge(Compatibility c) {
+    switch (c) {
+    case Compatibility::Compatible: return "Unknown version";
+    case Compatibility::Incomplete: return "Files missing";
+    case Compatibility::Verified:
+    case Compatibility::Known: break;
+    }
     return "";
 }
 
-Rgba compat_color(const std::string& c) {
-    return c == "compatible" ? kWarn : kBad;
+Rgba compat_color(Compatibility c) {
+    return c == Compatibility::Compatible ? kWarn : kBad;
 }
 
 const char* sort_name(LibraryView::Sort s) {
@@ -1268,10 +1272,10 @@ void LibraryView::draw_grid(UiCanvas& cv, double t) {
                    : c->own_pack           ? "Your pack"
                                            : "Shared pack - edit a copy to change it";
             if (!c->playable) colour = kWarn;
-        } else if (c->compatibility == "incomplete") {
+        } else if (c->compatibility == Compatibility::Incomplete) {
             line = "Files are missing - can't be played";
             colour = kBad;
-        } else if (c->compatibility == "compatible") {
+        } else if (c->compatibility == Compatibility::Compatible) {
             line = "Unknown version - plays with the standard rules";
             colour = kWarn;
         }
