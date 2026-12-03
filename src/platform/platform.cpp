@@ -59,6 +59,10 @@ Platform::Platform(
         !SDL_GL_SetAttribute(
             SDL_GL_CONTEXT_MINOR_VERSION, 0) ||
         !SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1) ||
+        // The colours drawn are final (the original's palette). A driver
+        // left to choose may give an sRGB framebuffer, which OpenGL ES
+        // then encodes into: everything too bright (Mesa).
+        !SDL_GL_SetAttribute(SDL_GL_FRAMEBUFFER_SRGB_CAPABLE, 0) ||
         !SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 16)) {
         fail_sdl("SDL_GL_SetAttribute");
     }

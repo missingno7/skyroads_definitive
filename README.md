@@ -10,7 +10,7 @@ replays, ghosts, map packs and a track editor around it.
 
 <p align="center">
   <a href="https://github.com/missingno7/skyroads_definitive/actions/workflows/ci.yml"><img src="https://github.com/missingno7/skyroads_definitive/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/badge/platform-Windows%20x64-3fd0ff" alt="Platform: Windows x64">
+  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-3fd0ff" alt="Platforms: Windows and Linux">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT%20%2B%20original%20rights%20reserved-ff3fa4" alt="Licence: MIT, original rights reserved"></a>
 </p>
 
@@ -26,21 +26,31 @@ data: you give it your own copy of the game, which it only reads.
 ## Download
 
 **The first release, 0.1.0, is being prepared and is not published yet.**
-When it is, `SkyRoadsDefinitive-0.1.0-windows-x64.zip` will be on the
-[releases page](https://github.com/missingno7/skyroads_definitive/releases).
+When it is, these will be on the
+[releases page](https://github.com/missingno7/skyroads_definitive/releases):
+
+| | |
+|---|---|
+| **Windows** x64 | `SkyRoadsDefinitive-0.1.0-windows-x64.zip` |
+| **Linux** x86-64 | `SkyRoadsDefinitive-0.1.0-linux-x86_64.tar.gz` |
+
 Until then the game can be [built from source](#build-from-source).
 
-1. Unpack the ZIP anywhere and start `skyroads.exe`. There is nothing to
-   install.
+1. Unpack it anywhere and start `skyroads.exe` (Windows) or `./skyroads`
+   (Linux). There is nothing to install.
 2. Get SkyRoads. Bluemoon offers the game as freeware on its
    [official page](http://www.bluemoon.ee/history/skyroads/).
 3. Drop the game's folder or its ZIP onto the window, or copy it into the
    `games` folder beside the program. It appears in the library, ready to
    play.
 
-It needs 64-bit Windows and a graphics card that supports Direct3D 11. It is
-tested on Windows 11; Windows 10 has not been tested yet. The program is not
-signed, so Windows SmartScreen may ask once.
+- **Windows:** 64-bit, with a graphics card that supports Direct3D 11. It is
+  tested on Windows 11; Windows 10 has not been tested yet. The program is
+  not signed, so Windows SmartScreen may ask once.
+- **Linux:** x86-64 with glibc 2.39 or newer (Ubuntu 24.04, Fedora 40,
+  Debian 13) and OpenGL ES 3 from Mesa or a vendor driver. This is the first
+  Linux build, and so far it has only been run under WSLg, not on a Linux
+  desktop: expect rough edges and please report them.
 
 ## Two views of the same game
 
@@ -135,15 +145,18 @@ maps stay within the original's limits.
 The keys of each page are listed along its bottom edge. A **gamepad** drives
 and works the menus; the **mouse** works everywhere outside a road.
 
-**Windows** is the supported platform. An **Android** build with touch
-controls exists and is experimental; it is not part of the first release. The
-game has not been built for Linux or macOS.
+**Windows** is the platform the game is developed and tested on. The
+**Linux** build is new and little tested. An **Android** build with touch
+controls exists and is experimental; it will follow once its controls are
+polished. There is no **macOS** build: the game draws with OpenGL ES 3, which
+macOS only has through ANGLE, and there is no Mac to build and test on yet.
+
+Settings, records, replays, your packs and a log are kept in
+`%APPDATA%\SkyRoadsDefinitive\SkyRoads` on Windows and in
+`~/.local/share/SkyRoadsDefinitive/SkyRoads` on Linux.
 
 Sound is the original's: OPL music, and effects as Sound Blaster samples or
 PC-speaker tones.
-
-Settings, records, replays, your packs and a log are kept in
-`%APPDATA%\SkyRoadsDefinitive\SkyRoads`.
 
 ## How accurate is it?
 
@@ -184,7 +197,7 @@ The full account, with the evidence for each claim, is in
 ## Build from source
 
 <details>
-<summary><b>Windows, with MSYS2's MinGW-w64 GCC</b></summary>
+<summary><b>Windows</b></summary>
 
 <br>
 
@@ -206,15 +219,37 @@ build/skyroads
 | `SKYROADS_BUILD_TESTS` | `ON` | the tests (they need the tools, and CMake 3.29) |
 | `SKYROADS_WERROR` | `ON` | warnings are errors |
 
-Built and tested: the game with MinGW-w64 GCC on Windows; the engine, tools
-and tests also with GCC on Linux and with MSVC 2022; the Android app with NDK
-r27 ([android/README.md](android/README.md)). The game itself has not been
-built on Linux or macOS: it needs SDL3 and an OpenGL ES 3 library there.
+Built and tested: the game with MinGW-w64 GCC on Windows and with GCC on
+Linux; the engine, tools and tests also with MSVC 2022; the Android app with
+NDK r27 ([android/README.md](android/README.md)).
 `tools/package_release.sh` makes the Windows release ZIP.
 
-The SDL3 and ANGLE packages a build uses are committed in
+The SDL3 and ANGLE packages a Windows build uses are committed in
 `third_party/packages`, with their checksums, so that a build never depends
 on a mirror still carrying those exact versions.
+
+</details>
+
+<details>
+<summary><b>Linux</b></summary>
+
+<br>
+
+You need GCC, CMake 3.20 or later, Ninja, SDL 3 and the OpenGL ES headers:
+`libsdl3-dev libgles-dev libegl-dev` on Debian and Ubuntu (SDL 3 is packaged
+from Ubuntu 25.04 on).
+
+```bash
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+build/skyroads
+```
+
+`tools/package_linux.sh` makes the Linux release: it builds the pinned SDL
+from its source archive (checked against its digest), bundles it and Nuked
+OPL3 beside the program and packs a `tar.gz`. Pushing a tag `v<version>` runs
+both packaging scripts in CI and opens a draft release with the two packages
+([release.yml](.github/workflows/release.yml)).
 
 </details>
 

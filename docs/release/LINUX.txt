@@ -1,0 +1,15 @@
+
+
+On Linux
+--------
+This build is for x86-64 and needs the C library of Ubuntu 24.04 (glibc
+2.39) or newer, and OpenGL ES 3 from your graphics driver: Mesa or a vendor
+driver. If the program says it cannot find libGLESv2.so.2, install your
+distribution's package for it (libgles2 on Debian and Ubuntu, libglvnd-gles
+on Fedora, libglvnd on Arch).
+
+SDL and Nuked OPL3 are beside the program (libSDL3.so.0, libnuked-opl3.so)
+and need no installation.
+
+Deleting a pack from the library deletes it for good: there is no move to
+the desktop's trash yet.
