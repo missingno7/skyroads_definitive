@@ -184,8 +184,11 @@ The format and the launcher flow are in [PACK_FORMAT.md](PACK_FORMAT.md) and
 
 - **Top bar:** road name (click to rename; `*` when unsaved), and the
   UNDO / REDO / 3D EDIT (top-down or 3D editing, F7) / PLAY / SAVE buttons.
-  The side panel's live 3D preview turns on from its own slot (a click) or
-  F6.
+  The side panel shows the other view: while editing top-down, the 3D
+  preview (F6 turns it live), looking at the cell under the pointer (the
+  cursor when the pointer is elsewhere); while editing in 3D, the road top-down around
+  the camera with the cursor and the start. A click on it switches to
+  editing in that view.
 - **Tool panel:**
   - the tools (paint `b`, select `m`, fill `u`, pick `i`, erase `x`);
   - the 6 structures, each drawn from the front as the game builds it (the

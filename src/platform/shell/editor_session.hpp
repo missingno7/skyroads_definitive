@@ -48,7 +48,6 @@ public:
         const std::uint64_t start = SDL_GetTicksNS();
         std::uint64_t last_input = start;
         std::uint64_t next_draw = start;
-        std::uint64_t next_preview = start;
         while (true) {
             // The picture chooser is a list: a finger taps and scrolls it.
             platform_.set_touch_pointer_mode(!chooser_.active());
@@ -71,25 +70,19 @@ public:
                 picture_chosen(*choice);
             }
             // The page is drawn in software: about 60 times a second just
-            // after input, otherwise 30 (the cursor's pulse), 10 after half a
-            // minute. The 3D preview flying along the road is presented 60
-            // times a second over the page as last drawn.
+            // after input (the pointer moving the 3D preview counts), otherwise
+            // 30 (the cursor's pulse), 10 after half a minute.
             const std::uint64_t now = SDL_GetTicksNS();
             if (input) last_input = now;
             const std::uint64_t idle = now - last_input;
-            const bool moving = view_->preview_active() && !view_->view3d();
             const std::uint64_t interval =
                 idle < UINT64_C(500000000)    ? UINT64_C(16000000)
                 : idle < UINT64_C(30000000000) ? UINT64_C(1000000000) / 30
                                                : UINT64_C(1000000000) / 10;
             if (now >= next_draw) {
                 next_draw = now + interval;
-                next_preview = now + UINT64_C(16000000);
                 draw((now - start) / 1e9);
                 if (!options_.capture_frame.empty() && platform_.capture_written()) return false;
-            } else if (moving && now >= next_preview) {
-                next_preview = now + UINT64_C(16000000);
-                draw((now - start) / 1e9, false);
             }
             SDL_Delay(4);
         }
@@ -498,9 +491,7 @@ private:
         }
     }
 
-    // `page` false: only the moving 3D preview is new; the page is
-    // presented as last drawn.
-    void draw(double t, bool page = true) {
+    void draw(double t) {
         int w = 0;
         int h = 0;
         platform_.window_pixel_size(w, h);
@@ -515,9 +506,8 @@ private:
         if (canvas_.width() != cw || canvas_.height() != ch) {
             canvas_.resize(cw, ch);
             view_->layout(cw, ch);
-            page = true;  // a resized canvas is empty
         }
-        if (page) view_->draw(canvas_, t);
+        view_->draw(canvas_, t);
         if (const skyroads::UiRect f = view_->text_field_rect(); f.w > 0 && f != text_area_) {
             // An on-screen keyboard keeps the field being typed into in view.
             text_area_ = f;
@@ -527,10 +517,8 @@ private:
         if (chooser_.active()) {
             // The 3D preview is composited over the canvas: it pauses while
             // the chooser is open over it.
-            if (page) {
-                chooser_.draw(canvas_, {0, 0, cw, ch}, t,
-                              [this](const std::string& key) { return pictures_.get(key); });
-            }
+            chooser_.draw(canvas_, {0, 0, cw, ch}, t,
+                          [this](const std::string& key) { return pictures_.get(key); });
             platform_.present_canvas(canvas_.pixels(), cw, ch, canvas_.version());
             return;
         }

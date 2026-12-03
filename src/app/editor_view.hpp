@@ -118,10 +118,14 @@ public:
     UiRect preview_rect() const { return preview_; }
     void set_preview_active(bool active) { preview_active_ = active; }
     bool preview_active() const { return preview_active_; }
-    // Row the preview and playtest should focus (cursor row).
-    std::size_t focus_row() const { return cursor_.row; }
-    // Fraction 0..1 along the lane axis of the cursor (for preview cameras).
-    double focus_lane() const { return (double(cursor_.lane) + 0.5) / double(kRoadLanes); }
+    // The cell the side 3D preview looks at: the one under the pointer,
+    // else the cursor.
+    CellPos preview_focus() const {
+        return hover_valid_ && drag_ == Drag::None && hover_.row < doc_.rows() ? hover_ : cursor_;
+    }
+    std::size_t focus_row() const { return preview_focus().row; }
+    // Fraction 0..1 along the lane axis of that cell (for preview cameras).
+    double focus_lane() const { return (double(preview_focus().lane) + 0.5) / double(kRoadLanes); }
 
     // ---- 3D editing: the main area shows the road through the game's own
     // lens instead of the top-down grid (F7 or the 2D/3D button). The shell

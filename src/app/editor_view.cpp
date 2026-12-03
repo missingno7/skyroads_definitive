@@ -1586,12 +1586,43 @@ void EditorView::draw_right(UiCanvas& cv, double t) {
     };
 
     // ---- 3D preview slot (the shell paints into preview_rect()).
-    header(view3d_ ? "VIEW" : "3D PREVIEW");
+    header(view3d_ ? "TOP-DOWN  F7" : "3D PREVIEW");
+    // A click on the slot switches to the editing it shows (F7).
+    hit(preview_, Action::View3D, 0);
     if (view3d_) {
-        // The road is in the main area while editing in 3D.
-        cv.vertical_gradient(preview_, rgb(0x0a0c2a), rgb(0x1a0b2e));
-        cv.text_clipped(preview_.x + 6 * s, preview_.y + preview_.h / 2 - 4 * s, "Editing in 3D (F7: top-down)",
-                        kDim, s, preview_.w - 12 * s);
+        // Editing in 3D: the slot shows the road top-down, the rows the 3D
+        // view shows (from a little behind the camera to its horizon).
+        cv.fill(preview_, kGridBg);
+        constexpr int kRowsShown = 12;
+        const int ch = std::max(2, preview_.h / kRowsShown);
+        const int cw = std::max(2, preview_.w / int(kRoadLanes));
+        const int gx = preview_.x + (preview_.w - cw * int(kRoadLanes)) / 2;
+        const long first = long(std::floor(camera_row_ - 2.5));
+        const auto cell_at = [&](long row, std::size_t lane) {
+            const long k = row - first;
+            return UiRect{gx + int(lane) * cw, preview_.y + preview_.h - int(k + 1) * ch, cw, ch};
+        };
+        for (long k = 0; k < kRowsShown; ++k) {
+            const long row = first + k;
+            if (row < 0 || row >= long(doc_.rows())) continue;
+            for (std::size_t lane = 0; lane < kRoadLanes; ++lane) {
+                draw_cell(cv, cell_at(row, lane), std::size_t(row), lane, doc_.cell(std::size_t(row), lane));
+            }
+        }
+        const CellPos start = start_cell();
+        if (long(start.row) >= first && long(start.row) < first + kRowsShown) {
+            const UiRect r = cell_at(long(start.row), start.lane);
+            chevron(cv, float(r.x) + float(r.w) * 0.5f, float(r.y) + float(r.h) * 0.5f,
+                    float(std::max(4, std::min(r.h * 9 / 10, r.w * 3 / 5))), rgb(0x6fff9a));
+        }
+        if (long(cursor_.row) >= first && long(cursor_.row) < first + kRowsShown) {
+            const double pulse = 0.5 + 0.5 * std::sin(t * 5.0);
+            cv.frame(cell_at(long(cursor_.row), cursor_.lane), rgb(0x3fd0ff, std::uint8_t(170 + 85 * pulse)),
+                     std::max(1, s));
+        }
+        if (hover_valid_ && long(hover_.row) >= first && long(hover_.row) < first + kRowsShown) {
+            cv.frame(cell_at(long(hover_.row), hover_.lane), rgb(0xf2f2ff, 160), 1);
+        }
     } else if (!preview_active_) {
         cv.vertical_gradient(preview_, rgb(0x0a0c2a), rgb(0x1a0b2e));
         const int hy = preview_.y + preview_.h * 2 / 5;
@@ -1610,7 +1641,8 @@ void EditorView::draw_right(UiCanvas& cv, double t) {
         }
         const std::string l1 = "F6  LIVE 3D PREVIEW";
         cv.text(preview_.x + (preview_.w - UiCanvas::text_width(l1, s)) / 2, preview_.y + 10 * s, l1, kDim, s);
-        hit(preview_, Action::Command, int(EditorCommand::Kind::Preview3D));
+        const std::string l2 = "F7  3D EDITING";
+        cv.text(preview_.x + (preview_.w - UiCanvas::text_width(l2, s)) / 2, preview_.y + 22 * s, l2, kDim, s);
     }
     cv.frame({preview_.x - s, preview_.y - s, preview_.w + 2 * s, preview_.h + 2 * s},
              preview_active_ ? kAccent : kPanelEdge, 1);
