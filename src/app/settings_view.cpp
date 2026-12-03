@@ -259,13 +259,13 @@ void SettingsView::draw(UiCanvas& cv, UiRect area, double t, bool compact) {
         const int bar_y = list_.y + (list_.h - bar_h) * scroll_ / std::max(1, content_h_ - list_.h);
         cv.fill({area.x + area.w - 3 * s, bar_y, 2 * s, bar_h}, rgb(0x3fd0ff, 160));
     }
-    if (cursor_ < items_.size() && !items_[cursor_].help.empty()) {
+    // The cursor row's help (a key hint means nothing to a finger), then
+    // the keys; with touch the rows' own < and > and the close square say it.
+    if (cursor_ < items_.size() && !items_[cursor_].help.empty() && !(touch_ && items_[cursor_].help_names_keys)) {
         cv.text_clipped(area.x + pad, area.y + area.h - (compact ? 22 : 28) * s,
                         items_[cursor_].help, kDim, s, area.w - 2 * pad);
     }
-    cv.text_clipped(area.x + pad, area.y + area.h - 12 * s,
-                    touch_ ? std::string("Tap a setting to change it, < to go back") : footer_, kAccent, s,
-                    area.w - 2 * pad);
+    if (!touch_) cv.text_clipped(area.x + pad, area.y + area.h - 12 * s, footer_, kAccent, s, area.w - 2 * pad);
 }
 
 } // namespace skyroads

@@ -15,10 +15,11 @@ struct SettingItem {
     std::string key;      // stable identifier used by the shell
     std::string section;  // heading the item is grouped under
     std::string label;
-    std::string help;     // one-line explanation shown for the cursor item
+    std::string help;     // one line shown for the cursor item; for a row that is not enabled, why
+    bool help_names_keys = false;  // the help is a key hint: not shown with touch
     std::vector<std::string> choices;
     int value = 0;
-    bool enabled = true;
+    bool enabled = true;  // false: changes nothing as things are set; dimmed, and it cannot be changed
     bool wraps = true;    // past the last choice comes the first (a volume stops at its ends)
     // A level (a volume): drawn as a bar of segments, one per step above
     // the first choice, lit up to the value; a click on the bar picks the
@@ -47,6 +48,9 @@ public:
     // compact: panel layout for the in-game overlay.
     void draw(UiCanvas& canvas, UiRect area, double time_seconds, bool compact);
     void set_title(std::string title) { title_ = std::move(title); }
+    // The line under the list is the view's own: how a setting is changed
+    // and how the screen is left (nothing with touch, where the rows and the
+    // close square show it). This replaces it; nothing needs to.
     void set_footer(std::string footer) { footer_ = std::move(footer); }
     // Touch mode and the 48 dp touch target in canvas pixels.
     void set_touch(bool touch, int target) {
@@ -65,7 +69,7 @@ private:
     std::vector<SettingItem> items_;
     std::size_t cursor_ = 0;
     std::string title_ = "SETTINGS";
-    std::string footer_ = "Arrows or click to change   Esc Close";
+    std::string footer_ = "Left/Right or click to change   Esc Back";
     std::vector<UiRect> rows_;  // last drawn row rectangles
     std::vector<UiRect> back_;  // their "<" ends
     std::vector<UiRect> bars_;  // the bars of slider rows

@@ -303,33 +303,45 @@ void settings_screens(Gallery& g, const Window& win) {
     Settings shown = default_settings();
     shown.music_volume = 60;
     shown.sound_volume = 30;
-    const std::vector<SettingItem> items = make_setting_items(shown, 165.0);
+    // The rows that wait for another setting: the Faithful mode, muted.
+    Settings waiting = shown;
+    waiting.presentation = ProductPresentationMode::FaithfulIndexed;
+    waiting.run_timer = false;
+    waiting.muted = true;
+    // Each screen with the cursor on every row in turn (its help line); the
+    // picture is the first row's.
+    auto shots = [&](UiCanvas& cv, UiRect area, bool compact, int target, const Settings& s, const std::string& name) {
+        SettingsView v;
+        v.set_items(make_setting_items(s, 165.0));
+        v.set_touch(win.touch > 0, target);
+        for (std::size_t row = v.items().size(); row-- > 0;) {
+            v.handle(LauncherInput(LauncherInput::Kind::Up));
+            cv.clear(rgb(compact ? 0 : 0x05061a));
+            v.draw(cv, area, 1.0, compact);
+            if (row > 0) {
+                for (const std::string& p : cv.take_text_problems()) g.problems[p].insert(name);
+            }
+        }
+        g.save(name, cv);
+    };
     // In the launcher: a page on the half-size canvas (launcher.hpp).
     {
         const int d = canvas_divisor(win.w);
         UiCanvas cv;
         cv.resize(win.w / d, win.h / d);
-        cv.clear(rgb(0x05061a));
-        SettingsView v;
-        v.set_items(items);
-        v.set_footer("Arrows or click to change   Esc Back");
         const int pw = std::min(cv.width() - 20, std::max(480, cv.width() * 60 / 100));
         const int ph = std::min(cv.height() - 20, std::max(400, cv.height() * 82 / 100));
-        v.draw(cv, {(cv.width() - pw) / 2, (cv.height() - ph) / 2, pw, ph}, 1.0, false);
-        g.save(std::string(win.name) + "-settings-launcher", cv);
+        const UiRect area{(cv.width() - pw) / 2, (cv.height() - ph) / 2, pw, ph};
+        shots(cv, area, false, win.touch / d, shown, std::string(win.name) + "-settings-launcher");
+        shots(cv, area, false, win.touch / d, waiting, std::string(win.name) + "-settings-waiting");
     }
-    // Over a road: a panel in window pixels (platform.hpp run_settings_panel).
+    // Over a road: a panel in window pixels (overlay_menus.cpp).
     {
         const int pw = std::clamp(win.w * 62 / 100, std::min(win.w, 520), win.w);
         const int ph = std::clamp(win.h * 64 / 100, std::min(win.h, 400), win.h);
         UiCanvas cv;
         cv.resize(pw, ph);
-        cv.clear(rgb(0));
-        SettingsView v;
-        v.set_items(items);
-        v.set_footer("Arrows or click to change   Esc Resume");
-        v.draw(cv, {0, 0, pw, ph}, 1.0, true);
-        g.save(std::string(win.name) + "-settings-panel", cv);
+        shots(cv, {0, 0, pw, ph}, true, win.touch, shown, std::string(win.name) + "-settings-panel");
     }
 }
 

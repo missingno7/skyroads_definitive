@@ -120,6 +120,41 @@ int main() {
             check(view.items()[std::size_t(music)].value == 0, "after the release a drag changes nothing");
         }
 
+        // A row that changes nothing as things are set is not enabled (it is
+        // dimmed, says what it needs, and stays as it is).
+        {
+            const auto waiting = [](const Settings& s) {
+                std::string keys;
+                for (const SettingItem& item : make_setting_items(s, 60.0)) {
+                    if (!item.enabled) keys += item.key + " ";
+                }
+                return keys;
+            };
+            check(waiting(desktop).empty(), "by default every row is enabled");
+            Settings s = desktop;
+            s.widescreen = false;
+            check(waiting(s) == "wide_background ", "the wide background needs Widescreen");
+            s.presentation = ProductPresentationMode::FaithfulIndexed;
+            check(waiting(s) == "widescreen wide_background interpolation frame_cap ",
+                  "the Faithful mode has no 3D view; its timer still shows the ghost's gap");
+            s.run_timer = false;
+            s.muted = true;
+            check(waiting(s) == "widescreen wide_background interpolation frame_cap ghost "
+                                "music_volume sound_volume sound_device stereo ",
+                  "without the timer the ghost shows nowhere; muted, nothing sounds");
+            SettingsView view;
+            view.set_items(make_setting_items(s, 60.0));
+            int ghost = -1;
+            for (std::size_t i = 0; i < view.items().size(); ++i) {
+                if (view.items()[i].key == "ghost") ghost = int(i);
+            }
+            for (int i = 0; i < ghost; ++i) view.handle(LauncherInput(LauncherInput::Kind::Down));
+            const int before = view.items()[std::size_t(ghost)].value;
+            check(view.handle(LauncherInput(LauncherInput::Kind::Right)).changed < 0 &&
+                      view.items()[std::size_t(ghost)].value == before && !view.items()[std::size_t(ghost)].help.empty(),
+                  "a row that waits is not changed, and says why");
+        }
+
         check(frame_limit_hz(FrameLimit::Display, 165.0) == 165.0 &&
                   frame_limit_hz(FrameLimit::Display, 0.0) == 60.0 &&
                   frame_limit_hz(FrameLimit::Hz240, 60.0) == 240.0 &&
