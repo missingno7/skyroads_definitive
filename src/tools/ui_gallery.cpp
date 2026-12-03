@@ -343,7 +343,7 @@ void settings_screens(Gallery& g, const Window& win) {
         shots(cv, area, false, win.touch / d, shown, std::string(win.name) + "-settings-launcher");
         shots(cv, area, false, win.touch / d, waiting, std::string(win.name) + "-settings-waiting");
     }
-    // Over a road: a panel in window pixels (overlay_menus.cpp).
+    // Over a road: a panel in window pixels (src/shell/overlay_menus.cpp, run_settings_panel).
     {
         const int pw = std::clamp(win.w * 62 / 100, std::min(win.w, 520), win.w);
         const int ph = std::clamp(win.h * 64 / 100, std::min(win.h, 400), win.h);
@@ -354,7 +354,7 @@ void settings_screens(Gallery& g, const Window& win) {
 }
 
 void menu_screens(Gallery& g, const Window& win) {
-    // platform.hpp run_menu: the panel size and scale.
+    // src/shell/overlay_menus.cpp, run_menu: the panel size and scale.
     const int pw = std::clamp(win.w * 42 / 100, std::min(win.w, 420), win.w);
     const int scale = std::max(1, pw / 260);
     auto shot = [&](MenuView& m, const std::string& name) {
@@ -403,7 +403,7 @@ void menu_screens(Gallery& g, const Window& win) {
 }
 
 void replay_screens(Gallery& g, const Window& win) {
-    // application.hpp watch_replay: the bar's width and height.
+    // src/shell/game_session_replay.cpp, watch_replay: the bar's width and height.
     const int margin = std::max(8, win.h / 60);
     const int bar_scale = ReplayBar::scale_for(win.h);
     ReplayBar sizing;

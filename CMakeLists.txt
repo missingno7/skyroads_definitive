@@ -174,8 +174,22 @@ if(SKYROADS_BUILD_APP)
     # src/shell: the program itself: launcher, game sessions, the editor.
     set(SKYROADS_APP_SOURCES
         src/shell/main.cpp
-        src/shell/overlay_menus.cpp
+        src/shell/options.cpp
+        src/shell/game_content.cpp
+        src/shell/gameplay_adapters.cpp
         src/shell/window_ui.cpp
+        src/shell/overlay_menus.cpp
+        src/shell/original_menus.cpp
+        src/shell/game_session.cpp
+        src/shell/game_session_original.cpp
+        src/shell/game_session_roads.cpp
+        src/shell/game_session_replay.cpp
+        src/shell/pack_pictures.cpp
+        src/shell/road_preview.cpp
+        src/shell/editor_session.cpp
+        src/shell/launcher.cpp
+        src/shell/launcher_packs.cpp
+        src/shell/launcher_replays.cpp
         src/platform/app_log.cpp
         src/platform/audio_output.cpp
         src/platform/packaged_assets.cpp

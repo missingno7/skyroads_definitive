@@ -215,7 +215,6 @@ public:
     // ---- frame capture (--capture-frame)
 
     void set_capture_after(std::uint64_t presents) { capture_skip_ = presents; }
-    bool capture_written() const { return capture_written_; }
 
 private:
     struct OpenGamepad {

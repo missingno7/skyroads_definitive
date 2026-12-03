@@ -1,15 +1,35 @@
-// SkyRoads Definitive: the program. Its parts live in
-// src/shell/ (game session, launcher, editor) over src/platform/ (SDL).
+// SkyRoads Definitive: the program. Startup (options, log, SDL, library,
+// settings, platform), then the launcher, one game session or the editor.
+// Its parts live in src/shell/ over the SDL services of src/platform/.
 
-#include "launcher.hpp"
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h>
+
+#include <exception>
+#include <filesystem>
+#include <iostream>
+#include <memory>
+#include <optional>
+#include <stdexcept>
+#include <utility>
 
 #include "app_log.hpp"
 #include "build_info.hpp"
+#include "edition.hpp"
+#include "editor_session.hpp"
+#include "file_io.hpp"
+#include "game_session.hpp"
+#include "launcher.hpp"
+#include "library.hpp"
+#include "options.hpp"
+#include "pack_pictures.hpp"
 #include "packaged_assets.hpp"
+#include "product_platform.hpp"
+#include "product_presentation.hpp"
+#include "replay.hpp"
 #include "sdl_runtime.hpp"
+#include "settings.hpp"
 #include "user_folders.hpp"
-
-#include <SDL3/SDL_main.h>
 
 using namespace shell;
 
