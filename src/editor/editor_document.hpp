@@ -139,6 +139,9 @@ public:
     // undo step (drag paints, multi-cell operations).
     void begin_group(const std::string& label);
     void end_group();
+    // Drops the open group: its changes are reverted and leave no undo step
+    // (a stroke that turned out to be the start of a two-finger gesture).
+    void cancel_group();
     bool in_group() const { return group_depth_ > 0; }
     bool can_undo() const { return !undo_.empty(); }
     bool can_redo() const { return !redo_.empty(); }

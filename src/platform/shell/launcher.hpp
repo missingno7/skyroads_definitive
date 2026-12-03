@@ -177,7 +177,7 @@ private:
             try {
                 const std::string id = create_pack(command.text, nullptr);
                 reopen(id, 0);
-                view_.set_status("N adds a map, C copies maps in");
+                view_.set_status(platform_.touch_input() ? "Your pack is ready" : "N adds a map, C copies maps in");
             } catch (const std::exception& error) {
                 SDL_Log("new pack failed: %s", error.what());
                 view_.set_status("The pack couldn't be made.");

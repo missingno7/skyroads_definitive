@@ -4,6 +4,7 @@ list(APPEND SKYROADS_ENGINE_EXTRA_SOURCES
     src/editor/road_cell_semantics.cpp
     src/editor/editor_document.cpp
     src/app/editor_view.cpp
+    src/app/editor_view_touch.cpp
 )
 
 # Headless inspection tool: renders the editor view of a road to a .ppm.

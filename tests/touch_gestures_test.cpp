@@ -127,6 +127,29 @@ int main() {
         take(t.up(2, 250, 150, 110));
         check(count(Kind::Tap) == 0 && count(Kind::LongPress) == 0, "two fingers are not a tap");
     }
+    {   // Pointer mode (the editor's canvas): one finger presses, drags and
+        // lifts at once; a second finger cancels that press and scrolls.
+        TouchGestures t(dp);
+        t.set_pointer_mode(true);
+        all.clear();
+        take(t.down(1, 100, 100, 0));
+        take(t.move(1, 102, 130, 20));
+        take(t.up(1, 102, 130, 40));
+        check(count(Kind::Press) == 1 && count(Kind::Drag) == 1 && count(Kind::Lift) == 1 &&
+                  count(Kind::Cancel) == 0,
+              "one finger presses, drags and lifts");
+        all.clear();
+        take(t.down(1, 100, 100, 100));
+        take(t.down(2, 200, 100, 110));
+        check(count(Kind::Press) == 1 && count(Kind::Cancel) == 1 && count(Kind::Lift) == 0,
+              "a second finger cancels the press");
+        take(t.move(1, 100, 140, 130));
+        take(t.move(2, 200, 140, 130));
+        take(t.up(1, 100, 140, 150));
+        take(t.up(2, 200, 140, 160));
+        check(std::fabs(scrolled_y() - 40.0f) < 0.01f && count(Kind::Lift) == 0 && count(Kind::Drag) == 0,
+              "then the two fingers scroll, and lifting them draws nothing");
+    }
     if (failures != 0) return EXIT_FAILURE;
     std::cout << "PASS touch-gestures\n";
     return 0;

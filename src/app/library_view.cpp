@@ -661,6 +661,7 @@ LauncherCommand LibraryView::handle(const LauncherInput& in) {
         case K::Click:
         case K::DoubleClick: g.kind = GridInput::Kind::Click; break;
         case K::Wheel: g.kind = GridInput::Kind::Wheel; break;
+        case K::Scroll: g.kind = GridInput::Kind::Scroll; break;  // y: how far, canvas pixels
         case K::Motion: break;
         default: return {};
         }
@@ -1354,7 +1355,12 @@ void LibraryView::draw_game_page(UiCanvas& cv, double t) {
     const int row_h = std::max(18 * s, (cv.height() - grid_top - foot - gap_ - 4 * s) / std::max(1, worlds));
     const int thumb_h = row_h - 3 * s;
     const int thumb_w = c.road_select_art.empty() ? 0 : thumb_h * 52 * 6 / (28 * 5);
-    const int name_h = std::min(11 * s, std::max(0, row_h / 2 - 2 * s));
+    // By touch the world's name stands beside its picture, so the road cells
+    // take the row's whole height (above them they would be half of it).
+    const bool name_beside = touch_ && thumb_w > 0;
+    const int name_beside_w = name_beside ? std::min(gw / 5, thumb_h * 160 / 11) : 0;
+    const int name_h = name_beside ? std::min(thumb_h, name_beside_w * 11 / 160)
+                                   : std::min(11 * s, std::max(0, row_h / 2 - 2 * s));
     for (int w = 0; w < worlds; ++w) {
         const int ry = grid_top + w * row_h;
         const int art_x = (w / 5) * 160, art_y = (w % 5) * 39;
@@ -1369,14 +1375,15 @@ void LibraryView::draw_game_page(UiCanvas& cv, double t) {
             } else {
                 cv.blit_rgba_region(thumb, c.road_select_art, 320, 200, art_x + 8, art_y + 11, 52, 28);
             }
-            const int name_w = std::min(gw - thumb_w - 6 * s, name_h * 160 / 11);
-            cv.blit_rgba_region({gx + thumb_w + 4 * s, ry, name_w, name_h}, c.road_select_art, 320, 200,
+            const int name_w = name_beside ? name_beside_w : std::min(gw - thumb_w - 6 * s, name_h * 160 / 11);
+            const int name_y = name_beside ? ry + (thumb_h - name_h) / 2 : ry;
+            cv.blit_rgba_region({gx + thumb_w + 4 * s, name_y, name_w, name_h}, c.road_select_art, 320, 200,
                                 art_x, art_y, 160, 11);
         } else {
             cv.text(gx, ry + 2 * s, "World " + std::to_string(w + 1), kAccent, s);
         }
-        const int cells_x = gx + thumb_w + 4 * s;
-        const int cell_y = ry + (thumb_w > 0 ? name_h + s : 11 * s);
+        const int cells_x = gx + thumb_w + 4 * s + (name_beside ? name_beside_w + 4 * s : 0);
+        const int cell_y = name_beside ? ry : ry + (thumb_w > 0 ? name_h + s : 11 * s);
         const int cell_h = std::max(9 * s, ry + thumb_h - cell_y);
         const int cell_w = (gx + gw - cells_x - 2 * 3 * s) / 3;
         for (int k = 0; k < 3; ++k) {
@@ -1394,7 +1401,7 @@ void LibraryView::draw_game_page(UiCanvas& cv, double t) {
             cv.fill({cell.x, cell.y, 3 * s, cell.h}, status);
             std::string label = (marked ? "+" : "") + std::to_string(i + 1);
             if (!r.present) label += "  -";
-            else if (r.best_ticks) label += "  " + RoadStats::format_ticks(r.best_ticks);
+            else if (r.best_ticks) label += (name_beside ? " " : "  ") + RoadStats::format_ticks(r.best_ticks);
             else if (r.finished) label += "  x" + std::to_string(r.finished);
             cv.text_clipped(cell.x + 6 * s, cell.y + (cell.h - 8 * s) / 2, label,
                             !r.present ? kDim : r.best_ticks ? kGood : kText, s, cell.w - 8 * s);
@@ -1493,7 +1500,9 @@ void LibraryView::draw_pack_page(UiCanvas& cv, double t) {
     const int gx = left_w + gap_;
     const int gw = cv.width() - gx - gap_ * 2;
     const int foot = 3 * s + footer_row();  // the footer row and its margin
-    const int line_h = 14 * s;
+    // Finger-height rows by touch (a finger scrolls the list).
+    const int line_h = touch_ ? std::max(14 * s, touch_target_ * 3 / 4) : 14 * s;
+    const int text_dy = touch_ ? (line_h - 2 * s - 7 * s) / 2 : 3 * s;  // text in the middle of a row
     const UiRect list{gx, top, gw, cv.height() - top - foot - gap_};
     cv.fill(list, rgb(0x0c0d22, 160));
     struct Line {
@@ -1523,7 +1532,7 @@ void LibraryView::draw_pack_page(UiCanvas& cv, double t) {
         const Line& line = lines[std::size_t(map_scroll_ + k)];
         const UiRect r{list.x + 2 * s, list.y + 2 * s + k * line_h, list.w - 4 * s, line_h - 2 * s};
         if (line.map == 0) {
-            cv.text_clipped(r.x + 4 * s, r.y + 3 * s, line.heading, kAccent2, s, r.w - 8 * s);
+            cv.text_clipped(r.x + 4 * s, r.y + text_dy, line.heading, kAccent2, s, r.w - 8 * s);
             continue;
         }
         const LauncherMap& m = c.maps[std::size_t(line.map - 1)];
@@ -1534,20 +1543,21 @@ void LibraryView::draw_pack_page(UiCanvas& cv, double t) {
         const Rgba status = m.stats.completions ? kGood : m.stats.attempts ? kWarn : kDim;
         cv.fill({r.x, r.y, 3 * s, r.h}, status);
         const std::string number = (marked ? "+" : "") + std::to_string(line.map);
-        cv.text(r.x + 6 * s, r.y + 3 * s, number, kDim, s);
+        cv.text(r.x + 6 * s, r.y + text_dy, number, kDim, s);
         const std::string best = m.stats.best_ticks ? RoadStats::format_ticks(m.stats.best_ticks) : std::string();
         const int best_w = UiCanvas::text_width(best, s);
         // The number column is as wide as the longest number ("+12").
         const int number_w = UiCanvas::text_width("+" + std::to_string(c.maps.size()) + " ", s);
-        cv.text_list_item(r.x + 6 * s + number_w, r.y + 3 * s, m.name, kText, s,
+        cv.text_list_item(r.x + 6 * s + number_w, r.y + text_dy, m.name, kText, s,
                           r.w - number_w - best_w - 20 * s);
-        if (!best.empty()) cv.text(r.x + r.w - best_w - 6 * s, r.y + 3 * s, best, kGood, s);
+        if (!best.empty()) cv.text(r.x + r.w - best_w - 6 * s, r.y + text_dy, best, kGood, s);
         if (sel) pulse_frame(cv, r, t, std::max(1, s));
     }
     if (c.maps.empty()) {
-        cv.text_clipped(list.x + 8 * s, list.y + 8 * s,
-                        c.own_pack ? "N  New map        C  Copy maps in from a game or pack" : "This pack has no maps.",
-                        kDim, s, list.w - 16 * s);
+        const char* const empty = !c.own_pack ? "This pack has no maps."
+                                  : touch_    ? "Make a new map, or copy maps in from a game or pack."
+                                              : "N  New map        C  Copy maps in from a game or pack";
+        cv.text_clipped(list.x + 8 * s, list.y + 8 * s, empty, kDim, s, list.w - 16 * s);
     }
 
     using K = LauncherInput::Kind;
@@ -1566,6 +1576,11 @@ void LibraryView::draw_pack_page(UiCanvas& cv, double t) {
         if (can_watch) buttons.push_back({"Best run", K::Watch, {}, true});
         if (has_map) buttons.push_back({"Replays", K::Runs, {}, true});
         if (has_map) buttons.push_back({"Map...", K::MapMenu, {}, true});
+        if (c.own_pack && c.maps.empty()) {
+            // An empty pack's first steps, without opening a menu.
+            buttons.push_back({"New map", K::NewMap, {}, true});
+            buttons.push_back({"Copy maps in", K::CopyIn, {}, true});
+        }
         buttons.push_back({"Pack...", K::PackMenu, {}, true});
         buttons.push_back({"Back", K::Back, {}, true});
     } else {
@@ -1613,7 +1628,10 @@ void LibraryView::draw_modal(UiCanvas& cv, double t) {
     if (m.first + m.page > m.options.size()) m.first = m.options.size() > m.page ? m.options.size() - m.page : 0;
     h += m.kind == Modal::Kind::Text ? 22 * s + 2 * row_h : int(std::min(m.options.size(), m.page)) * (row_h + 2 * s);
     h += 6 * s;
-    const UiRect f{(cv.width() - w) / 2, std::max(gap_, (cv.height() - h) / 2), w, h};
+    // A text prompt by touch sits at the top: the on-screen keyboard covers
+    // the lower part of the screen (most of it in landscape).
+    const bool keyboard = touch_ && m.kind == Modal::Kind::Text;
+    const UiRect f{(cv.width() - w) / 2, keyboard ? gap_ : std::max(gap_, (cv.height() - h) / 2), w, h};
     m.frame = f;
     cv.fill(f, rgb(0x10122e));
     cv.frame(f, rgb(0x3fd0ff, 160), std::max(1, s));

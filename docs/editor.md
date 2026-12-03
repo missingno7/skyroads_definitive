@@ -284,6 +284,30 @@ Keys arrive as `EditorInput::Key::Char` with the **unshifted** ASCII of the
 key plus modifier flags: Shift+`=` means `+`, Shift+`[` means `{`. Text input
 (`Kind::Text`) is used only while a text field is open.
 
+### Touch
+
+After a finger (`EditorView::set_touch`, the shell passes the 48 dp target in
+canvas pixels) the editor has a layout of its own
+(`editor_view_touch.cpp`), where every key's work is on a button and no key
+names are shown:
+
+| Where | What |
+|---|---|
+| Top bar | BACK (quit, asking about unsaved changes), `<` `>` previous / next map, the map's name (a tap renames it), UNDO, REDO, 3D VIEW, PLAY, PLAY HERE (from the cursor row), SAVE |
+| Left | The five tools and zoom `-` / `+` |
+| Grid | One finger uses the tool; two fingers scroll, and pinch zooms |
+| Right panel | Pages BRUSH (structures, deck and top colours, surfaces), LEVEL (name, gravity / fuel / oxygen with `-` `+` or a tapped value, background, what the grid shows) and COLOURS (the palette and its R, G, B). A finger scrolls the page; a tap that did not move is a press. A colour bar follows the finger at once. |
+| Status strip | The road check; a tap goes to the next problem |
+| Bottom bar | SELECT ALL / DESELECT, COPY, CUT, PASTE, DUPLICATE, INSERT ROWS, DELETE ROWS, CLEAR |
+| Typing | A name or value being typed shows at the top with DONE, above an on-screen keyboard |
+
+When a second finger lands while the first is drawing, the touch layer
+reports a cancel (`EditorInput::Kind::PointerCancel`): the stroke is dropped
+with `EditorDocument::cancel_group()`, leaving no cells and no undo step.
+There is no live preview pane in this layout; 3D VIEW edits in the game's
+view instead. Android's back key works as Esc. The background chooser opened
+from LEVEL is a list a finger taps and scrolls.
+
 ### Shell integration
 
 ```cpp
@@ -304,6 +328,7 @@ How to handle each command:
 | `Preview3D` | Turn the preview on or off with `view.set_preview_active(...)` |
 | `Save` | Put `document().road()` into the pack and call `Pack::save_map`, then `document().mark_clean()` |
 | `Quit` | With unsaved changes, ask Save / Discard / Cancel |
+| `PreviousMap`, `NextMap` | Open the pack's map before / after this one (touch arrows) |
 
 The SDL shell's `EditorSession` edits one map of one of your packs at a time;
 original games are never edited (their roads are copied into a pack first, see

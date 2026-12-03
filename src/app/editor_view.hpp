@@ -22,6 +22,7 @@ struct EditorInput {
         PointerUp,      // `button` released at (x, y)
         PointerMotion,  // pointer moved to (x, y) (buttons may be held)
         Wheel,          // wheel delta in (wheel_x, wheel_y), pointer at (x, y)
+        PointerCancel,  // the press was the start of a two-finger gesture: undo what it began
     } kind = Kind::Key;
 
     enum class Key {
@@ -70,6 +71,8 @@ struct EditorCommand {
         Save,             // save the map into its pack
         Background,       // choose the map's background
         Quit,             // leave the editor (shell checks for unsaved changes)
+        PreviousMap,      // the pack's map before / after this one
+        NextMap,
     } kind = Kind::None;
     std::size_t row = 0;
 };
@@ -89,6 +92,24 @@ public:
 
     EditorCommand handle(const EditorInput& input);
     void draw(UiCanvas& canvas, double time_seconds);
+    // Touch (the latest input was a finger): finger-sized controls, every
+    // action on a button, no key names. `target` is the smallest comfortable
+    // touch target in canvas pixels. Takes effect at the next layout.
+    void set_touch(bool touch, int target);
+    bool touch() const { return touch_; }
+    // Whether the pack has a map before / after this one (touch: arrows by
+    // the name; keys: Alt+PgUp/PgDn in the shell).
+    void set_map_neighbours(bool previous, bool next) {
+        has_previous_map_ = previous;
+        has_next_map_ = next;
+    }
+    // The text field being typed into (canvas pixels; empty when none), so
+    // an on-screen keyboard can keep it in view.
+    UiRect text_field_rect() const { return field_ != Field::None ? field_rect_ : UiRect{}; }
+    // Touch: the side panel's page.
+    enum class Panel { Brush, Level, Colours };
+    void set_panel(Panel p) { panel_ = p; panel_scroll_ = 0; }
+    Panel panel() const { return panel_; }
     // Computes the layout for a canvas size; draw() calls it. Call it once
     // before the first handle() if input can arrive before the first frame.
     void layout(int width, int height);
@@ -166,6 +187,9 @@ private:
         Special, PaletteEntry, ChannelMinus, ChannelPlus, ChannelBar, DeriveToggle, DeriveAll, PaletteRestore,
         ConfigMinus, ConfigPlus, ConfigEdit, NameEdit, Overlay, Command, Undo, Redo, Issue, ZoomIn, ZoomOut,
         View3D,
+        // Touch buttons for what keys do.
+        PlayHere, PanelTab, SelectAll, Deselect, Copy, Cut, Paste, Duplicate, InsertRows, DeleteRows, Clear,
+        FieldDone,
     };
     struct Hit {
         UiRect rect;
@@ -180,8 +204,11 @@ private:
     EditorCommand on_key(const EditorInput& in);
     EditorCommand on_pointer_down(const EditorInput& in);
     void on_pointer_motion(const EditorInput& in);
-    void on_pointer_up(const EditorInput& in);
+    EditorCommand on_pointer_up(const EditorInput& in);
+    void on_pointer_cancel();
     EditorCommand activate(const Hit& h, const EditorInput& in);
+    // The edits keys and touch buttons share (Copy, Insert rows, ...).
+    void run_edit(Action a);
     void move_cursor(long drow, long dlane, bool extend);
     void ensure_cursor_visible();
     void apply_at_cursor(const CellBrush& b, const std::string& label);
@@ -201,8 +228,25 @@ private:
     void draw_minimap(UiCanvas& cv);
     void draw_right(UiCanvas& cv, double t);
     void draw_status(UiCanvas& cv, double t);
+    // The road check (left) and the status or cursor position (right).
+    void draw_status_line(UiCanvas& cv, UiRect r, int y, UiRect issue_hit, double t);
     int button(UiCanvas& cv, UiRect r, const std::string& label, bool active, Action a, int arg = 0,
                bool enabled = true);
+
+    // ---- touch layout (see set_touch)
+    void layout_touch(int width, int height);
+    void draw_touch(UiCanvas& cv, double t);
+    void draw_top_bar_touch(UiCanvas& cv);
+    void draw_rail_touch(UiCanvas& cv);
+    void draw_panel_touch(UiCanvas& cv, double t);
+    int draw_brush_page(UiCanvas& cv, int x0, int y, int w);    // each returns the y below its content
+    int draw_level_page(UiCanvas& cv, int x0, int y, int w, double t);
+    int draw_colours_page(UiCanvas& cv, int x0, int y, int w);
+    void draw_bottom_touch(UiCanvas& cv);
+    void draw_field_banner(UiCanvas& cv, double t);
+    void structure_button(UiCanvas& cv, UiRect r, std::size_t i, bool with_key);
+    void clamp_panel_scroll();
+    int touch_row() const;  // a finger-sized row (smaller than a button)
     Rgba pal(std::uint8_t index) const;
 
     EditorDocument doc_;
@@ -257,6 +301,18 @@ private:
     double issues_time_ = -1e9;
     std::size_t issue_cursor_ = 0;
     std::size_t packed_bytes_ = 0;
+
+    // touch
+    bool touch_ = false;
+    int touch_target_ = 0;
+    bool has_previous_map_ = false, has_next_map_ = false;
+    Panel panel_ = Panel::Brush;
+    UiRect panel_tabs_{}, panel_body_{}, bottom_{};
+    int panel_scroll_ = 0, panel_content_h_ = 0;
+    bool panel_press_ = false, panel_dragging_ = false;  // a finger on the panel: a tap or a scroll
+    float panel_press_x_ = 0, panel_press_y_ = 0;
+    int panel_scroll_origin_ = 0;
+    UiRect field_rect_{};
 
     // layout
     int s_ = 1;

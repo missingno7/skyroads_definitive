@@ -26,8 +26,10 @@ struct PictureTile {
 };
 
 struct GridInput {
-    enum class Kind { Up, Down, Left, Right, Confirm, Back, Motion, Click, Wheel } kind;
-    float x = 0, y = 0;  // canvas pixels (Wheel: y = notches)
+    enum class Kind { Up, Down, Left, Right, Confirm, Back, Motion, Click, Wheel, Scroll } kind;
+    // Canvas pixels. Wheel: y = notches. Scroll: y = how far a finger moved
+    // the content (canvas pixels, down positive).
+    float x = 0, y = 0;
 };
 
 struct GridResult {
@@ -41,6 +43,11 @@ public:
     void set_message(std::string message) { message_ = std::move(message); }
     void set_tiles(std::vector<PictureTile> tiles);
     void set_cursor(std::size_t index);
+    // Touch: a finger-sized close button. `target` in canvas pixels.
+    void set_touch(bool touch, int target) {
+        touch_ = touch;
+        touch_target_ = target;
+    }
 
     GridResult handle(const GridInput& input);
     // Draws a panel inside `area` (dimming everything around it).
@@ -54,7 +61,14 @@ private:
     int hover_ = -1;
     int columns_ = 4;
     int scroll_ = 0;  // first visible row
+    // Keys move the cursor and the view follows it; the wheel or a finger
+    // move only the view.
+    bool follow_cursor_ = true;
+    float scroll_rest_ = 0;  // a finger's scroll not yet a whole row (pixels)
+    int row_step_ = 1;       // a row of tiles with its gap (pixels)
     int rows_visible_ = 1;
+    bool touch_ = false;
+    int touch_target_ = 0;
     std::vector<UiRect> rects_;
     UiRect frame_{};
     UiRect close_{};

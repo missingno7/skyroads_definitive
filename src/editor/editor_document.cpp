@@ -257,6 +257,15 @@ void EditorDocument::end_group() {
     }
 }
 
+void EditorDocument::cancel_group() {
+    if (group_depth_ == 0) return;
+    group_depth_ = 0;
+    Step s = std::move(pending_);
+    pending_ = Step{};
+    pending_cells_.clear();
+    for (auto it = s.ops.rbegin(); it != s.ops.rend(); ++it) apply(*it, false);
+}
+
 bool EditorDocument::undo() {
     if (group_depth_ > 0 || undo_.empty()) return false;
     Step s = std::move(undo_.back());

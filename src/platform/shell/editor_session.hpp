@@ -47,6 +47,8 @@ public:
         } pointer_mode(platform_);
         const std::uint64_t start = SDL_GetTicksNS();
         while (true) {
+            // The picture chooser is a list: a finger taps and scrolls it.
+            platform_.set_touch_pointer_mode(!chooser_.active());
             platform_.pump_events();
             if (platform_.quitting()) return false;
             for (const auto& event : platform_.take_ui_events()) {
@@ -85,6 +87,7 @@ private:
             view_->set_document(std::move(document));
         }
         show_title();
+        view_->set_map_neighbours(index_ > 0, index_ + 1 < pack_.maps.size());
         view_->set_background_label(background_label());
         mesh_revision_ = ~std::uint64_t(0);
     }
@@ -222,7 +225,8 @@ private:
         case SDL_SCANCODE_BACKSPACE: return K::Backspace;
         case SDL_SCANCODE_RETURN:
         case SDL_SCANCODE_KP_ENTER: return K::Enter;
-        case SDL_SCANCODE_ESCAPE: return K::Escape;
+        case SDL_SCANCODE_ESCAPE:
+        case SDL_SCANCODE_AC_BACK: return K::Escape;  // Android's back
         case SDL_SCANCODE_TAB: return K::Tab;
         default: break;
         }
@@ -267,6 +271,9 @@ private:
                 g.kind = G::Wheel;
                 g.y = e.y;
                 break;
+            case UiEvent::Kind::Scroll:
+                g.kind = G::Scroll;  // y: how far the finger moved, canvas pixels
+                break;
             default: return true;
             }
             background_chosen(chooser_.handle(g));
@@ -301,7 +308,9 @@ private:
                                                 to_canvas(e.x), to_canvas(e.y), e.code);
             break;
         case UiEvent::Kind::Release:
-            in = skyroads::EditorInput::pointer(skyroads::EditorInput::Kind::PointerUp,
+            // "cancel": a second finger landed, so the press began a scroll.
+            in = skyroads::EditorInput::pointer(e.text == "cancel" ? skyroads::EditorInput::Kind::PointerCancel
+                                                                   : skyroads::EditorInput::Kind::PointerUp,
                                                 to_canvas(e.x), to_canvas(e.y), e.code);
             break;
         case UiEvent::Kind::Motion:
@@ -391,6 +400,12 @@ private:
             case C::Playtest:
                 playtest(command.row);
                 return !platform_.quitting();
+            case C::PreviousMap:
+                if (index_ > 0) open_map(index_ - 1);
+                return true;
+            case C::NextMap:
+                if (index_ + 1 < pack_.maps.size()) open_map(index_ + 1);
+                return true;
             }
         } catch (const std::exception& error) {
             view_->set_status(error.what(), true);
@@ -431,7 +446,8 @@ private:
     }
 
     void update_preview(bool needed = false) {
-        if (!view_->preview_active() && !needed) return;
+        // (The touch layout has no preview pane: only 3D editing needs it.)
+        if ((!view_->preview_active() || view_->preview_rect().w <= 0) && !needed) return;
         const auto& document = view_->document();
         if (mesh_revision_ != document.revision() || !preview_.ready()) {
             const skyroads::RoadDocument& road = document.road();
@@ -459,11 +475,21 @@ private:
         canvas_scale_ = w > 2400 ? 2.0f : 1.0f;
         const int cw = std::max(640, int(w / canvas_scale_));
         const int ch = std::max(400, int(h / canvas_scale_));
+        // After a finger: the touch layout, every key's work on a button.
+        const int target = int(platform_.touch_target_points() * density_ / canvas_scale_);
+        view_->set_touch(platform_.touch_input(), target);
+        chooser_.set_touch(platform_.touch_input(), target);
         if (canvas_.width() != cw || canvas_.height() != ch) {
             canvas_.resize(cw, ch);
             view_->layout(cw, ch);
         }
         view_->draw(canvas_, t);
+        if (const skyroads::UiRect f = view_->text_field_rect(); f.w > 0 && f != text_area_) {
+            // An on-screen keyboard keeps the field being typed into in view.
+            text_area_ = f;
+            const float k = canvas_scale_ / density_;  // canvas pixels -> window points
+            platform_.set_text_input_area(int(f.x * k), int(f.y * k), int(f.w * k), int(f.h * k));
+        }
         if (chooser_.active()) {
             // The 3D preview is composited over the canvas: it pauses while
             // the chooser is open over it.
@@ -486,7 +512,7 @@ private:
             }
         }
         update_preview();
-        if (view_->preview_active() && preview_.ready()) {
+        if (view_->preview_active() && preview_.ready() && view_->preview_rect().w > 0) {
             preview_.present(platform_, canvas_, view_->preview_rect(),
                              double(view_->focus_row()), view_->focus_lane() * 7.0);
         } else {
@@ -517,6 +543,7 @@ private:
     std::unique_ptr<skyroads::EditorView> view_;
     std::size_t index_ = 0;
     bool text_input_ = false;
+    skyroads::UiRect text_area_{};
     skyroads::UiCanvas canvas_;
     float density_ = 1.0f;
     float canvas_scale_ = 1.0f;

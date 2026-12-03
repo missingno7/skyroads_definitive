@@ -32,6 +32,7 @@ public:
               int current_world, const std::string& current_edition, bool own_picture,
               const std::string& own_key);
     bool active() const { return level_ != Level::Closed; }
+    void set_touch(bool touch, int target) { grid_.set_touch(touch, target); }
     void close() { level_ = Level::Closed; }
 
     BackgroundChoice handle(const GridInput& input);

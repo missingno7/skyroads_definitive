@@ -147,6 +147,7 @@ public:
     void set_touch(bool touch, int target) {
         touch_ = touch;
         touch_target_ = target;
+        chooser_.set_touch(touch, target);
     }
     enum class Sort { Title, Year, Language, Completion };
 

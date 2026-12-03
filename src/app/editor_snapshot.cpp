@@ -6,6 +6,7 @@
 //       [--select ROW0:LANE0:ROW1:LANE1] [--tool paint|select|fill|pick|erase]
 //       [--hover X,Y] [--preview] [--no-grid] [--no-specials] [--no-blocks]
 //       [--palette INDEX] [--time SECONDS]
+//       [--touch TARGET_PX [--panel brush|level|colours] [--panel-scroll PX] [--field name]]
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
@@ -21,7 +22,9 @@ int usage() {
     std::cerr << "usage: skyroads-editor-snapshot (--ro FILE | --game DIR [--road N] | --new) [--out FILE.ppm]\n"
                  "       [--size WxH] [--cursor ROW[:LANE]] [--zoom Z] [--select R0:L0:R1:L1]\n"
                  "       [--tool NAME] [--hover X,Y] [--preview] [--no-grid] [--no-specials]\n"
-                 "       [--no-blocks] [--palette INDEX] [--time SECONDS]\n";
+                 "       [--no-blocks] [--palette INDEX] [--time SECONDS]\n"
+                 "       [--touch TARGET_PX [--panel brush|level|colours] [--panel-scroll PX]\n"
+                 "        [--field name]]\n";
     return 2;
 }
 
@@ -39,7 +42,8 @@ int main(int argc, char** argv) {
     using namespace skyroads;
     std::string ro, game, out = "editor.ppm", select, tool, hover;
     std::size_t road = 1, cursor_row = 0, cursor_lane = 3;
-    int width = 1280, height = 800, zoom = -1, palette = -1;
+    int width = 1280, height = 800, zoom = -1, palette = -1, touch = 0, panel_scroll = 0;
+    std::string panel, field;
     double time = 0.0;
     bool fresh = false, preview = false, grid = true, specials = true, blocks = true, cursor_set = false;
     for (int i = 1; i < argc; ++i) {
@@ -74,6 +78,10 @@ int main(int argc, char** argv) {
             else if (a == "--no-blocks") blocks = false;
             else if (a == "--palette") palette = std::stoi(next());
             else if (a == "--time") time = std::stod(next());
+            else if (a == "--touch") touch = std::stoi(next());
+            else if (a == "--panel") panel = next();
+            else if (a == "--panel-scroll") panel_scroll = std::stoi(next());
+            else if (a == "--field") field = next();
             else return usage();
         } catch (const std::exception& e) {
             std::cerr << e.what() << '\n';
@@ -89,6 +97,7 @@ int main(int argc, char** argv) {
         EditorView view(std::move(doc));
         UiCanvas canvas;
         canvas.resize(width, height);
+        if (touch > 0) view.set_touch(true, touch);
         view.layout(width, height);
         if (zoom >= 0) view.set_zoom(zoom);
         view.show_grid = grid;
@@ -115,6 +124,24 @@ int main(int argc, char** argv) {
             float x = 0, y = 0;
             if (std::sscanf(hover.c_str(), "%f,%f", &x, &y) == 2) {
                 view.handle(EditorInput::pointer(EditorInput::Kind::PointerMotion, x, y));
+            }
+        }
+        if (touch > 0) {
+            if (panel == "level") view.set_panel(EditorView::Panel::Level);
+            if (panel == "colours") view.set_panel(EditorView::Panel::Colours);
+            view.draw(canvas, time);  // lays the panel out, so it can scroll
+            if (panel_scroll > 0) {
+                // A finger dragging the panel's page up by that much.
+                const float x = float(width) - float(width) / 8.0f, y = float(height) * 0.75f;
+                view.handle(EditorInput::pointer(EditorInput::Kind::PointerDown, x, y));
+                view.handle(EditorInput::pointer(EditorInput::Kind::PointerMotion, x, y - float(panel_scroll)));
+                view.handle(EditorInput::pointer(EditorInput::Kind::PointerUp, x, y - float(panel_scroll)));
+            }
+            if (field == "name") {
+                // A tap on the map's name in the top bar opens it.
+                const float x = float(width) * 0.3f, y = float(touch) / 2.0f;
+                view.handle(EditorInput::pointer(EditorInput::Kind::PointerDown, x, y));
+                view.handle(EditorInput::pointer(EditorInput::Kind::PointerUp, x, y));
             }
         }
         view.draw(canvas, time);

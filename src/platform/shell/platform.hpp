@@ -16,7 +16,7 @@ struct UiEvent {
     int code = 0;      // scancode or mouse button
     float x = 0;       // pointer position (window points) or wheel delta
     float y = 0;
-    std::string text;  // text input, dropped path, or "repeat"
+    std::string text;  // text input, dropped path, "repeat", or "cancel" (Release)
     int clicks = 1;    // mouse button events: 2 = double click
     float amount = 0;  // Zoom factor
     bool touch = false;  // made by a finger (screens may show touch labels)
@@ -1311,6 +1311,13 @@ private:
             case G::Lift:
                 e.kind = UiEvent::Kind::Release;
                 e.code = 1;
+                push_ui_event(e);
+                break;
+            case G::Cancel:
+                // A release that undoes the press (a second finger landed).
+                e.kind = UiEvent::Kind::Release;
+                e.code = 1;
+                e.text = "cancel";
                 push_ui_event(e);
                 break;
             }

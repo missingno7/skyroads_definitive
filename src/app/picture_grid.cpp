@@ -21,11 +21,14 @@ void PictureGrid::set_tiles(std::vector<PictureTile> tiles) {
         if (tiles_[i].current) cursor_ = i;
     }
     scroll_ = 0;
+    scroll_rest_ = 0;
+    follow_cursor_ = true;
     hover_ = -1;
 }
 
 void PictureGrid::set_cursor(std::size_t index) {
     if (index < tiles_.size()) cursor_ = index;
+    follow_cursor_ = true;
 }
 
 GridResult PictureGrid::handle(const GridInput& in) {
@@ -35,6 +38,7 @@ GridResult PictureGrid::handle(const GridInput& in) {
     auto move = [&](int delta) {
         if (n == 0) return;
         cursor_ = std::size_t(std::clamp(int(cursor_) + delta, 0, n - 1));
+        follow_cursor_ = true;
     };
     auto hit = [&](float x, float y) {
         for (std::size_t i = 0; i < rects_.size(); ++i) {
@@ -50,7 +54,19 @@ GridResult PictureGrid::handle(const GridInput& in) {
     case K::Confirm: if (n) r.chosen = int(cursor_); break;
     case K::Back: r.back = true; break;
     case K::Motion: hover_ = hit(in.x, in.y); break;
-    case K::Wheel: scroll_ = std::max(0, scroll_ - int(std::round(in.y))); break;
+    case K::Wheel:
+        scroll_ = std::max(0, scroll_ - int(std::round(in.y)));
+        follow_cursor_ = false;
+        break;
+    case K::Scroll: {
+        // The tiles move with the finger: down shows the rows above.
+        scroll_rest_ += in.y;
+        const int rows = int(scroll_rest_ / float(std::max(1, row_step_)));
+        scroll_rest_ -= float(rows * row_step_);
+        scroll_ = std::max(0, scroll_ - rows);
+        follow_cursor_ = false;
+        break;
+    }
     case K::Click: {
         if (close_.contains(int(in.x), int(in.y))) {
             r.back = true;
@@ -80,10 +96,12 @@ void PictureGrid::draw(UiCanvas& cv, UiRect area, double t, const PictureSource&
     cv.frame(frame_, rgb(0x3fd0ff, 160), std::max(1, s));
     int y = frame_.y + pad;
     cv.text_clipped(frame_.x + pad, y, title_, kAccent, s, frame_.w - 2 * pad - 20 * s);
-    close_ = {frame_.x + frame_.w - pad - 12 * s, y - 2 * s, 12 * s, 12 * s};
+    const int close = touch_ ? std::max(12 * s, touch_target_) : 12 * s;
+    close_ = {frame_.x + frame_.w - pad - close + (touch_ ? pad / 2 : 0), y - 2 * s - (touch_ ? pad / 2 : 0), close,
+              close};
     cv.fill(close_, kTile);
-    cv.text(close_.x + 2 * s, close_.y + 2 * s, "x", kText, s);
-    y += 12 * s;
+    cv.text(close_.x + (close - 8 * s) / 2, close_.y + (close - 8 * s) / 2, "x", kText, s);
+    y = std::max(y + 12 * s, close_.y + close_.h + s);
     if (!message_.empty()) {
         cv.text_clipped(frame_.x + pad, y, message_, kDim, s, frame_.w - 2 * pad);
         y += 12 * s;
@@ -100,9 +118,12 @@ void PictureGrid::draw(UiCanvas& cv, UiRect area, double t, const PictureSource&
     const int grid_h = frame_.y + frame_.h - pad - y;
     rows_visible_ = std::max(1, (grid_h + gap) / (tile_h + gap));
     const int rows = (int(tiles_.size()) + columns_ - 1) / columns_;
+    row_step_ = tile_h + gap;
     const int cursor_row = int(cursor_) / columns_;
-    if (cursor_row < scroll_) scroll_ = cursor_row;
-    if (cursor_row >= scroll_ + rows_visible_) scroll_ = cursor_row - rows_visible_ + 1;
+    if (follow_cursor_) {
+        if (cursor_row < scroll_) scroll_ = cursor_row;
+        if (cursor_row >= scroll_ + rows_visible_) scroll_ = cursor_row - rows_visible_ + 1;
+    }
     scroll_ = std::clamp(scroll_, 0, std::max(0, rows - rows_visible_));
     rects_.assign(tiles_.size(), UiRect{});
     for (std::size_t i = 0; i < tiles_.size(); ++i) {

@@ -1,4 +1,5 @@
 // Editor view interaction tests (no SDL, no game data).
+#include <array>
 #include <iostream>
 #include <string>
 
@@ -245,6 +246,73 @@ int main() {
         check(drawn > 20, "overlay outlines the cursor");
         e.handle(EditorInput::key_press(Key::F7));
         check(!e.view3d(), "F7 back to top-down");
+    }
+    // ---- touch layout
+    // Phone and tablet screens (canvas pixels, the 48 dp target at their
+    // densities): everything stays on the canvas.
+    for (const auto& sz : {std::array<int, 3>{2340, 1080, 132}, {1600, 720, 96}, {1280, 800, 72},
+                           {2560, 1600, 96}, {854, 480, 72}}) {
+        EditorView t(EditorDocument(EditorDocument::blank_road(80)));
+        t.set_touch(true, sz[2]);
+        UiCanvas tc;
+        tc.resize(sz[0], sz[1]);
+        t.draw(tc, 0.5);
+        const std::string at = " (touch " + std::to_string(sz[0]) + "x" + std::to_string(sz[1]) + ")";
+        check(inside(t.cell_rect(t.scroll_row(), 0), tc) && inside(t.cell_rect(t.scroll_row(), 6), tc),
+              "grid inside canvas" + at);
+        check(t.row_pixels() * 3 >= sz[2], "rows a finger can hit" + at);
+        for (const auto panel : {EditorView::Panel::Level, EditorView::Panel::Colours}) {
+            t.set_panel(panel);
+            t.draw(tc, 0.5);
+        }
+    }
+    {
+        const int target = 132;
+        EditorView t(EditorDocument(EditorDocument::blank_road(50)));
+        t.set_touch(true, target);
+        UiCanvas tc;
+        tc.resize(2340, 1080);
+        t.draw(tc, 0);
+        EditorDocument& td = t.document();
+        const RoadDocument start = td.road();
+        CellBrush brush9;
+        brush9.set_slab = true;
+        brush9.slab = 9;
+        t.set_brush(brush9);
+        // A second finger cancels the stroke the first began: no trace, no
+        // undo step.
+        const UiRect a = t.cell_rect(t.scroll_row() + 2, 0), b = t.cell_rect(t.scroll_row() + 2, 2);
+        t.handle(EditorInput::pointer(K::PointerDown, cx(a), cy(a)));
+        t.handle(EditorInput::pointer(K::PointerMotion, cx(b), cy(b)));
+        t.handle(EditorInput::pointer(K::PointerCancel, cx(b), cy(b)));
+        check(td.road() == start && td.undo_depth() == 0, "a cancelled stroke leaves nothing");
+        // One finger still draws.
+        t.handle(EditorInput::pointer(K::PointerDown, cx(a), cy(a)));
+        t.handle(EditorInput::pointer(K::PointerUp, cx(a), cy(a)));
+        check(td.undo_depth() == 1 && !(td.road() == start), "a finger draws");
+        // The bottom bar's buttons (eight across the width) do what keys do.
+        const auto tap_bottom = [&](int i) {
+            const float x = 2340.0f * (float(i) + 0.5f) / 8.0f, y = 1080.0f - float(target) / 2.0f;
+            t.draw(tc, 0);
+            t.handle(EditorInput::pointer(K::PointerDown, x, y));
+            t.handle(EditorInput::pointer(K::PointerUp, x, y));
+        };
+        tap_bottom(0);
+        check(t.has_selection() && t.selection().rows == td.rows(), "SELECT ALL");
+        tap_bottom(0);
+        check(!t.has_selection(), "DESELECT");
+        const std::size_t rows = td.rows();
+        tap_bottom(4);
+        check(td.rows() == rows + 1, "DUPLICATE a row");
+        tap_bottom(6);
+        check(td.rows() == rows && !t.has_selection(), "DELETE ROWS");
+        tap_bottom(1);
+        tap_bottom(3);
+        check(td.undo_depth() >= 3, "COPY and PASTE");
+        // Android's back (Escape) still steps out of a selection first.
+        tap_bottom(0);
+        t.handle(EditorInput::key_press(Key::Escape));
+        check(!t.has_selection(), "back clears the selection");
     }
     if (failures) return 1;
     std::cout << "PASS editor-view\n";

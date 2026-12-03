@@ -20,7 +20,9 @@ namespace skyroads {
 
 struct TouchGesture {
     // Press/Drag/Lift: pointer mode only (one finger is a held left button).
-    enum class Kind { Tap, LongPress, Scroll, Zoom, Press, Drag, Lift } kind = Kind::Tap;
+    // Cancel: a second finger landed during a press, so the press was the
+    // start of a two-finger gesture: the screen undoes what it began.
+    enum class Kind { Tap, LongPress, Scroll, Zoom, Press, Drag, Lift, Cancel } kind = Kind::Tap;
     float x = 0;    // Tap/LongPress: position; Zoom: centre
     float y = 0;
     float dx = 0;   // Scroll: how far the content moves with the finger (points)
@@ -43,7 +45,7 @@ public:
     void set_dp(float dp) { if (dp > 0) dp_ = dp; }
     // Pointer mode (a drawing canvas): one finger presses, drags and lifts
     // like a held left button from the moment it lands; two fingers still
-    // scroll and zoom (and lift the first finger's press).
+    // scroll and zoom (and cancel the first finger's press).
     void set_pointer_mode(bool on) {
         if (on != pointer_mode_) cancel_all();
         pointer_mode_ = on;
@@ -69,7 +71,7 @@ public:
             if (state_ == State::Pointer) {
                 const Finger& first = fingers_.begin()->first == id ? std::next(fingers_.begin())->second
                                                                     : fingers_.begin()->second;
-                out.push_back(at(TouchGesture::Kind::Lift, first.x, first.y));
+                out.push_back(at(TouchGesture::Kind::Cancel, first.x, first.y));
             }
             state_ = State::Multi;
             multi_ = centre_and_spread();
