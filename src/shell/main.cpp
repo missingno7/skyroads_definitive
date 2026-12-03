@@ -73,7 +73,11 @@ int main(int argc, char** argv) {
         // Direct launch: --assets (one distribution) or --game (library
         // lookup).
         std::optional<LaunchTarget> direct;
-        ProductOptions run_options = options;
+        // What the session plays: --road (without it, the original game from
+        // its intro), or --replay with --replay-at.
+        SessionRequest request;
+        request.start_road = options.start_road;
+        request.replay_at = options.replay_at;
         if (!options.asset_directory.empty()) {
             auto provider = open_distribution(options.asset_directory);
             skyroads::LibraryEntry entry;
@@ -106,9 +110,8 @@ int main(int argc, char** argv) {
                     // A pack plays its own maps (--road: which one), as
                     // from the launcher.
                     LookResolver looks{library};
-                    run_options.pack = entry->pack_data;
-                    run_options.pack_pictures = looks.pictures(*entry->pack_data);
-                    if (run_options.start_road == 0) run_options.start_road = 1;
+                    request.pack = entry->pack_data;
+                    request.pack_pictures = looks.pictures(*entry->pack_data);
                 }
                 direct = LaunchTarget{entry->provider,
                                       store.installation_dir(*entry),
@@ -122,15 +125,23 @@ int main(int argc, char** argv) {
             if (entry == nullptr || !entry->own_pack()) {
                 throw std::runtime_error("--edit takes one of your packs: " + options.edit_game);
             }
-            EditorSession editor(options, platform, settings, store, library, *entry,
-                                 options.start_road ? options.start_road - 1u : 0u);
+            EditorSession editor(platform, settings, store, library, *entry,
+                                 options.start_road ? options.start_road - 1u : 0u, !options.no_audio);
             editor.run();
             return 0;
         }
         if (direct) {
-            return run_game_session(run_options, platform, settings, *direct);
+            if (!options.replay_file.empty()) {
+                auto loaded = skyroads::load_run(options.replay_file);
+                if (!loaded) {
+                    std::cerr << "skyroads: not a readable run: " << options.replay_file << '\n';
+                    return 1;
+                }
+                request.replay = std::make_shared<const skyroads::RunRecord>(std::move(*loaded));
+            }
+            return run_game_session(std::move(request), !options.no_audio, platform, settings, *direct);
         }
-        Launcher launcher(options, platform, settings, store, library);
+        Launcher launcher(platform, settings, store, library, !options.no_audio);
         return launcher.run();
     } catch (const std::exception& error) {
         std::cerr

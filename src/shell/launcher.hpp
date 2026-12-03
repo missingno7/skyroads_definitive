@@ -10,13 +10,15 @@ namespace shell {
 
 class Launcher {
 public:
-    Launcher(const ProductOptions& options,
-             ProductPlatform& platform,
+    // `audio`: false keeps the menu music, the game sessions and the
+    // editor's playtests silent (--no-audio).
+    Launcher(ProductPlatform& platform,
              skyroads::Settings& settings,
              skyroads::UserDataStore& store,
-             skyroads::GameLibrary& library)
-        : options_(options), platform_(platform), settings_(settings),
-          store_(store), library_(library) {}
+             skyroads::GameLibrary& library,
+             bool audio)
+        : platform_(platform), settings_(settings),
+          store_(store), library_(library), audio_(audio) {}
 
     int run() {
         refresh();
@@ -80,11 +82,6 @@ public:
             }
             next_draw = now + interval;
             draw((now - start) / 1e9);
-            if (!options_.capture_frame.empty() && platform_.capture_written()) {
-                // The platform has captured the presented framebuffer
-                // (canvas plus any GPU preview), after --capture-after.
-                return 0;
-            }
             SDL_Delay(16);
         }
     }
@@ -626,7 +623,7 @@ private:
         std::size_t shown = map - 1;
         try {
             stop_menu_music();
-            EditorSession editor(options_, platform_, settings_, store_, library_, *entry, map - 1);
+            EditorSession editor(platform_, settings_, store_, library_, *entry, map - 1, audio_);
             const bool keep_running = editor.run();
             shown = editor.current_map();
             if (!keep_running) return false;
@@ -867,7 +864,7 @@ private:
             menu_music_ = std::make_unique<MenuMusic>(
                 ProductContent::load_sfx(reader),
                 skyroads::MusicArchive::parse(reader.read_required("MUZAX.LZS")),
-                ProductContent::load_intro_sample(reader), !options_.no_audio);
+                ProductContent::load_intro_sample(reader), audio_);
             menu_music_->output.apply_settings(settings_);
             menu_music_->output.start();
             menu_music_->output.start_song(
@@ -898,16 +895,15 @@ private:
                                 store_.installation_dir(*entry),
                                 entry->title, entry->report.profile,
                                 entry->report.content_id};
-            ProductOptions options = options_;
-            options.start_road = road;
-            options.replay = std::move(replay);
-            options.ghost = std::move(ghost);
+            SessionRequest request;
+            request.start_road = road;
+            request.replay = std::move(replay);
+            request.ghost = std::move(ghost);
             if (entry->pack) {
-                options.pack = entry->pack_data;
-                options.pack_pictures = looks_.pictures(*entry->pack_data);
-                if (options.start_road == 0 && options.replay == nullptr) options.start_road = 1;
+                request.pack = entry->pack_data;
+                request.pack_pictures = looks_.pictures(*entry->pack_data);
             }
-            run_game_session(options, platform_, settings_, target);
+            run_game_session(std::move(request), audio_, platform_, settings_, target);
             preview_key_.clear();
             view_.set_status({});
         } catch (const std::exception& error) {
@@ -1148,11 +1144,11 @@ private:
     }
 
 
-    const ProductOptions& options_;
     ProductPlatform& platform_;
     skyroads::Settings& settings_;
     skyroads::UserDataStore& store_;
     skyroads::GameLibrary& library_;
+    bool audio_ = true;
     skyroads::LibraryView view_;
     skyroads::SettingsView settings_view_;
     bool preview_shown_ = false;  // a live 3D preview was on the last frame

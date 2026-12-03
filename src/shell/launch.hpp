@@ -32,8 +32,11 @@ std::shared_ptr<const skyroads::AssetProvider> open_distribution(
     throw std::runtime_error("no SkyRoads distribution found in " + spec);
 }
 
+// Runs one game session on `target` until it ends. What it plays is the
+// request; `audio` false runs it without sound (--no-audio).
 int run_game_session(
-    const ProductOptions& options,
+    SessionRequest request,
+    bool audio,
     ProductPlatform& platform,
     skyroads::Settings& settings,
     const LaunchTarget& target) {
@@ -52,7 +55,7 @@ int run_game_session(
     const skyroads::MusicLayout music =
         skyroads::edition_music_layout(target.profile, content.music().song_count());
     ProductApplication application(
-        options, persistence, std::move(content), config, music,
+        std::move(request), audio, persistence, std::move(content), config, music,
         settings, platform);
     application.set_content_id(target.content_id);
     if (target.profile != nullptr && target.profile->demo.active()) {

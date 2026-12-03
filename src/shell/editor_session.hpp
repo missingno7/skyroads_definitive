@@ -11,15 +11,16 @@ namespace shell {
 // never edited; their roads are copied into a pack first.
 class EditorSession {
 public:
-    EditorSession(const ProductOptions& options,
-                  ProductPlatform& platform,
+    // `audio`: false plays its playtests without sound (--no-audio).
+    EditorSession(ProductPlatform& platform,
                   skyroads::Settings& settings,
                   skyroads::UserDataStore& store,
                   skyroads::GameLibrary& library,
                   const skyroads::LibraryEntry& entry,
-                  std::size_t map_index)
-        : options_(options), platform_(platform), settings_(settings),
-          store_(store), library_(library) {
+                  std::size_t map_index,
+                  bool audio)
+        : platform_(platform), settings_(settings),
+          store_(store), library_(library), audio_(audio) {
         if (!entry.own_pack()) throw std::runtime_error("only your own packs can be edited");
         if (!entry.provider) throw std::runtime_error("the pack's base game is missing");
         folder_ = entry.pack_folder;
@@ -80,7 +81,6 @@ public:
             if (now >= next_draw) {
                 next_draw = now + interval;
                 draw((now - start) / 1e9);
-                if (!options_.capture_frame.empty() && platform_.capture_written()) return false;
             }
             SDL_Delay(4);
         }
@@ -454,15 +454,14 @@ private:
         }
         LaunchTarget target{base_provider_, store_.root() / "editor" / "playtest", "Playtest", nullptr, {}};
         std::filesystem::create_directories(target.data_dir);
-        ProductOptions options = options_;
-        options.pack = test;
-        options.pack_pictures = std::move(pictures);
-        options.start_road = 1;
-        options.playtest = true;
-        options.capture_frame.clear();
+        SessionRequest request;
+        request.pack = test;
+        request.pack_pictures = std::move(pictures);
+        request.start_road = 1;
+        request.playtest = true;
         platform_.set_ui_capture(false);
         platform_.set_touch_pointer_mode(false);
-        run_game_session(options, platform_, settings_, target);
+        run_game_session(std::move(request), audio_, platform_, settings_, target);
         platform_.set_touch_pointer_mode(true);
         platform_.set_ui_capture(true);
         platform_.set_window_title(pack_.details.name + " - " + pack_.maps[index_].name + " - SkyRoads Definitive");
@@ -549,11 +548,11 @@ private:
         skyroads::EditorDocument document;
     };
 
-    const ProductOptions& options_;
     ProductPlatform& platform_;
     skyroads::Settings& settings_;
     skyroads::UserDataStore& store_;
     skyroads::GameLibrary& library_;
+    bool audio_ = true;
     std::filesystem::path folder_;
     skyroads::Pack pack_;
     std::shared_ptr<const skyroads::AssetProvider> base_provider_;

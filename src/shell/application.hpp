@@ -389,17 +389,41 @@ skyroads::ProductGameResult product_game_result(
     return static_cast<skyroads::ProductGameResult>(value);
 }
 
+// What one game session plays. As it stands: the original game from its
+// intro.
+struct SessionRequest {
+    // The road of the game or the map of the pack to start at (1-based),
+    // played with the pause menu and the results card. 0: the original game
+    // from its intro (a pack: its first map).
+    std::size_t start_road = 0;
+    // A recorded run to watch instead of playing, and the moment to open it
+    // paused at (seconds; negative: it plays from its start).
+    std::shared_ptr<const skyroads::RunRecord> replay;
+    double replay_at = -1.0;
+    // A run to race against as the ghost on its road (otherwise your best).
+    std::shared_ptr<const skyroads::RunRecord> ghost;
+    // A pack: its maps are played instead of the game's roads. With it, its
+    // backgrounds that aren't the base game's own worlds, by map id.
+    std::shared_ptr<const skyroads::Pack> pack;
+    std::map<std::string, skyroads::PictureArchive> pack_pictures;
+    // An editor playtest: no statistics or replays are kept, and the finish
+    // ends the session.
+    bool playtest = false;
+};
+
 class ProductApplication {
 public:
+    // `audio`: false runs the session without sound (--no-audio).
     ProductApplication(
-        const ProductOptions& options,
+        SessionRequest request,
+        bool audio,
         ProductPersistence& persistence,
         ProductContent content,
         skyroads::ProductConfig config,
         skyroads::MusicLayout music,
         skyroads::Settings& settings,
         ProductPlatform& platform)
-        : options_(options),
+        : request_(std::move(request)),
           persistence_(&persistence),
           content_(std::move(content)),
           settings_(settings),
@@ -410,7 +434,7 @@ public:
           audio_(
               content_.sfx(), content_.music(),
               content_.intro_sample(),
-              !options.no_audio),
+              audio),
           gameplay_audio_(
               content_.sfx(), audio_, settings_, content_.sampled_sfx()),
           flow_(
@@ -444,20 +468,12 @@ public:
     }
 
     int run() {
-        if (options_.replay || !options_.replay_file.empty()) {
-            std::shared_ptr<const skyroads::RunRecord> run = options_.replay;
-            if (!run) {
-                auto loaded = skyroads::load_run(options_.replay_file);
-                if (!loaded) {
-                    std::cerr << "skyroads: not a readable run: " << options_.replay_file << '\n';
-                    return 1;
-                }
-                run = std::make_shared<const skyroads::RunRecord>(std::move(*loaded));
-            }
+        if (request_.replay) {
+            const std::shared_ptr<const skyroads::RunRecord> run = request_.replay;
             start_road_music();
             if (!run->map.empty()) {
                 // A pack map's run plays on that map.
-                const skyroads::Pack* pack = options_.pack.get();
+                const skyroads::Pack* pack = request_.pack.get();
                 std::size_t index = pack ? pack->maps.size() : 0;
                 for (std::size_t k = 0; pack && k < pack->maps.size(); ++k) {
                     if (pack->maps[k].id == run->map) index = k;
@@ -472,13 +488,13 @@ public:
             }
             return 0;
         }
-        if (options_.pack) {
+        if (request_.pack) {
             // A pack, from the chosen map.
-            return play_pack(options_.start_road ? options_.start_road - 1u : 0u);
+            return play_pack(request_.start_road ? request_.start_road - 1u : 0u);
         }
-        if (options_.start_road != 0) {
+        if (request_.start_road != 0) {
             // Launcher play (and --road): the native road loop.
-            const int status = play_roads(options_.start_road);
+            const int status = play_roads(request_.start_road);
             persistence_->save_config(flow_.config());
             return status;
         }
@@ -513,7 +529,7 @@ public:
                 const bool preview =
                     demo_.active() &&
                     flow_.selected_level() >= demo_.full_roads;
-                const bool keep_records = !preview && !options_.playtest &&
+                const bool keep_records = !preview && !request_.playtest &&
                                           !persistence_->directory().empty();
                 std::optional<skyroads::RunRecord> record;
                 const auto result = run_road(
@@ -933,7 +949,7 @@ private:
     }
 
     RoadSource pack_map(std::size_t index) const {
-        const skyroads::Pack& pack = *options_.pack;
+        const skyroads::Pack& pack = *request_.pack;
         const skyroads::PackMap& map = pack.maps.at(index);
         RoadSource s;
         s.number = static_cast<std::uint32_t>(index + 1u);
@@ -948,8 +964,8 @@ private:
         s.final_road = index + 1u == pack.maps.size();
         s.map = map.id;
         s.title = map.name;
-        const auto picture = options_.pack_pictures.find(map.id);
-        if (picture != options_.pack_pictures.end()) {
+        const auto picture = request_.pack_pictures.find(map.id);
+        if (picture != request_.pack_pictures.end()) {
             s.visuals = std::make_shared<const skyroads::GameplayVisualAssets>(
                 content_.gameplay().visuals().with_world(s.world, picture->second));
         }
@@ -1004,8 +1020,8 @@ private:
     std::optional<skyroads::GhostRun> ghost_for(const RoadSource& source,
                                                 const skyroads::DecodedRoadLevel& level) {
         const std::string slot = source.pack() ? source.map : skyroads::road_slot(source.number);
-        if (options_.ghost && skyroads::run_slot(*options_.ghost) == slot) {
-            if (auto ghost = skyroads::GhostRun::make(*options_.ghost, level)) return ghost;
+        if (request_.ghost && skyroads::run_slot(*request_.ghost) == slot) {
+            if (auto ghost = skyroads::GhostRun::make(*request_.ghost, level)) return ghost;
         }
         if (persistence_->directory().empty()) return std::nullopt;
         try {
@@ -1061,7 +1077,7 @@ private:
         if (!show_level_only) {
             const skyroads::DecodedRoadLevel level = level_of(source);
             recorder.emplace(source.number, level, request.adjust_jumps, content_id_, source.map,
-                             request.sound, options_.pack ? options_.pack->details.id : std::string());
+                             request.sound, request_.pack ? request_.pack->details.id : std::string());
             observers.add(&*recorder);
             ghost = ghost_for(source, level);
             if (ghost) observers.add(&*ghost);
@@ -1164,7 +1180,7 @@ private:
             }
         };
         confirm();
-        const bool keep_records = !options_.playtest && !persistence_->directory().empty();
+        const bool keep_records = !request_.playtest && !persistence_->directory().empty();
         while (!platform_.quitting()) {
             const std::size_t level = flow_.selected_level();
             const bool preview =
@@ -1187,7 +1203,7 @@ private:
             apply_effects(flow_.finish_game(product_game_result(result)));
             persistence_->save_config(flow_.config());
             if (!completed) continue;  // RestartPlayerLevel: same road, same song
-            if (options_.playtest) break;
+            if (request_.playtest) break;
             if (!keep_records) record.reset();
             const ResultsChoice choice = show_results(source, result, records, record);
             // A finish moves the original's cursor on to the next road
@@ -1217,10 +1233,10 @@ private:
     // A pack, map after map from `first` (0-based): crash restarts the
     // map, the finish shows the results with Next map.
     int play_pack(std::size_t first) {
-        const skyroads::Pack& pack = *options_.pack;
+        const skyroads::Pack& pack = *request_.pack;
         if (pack.maps.empty()) return 0;
         start_road_music();
-        const bool keep_records = !options_.playtest && !persistence_->directory().empty();
+        const bool keep_records = !request_.playtest && !persistence_->directory().empty();
         std::size_t index = std::min(first, pack.maps.size() - 1);
         while (!platform_.quitting()) {
             const RoadSource source = pack_map(index);
@@ -1233,7 +1249,7 @@ private:
             FinishRecords records;
             if (keep_records) records = keep_run(source, completed, result, record);
             if (!completed) continue;  // a crash restarts the map
-            if (options_.playtest) break;
+            if (request_.playtest) break;
             if (!keep_records) record.reset();
             const ResultsChoice choice = show_results(source, result, records, record);
             if (choice == ResultsChoice::Next) ++index;
@@ -1257,10 +1273,10 @@ private:
             return;
         }
         skyroads::ReplayPlayback playback(run, level);
-        if (options_.replay_at >= 0.0) {
-            // --replay-at: open paused at that moment (inspecting a frame).
+        if (request_.replay_at >= 0.0) {
+            // Open paused at that moment (inspecting a frame).
             playback.set_paused(true);
-            playback.seek(options_.replay_at * skyroads::kGameTicksPerSecond);
+            playback.seek(request_.replay_at * skyroads::kGameTicksPerSecond);
         }
         const skyroads::GameplayVisualAssets& art = source.visuals ? *source.visuals : resources.visuals();
         auto begin = [&]() {
@@ -1399,8 +1415,6 @@ private:
             }
             video_.present_frame(playback.alpha());
             platform_.set_present_panel(nullptr, 0, 0);
-            // --capture-frame: done once the platform has saved the frame.
-            if (!options_.capture_frame.empty() && platform_.capture_written()) break;
 
             // Pace as driving does (presentation may not wait for vsync): the
             // frame rate limit, the display's rate by default. Paused or at
@@ -1605,7 +1619,7 @@ private:
         return seed;
     }
 
-    ProductOptions options_;
+    SessionRequest request_;
     ProductPersistence* persistence_;
     ProductContent content_;
     skyroads::Settings& settings_;

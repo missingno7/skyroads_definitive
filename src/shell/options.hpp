@@ -1,4 +1,4 @@
-// Command-line options and small helpers.
+// Command-line options: what the command line can say, and nothing else.
 #pragma once
 
 #include "common.hpp"
@@ -28,7 +28,7 @@ struct ProductOptions {
     std::string asset_directory;
     std::string game;                    // library id, profile id or path
     std::vector<std::string> library_dirs;
-    std::size_t start_road = 0;          // 1..30, 0 = normal intro flow
+    std::size_t start_road = 0;          // --road: 1..30, 0 = not given
     bool list_games = false;
     bool no_audio = false;
     bool force_enhanced = false;      // --enhanced / --faithful: display mode
@@ -37,14 +37,8 @@ struct ProductOptions {
     std::uint64_t capture_after = 0;  // presents to skip before capturing
     int window_width = 0;             // --window-size: initial window size
     int window_height = 0;
-    bool playtest = false;            // editor playtest: no stats
     std::string replay_file;          // --replay: watch a .srrun
     double replay_at = -1.0;          // --replay-at SECONDS: open it paused there
-    std::shared_ptr<const skyroads::RunRecord> replay;  // launcher: watch this run
-    std::shared_ptr<const skyroads::RunRecord> ghost;   // launcher: race against this run
-    std::shared_ptr<const skyroads::Pack> pack;          // play this pack (start_road: its map, 1-based)
-    // The pack's backgrounds that aren't the base game's own worlds, by map id.
-    std::map<std::string, skyroads::PictureArchive> pack_pictures;
     std::string edit_game;            // --edit: open the track editor directly
     std::string data_dir;             // --data: user data folder (settings, packs, records)
     bool version = false;             // --version: print the version and exit
