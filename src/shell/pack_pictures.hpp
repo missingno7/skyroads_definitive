@@ -74,6 +74,16 @@ public:
         return out;
     }
 
+    // A map's background in words: "Own picture", "World 3", or "World 3
+    // of <game>" for a world of another game than the pack's base.
+    std::string label(const skyroads::Pack& pack, const skyroads::PackMap& map) const {
+        const skyroads::PackLook& look = map.look;
+        if (!look.image.empty()) return "Own picture";
+        std::string label = "World " + std::to_string(look.world + 1);
+        if (!look.game.empty() && look.game != pack.details.base_edition) label += " of " + game_title(look.game);
+        return label;
+    }
+
     // A sentence for a map whose world is a stand-in; empty otherwise.
     std::string note(const skyroads::Pack& pack, const skyroads::PackMap& map) const {
         if (!map.look.image.empty()) return {};
@@ -135,10 +145,35 @@ public:
     }
 
 private:
+    std::string game_title(const std::string& edition) const {
+        for (const auto& e : library_.entries()) {
+            if (!e.pack && e.report.profile && e.report.profile->id == edition) {
+                return e.subtitle;  // "Xmas Special, English, 1993"
+            }
+        }
+        return edition;
+    }
+
     const skyroads::GameLibrary& library_;
     std::map<std::string, skyroads::PictureArchive> pictures_;
     std::map<std::string, std::unique_ptr<skyroads::ProductResources>> games_;
 };
+
+// Gives the map `map_id` of `pack` the PNG file `png` as its own background
+// picture (the pack is changed in memory; saving it is the caller's).
+// Throws when the file cannot be read or does not work as a background.
+// Returns the map's index, or nothing when the pack has no such map.
+std::optional<std::size_t> import_map_picture(skyroads::Pack& pack, const std::string& map_id,
+                                              const std::filesystem::path& png) {
+    std::vector<std::uint8_t> bytes = skyroads::read_file(png);
+    (void)skyroads::world_from_image(skyroads::decode_png(bytes));  // must work as a background
+    for (std::size_t k = 0; k < pack.maps.size(); ++k) {
+        if (pack.maps[k].id != map_id) continue;
+        pack.set_map_picture(k, std::move(bytes));
+        return k;
+    }
+    return std::nullopt;
+}
 
 // The pictures the background chooser shows, by key: "world:<edition>:<w>"
 // for a world of an installed game, "own:<pack id>:<map id>" for a map's own

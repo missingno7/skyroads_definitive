@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <utility>
 
 #include "library_view.hpp"
@@ -17,6 +18,7 @@
 #include "settings_menu.hpp"
 #include "settings_view.hpp"
 #include "ui_canvas.hpp"
+#include "window_ui.hpp"
 
 namespace shell {
 
@@ -31,7 +33,7 @@ void run_settings_panel(ProductPlatform& platform, skyroads::Settings& settings,
     skyroads::SettingsView view;
     view.set_title("SETTINGS");
     view.set_footer("Arrows or click to change   Esc Resume");
-    view.set_items(skyroads::make_setting_items(settings, platform.display_refresh_hz()));
+    show_setting_items(platform, settings, view);
     skyroads::UiCanvas canvas;
     platform.input().clear_edges();
     const bool previous_capture = platform.ui_capture();
@@ -56,37 +58,25 @@ void run_settings_panel(ProductPlatform& platform, skyroads::Settings& settings,
         using K = skyroads::LauncherInput::Kind;
         bool close = false;
         auto feed = [&](const skyroads::LauncherInput& in) {
-            const skyroads::SettingsResult r = view.handle(in);
-            if (r.changed >= 0) {
-                skyroads::apply_setting_item(view.items()[std::size_t(r.changed)], settings);
-                platform.settings_changed();
-                view.set_items(skyroads::make_setting_items(settings, platform.display_refresh_hz()));
-            }
-            close = close || r.close;
+            if (settings_input(platform, settings, view, in)) close = true;
         };
+        const ViewPlace place{density, float(px), float(py_top)};
         for (const auto& e : platform.take_ui_events()) {
-            const float x = e.x * density - float(px);
-            const float y = e.y * density - float(py_top);
-            if (e.kind == UiEvent::Kind::Click) {
-                feed({e.code == SDL_BUTTON_RIGHT ? K::Editor : K::Click, x, y});
-            } else if (e.kind == UiEvent::Kind::Motion) {
-                // Left button held (not a finger): a volume bar follows.
-                feed({e.code == 1 && !e.touch ? K::Drag : K::Motion, x, y});
-            } else if (e.kind == UiEvent::Kind::Release && e.code == SDL_BUTTON_LEFT) {
-                feed({K::Release, x, y});
-            } else if (e.kind == UiEvent::Kind::Wheel) {
-                feed({K::Wheel, 0, e.y});
-            } else if (e.kind == UiEvent::Kind::Scroll) {
-                feed({K::Scroll, e.x * density, e.y * density});
-            }
+            std::optional<skyroads::LauncherInput> in = pointer_input(e, place);
+            if (!in) continue;
+            // Here a right click steps a value back.
+            if (in->kind == K::Context) in->kind = K::Editor;
+            feed(*in);
         }
         view.set_touch(platform.touch_input(), int(platform.touch_target_points() * density));
-        const std::pair<ProductAction, K> semantic[] = {
-            {ProductAction::Up, K::Up}, {ProductAction::Down, K::Down},
-            {ProductAction::Left, K::Left}, {ProductAction::Right, K::Right},
-            {ProductAction::Confirm, K::Confirm}, {ProductAction::Jump, K::Confirm},
-            {ProductAction::Back, K::Back}, {ProductAction::Overlay, K::Back}};
-        for (const auto& [action, kind] : semantic) {
+        for (const auto& [action, kind] : kCommonActions) {
+            if (platform.input().consume_pressed(action)) feed({kind});
+        }
+        // Here Jump confirms too, and F1 (which opened the list) closes it
+        // as Back does.
+        const std::pair<ProductAction, K> own[] = {
+            {ProductAction::Jump, K::Confirm}, {ProductAction::Back, K::Back}, {ProductAction::Overlay, K::Back}};
+        for (const auto& [action, kind] : own) {
             if (platform.input().consume_pressed(action)) feed({kind});
         }
         if (close) break;
@@ -144,21 +134,22 @@ int run_menu(ProductPlatform& platform, skyroads::Settings& settings, skyroads::
                 done = true;
             }
         };
+        // Over gameplay the menu has its own panel-sized canvas; on the
+        // backdrop it is drawn into a full-window canvas, so its rows are
+        // already in window pixels.
+        const ViewPlace place{density, over_gameplay ? float(px) : 0.0f, over_gameplay ? float(py_top) : 0.0f};
         for (const auto& e : platform.take_ui_events()) {
-            // Over gameplay the menu has its own panel-sized canvas; on
-            // the backdrop it is drawn into a full-window canvas, so its
-            // rows are already in window pixels.
-            const float x = e.x * density - (over_gameplay ? float(px) : 0.0f);
-            const float y = e.y * density - (over_gameplay ? float(py_top) : 0.0f);
-            if (e.kind == UiEvent::Kind::Click) feed({K::Click, x, y});
-            else if (e.kind == UiEvent::Kind::Motion) feed({K::Motion, x, y});
+            // A menu takes any button's click, and has nothing to hold: a
+            // held button's motion is the pointer moving.
+            if (e.kind == UiEvent::Kind::Click) feed({K::Click, place.x(e), place.y(e)});
+            else if (e.kind == UiEvent::Kind::Motion) feed({K::Motion, place.x(e), place.y(e)});
         }
-        const std::pair<ProductAction, K> semantic[] = {
-            {ProductAction::Up, K::Up}, {ProductAction::Down, K::Down},
-            {ProductAction::Left, K::Left}, {ProductAction::Right, K::Right},
-            {ProductAction::Confirm, K::Confirm}, {ProductAction::Jump, K::Confirm},
-            {ProductAction::Back, K::Back}};
-        for (const auto& [action, kind] : semantic) {
+        for (const auto& [action, kind] : kCommonActions) {
+            if (!done && platform.input().consume_pressed(action)) feed({kind});
+        }
+        // Here Jump confirms too.
+        const std::pair<ProductAction, K> own[] = {{ProductAction::Jump, K::Confirm}, {ProductAction::Back, K::Back}};
+        for (const auto& [action, kind] : own) {
             if (!done && platform.input().consume_pressed(action)) feed({kind});
         }
         if (done) break;
@@ -187,6 +178,22 @@ void open_settings(ProductPlatform& platform, skyroads::Settings& settings,
     if (menu == nullptr && !platform.has_gameplay_picture()) return;
     run_settings_panel(platform, settings, menu);
     platform.resync_frame_clock();
+}
+
+void show_setting_items(const ProductPlatform& platform, const skyroads::Settings& settings,
+                        skyroads::SettingsView& view) {
+    view.set_items(skyroads::make_setting_items(settings, platform.display_refresh_hz()));
+}
+
+bool settings_input(ProductPlatform& platform, skyroads::Settings& settings, skyroads::SettingsView& view,
+                    const skyroads::LauncherInput& input) {
+    const skyroads::SettingsResult r = view.handle(input);
+    if (r.changed >= 0) {
+        skyroads::apply_setting_item(view.items()[std::size_t(r.changed)], settings);
+        platform.settings_changed();
+        show_setting_items(platform, settings, view);
+    }
+    return r.close;
 }
 
 } // namespace shell

@@ -13,20 +13,24 @@ struct LaunchTarget {
     std::string content_id;
 };
 
+// One distribution by its place: a folder, a ZIP (its first folder that
+// holds a distribution) or "archive.zip!/folder/in/it". `spec` is UTF-8
+// text (the command line).
 std::shared_ptr<const skyroads::AssetProvider> open_distribution(
     const std::string& spec) {
     const auto bang = spec.find("!/");
     if (bang != std::string::npos) {
         return skyroads::open_zip_provider(
-            spec.substr(0, bang), spec.substr(bang + 2));
+            skyroads::path_from_utf8(spec.substr(0, bang)), spec.substr(bang + 2));
     }
-    if (std::filesystem::is_directory(spec)) {
-        return skyroads::open_directory_provider(spec);
+    const std::filesystem::path path = skyroads::path_from_utf8(spec);
+    if (std::filesystem::is_directory(path)) {
+        return skyroads::open_directory_provider(path);
     }
     // A ZIP: mount the first folder that holds a distribution.
-    for (const auto& prefix : skyroads::zip_directory_prefixes(spec)) {
+    for (const auto& prefix : skyroads::zip_directory_prefixes(path)) {
         auto provider = std::shared_ptr<const skyroads::AssetProvider>(
-            skyroads::open_zip_provider(spec, prefix));
+            skyroads::open_zip_provider(path, prefix));
         if (provider->exists("ROADS.LZS")) return provider;
     }
     throw std::runtime_error("no SkyRoads distribution found in " + spec);

@@ -3,6 +3,7 @@
 
 #include "gameplay_adapters.hpp"
 #include "overlay_menus.hpp"
+#include "window_ui.hpp"
 
 namespace shell {
 
@@ -410,6 +411,15 @@ struct SessionRequest {
     // ends the session.
     bool playtest = false;
 };
+
+// A run's outcome in a few words: its time when it finished, else
+// "Crashed" or "Stopped" with how long it lasted.
+std::string run_outcome(const skyroads::RunRecord& run) {
+    const std::uint32_t steps = static_cast<std::uint32_t>(run.ticks.size());
+    if (run.completed()) return skyroads::RoadStats::format_ticks(run.finish_ticks);
+    if (run.exit == skyroads::RunExit::Crashed) return "Crashed " + skyroads::RoadStats::format_ticks(steps);
+    return "Stopped " + skyroads::RoadStats::format_ticks(steps);
+}
 
 class ProductApplication {
 public:
@@ -955,12 +965,7 @@ private:
         s.number = static_cast<std::uint32_t>(index + 1u);
         s.world = std::size_t(std::clamp(map.look.world, 0, skyroads::kPackWorlds - 1));
         s.scene_tag = pack_scene_tag(map.look.world);
-        auto level = std::make_shared<skyroads::DecodedRoadLevel>();
-        level->archive_index = index + 1u;
-        level->config = map.road.config;
-        level->palette = map.road.palette;
-        level->rows = map.road.rows;
-        s.level = std::move(level);
+        s.level = std::make_shared<const skyroads::DecodedRoadLevel>(pack_map_level(map.road, index));
         s.final_road = index + 1u == pack.maps.size();
         s.map = map.id;
         s.title = map.name;
@@ -1285,12 +1290,7 @@ private:
         };
 
         std::string title = source.title;
-        std::string outcome = "Crashed";
-        if (run.completed()) {
-            outcome = "Finished " + skyroads::RoadStats::format_ticks(run.finish_ticks);
-        } else if (run.exit == skyroads::RunExit::Aborted) {
-            outcome = "Stopped";
-        }
+        const std::string outcome = run_outcome(run);
 
         skyroads::ReplayBar bar;
         skyroads::UiCanvas canvas;
@@ -1321,6 +1321,7 @@ private:
             const int bh = bar.height_for(bar_scale);
             const int bx = (width - bw) / 2;
             const int by = height - bh - margin;
+            const ViewPlace place{density, float(bx), float(by)};
             const double tick_seconds = 1.0 / skyroads::kGameTicksPerSecond;
             using Hit = skyroads::ReplayBarHit::Kind;
             auto act = [&](Hit kind, double fraction) {
@@ -1337,7 +1338,7 @@ private:
             };
             for (const auto& e : platform_.take_ui_events()) {
                 last_input = SDL_GetTicksNS();
-                const float x = e.x * density - float(bx), y = e.y * density - float(by);
+                const float x = place.x(e), y = place.y(e);
                 if (e.kind == UiEvent::Kind::Click && e.code == SDL_BUTTON_LEFT) {
                     const skyroads::ReplayBarHit hit = bar.hit(x, y);
                     seeking = hit.kind == Hit::Seek;
@@ -1528,7 +1529,7 @@ private:
                 if (!saved) {
                     try {
                         const auto file = skyroads::RunLibrary(persistence_->directory()).save(*record);
-                        SDL_Log("replay saved: %s", file.string().c_str());
+                        SDL_Log("replay saved: %s", skyroads::path_utf8(file).c_str());
                         saved = true;
                     } catch (const std::exception& error) {
                         SDL_Log("replay not saved: %s", error.what());

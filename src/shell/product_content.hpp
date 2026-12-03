@@ -148,7 +148,7 @@ public:
                 const skyroads::ProductConfigLoad load = skyroads::load_product_config(*stored);
                 if (load.accepted()) return load.value;
                 SDL_Log("SKYROADS.CFG in %s is damaged; kept as SKYROADS.CFG.corrupt",
-                        directory_.string().c_str());
+                        skyroads::path_utf8(directory_).c_str());
                 (void)skyroads::set_aside_corrupt(config_path());
             }
         }

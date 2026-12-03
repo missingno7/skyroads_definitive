@@ -198,16 +198,18 @@ public:
 
     // ---- native file dialogs
 
+    // The answer to one ask_open_file / ask_save_file call.
     struct FileChoice {
-        std::string tag;
-        std::string path;
+        int request = 0;   // the number that call returned
+        std::string path;  // UTF-8; empty: the dialog was cancelled
     };
 
     // Native open/save dialogs. They answer later (SDL calls back, possibly
     // from another thread); take_file_choice() hands the answers to the
-    // main loop. An empty path means the dialog was cancelled.
-    void ask_open_file(std::string tag, const char* kind, const char* extension);
-    void ask_save_file(std::string tag, const char* kind, const char* extension, const std::string& name);
+    // main loop. Each call returns the number its answer will carry, so
+    // that the asker can keep what the file is for.
+    int ask_open_file(const char* kind, const char* extension);
+    int ask_save_file(const char* kind, const char* extension, const std::string& name);
     std::optional<FileChoice> take_file_choice();
 
     // ---- frame capture (--capture-frame)
@@ -241,8 +243,7 @@ private:
     void update_performance_metrics(std::uint64_t now);
     void note_performance_frame();
     void note_gameplay_tick();
-    void show_file_dialog(std::string tag, const char* kind, const char* extension, const std::string& name,
-                          bool save);
+    int show_file_dialog(const char* kind, const char* extension, const std::string& name, bool save);
 
     // product_platform_present.cpp
     void draw_overlay_background(int width, int height, const skyroads::ProductUiSurface* menu);
@@ -295,6 +296,7 @@ private:
     bool window_locked_ = false;  // fixed size: never fullscreen
     std::string capture_frame_;
     std::shared_ptr<FileChoices> file_choices_;
+    int file_requests_ = 0;  // dialogs asked for so far: the last one's number
     const skyroads::UiCanvas* panel_ = nullptr;
     int panel_x_ = 0;
     int panel_y_ = 0;

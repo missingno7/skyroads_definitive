@@ -196,6 +196,17 @@ std::size_t pack_scene_tag(int world) {
     return std::size_t(std::clamp(world, 0, skyroads::kPackWorlds - 1)) * 3u;
 }
 
+// The road of a pack map as the game plays it and the previews show it.
+// `position`: the map's place in its pack (0-based).
+skyroads::DecodedRoadLevel pack_map_level(const skyroads::RoadDocument& road, std::size_t position) {
+    skyroads::DecodedRoadLevel level;
+    level.archive_index = position + 1u;
+    level.config = road.config;
+    level.palette = road.palette;
+    level.rows = road.rows;
+    return level;
+}
+
 class SdlGameplayVideo final
     : public skyroads::AppVideoAdapter {
 public:

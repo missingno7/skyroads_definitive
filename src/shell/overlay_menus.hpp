@@ -6,6 +6,8 @@
 
 namespace skyroads {
 class MenuView;
+class SettingsView;
+struct LauncherInput;
 struct ProductUiSurface;
 struct Settings;
 }
@@ -28,5 +30,14 @@ int run_menu(ProductPlatform& platform, skyroads::Settings& settings, skyroads::
 // afterwards.
 void open_settings(ProductPlatform& platform, skyroads::Settings& settings,
                    const skyroads::ProductUiSurface* menu = nullptr);
+
+// A settings list (the panel above, the launcher's settings page): its rows
+// from the record, and one input to it. A changed item goes into the record
+// and the platform applies it (settings_changed). settings_input returns
+// whether the list asked to be closed.
+void show_setting_items(const ProductPlatform& platform, const skyroads::Settings& settings,
+                        skyroads::SettingsView& view);
+bool settings_input(ProductPlatform& platform, skyroads::Settings& settings, skyroads::SettingsView& view,
+                    const skyroads::LauncherInput& input);
 
 } // namespace shell

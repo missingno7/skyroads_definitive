@@ -175,6 +175,7 @@ if(SKYROADS_BUILD_APP)
     set(SKYROADS_APP_SOURCES
         src/shell/main.cpp
         src/shell/overlay_menus.cpp
+        src/shell/window_ui.cpp
         src/platform/app_log.cpp
         src/platform/audio_output.cpp
         src/platform/packaged_assets.cpp

@@ -30,7 +30,7 @@ int main(int argc, char** argv) {
         // --data: another user data folder (a test that must not touch the
         // player's own packs and settings).
         const std::filesystem::path data_root =
-            options.data_dir.empty() ? user_data_root() : std::filesystem::path(options.data_dir);
+            options.data_dir.empty() ? user_data_root() : skyroads::path_from_utf8(options.data_dir);
         log.open(data_root);
         SdlLifetime sdl(!options.no_audio);
         skyroads::UserDataStore store(data_root);
@@ -90,7 +90,7 @@ int main(int argc, char** argv) {
         } else if (!options.game.empty()) {
             library.scan();
             const skyroads::LibraryEntry* entry = library.find(options.game);
-            if (entry == nullptr && std::filesystem::exists(options.game)) {
+            if (entry == nullptr && std::filesystem::exists(skyroads::path_from_utf8(options.game))) {
                 auto provider = open_distribution(options.game);
                 skyroads::LibraryEntry e;
                 e.report = skyroads::identify_installation(*provider);
@@ -132,7 +132,7 @@ int main(int argc, char** argv) {
         }
         if (direct) {
             if (!options.replay_file.empty()) {
-                auto loaded = skyroads::load_run(options.replay_file);
+                auto loaded = skyroads::load_run(skyroads::path_from_utf8(options.replay_file));
                 if (!loaded) {
                     std::cerr << "skyroads: not a readable run: " << options.replay_file << '\n';
                     return 1;

@@ -107,7 +107,7 @@ private:
         }
         show_title();
         view_->set_map_neighbours(index_ > 0, index_ + 1 < pack_.maps.size());
-        view_->set_background_label(background_label());
+        view_->set_background_label(looks_.label(pack_, pack_.maps[index_]));
         mesh_revision_ = ~std::uint64_t(0);
     }
 
@@ -130,22 +130,6 @@ private:
         return view_->document().dirty() || !edited_.empty();
     }
 
-    // The map's background in words, for the level panel.
-    std::string background_label() const {
-        const skyroads::PackLook& look = pack_.maps[index_].look;
-        if (!look.image.empty()) return "own picture";
-        std::string label = "world " + std::to_string(look.world + 1);
-        if (!look.game.empty() && look.game != pack_.details.base_edition) {
-            for (const auto& e : library_.entries()) {
-                if (!e.pack && e.report.profile && e.report.profile->id == look.game) {
-                    label += ", " + e.subtitle;
-                    break;
-                }
-            }
-        }
-        return label;
-    }
-
     void open_background_chooser() {
         std::vector<skyroads::BackgroundGame> others;
         std::set<std::string> seen{pack_.details.base_edition};
@@ -166,7 +150,7 @@ private:
     void background_chosen(const skyroads::BackgroundChoice& choice) {
         using K = skyroads::BackgroundChoice::Kind;
         if (choice.kind == K::OwnPicture) {
-            platform_.ask_open_file("bg:" + pack_.maps[index_].id, "PNG picture", "png");
+            picture_requests_[platform_.ask_open_file("PNG picture", "png")] = pack_.maps[index_].id;
             return;
         }
         if (choice.kind != K::World) return;
@@ -179,17 +163,14 @@ private:
     }
 
     void picture_chosen(const ProductPlatform::FileChoice& choice) {
-        if (choice.path.empty() || choice.tag.rfind("bg:", 0) != 0) return;
-        const std::string map_id = choice.tag.substr(3);
+        const auto asked = picture_requests_.find(choice.request);
+        if (asked == picture_requests_.end()) return;  // not asked for here
+        const std::string map_id = std::move(asked->second);
+        picture_requests_.erase(asked);
+        if (choice.path.empty()) return;  // cancelled
         try {
-            std::ifstream in(std::filesystem::u8path(choice.path), std::ios::binary);
-            std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), {});
-            (void)skyroads::world_from_image(skyroads::decode_png(bytes));  // must work as a background
-            for (std::size_t k = 0; k < pack_.maps.size(); ++k) {
-                if (pack_.maps[k].id != map_id) continue;
-                pack_.set_map_picture(k, std::move(bytes));
+            if (import_map_picture(pack_, map_id, skyroads::path_from_utf8(choice.path))) {
                 pictures_.forget("own:" + pack_.details.id + ":" + map_id);
-                break;
             }
             store_background();
         } catch (const std::exception& error) {
@@ -209,7 +190,7 @@ private:
             view_->set_status("The background couldn't be stored: " + std::string(error.what()), true);
             return;
         }
-        view_->set_background_label(background_label());
+        view_->set_background_label(looks_.label(pack_, pack_.maps[index_]));
         mesh_revision_ = ~std::uint64_t(0);
         view_->set_status("Background set");
     }
@@ -473,12 +454,7 @@ private:
         if ((!view_->preview_active() || view_->preview_rect().w <= 0) && !needed) return;
         const auto& document = view_->document();
         if (mesh_revision_ != document.revision() || !preview_.ready()) {
-            const skyroads::RoadDocument& road = document.road();
-            skyroads::DecodedRoadLevel level;
-            level.archive_index = index_ + 1;
-            level.config = road.config;
-            level.palette = road.palette;
-            level.rows = road.rows;
+            const skyroads::DecodedRoadLevel level = pack_map_level(document.road(), index_);
             std::shared_ptr<const skyroads::GameplayVisualAssets> art;
             try {
                 art = looks_.visuals(resources_->visuals(), pack_, pack_.maps[index_]);
@@ -495,9 +471,10 @@ private:
         int h = 0;
         platform_.window_pixel_size(w, h);
         density_ = platform_.window_pixel_density();
-        canvas_scale_ = w > 2400 ? 2.0f : 1.0f;
-        const int cw = std::max(640, int(w / canvas_scale_));
-        const int ch = std::max(400, int(h / canvas_scale_));
+        const WindowCanvas size = window_canvas(w, h, 640, 400);
+        canvas_scale_ = size.scale;
+        const int cw = size.width;
+        const int ch = size.height;
         // After a finger: the touch layout, every key's work on a button.
         const int target = int(platform_.touch_target_points() * density_ / canvas_scale_);
         view_->set_touch(platform_.touch_input(), target);
@@ -564,6 +541,9 @@ private:
     skyroads::UiCanvas overlay_;
     std::unique_ptr<skyroads::EditorView> view_;
     std::size_t index_ = 0;
+    // Own-picture dialogs that have not answered yet: the platform's request
+    // number, and the id of the map the picture is for.
+    std::map<int, std::string> picture_requests_;
     bool text_input_ = false;
     skyroads::UiRect text_area_{};
     skyroads::UiCanvas canvas_;

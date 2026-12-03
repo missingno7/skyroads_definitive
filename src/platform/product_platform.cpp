@@ -523,17 +523,17 @@ void ProductPlatform::note_gameplay_tick() {
     update_performance_metrics(SDL_GetTicksNS());
 }
 
-void ProductPlatform::show_file_dialog(std::string tag, const char* kind, const char* extension,
-                                       const std::string& name, bool save) {
+int ProductPlatform::show_file_dialog(const char* kind, const char* extension, const std::string& name,
+                                      bool save) {
     struct Request {
         std::shared_ptr<FileChoices> sink;
-        std::string tag;
+        int number;
         std::string kind;
         std::string pattern;
         std::string location;
         SDL_DialogFileFilter filter{};
     };
-    auto* r = new Request{file_choices_, std::move(tag), kind, extension, {}, {}};
+    auto* r = new Request{file_choices_, ++file_requests_, kind, extension, {}, {}};
     r->filter = {r->kind.c_str(), r->pattern.c_str()};
     if (save) {
         const char* documents = SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS);
@@ -541,7 +541,7 @@ void ProductPlatform::show_file_dialog(std::string tag, const char* kind, const 
     }
     const SDL_DialogFileCallback done = [](void* user, const char* const* files, int) {
         std::unique_ptr<Request> request(static_cast<Request*>(user));
-        FileChoice choice{request->tag, files && files[0] ? std::string(files[0]) : std::string()};
+        FileChoice choice{request->number, files && files[0] ? std::string(files[0]) : std::string()};
         std::lock_guard<std::mutex> lock(request->sink->mutex);
         request->sink->ready.push_back(std::move(choice));
     };
@@ -550,15 +550,15 @@ void ProductPlatform::show_file_dialog(std::string tag, const char* kind, const 
     } else {
         SDL_ShowOpenFileDialog(done, r, window_, &r->filter, 1, nullptr, false);
     }
+    return file_requests_;
 }
 
-void ProductPlatform::ask_open_file(std::string tag, const char* kind, const char* extension) {
-    show_file_dialog(std::move(tag), kind, extension, {}, false);
+int ProductPlatform::ask_open_file(const char* kind, const char* extension) {
+    return show_file_dialog(kind, extension, {}, false);
 }
 
-void ProductPlatform::ask_save_file(std::string tag, const char* kind, const char* extension,
-                                    const std::string& name) {
-    show_file_dialog(std::move(tag), kind, extension, name, true);
+int ProductPlatform::ask_save_file(const char* kind, const char* extension, const std::string& name) {
+    return show_file_dialog(kind, extension, name, true);
 }
 
 std::optional<ProductPlatform::FileChoice> ProductPlatform::take_file_choice() {
