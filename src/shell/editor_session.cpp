@@ -385,14 +385,22 @@ bool EditorSession::perform(const skyroads::EditorCommand& command) {
             skyroads::MenuView menu;
             menu.set_title("UNSAVED CHANGES");
             menu.set_subtitle(pack_.details.name);
-            menu.set_actions({"Save", "Discard", "Cancel"});
+            enum class Item { Save, Discard, Cancel };
+            const std::pair<Item, const char*> rows[] = {
+                {Item::Save, "Save"}, {Item::Discard, "Discard"}, {Item::Cancel, "Cancel"}};
+            std::vector<std::string> labels;
+            for (const auto& row : rows) labels.push_back(row.second);
+            menu.set_actions(std::move(labels));
             const int choice = run_menu(platform_, settings_, menu, false);
             platform_.set_ui_capture(true);
-            if (choice == 0) {
+            switch (choice < 0 ? Item::Cancel : rows[choice].first) {
+            case Item::Save:
                 save_all();
                 return false;
+            case Item::Discard: return false;
+            case Item::Cancel: break;
             }
-            return choice != 1;  // Discard leaves; Cancel stays
+            return true;  // Cancel (or Back) stays
         }
         case C::Preview3D:
             view_->set_preview_active(!view_->preview_active());

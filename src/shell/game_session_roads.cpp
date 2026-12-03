@@ -219,11 +219,24 @@ GameSession::RoadEnd GameSession::drive_road(const RoadSource& source, bool show
             skyroads::MenuView menu;
             menu.set_title("PAUSED");
             menu.set_subtitle(source.title);
-            menu.set_actions({"Resume", source.pack() ? "Restart map" : "Restart road", "Settings",
-                              source.pack() ? "Back to the pack" : "Back to roads"});
-            const int choice = run_menu(platform_, settings_, menu, true, 2);
-            if (choice == 1 || choice == 3) {
-                end = choice == 1 ? RoadEnd::Restart : RoadEnd::Quit;
+            enum class Item { Resume, Restart, Settings, Quit };
+            const std::pair<Item, const char*> rows[] = {
+                {Item::Resume, "Resume"},
+                {Item::Restart, source.pack() ? "Restart map" : "Restart road"},
+                {Item::Settings, "Settings"},
+                {Item::Quit, source.pack() ? "Back to the pack" : "Back to roads"},
+            };
+            std::vector<std::string> labels;
+            int settings_row = -1;  // run_menu opens the settings from it, and stays
+            for (const auto& [item, label] : rows) {
+                if (item == Item::Settings) settings_row = int(labels.size());
+                labels.push_back(label);
+            }
+            menu.set_actions(std::move(labels));
+            const int choice = run_menu(platform_, settings_, menu, true, settings_row);
+            const Item chosen = choice < 0 ? Item::Resume : rows[choice].first;
+            if (chosen == Item::Restart || chosen == Item::Quit) {
+                end = chosen == Item::Restart ? RoadEnd::Restart : RoadEnd::Quit;
                 stopped = true;
                 driver.abort();
             }
