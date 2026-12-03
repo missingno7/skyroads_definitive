@@ -364,11 +364,14 @@ public:
     void switch_pages(uint16_t visible_page) override {
         visible_page_ = visible_page;
         if (!road_end_active_) return;
-        present(1.0);
-        SDL_DelayNS(
-            UINT64_C(1000000000) /
-            skyroads::kProductLogicalTicksPerSecond);
-        platform_->pump_events();
+        // run_gameplay_road_end shows a page a tick, as driving does: the
+        // same pacer (the display's rate, smooth between ticks) instead of
+        // one still frame and a tick's sleep, which dropped the road end
+        // to 36 frames a second.
+        platform_->wait_until_next_outer_frame(
+            [&](double alpha) {
+                present(alpha);
+            });
     }
 
     void initialize_completion_screen() override {
