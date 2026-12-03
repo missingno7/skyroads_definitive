@@ -182,7 +182,7 @@ void EditorSession::open_background_chooser() {
     const skyroads::PackMap& map = pack_.maps[index_];
     pictures_.set_pack(&pack_);
     chooser_.open(map.name, pack_.details.base_edition, std::move(others), map.look.world, map.look.game,
-                  !map.look.image.empty(), "own:" + pack_.details.id + ":" + map.id);
+                  !map.look.image.empty(), skyroads::PictureKey::of_map(pack_.details.id, map.id));
 }
 
 void EditorSession::background_chosen(const skyroads::BackgroundChoice& choice) {
@@ -193,7 +193,7 @@ void EditorSession::background_chosen(const skyroads::BackgroundChoice& choice) 
     }
     if (choice.kind != K::World) return;
     pack_.clear_map_picture(index_);
-    pictures_.forget("own:" + pack_.details.id + ":" + pack_.maps[index_].id);
+    pictures_.forget(skyroads::PictureKey::of_map(pack_.details.id, pack_.maps[index_].id));
     skyroads::PackLook& look = pack_.maps[index_].look;
     look.world = std::clamp(choice.world, 0, skyroads::kPackWorlds - 1);
     look.game = choice.edition == pack_.details.base_edition ? std::string() : choice.edition;
@@ -208,7 +208,7 @@ void EditorSession::picture_chosen(const ProductPlatform::FileChoice& choice) {
     if (choice.path.empty()) return;  // cancelled
     try {
         if (import_map_picture(pack_, map_id, skyroads::path_from_utf8(choice.path))) {
-            pictures_.forget("own:" + pack_.details.id + ":" + map_id);
+            pictures_.forget(skyroads::PictureKey::of_map(pack_.details.id, map_id));
         }
         store_background();
     } catch (const std::exception& error) {
@@ -494,7 +494,7 @@ void EditorSession::draw(double t) {
         // The 3D preview is composited over the canvas: it pauses while
         // the chooser is open over it.
         chooser_.draw(canvas_, {0, 0, cw, ch}, t,
-                      [this](const std::string& key) { return pictures_.get(key); });
+                      [this](const skyroads::PictureKey& key) { return pictures_.get(key); });
         platform_.present_canvas(canvas_.pixels(), cw, ch, canvas_.version());
         return;
     }

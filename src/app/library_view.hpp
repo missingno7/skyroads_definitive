@@ -207,7 +207,7 @@ public:
     // A game's road select or a pack's map list is open.
     bool on_game_page() const { return page_ == Page::Game; }
     bool on_pack_page() const { return page_ == Page::Pack; }
-    // Pictures for the background chooser (world and own-picture keys).
+    // Pictures for the background chooser.
     void set_picture_source(PictureSource source) { pictures_ = std::move(source); }
     // When a road or pack map is selected: its 1-based number and the
     // canvas rectangle the shell should fill with a live 3D preview.

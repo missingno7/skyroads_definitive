@@ -4,8 +4,8 @@
 
 #include <algorithm>
 #include <cstdint>
-#include <cstdlib>
 #include <exception>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -168,14 +168,18 @@ BackgroundPictures::BackgroundPictures(const skyroads::GameLibrary& library) : l
 
 BackgroundPictures::~BackgroundPictures() = default;
 
-skyroads::PictureRef BackgroundPictures::get(const std::string& key) {
+skyroads::PictureRef BackgroundPictures::get(const skyroads::PictureKey& key) {
     auto it = cache_.find(key);
     if (it == cache_.end()) {
         skyroads::RgbaImage image;
         try {
             image = make(key);
         } catch (const std::exception& error) {
-            SDL_Log("picture %s: %s", key.c_str(), error.what());
+            // (For the log: which picture, in a line.)
+            const std::string which = key.kind == skyroads::PictureKey::Kind::World
+                                          ? "world:" + key.edition + ":" + std::to_string(key.world)
+                                          : "own:" + key.pack + ":" + key.map;
+            SDL_Log("picture %s: %s", which.c_str(), error.what());
         }
         it = cache_.emplace(key, std::move(image)).first;
     }
@@ -201,17 +205,12 @@ skyroads::RgbaImage BackgroundPictures::to_rgba(const skyroads::PictureArchive& 
     return out;
 }
 
-skyroads::RgbaImage BackgroundPictures::make(const std::string& key) {
-    const auto a = key.find(':');
-    const auto b = key.rfind(':');
-    if (a == std::string::npos || b == a) return {};
-    const std::string kind = key.substr(0, a);
-    const std::string first = key.substr(a + 1, b - a - 1);
-    const std::string last = key.substr(b + 1);
-    if (kind == "world") {
-        const int world = std::clamp(std::atoi(last.c_str()), 0, skyroads::kPackWorlds - 1);
+skyroads::RgbaImage BackgroundPictures::make(const skyroads::PictureKey& key) {
+    switch (key.kind) {
+    case skyroads::PictureKey::Kind::World: {
+        const int world = std::clamp(key.world, 0, skyroads::kPackWorlds - 1);
         for (const auto& e : library_.entries()) {
-            if (e.pack || !e.report.playable() || !e.report.profile || e.report.profile->id != first) continue;
+            if (e.pack || !e.report.playable() || !e.report.profile || e.report.profile->id != key.edition) continue;
             auto& res = games_[e.id];
             if (!res) {
                 res = std::make_unique<skyroads::ProductResources>(
@@ -221,17 +220,18 @@ skyroads::RgbaImage BackgroundPictures::make(const std::string& key) {
         }
         return {};
     }
-    if (kind == "own") {
-        const skyroads::Pack* pack = pack_ && pack_->details.id == first ? pack_ : nullptr;
+    case skyroads::PictureKey::Kind::OwnPicture: {
+        const skyroads::Pack* pack = pack_ && pack_->details.id == key.pack ? pack_ : nullptr;
         if (pack == nullptr) {
-            const skyroads::LibraryEntry* e = library_.find(first);
+            const skyroads::LibraryEntry* e = library_.find(key.pack);
             if (e && e->pack_data) pack = e->pack_data.get();
         }
-        const skyroads::PackMap* map = pack ? pack->find_map(last) : nullptr;
+        const skyroads::PackMap* map = pack ? pack->find_map(key.map) : nullptr;
         if (map == nullptr || map->look.image.empty()) return {};
         const auto file = pack->files.find(map->look.image);
         if (file == pack->files.end()) return {};
         return to_rgba(skyroads::world_from_image(skyroads::decode_png(file->second)));
+    }
     }
     return {};
 }

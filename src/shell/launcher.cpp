@@ -67,7 +67,7 @@ Launcher::~Launcher() = default;
 
 int Launcher::run() {
     refresh();
-    view_.set_picture_source([this](const std::string& key) { return pictures_.get(key); });
+    view_.set_picture_source([this](const skyroads::PictureKey& key) { return pictures_.get(key); });
     view_.set_library_roots([&] {
         std::vector<std::string> r;
         for (const auto& p : library_.roots()) r.push_back(skyroads::path_utf8(p));

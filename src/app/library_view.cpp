@@ -546,7 +546,7 @@ void LibraryView::open_background_chooser() {
     chooser_pack_ = c->id;
     chooser_map_ = std::size_t(road_cursor_);
     chooser_.open(map.name, c->edition, std::move(others), map.world, map.game, map.own_picture,
-                  "own:" + c->id + ":" + map.id);
+                  PictureKey::of_map(c->id, map.id));
 }
 
 void LibraryView::open_road_menu() {

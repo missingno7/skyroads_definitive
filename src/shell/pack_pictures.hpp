@@ -81,9 +81,9 @@ private:
 std::optional<std::size_t> import_map_picture(skyroads::Pack& pack, const std::string& map_id,
                                               const std::filesystem::path& png);
 
-// The pictures the background chooser shows, by key: "world:<edition>:<w>"
-// for a world of an installed game, "own:<pack id>:<map id>" for a map's own
-// picture (as it will look: reduced to an original-style world). Cached.
+// The pictures the background chooser shows, by key: a world of an installed
+// game, or a map's own picture (as it will look: reduced to an
+// original-style world). Cached.
 class BackgroundPictures {
 public:
     explicit BackgroundPictures(const skyroads::GameLibrary& library);
@@ -92,19 +92,19 @@ public:
     // A pack whose pictures are looked up first (the editor's, which may be
     // newer than the library's copy).
     void set_pack(const skyroads::Pack* pack) { pack_ = pack; }
-    void forget(const std::string& key) { cache_.erase(key); }
+    void forget(const skyroads::PictureKey& key) { cache_.erase(key); }
 
-    skyroads::PictureRef get(const std::string& key);
+    skyroads::PictureRef get(const skyroads::PictureKey& key);
 
     // A world picture as an image (its transparent colour black).
     static skyroads::RgbaImage to_rgba(const skyroads::PictureArchive& world);
 
 private:
-    skyroads::RgbaImage make(const std::string& key);
+    skyroads::RgbaImage make(const skyroads::PictureKey& key);
 
     const skyroads::GameLibrary& library_;
     const skyroads::Pack* pack_ = nullptr;
-    std::map<std::string, skyroads::RgbaImage> cache_;
+    std::map<skyroads::PictureKey, skyroads::RgbaImage> cache_;
     std::map<std::string, std::unique_ptr<skyroads::ProductResources>> games_;
 };
 

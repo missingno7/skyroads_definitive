@@ -169,7 +169,7 @@ void library_screens(Gallery& g, const Window& win) {
         v.set_library_roots(roots);
         v.set_touch(win.touch > 0, win.touch / d);
         // No pictures: the background chooser shows its tiles plain.
-        v.set_picture_source([](const std::string&) { return PictureRef{}; });
+        v.set_picture_source([](const PictureKey&) { return PictureRef{}; });
         return v;
     };
     auto view_with = [&]() { return view_of(library()); };
