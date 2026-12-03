@@ -33,7 +33,9 @@ SettingsResult SettingsView::step(int index, int delta) {
     SettingItem& item = items_[std::size_t(index)];
     if (!item.enabled || item.choices.empty()) return r;
     const int n = int(item.choices.size());
-    item.value = ((item.value + delta) % n + n) % n;
+    const int next = item.wraps ? ((item.value + delta) % n + n) % n : std::clamp(item.value + delta, 0, n - 1);
+    if (next == item.value) return r;
+    item.value = next;
     r.changed = index;
     return r;
 }

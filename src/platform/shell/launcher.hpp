@@ -789,7 +789,7 @@ private:
             menu_music_key_ = want;
             if (!want.empty()) start_menu_music(want);
         }
-        if (menu_music_) menu_music_->output.set_muted(settings_.muted);
+        if (menu_music_) menu_music_->output.apply_settings(settings_);
     }
 
     void start_menu_music(const std::string& id) {
@@ -801,7 +801,7 @@ private:
                 ProductContent::load_sfx(reader),
                 skyroads::MusicArchive::parse(reader.read_required("MUZAX.LZS")),
                 ProductContent::load_intro_sample(reader), !options_.no_audio);
-            menu_music_->output.set_muted(settings_.muted);
+            menu_music_->output.apply_settings(settings_);
             menu_music_->output.start();
             menu_music_->output.start_song(
                 skyroads::edition_music_layout(entry->report.profile, menu_music_->music.song_count())

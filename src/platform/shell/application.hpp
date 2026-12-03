@@ -424,7 +424,7 @@ public:
           flow_(
               config, content_.ui().help.size(),
               content_.music().song_count(), music) {
-        audio_.set_muted(settings_.muted);
+        audio_.apply_settings(settings_);
         hooks_->settings_changed = [this]() { settings_changed(); };
         hooks_->suspension_changed = [this](bool suspended) {
             audio_.set_suspended(suspended);
@@ -1599,7 +1599,7 @@ private:
     }
 
     void settings_changed() {
-        audio_.set_muted(settings_.muted);
+        audio_.apply_settings(settings_);
     }
 
     bool persistent_writes_enabled() const {

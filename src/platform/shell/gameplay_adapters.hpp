@@ -120,8 +120,7 @@ public:
     // distribution has no SFX.SND) and the sound-off option hold for the
     // whole road, and runs record them.
     void begin_level() {
-        const bool speaker = !sampled_sfx_ ||
-            settings_->sound_device == skyroads::GameplaySoundDevice::PcSpeaker;
+        const bool speaker = speaker_now();
         gate_ = skyroads::GameplaySoundGate(
             speaker ? skyroads::GameplaySoundDevice::PcSpeaker
                     : skyroads::GameplaySoundDevice::SoundBlaster,
@@ -145,6 +144,13 @@ public:
         const skyroads::GameplaySfxEmission& emission) override {
         gate_.emitted(emission.event, emission.clock);
         gameplay_.set_silence(settings_->muted);
+        // The device you hear follows the setting at once (changed on a
+        // road, the next effect already plays on it). The gate above keeps
+        // the device the road began with: it decides when a bounce sound
+        // may start, which the run records, so that changes at the next
+        // road or attempt.
+        gameplay_.set_backend(speaker_now() ? skyroads::GameplayAudioBackend::PcSpeaker
+                                            : skyroads::GameplayAudioBackend::SoundBlaster);
         const skyroads::GameplayAudioCommandTape tape =
             gameplay_.dispatch(emission.event, emission.clock);
         skyroads::ProductSfxPlaybackOptions options;
@@ -169,6 +175,11 @@ public:
     }
 
 private:
+    // The PC speaker: the setting, or a distribution without SFX.SND.
+    bool speaker_now() const {
+        return !sampled_sfx_ || settings_->sound_device == skyroads::GameplaySoundDevice::PcSpeaker;
+    }
+
     skyroads::GameplayAudio gameplay_;
     SdlAudioOutput* output_;
     const skyroads::Settings* settings_;

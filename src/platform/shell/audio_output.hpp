@@ -67,6 +67,21 @@ public:
         muted_.store(muted, std::memory_order_release);
     }
 
+    // Mute and the two volumes from the settings (the audio thread picks
+    // them up at its next batch).
+    void apply_settings(const skyroads::Settings& s) {
+        set_muted(s.muted);
+        music_gain_q15_.store(volume_gain_q15(s.music_volume), std::memory_order_release);
+        sound_gain_q15_.store(volume_gain_q15(s.sound_volume), std::memory_order_release);
+    }
+
+    // A volume in percent as a Q15 gain on a loudness curve (the square:
+    // half way is a quarter of the amplitude, about 12 dB down).
+    static std::int32_t volume_gain_q15(int percent) {
+        const double v = double(std::clamp(percent, 0, 100)) / 100.0;
+        return std::int32_t(std::lround(v * v * 32768.0));
+    }
+
     bool muted() const {
         return muted_.load(std::memory_order_acquire);
     }
@@ -195,6 +210,14 @@ private:
             skyroads::kProductMixScratchFrames;
         std::array<skyroads::ProductAudioFrame, kFrames> samples{};
         std::array<skyroads::ProductAudioFrame, kFrames> sfx{};
+        std::array<skyroads::ProductAudioFrame, kFrames> intro{};
+        const std::int32_t music_gain = music_gain_q15_.load(std::memory_order_acquire);
+        const std::int32_t sound_gain = sound_gain_q15_.load(std::memory_order_acquire);
+        const auto scaled = [](skyroads::ProductAudioFrame f, std::int32_t gain) {
+            if (gain >= 32768) return f;
+            return skyroads::ProductAudioFrame{skyroads::product_scale_s16_q15(f.left, gain),
+                                               skyroads::product_scale_s16_q15(f.right, gain)};
+        };
         std::size_t frames_remaining =
             (static_cast<std::size_t>(additional_amount) +
              sizeof(skyroads::ProductAudioFrame) - 1u) /
@@ -205,16 +228,24 @@ private:
                     kFrames, frames_remaining);
             mixer_.render(samples.data(), requested_frames);
             (void)sfx_timeline_.drain(sfx.data(), requested_frames);
+            // The intro's sample counts with the effects.
+            std::fill(intro.begin(), intro.begin() + std::ptrdiff_t(requested_frames),
+                      skyroads::ProductAudioFrame{});
+            mix_intro_sample(intro.data(), requested_frames);
             for (std::size_t index = 0;
                  index != requested_frames; ++index) {
+                const skyroads::ProductAudioFrame music = scaled(samples[index], music_gain);
+                skyroads::ProductAudioFrame effects = sfx[index];
+                effects.left = skyroads::product_saturating_add_s16(effects.left, intro[index].left);
+                effects.right = skyroads::product_saturating_add_s16(effects.right, intro[index].right);
+                effects = scaled(effects, sound_gain);
                 samples[index].left =
                     skyroads::product_saturating_add_s16(
-                        samples[index].left, sfx[index].left);
+                        music.left, effects.left);
                 samples[index].right =
                     skyroads::product_saturating_add_s16(
-                        samples[index].right, sfx[index].right);
+                        music.right, effects.right);
             }
-            mix_intro_sample(samples.data(), requested_frames);
             if (muted_.load(std::memory_order_acquire)) {
                 for (std::size_t index = 0;
                      index < requested_frames; ++index) {
@@ -263,6 +294,8 @@ private:
     bool enabled_ = false;
     SDL_AudioStream* stream_ = nullptr;
     std::atomic<bool> muted_{false};
+    std::atomic<std::int32_t> music_gain_q15_{32768};
+    std::atomic<std::int32_t> sound_gain_q15_{32768};
     std::atomic<bool> callback_failed_{false};
     std::atomic<std::uint64_t> render_batches_{0};
     std::atomic<bool> intro_desired_{false};

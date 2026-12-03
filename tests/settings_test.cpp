@@ -41,7 +41,11 @@ int main() {
         s.run_timer = false;
         s.stereo = true;
         s.muted = true;
+        s.sound_device = GameplaySoundDevice::PcSpeaker;
+        s.music_volume = 40;
+        s.sound_volume = 70;
         check(settings_from_json(settings_to_json(s), false) == s, "round trip");
+        check(desktop.music_volume == 100 && desktop.sound_volume == 100, "full volume by default");
         for (int f = 0; f <= int(FrameLimit::Unlimited); ++f) {
             Settings t;
             t.frame_limit = FrameLimit(f);
@@ -68,6 +72,8 @@ int main() {
         check(odd.crt == 2, "CRT level clamped");
         check(odd.ghost, "a wrong type keeps the default");
         check(odd.stereo, "known values still read");
+        const Settings loud = settings_from_json(R"({"music_volume":250,"sound_volume":-5})", false);
+        check(loud.music_volume == 100 && loud.sound_volume == 0, "volumes clamped to 0..100");
         check(settings_from_json("not json", false) == desktop, "unreadable text is the defaults");
 
         check(frame_limit_hz(FrameLimit::Display, 165.0) == 165.0 &&

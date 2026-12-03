@@ -58,6 +58,14 @@ inline std::vector<skyroads::SettingItem> make_setting_items(const skyroads::Set
         {"Off", "Best run"}, s.ghost ? 1 : 0);
     add("run_timer", "RACING", "Run timer", "Time so far and the gap to your ghost.",
         {"Off", "On"}, s.run_timer ? 1 : 0);
+    std::vector<std::string> percent;
+    for (int v = 0; v <= 100; v += 10) percent.push_back(std::to_string(v) + "%");
+    const auto step = [](int volume) { return std::clamp((volume + 5) / 10, 0, 10); };
+    add("music_volume", "AUDIO", "Music volume", "How loud the music plays.", percent, step(s.music_volume));
+    items.back().wraps = false;
+    add("sound_volume", "AUDIO", "Effects volume", "How loud the sound effects play, on either device.", percent,
+        step(s.sound_volume));
+    items.back().wraps = false;
     add("sound_device", "AUDIO", "Effects device",
         "Sound Blaster samples, or the PC speaker's tones as on a machine without one.",
         {"Sound Blaster", "PC speaker"},
@@ -98,6 +106,10 @@ inline void apply_setting_item(const skyroads::SettingItem& item, skyroads::Sett
     } else if (item.key == "sound_device") {
         s.sound_device = v ? skyroads::GameplaySoundDevice::PcSpeaker
                            : skyroads::GameplaySoundDevice::SoundBlaster;
+    } else if (item.key == "music_volume") {
+        s.music_volume = std::clamp(v, 0, 10) * 10;
+    } else if (item.key == "sound_volume") {
+        s.sound_volume = std::clamp(v, 0, 10) * 10;
     } else if (item.key == "stereo") {
         s.stereo = v != 0;
     } else if (item.key == "mute") {

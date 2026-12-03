@@ -19,6 +19,7 @@ struct SettingItem {
     std::vector<std::string> choices;
     int value = 0;
     bool enabled = true;
+    bool wraps = true;    // past the last choice comes the first (a volume stops at its ends)
 };
 
 struct SettingsResult {

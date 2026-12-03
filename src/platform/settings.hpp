@@ -59,6 +59,9 @@ struct Settings {
     // Where the effects play: the Sound Blaster samples (SFX.SND) or the PC
     // speaker's tones, as on a machine without a Sound Blaster.
     GameplaySoundDevice sound_device = GameplaySoundDevice::SoundBlaster;
+    // Volumes in percent (0..100, steps of 10 in the menu).
+    int music_volume = 100;
+    int sound_volume = 100;
 
     bool operator==(const Settings& o) const {
         return fullscreen == o.fullscreen && presentation == o.presentation &&
@@ -66,7 +69,8 @@ struct Settings {
                wide_background == o.wide_background && interpolation == o.interpolation &&
                frame_limit == o.frame_limit && crt == o.crt && show_frame_rate == o.show_frame_rate &&
                ghost == o.ghost && run_timer == o.run_timer && stereo == o.stereo && muted == o.muted &&
-               sound_device == o.sound_device;
+               sound_device == o.sound_device && music_volume == o.music_volume &&
+               sound_volume == o.sound_volume;
     }
 };
 
@@ -133,6 +137,8 @@ inline Settings settings_from_json(const std::string& text, bool phone) {
     const std::string effects = j["sound_effects"].as_string("");
     if (effects == "sound-blaster") s.sound_device = GameplaySoundDevice::SoundBlaster;
     if (effects == "pc-speaker") s.sound_device = GameplaySoundDevice::PcSpeaker;
+    s.music_volume = int(std::clamp<std::int64_t>(j["music_volume"].as_int(s.music_volume), 0, 100));
+    s.sound_volume = int(std::clamp<std::int64_t>(j["sound_volume"].as_int(s.sound_volume), 0, 100));
     return s;
 }
 
@@ -154,6 +160,8 @@ inline std::string settings_to_json(const Settings& s) {
     j["stereo"] = s.stereo;
     j["mute"] = s.muted;
     j["sound_effects"] = s.sound_device == GameplaySoundDevice::PcSpeaker ? "pc-speaker" : "sound-blaster";
+    j["music_volume"] = s.music_volume;
+    j["sound_volume"] = s.sound_volume;
     return j.dump() + '\n';
 }
 
