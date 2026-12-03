@@ -179,8 +179,7 @@ skyroads::LauncherInput Launcher::translate(const UiEvent& e) const {
         case SDL_SCANCODE_E:
             return view_.filter_editing() ? skyroads::LauncherInput::pointer_away()
                                           : skyroads::LauncherInput{K::Editor};
-        case SDL_SCANCODE_S:
-        case SDL_SCANCODE_F1:
+        case SDL_SCANCODE_S:  // F1 opens them too, as the Overlay action (run())
             return view_.filter_editing() ? skyroads::LauncherInput::pointer_away()
                                           : skyroads::LauncherInput{K::Settings};
         case SDL_SCANCODE_R:

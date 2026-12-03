@@ -51,6 +51,21 @@ std::optional<ProductAction> keyboard_action(
     }
 }
 
+// The keys that are a game control on a road and a page's own key elsewhere.
+bool page_key(SDL_Scancode code) {
+    switch (code) {
+    case SDL_SCANCODE_W:
+    case SDL_SCANCODE_A:
+    case SDL_SCANCODE_S:
+    case SDL_SCANCODE_D:
+    case SDL_SCANCODE_TAB:
+    case SDL_SCANCODE_P:
+        return true;
+    default:
+        return false;
+    }
+}
+
 bool is_fullscreen_key(const SDL_KeyboardEvent& key) {
 #if defined(SDL_PLATFORM_ANDROID)
     (void)key;
@@ -268,6 +283,12 @@ void ProductPlatform::handle_key(
     SDL_Scancode code, bool down, bool repeat) {
     const auto action = keyboard_action(code);
     if (!action || (repeat && down)) return;
+    // While a page of the interface has the keyboard (the library, a menu,
+    // the editor) its letters and Tab are that page's own keys: W A S D do
+    // not also move its cursor, and Tab and P do not also open the settings
+    // (F1 does). A release always passes, so a key held when the page
+    // opened is let go.
+    if (down && ui_capture_ && page_key(code)) return;
     input_.set(
         ProductInputSource::Keyboard,
         *action, down);
