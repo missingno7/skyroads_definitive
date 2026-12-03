@@ -174,7 +174,7 @@ bool RunLibrary::remove(const std::filesystem::path& file) {
 }
 
 std::filesystem::path RunLibrary::rename(const std::filesystem::path& file, const std::string& name) {
-    if (!inside(dir_ / "saved", file)) throw std::runtime_error("only saved replays can be renamed");
+    if (!inside(dir_ / "saved", file)) throw std::runtime_error("Only saved replays can be renamed");
     std::string clean;
     for (const char c : name) {
         const bool bad = static_cast<unsigned char>(c) < 32 || std::string("<>:\"/\\|?*").find(c) != std::string::npos;
@@ -182,7 +182,7 @@ std::filesystem::path RunLibrary::rename(const std::filesystem::path& file, cons
     }
     while (!clean.empty() && (clean.back() == ' ' || clean.back() == '.')) clean.pop_back();
     while (!clean.empty() && clean.front() == ' ') clean.erase(clean.begin());
-    if (clean.empty()) throw std::runtime_error("the name is empty");
+    if (clean.empty()) throw std::runtime_error("The name is empty");
     if (clean == file.stem().string()) return file;
     const std::filesystem::path target = unique_file(dir_ / "saved", clean);
     std::filesystem::rename(file, target);

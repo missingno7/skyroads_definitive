@@ -13,6 +13,7 @@
 #include "game_session.hpp"
 #include "library.hpp"
 #include "replay.hpp"
+#include "replay_bar.hpp"
 #include "run_library.hpp"
 
 namespace shell {
@@ -72,7 +73,7 @@ void Launcher::show_runs(const std::string& id, std::size_t road, std::size_t cu
         r.watchable = f.run.road_digest == digest;
         r.saved = f.kind == skyroads::RunFile::Kind::Saved;
         r.name = f.name;
-        r.detail = run_outcome(f.run);
+        r.detail = skyroads::replay_outcome(f.run);
         const std::string when = run_date(f.run.recorded_at);
         switch (f.kind) {
         case skyroads::RunFile::Kind::Best:
@@ -106,7 +107,7 @@ void Launcher::run_action(const skyroads::LauncherCommand& command) {
             if (auto run = skyroads::load_run(file)) {
                 launch(command.id, 0, std::make_shared<const skyroads::RunRecord>(std::move(*run)));
             } else {
-                view_.set_status("That replay couldn't be read.");
+                view_.set_status("That replay couldn't be read");
             }
             break;
         case skyroads::RunAction::Race:
@@ -114,13 +115,13 @@ void Launcher::run_action(const skyroads::LauncherCommand& command) {
                 launch(command.id, command.road, nullptr,
                        std::make_shared<const skyroads::RunRecord>(std::move(*run)));
             } else {
-                view_.set_status("That replay couldn't be read.");
+                view_.set_status("That replay couldn't be read");
             }
             break;
         case skyroads::RunAction::Keep:
             if (auto run = skyroads::load_run(file)) {
                 const auto kept = runs.save(*run);
-                view_.set_status("Kept as " + skyroads::path_utf8(kept.stem()));
+                view_.set_status("Saved as " + skyroads::path_utf8(kept.stem()));
             }
             break;
         case skyroads::RunAction::Rename:

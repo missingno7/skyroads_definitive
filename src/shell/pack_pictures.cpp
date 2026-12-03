@@ -89,7 +89,7 @@ std::string LookResolver::note(const skyroads::Pack& pack, const skyroads::PackM
     if (!map.look.image.empty()) return {};
     const WorldSource source = world_source(pack, map);
     if (!source.stand_in || source.game == nullptr) return {};
-    return "Its background is in " + source.wanted + ", which isn't in your library: shown with a stand-in.";
+    return "Background from " + source.wanted + ", not in your library - a stand-in is shown";
 }
 
 std::optional<skyroads::PictureArchive> LookResolver::picture(const skyroads::Pack& pack,

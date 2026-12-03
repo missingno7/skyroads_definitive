@@ -31,8 +31,6 @@ using skyroads::ProductAction;
 void run_settings_panel(ProductPlatform& platform, skyroads::Settings& settings,
                         const skyroads::ProductUiSurface* menu) {
     skyroads::SettingsView view;
-    view.set_title("SETTINGS");
-    view.set_footer("Arrows or click to change   Esc Resume");
     show_setting_items(platform, settings, view);
     skyroads::UiCanvas canvas;
     platform.input().clear_edges();

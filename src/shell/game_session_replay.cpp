@@ -29,13 +29,6 @@ using skyroads::ProductAction;
 
 } // namespace
 
-std::string run_outcome(const skyroads::RunRecord& run) {
-    const std::uint32_t steps = static_cast<std::uint32_t>(run.ticks.size());
-    if (run.completed()) return skyroads::RoadStats::format_ticks(run.finish_ticks);
-    if (run.exit == skyroads::RunExit::Crashed) return "Crashed " + skyroads::RoadStats::format_ticks(steps);
-    return "Stopped " + skyroads::RoadStats::format_ticks(steps);
-}
-
 void GameSession::watch_replay(const skyroads::RunRecord& run, const RoadSource& source) {
     const std::size_t playable = source.scene_tag;
     const std::size_t archive = source.pack() ? 0u : skyroads::road_archive_index_for_playable(playable);
@@ -60,7 +53,7 @@ void GameSession::watch_replay(const skyroads::RunRecord& run, const RoadSource&
     };
 
     std::string title = source.title;
-    const std::string outcome = run_outcome(run);
+    const std::string outcome = skyroads::replay_outcome(run);
 
     skyroads::ReplayBar bar;
     skyroads::UiCanvas canvas;

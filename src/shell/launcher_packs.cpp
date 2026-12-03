@@ -161,7 +161,7 @@ void Launcher::copy_maps(const skyroads::LauncherCommand& command) {
     if (target.empty()) target = create_pack(command.text, source->pack ? library_.find(source->base_entry_id) : source);
     refresh();
     const skyroads::LibraryEntry* dest = own_pack(target);
-    if (dest == nullptr) throw std::runtime_error("that pack can't be changed");
+    if (dest == nullptr) throw std::runtime_error("Not your pack");
     skyroads::Pack pack = skyroads::Pack::load(dest->pack_folder);
     const std::size_t first = pack.maps.size();
     for (auto& m : maps_from(*source, command.roads)) {
@@ -182,7 +182,7 @@ void Launcher::copy_maps(const skyroads::LauncherCommand& command) {
     pack.save(dest->pack_folder);
     reopen(target, first + 1);
     view_.set_status(added == 1 ? "Copied to " + pack.details.name
-                                : "Copied " + std::to_string(added) + " maps to " + pack.details.name);
+                                : "Copied " + std::to_string(added) + (source->pack ? " maps to " : " roads to ") + pack.details.name);
     // One road copied: straight into the editor on the copy.
     if (added == 1 && !source->pack) edit_map(target, first + 1);
 }
@@ -288,10 +288,10 @@ void Launcher::pack_action(const skyroads::LauncherCommand& command) {
     case A::ClearTitleImage: pack.files.erase(skyroads::kPackTitleImage); break;
     case A::ExportDos: {
         const auto base = library_.find(entry->base_entry_id);
-        if (base == nullptr) throw std::runtime_error("the base game is missing");
+        if (base == nullptr) throw std::runtime_error("Needs a SkyRoads game in your library");
         const auto problems = pack.dos_export_problems(base->provider->read_required("ROADS.LZS"));
         if (!problems.empty()) {
-            view_.set_status("Not for DOS: " + problems.front());
+            view_.set_status(problems.front());
             return;
         }
         file_requests_[platform_.ask_save_file("SkyRoads roads", "lzs", "ROADS.LZS")] =
@@ -344,7 +344,7 @@ void Launcher::file_chosen(const ProductPlatform::FileChoice& choice) {
             pack.files[skyroads::kPackTitleImage] = std::move(bytes);
             pack.save(entry->pack_folder);
             reopen(id, 0);
-            view_.set_status("Title image set");
+            view_.set_status("Title picture set");
             break;
         }
         case P::MapPicture: {
@@ -369,14 +369,14 @@ void Launcher::file_chosen(const ProductPlatform::FileChoice& choice) {
             if (base == nullptr) return;
             const auto bytes = entry->pack_data->dos_roads_archive(base->provider->read_required("ROADS.LZS"));
             skyroads::write_file_atomic(file, bytes);
-            view_.set_status("Saved ROADS.LZS for the original game");
+            view_.set_status("Saved for the original game");
             break;
         }
         }
     } catch (const std::exception& error) {
         static constexpr const char* kWhat[] = {"title", "bg", "zip", "dos"};
         SDL_Log("%s for %s failed: %s", kWhat[std::size_t(request.purpose)], entry->title.c_str(), error.what());
-        view_.set_status(picture ? "That picture couldn't be used." : "That couldn't be saved.");
+        view_.set_status(picture ? "That picture couldn't be used" : "That couldn't be saved");
     }
 }
 

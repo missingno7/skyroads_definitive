@@ -98,10 +98,6 @@ std::size_t pack_scene_tag(int world);
 // `position`: the map's place in its pack (0-based).
 skyroads::DecodedRoadLevel pack_map_level(const skyroads::RoadDocument& road, std::size_t position);
 
-// A run's outcome in a few words: its time when it finished, else
-// "Crashed" or "Stopped" with how long it lasted.
-std::string run_outcome(const skyroads::RunRecord& run);
-
 class GameSession {
 public:
     // `audio`: false runs the session without sound (--no-audio).

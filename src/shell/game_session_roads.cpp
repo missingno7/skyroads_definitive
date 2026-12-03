@@ -221,7 +221,7 @@ GameSession::RoadEnd GameSession::drive_road(const RoadSource& source, bool show
             menu.set_title("PAUSED");
             menu.set_subtitle(source.title);
             menu.set_actions({"Resume", source.pack() ? "Restart map" : "Restart road", "Settings",
-                              source.pack() ? "Quit to the pack" : "Quit to roads"});
+                              source.pack() ? "Back to the pack" : "Back to roads"});
             const int choice = run_menu(platform_, settings_, menu, true, 2);
             if (choice == 1 || choice == 3) {
                 end = choice == 1 ? RoadEnd::Restart : RoadEnd::Quit;

@@ -438,7 +438,6 @@ void editor_screens(Gallery& g, const Window& win, const std::string& game) {
     cv.resize(w, h);
     view.set_touch(win.touch > 0, win.touch / d);
     view.layout(w, h);
-    view.set_title("Sunday drives: The long way round the burning sun  (3 of 12)");
     view.set_background_label("own picture");
     view.set_map_neighbours(true, true);
     auto shot = [&](const std::string& name, double t = 1.0) {

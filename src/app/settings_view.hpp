@@ -47,11 +47,6 @@ public:
 
     // compact: panel layout for the in-game overlay.
     void draw(UiCanvas& canvas, UiRect area, double time_seconds, bool compact);
-    void set_title(std::string title) { title_ = std::move(title); }
-    // The line under the list is the view's own: how a setting is changed
-    // and how the screen is left (nothing with touch, where the rows and the
-    // close square show it). This replaces it; nothing needs to.
-    void set_footer(std::string footer) { footer_ = std::move(footer); }
     // Touch mode and the 48 dp touch target in canvas pixels.
     void set_touch(bool touch, int target) {
         touch_ = touch;

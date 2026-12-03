@@ -152,7 +152,6 @@ public:
     // Undo / redo one step and say which ("Undid fill").
     void undo_step();
     void redo_step();
-    void set_title(std::string title) { title_ = std::move(title); }
     // While a text field (the map's name, one of its settings) is being typed
     // into, the shell turns on text input and sends EditorInput::Kind::Text.
     bool text_editing() const { return field_ != Field::None; }
@@ -278,7 +277,6 @@ private:
 
     EditorDocument doc_;
     LevelPalette loaded_palette_{};
-    std::string title_ = "SKYROADS EDITOR";
 
     Tool tool_ = Tool::Paint;
     CellBrush brush_;

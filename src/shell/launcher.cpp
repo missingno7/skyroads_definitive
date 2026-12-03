@@ -223,7 +223,7 @@ bool Launcher::dispatch(const skyroads::LauncherInput& input) {
             view_.set_status("Added " + skyroads::path_utf8(dest.filename()));
         } catch (const std::exception& error) {
             SDL_Log("import of %s failed: %s", command.path.c_str(), error.what());
-            view_.set_status("That file couldn't be added.");
+            view_.set_status("That file couldn't be added");
         }
         return true;
     case C::Edit:
@@ -232,10 +232,10 @@ bool Launcher::dispatch(const skyroads::LauncherInput& input) {
         try {
             const std::string id = create_pack(command.text, nullptr);
             reopen(id, 0);
-            view_.set_status(platform_.touch_input() ? "Your pack is ready" : "N adds a map, C copies maps in");
+            view_.set_status("Your pack is ready");
         } catch (const std::exception& error) {
             SDL_Log("new pack failed: %s", error.what());
-            view_.set_status("The pack couldn't be made.");
+            view_.set_status("The pack couldn't be made");
         }
         platform_.set_text_input(false);
         return true;
@@ -244,7 +244,7 @@ bool Launcher::dispatch(const skyroads::LauncherInput& input) {
             copy_maps(command);
         } catch (const std::exception& error) {
             SDL_Log("copy failed: %s", error.what());
-            view_.set_status("Those maps couldn't be copied.");
+            view_.set_status("Those maps couldn't be copied");
         }
         platform_.set_text_input(false);
         return !platform_.quitting();
@@ -264,7 +264,7 @@ bool Launcher::dispatch(const skyroads::LauncherInput& input) {
         if (auto run = run_to_watch(command.id, command.road)) {
             launch(command.id, 0, std::make_shared<const skyroads::RunRecord>(std::move(*run)));
         } else {
-            view_.set_status("No run to watch yet.");
+            view_.set_status("No replay to watch yet");
         }
         return !platform_.quitting();
     case C::Runs:
@@ -275,8 +275,6 @@ bool Launcher::dispatch(const skyroads::LauncherInput& input) {
         return !platform_.quitting();
     case C::Settings:
         settings_open_ = true;
-        settings_view_.set_title("SETTINGS");
-        settings_view_.set_footer("Arrows or click to change   Esc Back");
         show_setting_items(platform_, settings_, settings_view_);
         return true;
     }
@@ -309,7 +307,7 @@ void Launcher::launch(const std::string& id, std::size_t road,
         view_.set_status({});
     } catch (const std::exception& error) {
         SDL_Log("game failed to start: %s", error.what());
-        view_.set_status("The game couldn't be started.");
+        view_.set_status("The game couldn't be started");
     }
     platform_.set_window_title("SkyRoads Definitive");
     for (std::size_t a = 0;
@@ -334,7 +332,7 @@ bool Launcher::edit_map(const std::string& id, std::size_t map) {
         if (!keep_running) return false;
     } catch (const std::exception& error) {
         SDL_Log("editor failed to open: %s", error.what());
-        view_.set_status("The editor couldn't open this map.");
+        view_.set_status("The editor couldn't open this map");
     }
     platform_.set_window_title("SkyRoads Definitive");
     platform_.set_ui_capture(true);

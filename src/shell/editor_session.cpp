@@ -162,10 +162,7 @@ void EditorSession::open_map(std::size_t index) {
 }
 
 void EditorSession::show_title() {
-    const std::string title = pack_.details.name + " - " + pack_.maps[index_].name;
-    view_->set_title(title + "  (" + std::to_string(index_ + 1) + " of " +
-                     std::to_string(pack_.maps.size()) + ")");
-    platform_.set_window_title(title + " - SkyRoads Definitive");
+    platform_.set_window_title(pack_.details.name + " - " + pack_.maps[index_].name + " - SkyRoads Definitive");
 }
 
 void EditorSession::stash_current() {
@@ -220,7 +217,7 @@ void EditorSession::picture_chosen(const ProductPlatform::FileChoice& choice) {
         store_background();
     } catch (const std::exception& error) {
         SDL_Log("background picture: %s", error.what());
-        view_->set_status("That picture couldn't be used.", true);
+        view_->set_status("That picture couldn't be used", true);
     }
 }
 
@@ -232,7 +229,7 @@ void EditorSession::store_background() {
     } catch (const std::exception& error) {
         // (Nothing on disk changed: the pack is checked before writing.)
         SDL_Log("background: %s", error.what());
-        view_->set_status("The background couldn't be stored: " + std::string(error.what()), true);
+        view_->set_status("The background couldn't be saved", true);
         return;
     }
     view_->set_background_label(looks_.label(pack_, pack_.maps[index_]));
@@ -254,7 +251,7 @@ void EditorSession::save_all() {
     take(index_, view_->document());
     view_->document().mark_clean();
     show_title();
-    view_->set_status("Saved to " + pack_.details.name);
+    view_->set_status("Saved");
 }
 
 bool EditorSession::dispatch(const UiEvent& e) {
@@ -453,7 +450,7 @@ void EditorSession::playtest(std::size_t from_row) {
     platform_.set_touch_pointer_mode(true);
     platform_.set_ui_capture(true);
     platform_.set_window_title(pack_.details.name + " - " + pack_.maps[index_].name + " - SkyRoads Definitive");
-    view_->set_status("Playtest finished (from row " + std::to_string(from_row) + ")");
+    view_->set_status("Played from row " + std::to_string(from_row));
 }
 
 void EditorSession::update_preview(bool needed) {
