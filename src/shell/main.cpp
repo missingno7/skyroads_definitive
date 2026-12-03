@@ -1,8 +1,8 @@
-// SkyRoads Definitive: the SDL3/OpenGL ES product shell. Its parts live in
-// src/platform/shell/ (platform, game session, launcher, editor, ...).
+// SkyRoads Definitive: the program. Its parts live in
+// src/shell/ (game session, launcher, editor) over src/platform/ (SDL).
 
-#include "shell/launcher.hpp"
-#include "shell/app_log.hpp"
+#include "launcher.hpp"
+#include "app_log.hpp"
 
 #include <SDL3/SDL_main.h>
 

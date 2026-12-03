@@ -167,8 +167,10 @@ if(SKYROADS_BUILD_APP)
     endif()
     find_package(SDL3 CONFIG REQUIRED)
 
+    # src/platform: the window, input, sound output and files, on SDL.
+    # src/shell: the program itself: launcher, game sessions, the editor.
     set(SKYROADS_APP_SOURCES
-        src/platform/app_sdl.cpp
+        src/shell/main.cpp
         src/render/gpu/sdl_gles3_api.cpp
     )
     if(ANDROID)
@@ -216,7 +218,7 @@ if(SKYROADS_BUILD_APP)
         find_library(SKYROADS_GLES_LIBRARY NAMES GLESv2 REQUIRED)
         find_library(SKYROADS_EGL_LIBRARY NAMES EGL REQUIRED)
     endif()
-    target_include_directories(skyroads PRIVATE src/platform)
+    target_include_directories(skyroads PRIVATE src/platform src/shell)
     target_link_libraries(skyroads PRIVATE
         skyroads-ui skyroads-audio skyroads-gpu SDL3::SDL3
         "${SKYROADS_GLES_LIBRARY}" "${SKYROADS_EGL_LIBRARY}")
