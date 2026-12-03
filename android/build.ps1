@@ -23,8 +23,7 @@ $project = $PSScriptRoot
 
 if (-not $JavaHome) {
     $candidates = @($env:JAVA_HOME,
-        "C:\Program Files\Java\jdk-17", "C:\Program Files\Java\jdk-21",
-        "$env:LOCALAPPDATA\SkyRoadsForged\jdk17")
+        "C:\Program Files\Java\jdk-17", "C:\Program Files\Java\jdk-21")
     foreach ($c in $candidates) {
         if (-not $c) { continue }
         $release = Join-Path $c "release"

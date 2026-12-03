@@ -21,17 +21,11 @@ def repoRoot = rootProject.projectDir.parentFile
 // ---------------------------------------------------------------------------
 def sdl3Version = "3.4.10"
 def sdl3AarSha256 = "e80e8ab1bc969bed28192d34c2029f223ce06cf106aa3d1167220334b581ddb0"
-// Lookup order: -PSDL3_AAR, $SDL3_AAR, the repository's pinned package
-// directory, then the Forged bootstrap's user-scoped download location.
-def sdl3AarCandidates = [
-    new File(repoRoot, "third_party/packages/SDL3-${sdl3Version}.aar"),
-    new File(System.getenv("LOCALAPPDATA") ?: "",
-        "SkyRoadsForged/android-deps/SDL3-${sdl3Version}/SDL3-${sdl3Version}.aar"),
-]
+// Lookup order: -PSDL3_AAR, $SDL3_AAR, then the repository's pinned package.
 def sdl3AarOverride = providers.gradleProperty("SDL3_AAR")
     .orElse(providers.environmentVariable("SDL3_AAR")).orNull
 def sdl3Aar = sdl3AarOverride ? file(sdl3AarOverride)
-    : (sdl3AarCandidates.find { it.isFile() } ?: sdl3AarCandidates[0])
+    : new File(repoRoot, "third_party/packages/SDL3-${sdl3Version}.aar")
 if (!sdl3Aar.isFile()) {
     throw new GradleException(
         "SDL3 Android AAR not found at ${sdl3Aar}. Place the official " +
@@ -132,8 +126,6 @@ android {
         externalNativeBuild {
             cmake {
                 arguments "-DSDL3_DIR=${sdl3CmakeDir}",
-                    "-DSKYROADS_BUILD_TOOLS=OFF",
-                    "-DSKYROADS_BUILD_TESTS=OFF",
                     // libmain.so is the only C++ library in the APK
                     // (libSDL3.so is built with stl=none), so a static C++
                     // runtime avoids having to load libc++_shared.so first.
