@@ -81,7 +81,36 @@ std::uint64_t now_ms() { return SDL_GetTicksNS() / UINT64_C(1000000); }
 
 } // namespace
 
+void Platform::script_keys(const std::string& names) {
+    std::size_t start = 0;
+    while (start <= names.size() && !names.empty()) {
+        const std::size_t end = std::min(names.find(',', start), names.size());
+        const std::string name = names.substr(start, end - start);
+        if (name == "-") {
+            scripted_keys_.push_back(0);
+        } else {
+            const SDL_Scancode code = SDL_GetScancodeFromName(name.c_str());
+            if (code == SDL_SCANCODE_UNKNOWN) throw std::invalid_argument("--keys: unknown key " + name);
+            scripted_keys_.push_back(int(code));
+        }
+        start = end + 1;
+    }
+}
+
 void Platform::pump_events() {
+    // A scripted key every 30 pumps: time for a page to open in between.
+    if (scripted_next_ < scripted_keys_.size() && ++scripted_pumps_ % 30 == 0) {
+        const int code = scripted_keys_[scripted_next_++];
+        for (const bool down : {true, false}) {
+            if (code == 0) break;
+            SDL_Event key{};
+            key.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+            key.key.scancode = SDL_Scancode(code);
+            key.key.key = SDL_GetKeyFromScancode(SDL_Scancode(code), SDL_KMOD_NONE, false);
+            key.key.down = down;
+            SDL_PushEvent(&key);
+        }
+    }
     release_due_touch_actions();
     push_gestures(gestures_.tick(now_ms()));
     apply_lifecycle_requests();

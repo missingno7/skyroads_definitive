@@ -52,7 +52,12 @@ void print_usage(const char* executable) {
            "\nDeveloper options:\n"
            "  --no-audio            run without sound\n"
            "  --capture-frame FILE  write the frame as a .ppm and exit\n"
-           "  --capture-after N     presents to skip before capturing\n";
+           "  --capture-after N     presents to skip before capturing\n"
+           "  --ghost FILE          a recorded run shown as the ghost (with --replay or --road)\n"
+           "  --capture-frames DIR  with --replay: write it as frame-NNNNN.ppm from --replay-at\n"
+           "  --capture-seconds S   ... for that long (default: to its end)\n"
+           "  --capture-fps N       ... at that rate (default 60)\n"
+           "  --keys A,B,...        press these keys in turn (SDL key names; \"-\" waits)\n";
 }
 
 } // namespace
@@ -103,6 +108,23 @@ Options parse_options(int argc, char** argv) {
         if (option == "--replay-at" && index + 1 < argc) {
             result.replay_at = std::stod(argv[++index]);
             if (!(result.replay_at >= 0.0)) throw std::out_of_range("--replay-at must be seconds >= 0");
+            continue;
+        }
+        if ((option == "--ghost" || option == "--capture-frames" || option == "--keys") && index + 1 < argc) {
+            const std::string value = argv[++index];
+            (option == "--ghost" ? result.ghost_file : option == "--keys" ? result.keys : result.capture_frames) = value;
+            continue;
+        }
+        if (option == "--capture-seconds" && index + 1 < argc) {
+            result.capture_seconds = std::stod(argv[++index]);
+            if (!(result.capture_seconds > 0.0)) throw std::out_of_range("--capture-seconds must be above 0");
+            continue;
+        }
+        if (option == "--capture-fps" && index + 1 < argc) {
+            result.capture_fps = int(parse_unsigned(argv[++index], "--capture-fps"));
+            if (result.capture_fps < 1 || result.capture_fps > 240) {
+                throw std::out_of_range("--capture-fps must be between 1 and 240");
+            }
             continue;
         }
         if (option == "--list-games") {

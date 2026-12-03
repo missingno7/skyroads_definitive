@@ -24,5 +24,11 @@ source (`opl3.c`, `opl3.h`) and the licence text are in
 
 ## SkyRoads itself
 
-SkyRoads Definitive contains no SkyRoads game data. It plays the copy of
-SkyRoads you point it at, which stays as it is.
+SkyRoads is copyright Bluemoon Interactive. SkyRoads Definitive is an
+unofficial fan port and contains no SkyRoads game data: it plays the copy of
+SkyRoads you point it at, which stays as it is. Bluemoon's official freeware
+release is at <http://www.bluemoon.ee/history/skyroads/>.
+
+The terms of SkyRoads Definitive itself are in `LICENSE` (`LICENSE.txt` in a
+release): the MIT License for what was written for it, and no licence on the
+parts that reproduce the original game.

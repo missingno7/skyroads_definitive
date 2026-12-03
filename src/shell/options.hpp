@@ -24,6 +24,11 @@ struct Options {
     int window_height = 0;
     std::string replay_file;          // --replay: watch a .srrun
     double replay_at = -1.0;          // --replay-at SECONDS: open it paused there
+    std::string ghost_file;           // --ghost: a .srrun to show as the ghost
+    std::string capture_frames;       // --capture-frames DIR: a replay as numbered .ppm frames
+    double capture_seconds = 0.0;     // --capture-seconds: how much of the replay
+    int capture_fps = 60;             // --capture-fps: frames per second of it
+    std::string keys;                 // --keys: key names pressed in turn ("Return,Down,E")
     std::string edit_game;            // --edit: open the track editor directly
     std::string data_dir;             // --data: user data folder (settings, packs, records)
     bool version = false;             // --version: print the version and exit

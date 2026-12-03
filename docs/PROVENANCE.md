@@ -1,9 +1,22 @@
 # Provenance and distribution boundary
 
-**Redistribution rights for the SkyRoads historical source and the original
-game data are unresolved.** Freeware distribution of the game is not an
-open-source licence. This repository is private and stays private until that
-boundary is understood.
+SkyRoads Definitive is an unofficial fan port. SkyRoads is copyright
+Bluemoon Interactive, who distribute it as freeware; freeware is not an
+open-source licence. [LICENSE](../LICENSE) therefore has three parts: no
+licence on what reproduces the original game, the MIT License on what was
+written for this project, and each third-party component under its own. This
+document is the record that says which file is which.
+
+## The boundary
+
+| LICENSE part | What | Where |
+|---|---|---|
+| 1: no licence granted | the original game as reconstructed: gameplay, the 320x200 renderer, intro and menu pictures, music sequencer and mixers, decoders of the original's files, the original's menu flow and configuration record; and the original program's outputs kept for comparison | `src/game/`, `src/render/faithful/`, `src/audio/`, the decoders in `src/assets/`, `src/core/lzs_decoder.hpp`, four files of `src/runtime/`; `tests/expected/`, `reference/fingerprints/` (with the exceptions in the table below) |
+| 2: MIT | everything written for SkyRoads Definitive that does not derive from the original: the library and editions, runs, replays, ghosts and statistics, packs and the editor, the 3D view, the interface, the program and its platform layer, tools, tests, the Android app, build scripts and documentation | the rest of `src/`, `tests/`, `tools/`, `cmake/`, `android/`, `docs/` |
+| 3: their own licences | third-party code and packages | `third_party/` |
+
+Game data belongs to none of them: it is not in the repository and not in
+a release.
 
 ## Code
 
@@ -70,4 +83,17 @@ earlier project's folder.
 Original data is never committed (`games/` is git-ignored) and never bundled
 into builds. Users supply their own distributions; the engine reads them
 read-only and writes nothing into them. Launcher thumbnails are composed at
-run time from the user's own files.
+run time from the user's own files. Bluemoon's official freeware release is
+at <http://www.bluemoon.ee/history/skyroads/>.
+
+The pictures and the clip in `docs/media/` are the port's own output while
+it plays such a copy: they show the original's artwork, as any screenshot of
+the game does. They are made by `tools/capture_media.sh` from the recorded
+runs in `docs/media/runs/` (control inputs only, no game data).
+
+## Concerns
+
+A holder of rights in SkyRoads who has any concern about this project can
+open an issue at <https://github.com/missingno7/skyroads_definitive> or
+contact its maintainer through GitHub. Whatever is asked will be changed or
+removed.

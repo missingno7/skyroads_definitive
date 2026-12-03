@@ -5,16 +5,19 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <filesystem>
 
 #include "gameplay_core.hpp"
 #include "gameplay_picture.hpp"
 #include "gameplay_visual_assets.hpp"
+#include "ghost.hpp"
 #include "overlay_menus.hpp"
 #include "semantic_input.hpp"
 #include "platform.hpp"
 #include "replay.hpp"
 #include "replay_bar.hpp"
 #include "replay_playback.hpp"
+#include "run_hud.hpp"
 #include "road_stats.hpp"
 #include "roads_archive.hpp"
 #include "settings.hpp"
@@ -51,6 +54,64 @@ void GameSession::watch_replay(const skyroads::RunRecord& run, const RoadSource&
         video_.begin_level(playable, archive, world, level, resources.trek(), art,
                            art.base_frame(world), art.palette(level.palette, world));
     };
+
+    // A ghost (--ghost): the other run beside this one, tick for tick, with
+    // the run timer and the gap to it as on a run.
+    std::optional<skyroads::GhostRun> ghost;
+    if (request_.ghost) ghost = skyroads::GhostRun::make(*request_.ghost, level);
+    if (request_.ghost && !ghost) SDL_Log("no ghost: that run does not reproduce on this road");
+    RunHud hud;
+    std::uint32_t shown_ticks = 0;
+    std::uint32_t shown_forward = 0;
+    auto show = [&](const skyroads::GameplayState& state, bool sticky, bool fresh, skyroads::ReplayFrame frame) {
+        if (ghost) {
+            // One recorded tick of the ghost for each state shown.
+            if (fresh) ghost->restart();
+            else if (!ghost->done()) ghost->on_tick({}, 0, {});
+            video_.set_ghost(&*ghost);
+        }
+        shown_ticks = fresh ? 0u : shown_ticks + 1u;
+        shown_forward = state.position.x;
+        skyroads::show_view_state(video_, begin, state, sticky, fresh, frame);
+    };
+    auto show_hud = [&](int width, int height) {
+        if (!ghost) return;
+        hud.draw(shown_ticks, ghost->delta_ticks(shown_ticks, shown_forward), height);
+        platform_.set_present_panel(&hud.canvas(), (width - hud.canvas().width()) / 2, std::max(4, height / 90));
+    };
+    if (!request_.capture_frames.empty()) {
+        // The replay as pictures: one every 1/fps of game time, whatever
+        // the machine's speed, without the player's bar.
+        const std::filesystem::path folder = skyroads::path_from_utf8(request_.capture_frames);
+        std::filesystem::create_directories(folder);
+        const double from = std::max(0.0, request_.replay_at) * skyroads::kGameTicksPerSecond;
+        const double to = request_.capture_seconds > 0.0
+                              ? std::min(double(playback.length()),
+                                         from + request_.capture_seconds * skyroads::kGameTicksPerSecond)
+                              : double(playback.length());
+        const double step = skyroads::kGameTicksPerSecond / double(request_.capture_fps);
+        playback.set_paused(true);
+        gameplay_audio_.begin_level();
+        int number = 0;
+        for (double at = from; at <= to && !platform_.quitting(); at += step, ++number) {
+            platform_.pump_events();
+            playback.seek(at);
+            playback.sync(show);
+            (void)playback.take_sfx();
+            int width = 0;
+            int height = 0;
+            platform_.window_pixel_size(width, height);
+            show_hud(width, height);
+            char name[32];
+            std::snprintf(name, sizeof name, "frame-%05d.ppm", number);
+            platform_.capture_next_present(skyroads::path_utf8(folder / name));
+            video_.present_frame(playback.alpha());
+        }
+        platform_.set_present_panel(nullptr, 0, 0);
+        video_.set_ghost(nullptr);
+        video_.end_level();
+        return;
+    }
 
     std::string title = source.title;
     const std::string outcome = skyroads::replay_outcome(run);
@@ -145,10 +206,7 @@ void GameSession::watch_replay(const skyroads::RunRecord& run, const RoadSource&
         const double elapsed = double(now - last) / 1e9;
         playback.advance(elapsed);
         last = now;
-        playback.sync([&](const skyroads::GameplayState& state, bool sticky, bool fresh,
-                          skyroads::ReplayFrame frame) {
-            skyroads::show_view_state(video_, begin, state, sticky, fresh, frame);
-        });
+        playback.sync(show);
         // Sound effects of the ticks just played, as in a run. The sound
         // timeline runs in real time (a stall does not queue a burst);
         // a seek plays none.
@@ -176,6 +234,8 @@ void GameSession::watch_replay(const skyroads::RunRecord& run, const RoadSource&
             st.outcome = outcome;
             bar.draw(canvas, {0, 0, bw, bh}, st, bar_scale);
             platform_.set_present_panel(&canvas, bx, by);
+        } else {
+            show_hud(width, height);
         }
         video_.present_frame(playback.alpha());
         platform_.set_present_panel(nullptr, 0, 0);
@@ -191,6 +251,7 @@ void GameSession::watch_replay(const skyroads::RunRecord& run, const RoadSource&
         const std::uint64_t spent = SDL_GetTicksNS() - now;
         if (spent < frame_ns) SDL_DelayNS(frame_ns - spent);
     }
+    video_.set_ghost(nullptr);
     platform_.set_touch_pointer_mode(false);
     video_.set_menu_button(true);
     platform_.set_ui_capture(false);
