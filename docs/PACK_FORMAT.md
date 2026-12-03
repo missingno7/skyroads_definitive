@@ -47,24 +47,29 @@ not in the pack.
 | `format` | yes | `skyroads-pack/1`; a higher number is refused as made by a newer version |
 | `written_by` | no | the build that wrote the file |
 | `requires` | no | features the pack needs; a pack that names one this version does not know is refused. Known: `definitive-limits`. Written from the maps: present when a map is `definitive_only` |
-| `id` | yes | stable identity (a new pack gets 16 random hex digits); keys the pack's statistics and runs |
+| `id` | yes | stable identity (a new pack gets 16 random hex digits); keys the pack's statistics and runs. 1 to 64 plain characters (below) |
 | `name` | yes | shown in the library |
 | `author`, `description` | no | details |
 | `version` | no (default `1.0`) | the pack's own version, free text |
 | `base_edition` | no (default `classic-en`) | profile id of the edition the pack was made with (`src/editions/edition.cpp`) |
 | `base_content_id` | no | content id of an exact base data set, preferred when installed |
-| `maps[].id` | yes | 1 to 8 characters, unique in the pack; keys the map's statistics and runs |
-| `maps[].file` | no (default `<id>.RO`) | the map's road file. Only `.RO` is known; another extension is refused as made by a newer version |
+| `maps[].id` | yes | 1 to 8 plain characters, unique in the pack; keys the map's statistics and runs |
+| `maps[].file` | no (default `<id>.RO`) | the map's road file, a plain name. Only `.RO` is known; another extension is refused as made by a newer version |
 | `maps[].name` | no (default: the id) | shown in the map list |
 | `maps[].section` | no | a heading shown before this map |
 | `maps[].look.world` | no (default 0) | 0..9: the world whose background the map uses; a value outside is clamped |
 | `maps[].look.game` | no | profile id of the edition whose world is meant; empty = `base_edition` |
-| `maps[].look.image` | no | a PNG in the pack, used as the background instead of a world |
+| `maps[].look.image` | no | a PNG in the pack (a plain name ending `.PNG`), used as the background instead of a world |
 | `maps[].definitive_only` | no | the map may exceed the original game's limits; its limit warnings are not reported |
 
 Reading:
 
+- Ids and file names become file and folder names, so they are **plain**:
+  letters, digits, `_` and `-` (a file name may also have spaces inside, and
+  at most 32 characters before its extension), and not a DOS device name
+  (`CON`, `NUL`, `COM1`, ...). A pack with any other id or name is refused.
 - `maps[].id`, `maps[].file` and `look.image` are upper-cased.
+- `maps` must be a list.
 - Every map's road file must be present and parse as `.RO`.
 - Unknown keys are kept when the pack is saved: at the top level, in a
   map's entry and in its `look`.

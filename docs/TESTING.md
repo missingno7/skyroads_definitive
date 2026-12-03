@@ -28,6 +28,10 @@ Build options:
 | `-DSKYROADS_TEST_GAME_DIR=<dir>` | the distribution the `assets` tests read (default `games/skyroads-english`; an environment variable of that name at configure time sets the default) |
 | `-DSKYROADS_TEST_GLES3=OFF` | leaves out the `gpu` test |
 
+`.github/workflows/ci.yml` builds on Linux (without the game) and on Windows
+and runs `ctest -L unit` on both; the `assets` tests run only where game data
+is.
+
 The test driver needs CMake 3.29 or later. `verification_accuracy_report_test`
 is registered when a Python 3 interpreter is found.
 
@@ -62,7 +66,8 @@ Formats and decoders:
 | `roads_archive_test`, `trek_archive_test`, `picture_archive_test`, `hud_segment_archive_test`, `intro_animation_test`, `music_archive_test`, `demo_recording_test`, `gameplay_audio_test` | the original's files: LZS, ROADS, TREKDAT, pictures, dashboard segments, the intro animation, the music archive and its OPL register sequence, DEMO.REC, SFX.SND; malformed inputs are refused |
 | `asset_provider_test`, `asset_provider_editions_test` | reading folders and ZIP archives: case-insensitive names, deflate, CRC, refusal of damaged archives |
 | `png_test` | the PNG reader, and a picture turned into a world background |
-| `file_io_test`, `formats_test`, `settings_test`, `road_stats_test` | SkyRoads Definitive's own files ([FORMATS.md](FORMATS.md)): atomic writes, damaged and newer files kept, kept samples of every format |
+| `json_test` | the JSON reader: what it reads, what it refuses, and its bounds (nesting depth, size, many keys) |
+| `file_io_test`, `formats_test`, `settings_test`, `road_stats_test` | SkyRoads Definitive's own files ([FORMATS.md](FORMATS.md)): atomic writes, damaged and newer files kept, kept samples of every format, ids and names that may not become paths |
 
 Gameplay units (no game data):
 

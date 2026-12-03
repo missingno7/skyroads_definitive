@@ -20,6 +20,20 @@ Versioning (`src/core/file_format.hpp`):
 - **The writer is recorded**: `"written_by": "SkyRoads Definitive <version>"`
   in JSON files, the same string as `engine` in run files.
 
+Reading files from anywhere (a shared pack, a file damaged by a crash):
+
+- **JSON** (`src/core/json.hpp`) is read strictly: the JSON grammar only,
+  well-formed UTF-8 without NUL or raw control characters, at most 64
+  levels of nesting and 16 MiB of text. A byte order mark is skipped. A key
+  given twice keeps its first place and its last value.
+- **ZIP archives** (`src/assets/asset_provider.hpp`): at most 256 MiB, an
+  entry at most 64 MiB, stored or deflated. Encrypted entries and ZIP64
+  archives are refused by name. An entry never unpacks to more than it
+  declares, and its CRC is checked.
+- **PNG pictures** (`src/core/png.hpp`): at most 8192 on a side and
+  4096x4096 pixels in all, not interlaced; chunk CRCs and the picture
+  data's own checksum are checked.
+
 Writing (`src/core/file_io.hpp`), for every file below and `SKYROADS.CFG`:
 
 - **A write replaces the file in one step.** The bytes go to `<name>.tmp`
@@ -160,7 +174,8 @@ Reading:
   how the run plays or reads, and the file is refused as made by a newer
   version.
 - `HEAD`, `INPT`, `RSLT` and `CRC ` must all be present. A CRC mismatch, a
-  `CHKP` interval other than 36 and any data after `CRC ` are refused.
+  `CHKP` interval other than 36, more than 1,000,000 ticks (`kRunMaxTicks`)
+  and any data after `CRC ` are refused.
 - A gameplay rules version above this build's (`kGameplayRulesVersion`) is
   refused as made by a newer version. The version goes up with any change
   to gameplay that would make a recorded run play differently.

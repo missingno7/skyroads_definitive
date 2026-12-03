@@ -52,8 +52,7 @@ SDL3-3.4.10.aar (inside the zip)
 ```
 
 Gradle takes the AAR from `-PSDL3_AAR=<path>`, else the environment variable
-`SDL3_AAR`, else `third_party/packages/`, else a per-user download folder of
-the earlier project if one exists. The build **fails if the AAR's SHA-256
+`SDL3_AAR`, else `third_party/packages/`. The build **fails if the AAR's SHA-256
 differs** from the pinned value; `-Psdl3AllowUnpinned` allows another SDL
 build deliberately.
 
