@@ -97,12 +97,11 @@ original did on every palette key.
   - `delete_rows` is the original Del.
   - `resize_rows` changes the row count.
   - `stage_length` matches the original `stage_len()`.
-  - `trim_trailing_empty_rows` drops empty rows at the end.
 - **Settings:** `set_palette_entry`, `set_palette` and `rederive_all_shades`
   edit the palette. `set_gravity`, `set_fuel_distance`, `set_oxygen_time` and
   `set_name` edit the level settings and the road name.
 - **History:**
-  - Undo and redo keep up to 1000 steps by default (`set_history_limit`).
+  - Undo and redo keep up to 1000 steps.
   - `begin_group`/`end_group` merge everything in between into one step. The
     view uses this for drag strokes, fills, cuts and pastes.
   - Repeated nudges of the same setting or palette entry also merge into one
@@ -127,35 +126,21 @@ msvcrt's memcpy happens to handle overlap. Definitive implements the
 intended result, as a memmove would: rows from Y onwards move forward by one,
 and row Y becomes blank.
 
-## Files and safety
+## Files
+
+The document reads roads; it does not write files. The app edits pack maps
+only and saves them through the pack (below), which never writes into a
+folder that holds original game data.
 
 | Operation | API |
 |---|---|
-| Load / save a `.RO` | `EditorDocument::load_ro(path)`, `save_ro(path)`, `save()` |
+| Load a `.RO` | `EditorDocument::load_ro(path)` |
 | Import road *n* from a `ROADS.LZS` | `import_from_archive(path, n)`, `from_archive_bytes(bytes, n)` |
-| Export road *n* into a `ROADS.LZS` | `archive_with(base_archive, n)`, `export_to_archive(base, n, out)` |
+| Write a `.RO`, pack a `ROADS.LZS` | `write_ro`, `build_roads_archive` (`src/assets/road_format.hpp`) |
 
-The `.RO` format is: u16 gravity, u16 fuel, u16 oxygen, then 72 × RGB
-(6-bit), then rows × 7 × u16. Writes are atomic (`write_file_atomic`,
-[FORMATS.md](FORMATS.md)).
-
-Exporting to an archive normalizes the road the way convroad `norm_road`
-does, replaces road *n* (if *n* equals the road count, the road is appended),
-and refuses any result larger than 64 KiB.
-
-**Original data is never overwritten:**
-
-- An imported archive and the directory it is in are protected.
-- Any directory that contains `ROADS.LZS`, `TREKDAT.LZS`, `SKYROADS.EXE` or
-  `CONVROAD.EXE` is protected, unless it also contains `PACK.JSON` (a map
-  pack).
-- A `.RO` opened from a protected place gets no save path: `save()` throws,
-  and a caller has to name another file with `save_ro(path)`. The app has no
-  "Save As": it edits pack maps only and saves them through the pack (below).
-- The shell can add more protected roots with `protect_path()`, for example
-  every library distribution.
-- `save_ro` and `export_to_archive` throw an exception when the target is
-  protected.
+The `.RO` format is: u16 gravity, u16 fuel, u16 oxygen, then 72 x RGB
+(6-bit), then rows x 7 x u16. Packing an archive normalizes each road the way
+convroad `norm_road` does and refuses a result larger than 64 KiB.
 
 ## Map packs (`Pack`)
 
@@ -352,7 +337,6 @@ from LEVEL is a list a finger taps and scrolls.
 
 ```cpp
 EditorView view(EditorDocument::load_ro(path));   // or import_from_archive(...), or EditorDocument()
-view.document().protect_path(distribution_dir);   // for each library distribution
 view.layout(w, h);                                 // once, before the first input
 // each frame:
 EditorCommand cmd = view.handle(input);            // for each event
@@ -418,8 +402,8 @@ road.
 |---|---|
 | `Road_Dat[MAX_STAGE_LEN][7]` | `RoadDocument::rows` (grows as needed, up to 4681 rows) |
 | `stage_len()` | `EditorDocument::stage_length()` |
-| `save_stage()` (raw .RO, overwrites without a backup) | `save_ro()`: atomic, refuses protected targets |
-| commented-out ROADS.LZS repack | `archive_with()` / `export_to_archive()` (plus `norm_road`) |
+| `save_stage()` (raw .RO, overwrites without a backup) | `Pack::save_map()`: `write_ro`, written atomically, never into a game's folder |
+| commented-out ROADS.LZS repack | `build_roads_archive()` (with `norm_road`), behind Export for DOS |
 | `ray_trace()`, `shade()` | `ray_trace_palette()`, `derive_shades_from()` |
 | `fixed_colors` | `is_special_colour()` / `special_surface_catalog()` |
 | `col` under the cursor (68 / 61 / C) | `editable_palette_entry()` |

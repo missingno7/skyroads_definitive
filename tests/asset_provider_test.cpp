@@ -412,6 +412,8 @@ void test_zip_hostile(const fs::path& scratch) {
     check(skyroads::path_utf8(odd / fs::path(unpaired)).empty(), "such a name has no UTF-8 text");
     const auto mounted = skyroads::open_directory_provider(odd);
     check(names(*mounted) == std::vector<std::string>{"GOOD.DAT"}, "the folder mounts without it");
+    // Not left behind: many tools cannot delete a file of such a name.
+    fs::remove(odd / fs::path(unpaired));
 #endif
 }
 
