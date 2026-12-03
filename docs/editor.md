@@ -216,8 +216,11 @@ The format and the launcher flow are in [PACK_FORMAT.md](PACK_FORMAT.md) and
   - Overlays (each can be turned off): lane and row grid with every 10th row
     stronger, row numbers, special-surface glyphs, structures (F1 shows only
     the decks, like the original "buildings" toggle).
-  - Also shown: the END marker, the selection with marching dashes, the
-    hover cell and the cursor.
+  - Also shown: the START marker (a green chevron on the cell the ship
+    starts on, row 3 of the middle lane, where the game puts it, and
+    "START" at the road's edge), the END marker, the selection with
+    marching dashes, the hover cell and the cursor. The cell inspector says
+    START on that cell.
 - **Minimap:** the whole road at up to 2 pixels per row, with a frame for the
   visible part and a tick for the cursor. Click or drag it to scroll.
 - **Right panel:**
@@ -255,6 +258,7 @@ same document: tools, brush, selection, clipboard and undo/redo are shared.
 
 - The mouse wheel drives along the road; arrow keys move the cursor and the
   view follows it.
+- The ship's start is the same green chevron, on its cell's top.
 - The cursor (cyan), the selection (magenta) and the cell under the pointer
   are outlined on their top surfaces. The grid (F2) is drawn on the cells'
   tops as the game builds them (decks at the road, blocks on their tops,

@@ -1,6 +1,7 @@
 #include "editor_view.hpp"
 #include "editor_view_style.hpp"
 
+#include "gameplay_core.hpp"
 #include "product_presentation.hpp"
 #include "product_scene_mesh.hpp"
 
@@ -1267,6 +1268,45 @@ void EditorView::draw_cell(UiCanvas& cv, UiRect r, std::size_t row, std::size_t 
     }
 }
 
+CellPos EditorView::start_cell() {
+    // Where initial_gameplay_state puts the ship, as road_cell_offset reads it.
+    const GameplayState state{};
+    const RoadCellResult cell = road_cell_offset(std::uint16_t(state.position.x & 0xFFFFu),
+                                                 std::uint16_t(state.position.x >> 16), state.position.y);
+    return {std::size_t(state.position.x >> 16), std::size_t(cell.idx / kCrossPerLane)};
+}
+
+namespace {
+// A chevron pointing up (the way the ship drives in the 2D grid), filling
+// `r`'s middle, with a dark edge so it reads over any colour.
+void chevron(UiCanvas& cv, float cx, float cy, float size, Rgba fill) {
+    const float h = size, w = size * 0.9f;
+    const float tip_y = cy - h * 0.5f, base_y = cy + h * 0.5f, notch_y = cy + h * 0.18f;
+    const auto half = [&](float dx, Rgba c, float grow) {
+        const float xs[3] = {cx, cx + dx * (w * 0.5f + grow), cx};
+        const float ys[3] = {tip_y - grow, base_y + grow, notch_y + grow};
+        cv.fill_convex(xs, ys, 3, c);
+    };
+    const Rgba edge = rgb(0x000000, 170);
+    half(-1.0f, edge, std::max(1.0f, size * 0.08f));
+    half(1.0f, edge, std::max(1.0f, size * 0.08f));
+    half(-1.0f, fill, 0.0f);
+    half(1.0f, fill, 0.0f);
+}
+} // namespace
+
+void EditorView::draw_start_marker(UiCanvas& cv) const {
+    const int s = s_;
+    const CellPos start = start_cell();
+    const std::size_t vis = visible_rows();
+    if (start.row < scroll_row_ || start.row >= scroll_row_ + vis) return;
+    const UiRect r = cell_rect(start.row, start.lane);
+    const float size = float(std::max(4, std::min(r.h * 9 / 10, r.w * 3 / 5)));
+    chevron(cv, float(r.x) + float(r.w) * 0.5f, float(r.y) + float(r.h) * 0.5f, size, rgb(0x6fff9a));
+    // "START" at the road's left edge, as "END" marks the other end.
+    if (r.h >= 9 * s) cv.text(grid_.x + 2 * s, r.y + (r.h - 8 * s) / 2, "START", rgb(0x6fff9a), s);
+}
+
 void EditorView::draw_brush_sample(UiCanvas& cv, UiRect r) const {
     cv.fill(r, kGridBg);
     if (tool_ != Tool::Erase) draw_cell_picture(cv, r, brush_.apply(0), 255, true);
@@ -1408,6 +1448,7 @@ void EditorView::draw_grid(UiCanvas& cv, double t) {
             cv.fill({grid_.x, y, grid_.w, 1}, rgb(0xffffff, row % 10 == 0 ? 60 : 18));
         }
     }
+    draw_start_marker(cv);
     // End-of-road marker.
     if (doc_.rows() >= scroll_row_ && doc_.rows() < scroll_row_ + vis) {
         const UiRect r = cell_rect(doc_.rows(), 0);
@@ -1568,7 +1609,9 @@ void EditorView::draw_right(UiCanvas& cv, double t) {
     // ---- cell inspector: one line of swatches and the semantic description.
     const CellPos at = hover_valid_ && drag_ == Drag::None ? hover_ : cursor_;
     const std::uint16_t word = doc_.cell(at.row, at.lane);
-    header("ROW " + std::to_string(at.row) + "  LANE " + std::to_string(at.lane + 1));
+    const CellPos start = start_cell();
+    header("ROW " + std::to_string(at.row) + "  LANE " + std::to_string(at.lane + 1) +
+           (at.row == start.row && at.lane == start.lane ? "  START" : ""));
     {
         const CellPaletteRoles roles = cell_palette_roles(word);
         int vx = x0;
@@ -2245,6 +2288,30 @@ void EditorView::draw_overlay3d(UiCanvas& cv, double t) const {
         }
     };
     if (show_grid) draw_grid3d(cv);
+    {
+        // The ship's start: a chevron on its cell's top, pointing ahead.
+        const CellPos start = start_cell();
+        if (start.row < doc_.rows()) {
+            const float xc = float(start.lane) - float(kRoadLanes) * 0.5f + 0.5f;
+            const float zc = float(start.row) + kProductRoadCellDepthOffset + 0.5f;
+            const float y = cell_top3d(start.row, start.lane) + 0.01f;
+            const auto half = [&](float dx, Rgba c, float grow) {
+                const float px[3] = {xc, xc + dx * (0.32f + grow), xc};
+                const float pz[3] = {zc + 0.38f + grow, zc - 0.3f - grow, zc - 0.08f - grow};
+                float xs[3], ys[3];
+                for (int k = 0; k < 3; ++k) {
+                    if (!to_screen3d(px[k], y, pz[k], xs[k], ys[k])) return;
+                    xs[k] -= float(ox);
+                    ys[k] -= float(oy);
+                }
+                cv.fill_convex(xs, ys, 3, c);
+            };
+            half(-1.0f, rgb(0x000000, 150), 0.05f);
+            half(1.0f, rgb(0x000000, 150), 0.05f);
+            half(-1.0f, rgb(0x6fff9a, 230), 0.0f);
+            half(1.0f, rgb(0x6fff9a, 230), 0.0f);
+        }
+    }
     if (painting_ghost()) draw_ghost3d(cv);
     if (has_selection_) {
         const double pulse = 0.5 + 0.5 * std::sin(t * 4.0);

@@ -236,6 +236,10 @@ private:
     // A cell word seen from the front (the structure buttons); `structures`
     // false draws only the deck.
     void draw_cell_picture(UiCanvas& cv, UiRect r, std::uint16_t word, std::uint8_t alpha, bool structures) const;
+    // The cell the ship starts on (the game's initial position: row 3, the
+    // middle lane), and its marker: a chevron pointing along the road.
+    static CellPos start_cell();
+    void draw_start_marker(UiCanvas& cv) const;
     // The BRUSH sample: what the brush makes of an empty cell, drawn as the
     // structure buttons draw theirs.
     void draw_brush_sample(UiCanvas& cv, UiRect r) const;
