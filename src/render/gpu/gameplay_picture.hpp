@@ -15,7 +15,7 @@
 #include "gameplay_scene.hpp"
 #include "replay_playback.hpp"
 #include "gles3_renderer.hpp"
-#include "product_scene_mesh.hpp"
+#include "scene_mesh.hpp"
 
 namespace skyroads {
 
@@ -54,8 +54,8 @@ public:
     bool has_scenes() const { return previous_scene_.has_value() && current_scene_.has_value(); }
     const GameplayScene& previous_scene() const { return *previous_scene_; }
     const GameplayScene& current_scene() const { return *current_scene_; }
-    ProductEnhancedRasterLayers& layers() { return *layers_; }
-    const std::shared_ptr<const ProductSceneMesh>& mesh() const { return mesh_; }
+    EnhancedRasterLayers& layers() { return *layers_; }
+    const std::shared_ptr<const SceneMesh>& mesh() const { return mesh_; }
     const GameplayConfig& config() const { return config_; }
 
 private:
@@ -79,7 +79,7 @@ private:
     };
     ShipPlacement place_ship(const GameplayState& state, bool sticky) const;
     void update_ghost(const GameplayState& player);
-    void make_layers(const FaithfulFrameResult& frame, ProductEnhancedRasterLayers& layers) const;
+    void make_layers(const FaithfulFrameResult& frame, EnhancedRasterLayers& layers) const;
 
     std::size_t playable_level_ = 0;
     std::size_t world_ = 0;
@@ -89,11 +89,11 @@ private:
     GameplayConfig config_{};
     std::vector<std::uint8_t> road_bytes_;
     FaithfulVgaPresentationState presentation_{};
-    std::unique_ptr<ProductEnhancedRasterLayers> layers_;
+    std::unique_ptr<EnhancedRasterLayers> layers_;
     std::shared_ptr<const WideCockpit> wide_cockpit_;
     std::uint32_t wide_cockpit_key_ = 0;
     std::shared_ptr<const DecodedLevelGeometry> geometry_;
-    std::shared_ptr<const ProductSceneMesh> mesh_;
+    std::shared_ptr<const SceneMesh> mesh_;
     std::unique_ptr<GameplaySceneBuilder> scene_builder_;
     std::optional<GameplayScene> previous_scene_;
     std::optional<GameplayScene> current_scene_;
@@ -106,7 +106,7 @@ private:
     const GameplayState* ghost_ = nullptr;
     bool ghost_sticky_ = false;
     bool ghost_was_visible_ = false;
-    ProductEnhancedRasterLayers::GhostBillboard ghost_last_{};
+    EnhancedRasterLayers::GhostBillboard ghost_last_{};
 };
 
 // Serialised road words, as the faithful video reads them.

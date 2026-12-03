@@ -9,7 +9,7 @@
 #include <utility>
 #include <vector>
 
-#include "app_product.hpp"
+#include "road_driver.hpp"
 #include "asset_provider.hpp"
 #include "edition.hpp"
 #include "file_io.hpp"
@@ -114,8 +114,8 @@ std::optional<skyroads::PictureArchive> LookResolver::picture(const skyroads::Pa
     if (source.game == nullptr || (source.game->id == base_id && source.slot == world)) return std::nullopt;
     auto& res = games_[source.game->id];
     if (!res) {
-        res = std::make_unique<skyroads::ProductResources>(
-            skyroads::ProductResources::load(*source.game->provider));
+        res = std::make_unique<skyroads::GameResources>(
+            skyroads::GameResources::load(*source.game->provider));
     }
     return res->visuals().world(source.slot);
 }
@@ -213,8 +213,8 @@ skyroads::RgbaImage BackgroundPictures::make(const skyroads::PictureKey& key) {
             if (e.pack || !e.report.playable() || !e.report.profile || e.report.profile->id != key.edition) continue;
             auto& res = games_[e.id];
             if (!res) {
-                res = std::make_unique<skyroads::ProductResources>(
-                    skyroads::ProductResources::load(*e.provider));
+                res = std::make_unique<skyroads::GameResources>(
+                    skyroads::GameResources::load(*e.provider));
             }
             return to_rgba(res->visuals().world(std::size_t(world)));
         }

@@ -273,7 +273,7 @@ int cmd_cross_check(const Args& a) {
 // Records real product runs tick by tick, round-trips them through the
 // .srrun format and replays them through the native GameplayStepper:
 // replays and ghosts must reproduce the run exactly.
-class RecordingObserver final : public ProductTickObserver {
+class RecordingObserver final : public TickObserver {
 public:
     struct Entry {
         InputActions controls;
@@ -287,7 +287,7 @@ public:
         if (also != nullptr) also->on_tick(controls, clock, r);
     }
     std::vector<Entry> entries;
-    ProductTickObserver* also = nullptr;
+    TickObserver* also = nullptr;
 };
 
 bool same_persistent(const GameplayPersistent& a, const GameplayPersistent& b) {
@@ -1082,7 +1082,7 @@ void write_ppm(const std::filesystem::path& path, const VgaFrame& f, const std::
 std::vector<VgaFrame> replay_faithful_frames(Common& g, const RunConfig& base, const InputScript& script,
                                              uint64_t seek) {
     const std::size_t archive = road_archive_index_for_playable(base.playable_level);
-    const std::size_t world = product_world_for_level(base.playable_level);
+    const std::size_t world = world_for_level(base.playable_level);
     const DecodedRoadLevel level = g.engine->resources().roads().decode(archive);
     RunConfig c = base;
     c.script = &script;
@@ -1092,7 +1092,7 @@ std::vector<VgaFrame> replay_faithful_frames(Common& g, const RunConfig& base, c
     const RunSummary summary = g.engine->product(c);
     recorder.finish(summary.session_result);
 
-    const ProductResources& res = g.engine->resources();
+    const GameResources& res = g.engine->resources();
     GameplayPicture picture;
     std::vector<VgaFrame> frames;
     auto keep = [&](const FaithfulFrameResult& r) {

@@ -15,7 +15,7 @@
 #include "file_format.hpp"
 #include "file_io.hpp"
 #include "json.hpp"
-#include "product_presentation.hpp"
+#include "presentation.hpp"
 
 namespace skyroads {
 
@@ -41,8 +41,8 @@ inline constexpr double frame_limit_hz(FrameLimit limit, double display_hz) {
 struct Settings {
     // Presentation.
     bool fullscreen = false;  // borderless, on the window's display
-    ProductPresentationMode presentation = ProductPresentationMode::EnhancedGeometry;
-    ProductPixelAspect pixel_aspect = ProductPixelAspect::VgaCorrected4x3;
+    PresentationMode presentation = PresentationMode::EnhancedGeometry;
+    PixelAspect pixel_aspect = PixelAspect::VgaCorrected4x3;
     bool widescreen = true;
     WideBackground wide_background = WideBackground::Fill;
     bool interpolation = true;  // smooth motion between 36 Hz ticks
@@ -129,11 +129,11 @@ inline Settings settings_from_object(const Json& j) {
     }
     s.fullscreen = j["fullscreen"].as_bool(s.fullscreen);
     const std::string display = j["display"].as_string("");
-    if (display == "faithful") s.presentation = ProductPresentationMode::FaithfulIndexed;
-    if (display == "3d") s.presentation = ProductPresentationMode::EnhancedGeometry;
+    if (display == "faithful") s.presentation = PresentationMode::FaithfulIndexed;
+    if (display == "3d") s.presentation = PresentationMode::EnhancedGeometry;
     const std::string shape = j["pixel_shape"].as_string("");
-    if (shape == "vga") s.pixel_aspect = ProductPixelAspect::VgaCorrected4x3;
-    if (shape == "square") s.pixel_aspect = ProductPixelAspect::Square;
+    if (shape == "vga") s.pixel_aspect = PixelAspect::VgaCorrected4x3;
+    if (shape == "square") s.pixel_aspect = PixelAspect::Square;
     s.widescreen = j["widescreen"].as_bool(s.widescreen);
     s.wide_background = static_cast<WideBackground>(
         index_of(j["wide_background"].as_string(""), kWide, int(s.wide_background)));
@@ -160,8 +160,8 @@ inline std::string settings_to_json(const Settings& s) {
     j["format"] = std::string(kSettingsFormatName) + "/" + std::to_string(kSettingsFormatVersion);
     j["written_by"] = written_by();
     j["fullscreen"] = s.fullscreen;
-    j["display"] = s.presentation == ProductPresentationMode::EnhancedGeometry ? "3d" : "faithful";
-    j["pixel_shape"] = s.pixel_aspect == ProductPixelAspect::Square ? "square" : "vga";
+    j["display"] = s.presentation == PresentationMode::EnhancedGeometry ? "3d" : "faithful";
+    j["pixel_shape"] = s.pixel_aspect == PixelAspect::Square ? "square" : "vga";
     j["widescreen"] = s.widescreen;
     j["wide_background"] = kWide[static_cast<int>(s.wide_background)];
     j["smooth_motion"] = s.interpolation;

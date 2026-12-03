@@ -8,11 +8,11 @@
 #include <utility>
 
 #include "gameplay_core.hpp"
-#include "product_flow.hpp"
+#include "menu_flow.hpp"
 
 namespace skyroads {
 
-enum class ProductAction : uint8_t {
+enum class AppAction : uint8_t {
     Up,
     Down,
     Left,
@@ -25,7 +25,7 @@ enum class ProductAction : uint8_t {
     Count,
 };
 
-enum class ProductInputSource : uint8_t {
+enum class InputSource : uint8_t {
     Keyboard,
     Gamepad,
     Touch,
@@ -34,11 +34,11 @@ enum class ProductInputSource : uint8_t {
     Count,
 };
 
-class ProductSemanticInput {
+class SemanticInput {
 public:
     void set(
-        ProductInputSource source,
-        ProductAction action,
+        InputSource source,
+        AppAction action,
         bool down) {
         const std::size_t source_index =
             static_cast<std::size_t>(source);
@@ -61,7 +61,7 @@ public:
         }
     }
 
-    bool held(ProductAction action) const {
+    bool held(AppAction action) const {
         return held_[index(action)];
     }
 
@@ -77,7 +77,7 @@ public:
         return false;
     }
 
-    bool consume_pressed(ProductAction action) {
+    bool consume_pressed(AppAction action) {
         const std::size_t item = index(action);
         const bool result = pressed_[item];
         pressed_[item] = false;
@@ -87,25 +87,25 @@ public:
     InputActions gameplay_actions() const {
         InputActions result;
         result.throttle = static_cast<int16_t>(
-            (held(ProductAction::Up) ? 1 : 0) -
-            (held(ProductAction::Down) ? 1 : 0));
+            (held(AppAction::Up) ? 1 : 0) -
+            (held(AppAction::Down) ? 1 : 0));
         result.steer = static_cast<int16_t>(
-            (held(ProductAction::Right) ? 1 : 0) -
-            (held(ProductAction::Left) ? 1 : 0));
-        result.jump = held(ProductAction::Jump);
+            (held(AppAction::Right) ? 1 : 0) -
+            (held(AppAction::Left) ? 1 : 0));
+        result.jump = held(AppAction::Jump);
         return result;
     }
 
-    ProductTickInput consume_flow_input() {
+    FlowTickInput consume_flow_input() {
         constexpr std::array<
-            std::pair<ProductAction, ProductFlowInput>, 7> order{{
-            {ProductAction::Up, ProductFlowInput::Up},
-            {ProductAction::Down, ProductFlowInput::Down},
-            {ProductAction::Left, ProductFlowInput::Left},
-            {ProductAction::Right, ProductFlowInput::Right},
-            {ProductAction::Confirm, ProductFlowInput::Confirm},
-            {ProductAction::Back, ProductFlowInput::Back},
-            {ProductAction::Jump, ProductFlowInput::Skip},
+            std::pair<AppAction, FlowInput>, 7> order{{
+            {AppAction::Up, FlowInput::Up},
+            {AppAction::Down, FlowInput::Down},
+            {AppAction::Left, FlowInput::Left},
+            {AppAction::Right, FlowInput::Right},
+            {AppAction::Confirm, FlowInput::Confirm},
+            {AppAction::Back, FlowInput::Back},
+            {AppAction::Jump, FlowInput::Skip},
         }};
         for (const auto& item : order) {
             if (consume_pressed(item.first)) {
@@ -119,7 +119,7 @@ public:
         pressed_.fill(false);
     }
 
-    void release_source(ProductInputSource source) {
+    void release_source(InputSource source) {
         const std::size_t source_index =
             static_cast<std::size_t>(source);
         if (source_index >= sources_.size()) {
@@ -138,11 +138,11 @@ public:
     }
 
 private:
-    static std::size_t index(ProductAction action) {
+    static std::size_t index(AppAction action) {
         const std::size_t result =
             static_cast<std::size_t>(action);
         if (result >=
-            static_cast<std::size_t>(ProductAction::Count)) {
+            static_cast<std::size_t>(AppAction::Count)) {
             throw std::out_of_range(
                 "semantic action is out of range");
         }
@@ -150,9 +150,9 @@ private:
     }
 
     static constexpr std::size_t kActionCount =
-        static_cast<std::size_t>(ProductAction::Count);
+        static_cast<std::size_t>(AppAction::Count);
     static constexpr std::size_t kSourceCount =
-        static_cast<std::size_t>(ProductInputSource::Count);
+        static_cast<std::size_t>(InputSource::Count);
     std::array<std::array<bool, kActionCount>, kSourceCount>
         sources_{};
     std::array<bool, kActionCount> held_{};

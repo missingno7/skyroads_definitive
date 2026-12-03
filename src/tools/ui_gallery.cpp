@@ -316,7 +316,7 @@ void settings_screens(Gallery& g, const Window& win) {
     shown.sound_volume = 30;
     // The rows that wait for another setting: the Faithful mode, muted.
     Settings waiting = shown;
-    waiting.presentation = ProductPresentationMode::FaithfulIndexed;
+    waiting.presentation = PresentationMode::FaithfulIndexed;
     waiting.run_timer = false;
     waiting.muted = true;
     // Each screen with the cursor on every row in turn (its help line); the

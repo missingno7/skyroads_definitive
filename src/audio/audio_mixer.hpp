@@ -19,28 +19,28 @@
 
 namespace skyroads {
 
-inline constexpr uint32_t kProductAudioSampleRateHz = 48'000;
-inline constexpr std::size_t kProductAudioChannelCount = 2;
-inline constexpr std::size_t kProductAudioCommandCapacity = 16;
-inline constexpr uint32_t kProductSfxTimelineTicksPerSecond = 36;
-inline constexpr uint32_t kProductSfxTimelineBufferedSeconds = 10;
-inline constexpr std::size_t kProductSfxTimelineFrameCapacity =
-    static_cast<std::size_t>(kProductAudioSampleRateHz) *
-    kProductSfxTimelineBufferedSeconds;
-inline constexpr int32_t kProductSfxSemanticPanLimit = 32'767;
+inline constexpr uint32_t kAudioSampleRateHz = 48'000;
+inline constexpr std::size_t kAudioChannelCount = 2;
+inline constexpr std::size_t kAudioCommandCapacity = 16;
+inline constexpr uint32_t kSfxTimelineTicksPerSecond = 36;
+inline constexpr uint32_t kSfxTimelineBufferedSeconds = 10;
+inline constexpr std::size_t kSfxTimelineFrameCapacity =
+    static_cast<std::size_t>(kAudioSampleRateHz) *
+    kSfxTimelineBufferedSeconds;
+inline constexpr int32_t kSfxSemanticPanLimit = 32'767;
 // The PC speaker's output level: a full square wave at about -10 dBFS, near
 // the loudness of the SFX.SND samples.
-inline constexpr int32_t kProductSpeakerAmplitude = 10'000;
+inline constexpr int32_t kSpeakerAmplitude = 10'000;
 // Channel-2 divisors below this give tones above 20 kHz (1193182 / 60 =
 // 19.9 kHz), which a speaker does not reproduce. Every effect word is >= 300.
-inline constexpr uint16_t kProductSpeakerLowestAudibleDivisor = 60;
+inline constexpr uint16_t kSpeakerLowestAudibleDivisor = 60;
 
-struct ProductAudioFrame {
+struct AudioFrame {
     int16_t left = 0;
     int16_t right = 0;
 
     constexpr bool operator==(
-        const ProductAudioFrame& other) const {
+        const AudioFrame& other) const {
         return left == other.left && right == other.right;
     }
 };
@@ -51,12 +51,12 @@ struct ProductAudioFrame {
 //     0 -> -32768, 128 -> 0, 255 -> 32512
 //
 // It is integer-only and therefore independent of host floating-point modes.
-inline constexpr int16_t product_pcm_u8_to_s16(uint8_t sample) {
+inline constexpr int16_t pcm_u8_to_s16(uint8_t sample) {
     return static_cast<int16_t>(
         (static_cast<int32_t>(sample) - 128) * 256);
 }
 
-inline constexpr int16_t product_saturating_add_s16(
+inline constexpr int16_t saturating_add_s16(
     int16_t left, int16_t right) {
     const int32_t sum =
         static_cast<int32_t>(left) +
@@ -67,7 +67,7 @@ inline constexpr int16_t product_saturating_add_s16(
         sum);
 }
 
-enum class ProductSfxSpatialMode : uint8_t {
+enum class SfxSpatialMode : uint8_t {
     // Target-faithful default: the original mono sample is copied bit-for-bit
     // to both output channels.
     FaithfulCentered,
@@ -76,13 +76,13 @@ enum class ProductSfxSpatialMode : uint8_t {
     EqualPowerStereo,
 };
 
-struct ProductSfxPlaybackOptions {
-    ProductSfxSpatialMode spatial_mode =
-        ProductSfxSpatialMode::FaithfulCentered;
+struct SfxPlaybackOptions {
+    SfxSpatialMode spatial_mode =
+        SfxSpatialMode::FaithfulCentered;
     int32_t semantic_pan = 0;
 };
 
-struct ProductSfxChannelGains {
+struct SfxChannelGains {
     uint32_t left_q15 = 32'768;
     uint32_t right_q15 = 32'768;
 };
@@ -91,13 +91,13 @@ struct ProductSfxChannelGains {
 // [-32767, +32767].  Q15 endpoint gain 32768 is exact unity; the center
 // gains are equal and approximate 1/sqrt(2).  The implementation uses no
 // floating point and is therefore stable across device callback builds.
-ProductSfxChannelGains product_equal_power_sfx_gains(
+SfxChannelGains equal_power_sfx_gains(
     int32_t semantic_pan);
 
-int16_t product_scale_s16_q15(
+int16_t scale_s16_q15(
     int16_t sample, uint32_t gain_q15);
 
-enum class ProductAudioSubmitResult : uint8_t {
+enum class AudioSubmitResult : uint8_t {
     Accepted,
     QueueFull,
     InvalidTape,
@@ -115,33 +115,33 @@ enum class ProductAudioSubmitResult : uint8_t {
 // The SfxArchive is borrowed, immutable, and must outlive the mixer.  No PCM
 // data is copied into a growing queue.  At most sixteen small commands are
 // pending and one finite source sample is active.
-class ProductAudioMixer {
+class AudioMixer {
 public:
-    explicit ProductAudioMixer(const SfxArchive& archive);
+    explicit AudioMixer(const SfxArchive& archive);
 
-    ProductAudioMixer(const ProductAudioMixer&) = delete;
-    ProductAudioMixer& operator=(const ProductAudioMixer&) = delete;
+    AudioMixer(const AudioMixer&) = delete;
+    AudioMixer& operator=(const AudioMixer&) = delete;
 
-    ProductAudioSubmitResult submit(
+    AudioSubmitResult submit(
         const GameplayAudioCommandTape& tape);
 
-    ProductAudioSubmitResult submit(
+    AudioSubmitResult submit(
         const GameplayAudioCommandTape& tape,
-        ProductSfxPlaybackOptions options);
+        SfxPlaybackOptions options);
 
     // Fills exactly frame_count frames, including trailing silence, and
     // returns the number of frames sourced from active PCM.  output must be
     // non-null when frame_count is nonzero.  No allocation, locking, or
     // gameplay-state mutation occurs on this consumer path.
     std::size_t render(
-        ProductAudioFrame* output,
+        AudioFrame* output,
         std::size_t frame_count);
 
     std::size_t pending_commands() const;
 
     // The timer interrupt's step at a Time increment (miscasm.asm timint):
     // program PIT channel 2 with the selected effect's next word + 2 and move
-    // the pointer on while the word is nonzero. ProductSfxTimeline calls it at
+    // the pointer on while the word is nonzero. SfxTimeline calls it at
     // every 36 Hz tick boundary, before that tick's frames.
     void speaker_tick();
 
@@ -156,20 +156,20 @@ public:
 private:
     struct QueuedCommand {
         GameplayAudioCommand command{};
-        ProductSfxPlaybackOptions options{};
+        SfxPlaybackOptions options{};
     };
 
-    ProductAudioSubmitResult validate(
+    AudioSubmitResult validate(
         const GameplayAudioCommand& command) const;
     static bool valid_options(
-        const ProductSfxPlaybackOptions& options);
+        const SfxPlaybackOptions& options);
     void drain_commands();
     void apply(const QueuedCommand& command);
 
     const SfxArchive* archive_;
     std::array<
         QueuedCommand,
-        kProductAudioCommandCapacity> commands_{};
+        kAudioCommandCapacity> commands_{};
     std::atomic<uint64_t> read_cursor_{0};
     std::atomic<uint64_t> write_cursor_{0};
 
@@ -187,30 +187,30 @@ private:
     SfxEvent active_event_ = SfxEvent::Explosion;
     uint64_t output_frame_cursor_ = 0;
     uint64_t output_frame_count_ = 0;
-    ProductSfxSpatialMode spatial_mode_ =
-        ProductSfxSpatialMode::FaithfulCentered;
-    ProductSfxChannelGains channel_gains_{};
+    SfxSpatialMode spatial_mode_ =
+        SfxSpatialMode::FaithfulCentered;
+    SfxChannelGains channel_gains_{};
 };
 
 // Product-owned deterministic source timeline for transient PCM.  Gameplay
 // advances and programs this object; the host callback only drains frames
 // that already exist.  Consequently callback size, frequency, and device
 // queue depth cannot advance sample cursors or admit SFX commands.
-class ProductSfxTimeline {
+class SfxTimeline {
 public:
-    explicit ProductSfxTimeline(const SfxArchive& archive)
+    explicit SfxTimeline(const SfxArchive& archive)
         : mixer_(archive),
-          frames_(kProductSfxTimelineFrameCapacity) {}
+          frames_(kSfxTimelineFrameCapacity) {}
 
-    ProductAudioSubmitResult submit(
+    AudioSubmitResult submit(
         const GameplayAudioCommandTape& tape,
-        ProductSfxPlaybackOptions options = {});
+        SfxPlaybackOptions options = {});
     void advance_by(uint32_t logical_ticks);
     void begin_level();
 
     // Callback-facing nonauthoritative drain. Missing source frames become
     // host silence but never mutate the canonical source timeline.
-    std::size_t drain(ProductAudioFrame* output,
+    std::size_t drain(AudioFrame* output,
                       std::size_t frame_count);
 
     uint64_t generated_frames() const { return generated_frames_; }
@@ -221,10 +221,10 @@ public:
     std::size_t queued_frames() const;
 
 private:
-    ProductAudioMixer mixer_;
+    AudioMixer mixer_;
     // Allocate the jitter buffer once on the control thread. The SDL callback
     // only indexes this fixed-size storage and never allocates.
-    std::vector<ProductAudioFrame> frames_;
+    std::vector<AudioFrame> frames_;
     std::atomic<uint64_t> read_cursor_{0};
     std::atomic<uint64_t> write_cursor_{0};
     std::atomic<uint64_t> underrun_frames_{0};

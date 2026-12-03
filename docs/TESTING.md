@@ -83,15 +83,15 @@ Runtime:
 | Tests | Cover |
 |---|---|
 | `run_library_test`, `replay_playback_test`, `ghost_test` | `.srrun` encoding and the run library; the replay player's clock, seeking and stepping; the ghost beside a live run |
-| `product_flow_test`, `product_platform_test` | SKYROADS.CFG, the game clock, song choice, the original's intro, menu and level flow; input mapping and the composition of the original's menu pictures |
-| `product_audio_mixer_test`, `product_music_mixer_test` | effect mixing and Nuked OPL3 music rendering, run twice with identical output; the vendored OPL3 files are pinned |
+| `menu_flow_test`, `platform_test` | SKYROADS.CFG, the game clock, song choice, the original's intro, menu and level flow; input mapping and the composition of the original's menu pictures |
+| `audio_mixer_test`, `music_mixer_test` | effect mixing and Nuked OPL3 music rendering, run twice with identical output; the vendored OPL3 files are pinned |
 
 Rendering:
 
 | Tests | Cover |
 |---|---|
 | `faithful_video_test`, `faithful_frame_test`, `gameplay_visual_assets_test`, `dashboard_extension_test` | the faithful 320x200 frame, world and ship assets, the widescreen cockpit extension |
-| `gameplay_scene_test`, `product_presentation_test` | the enhanced view's scene and whole-level meshes, and the GLES3 renderer's lifecycle on a table of fake GL functions |
+| `gameplay_scene_test`, `presentation_test` | the enhanced view's scene and whole-level meshes, and the GLES3 renderer's lifecycle on a table of fake GL functions |
 | `gles3_hidden_context_smoke` (`gpu`) | a real ANGLE context without a window: both presentations draw, pixels read back, no GL errors. Windows, with the game's prebuilt ANGLE |
 
 Editor, packs and interface:

@@ -10,8 +10,8 @@
 
 #include "library_view.hpp"
 #include "menu_view.hpp"
-#include "product_input.hpp"
-#include "product_platform.hpp"
+#include "semantic_input.hpp"
+#include "platform.hpp"
 #include "settings.hpp"
 // (After SDL: the list leaves out the window item on Android, which it
 // learns from SDL's platform macro.)
@@ -24,12 +24,12 @@ namespace shell {
 
 namespace {
 
-using skyroads::ProductAction;
+using skyroads::AppAction;
 
 // The settings list in a panel until it is closed, over `menu` (an original
 // menu screen) or the road's last picture.
-void run_settings_panel(ProductPlatform& platform, skyroads::Settings& settings,
-                        const skyroads::ProductUiSurface* menu) {
+void run_settings_panel(Platform& platform, skyroads::Settings& settings,
+                        const skyroads::MenuSurface* menu) {
     skyroads::SettingsView view;
     show_setting_items(platform, settings, view);
     skyroads::UiCanvas canvas;
@@ -72,8 +72,8 @@ void run_settings_panel(ProductPlatform& platform, skyroads::Settings& settings,
         }
         // Here Jump confirms too, and F1 (which opened the list) closes it
         // as Back does.
-        const std::pair<ProductAction, K> own[] = {
-            {ProductAction::Jump, K::Confirm}, {ProductAction::Back, K::Back}, {ProductAction::Overlay, K::Back}};
+        const std::pair<AppAction, K> own[] = {
+            {AppAction::Jump, K::Confirm}, {AppAction::Back, K::Back}, {AppAction::Overlay, K::Back}};
         for (const auto& [action, kind] : own) {
             if (platform.input().consume_pressed(action)) feed({kind});
         }
@@ -90,7 +90,7 @@ void run_settings_panel(ProductPlatform& platform, skyroads::Settings& settings,
 
 } // namespace
 
-int run_menu(ProductPlatform& platform, skyroads::Settings& settings, skyroads::MenuView& view,
+int run_menu(Platform& platform, skyroads::Settings& settings, skyroads::MenuView& view,
              bool over_gameplay, int settings_action) {
     skyroads::UiCanvas canvas;
     platform.input().clear_edges();
@@ -146,7 +146,7 @@ int run_menu(ProductPlatform& platform, skyroads::Settings& settings, skyroads::
             if (!done && platform.input().consume_pressed(action)) feed({kind});
         }
         // Here Jump confirms too.
-        const std::pair<ProductAction, K> own[] = {{ProductAction::Jump, K::Confirm}, {ProductAction::Back, K::Back}};
+        const std::pair<AppAction, K> own[] = {{AppAction::Jump, K::Confirm}, {AppAction::Back, K::Back}};
         for (const auto& [action, kind] : own) {
             if (!done && platform.input().consume_pressed(action)) feed({kind});
         }
@@ -171,19 +171,19 @@ int run_menu(ProductPlatform& platform, skyroads::Settings& settings, skyroads::
     return result;
 }
 
-void open_settings(ProductPlatform& platform, skyroads::Settings& settings,
-                   const skyroads::ProductUiSurface* menu) {
+void open_settings(Platform& platform, skyroads::Settings& settings,
+                   const skyroads::MenuSurface* menu) {
     if (menu == nullptr && !platform.has_gameplay_picture()) return;
     run_settings_panel(platform, settings, menu);
     platform.resync_frame_clock();
 }
 
-void show_setting_items(const ProductPlatform& platform, const skyroads::Settings& settings,
+void show_setting_items(const Platform& platform, const skyroads::Settings& settings,
                         skyroads::SettingsView& view) {
     view.set_items(skyroads::make_setting_items(settings, platform.display_refresh_hz()));
 }
 
-bool settings_input(ProductPlatform& platform, skyroads::Settings& settings, skyroads::SettingsView& view,
+bool settings_input(Platform& platform, skyroads::Settings& settings, skyroads::SettingsView& view,
                     const skyroads::LauncherInput& input) {
     const skyroads::SettingsResult r = view.handle(input);
     if (r.changed >= 0) {

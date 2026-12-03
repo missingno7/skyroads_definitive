@@ -10,8 +10,8 @@
 #include "gameplay_picture.hpp"
 #include "gameplay_visual_assets.hpp"
 #include "overlay_menus.hpp"
-#include "product_input.hpp"
-#include "product_platform.hpp"
+#include "semantic_input.hpp"
+#include "platform.hpp"
 #include "replay.hpp"
 #include "replay_bar.hpp"
 #include "replay_playback.hpp"
@@ -25,7 +25,7 @@ namespace shell {
 
 namespace {
 
-using skyroads::ProductAction;
+using skyroads::AppAction;
 
 } // namespace
 
@@ -33,7 +33,7 @@ void GameSession::watch_replay(const skyroads::RunRecord& run, const RoadSource&
     const std::size_t playable = source.scene_tag;
     const std::size_t archive = source.pack() ? 0u : skyroads::road_archive_index_for_playable(playable);
     const std::size_t world = source.world;
-    const skyroads::ProductResources& resources = content_.gameplay();
+    const skyroads::GameResources& resources = content_.gameplay();
     const skyroads::DecodedRoadLevel level = level_of(source);
     const skyroads::RunCheck check = skyroads::check_run(run, level);
     if (!check.ok) {
@@ -113,28 +113,28 @@ void GameSession::watch_replay(const skyroads::RunRecord& run, const RoadSource&
                 seeking = false;
             }
         }
-        auto pressed = [&](ProductAction a) {
+        auto pressed = [&](AppAction a) {
             if (!platform_.input().consume_pressed(a)) return false;
             last_input = SDL_GetTicksNS();
             return true;
         };
-        if (pressed(ProductAction::Back)) done = true;
+        if (pressed(AppAction::Back)) done = true;
         // Both are consumed, so a held pair toggles once.
-        const bool confirm = pressed(ProductAction::Confirm);
-        const bool jump = pressed(ProductAction::Jump);
+        const bool confirm = pressed(AppAction::Confirm);
+        const bool jump = pressed(AppAction::Jump);
         if (confirm || jump) playback.toggle_pause();
         const double seek_ticks = 5.0 * skyroads::kGameTicksPerSecond;
-        if (pressed(ProductAction::Left)) {
+        if (pressed(AppAction::Left)) {
             if (playback.paused()) playback.step(-1);
             else playback.seek(playback.position() - seek_ticks);
         }
-        if (pressed(ProductAction::Right)) {
+        if (pressed(AppAction::Right)) {
             if (playback.paused()) playback.step(1);
             else playback.seek(playback.position() + seek_ticks);
         }
-        if (pressed(ProductAction::Up)) playback.faster();
-        if (pressed(ProductAction::Down)) playback.slower();
-        if (pressed(ProductAction::Overlay)) {
+        if (pressed(AppAction::Up)) playback.faster();
+        if (pressed(AppAction::Down)) playback.slower();
+        if (pressed(AppAction::Overlay)) {
             open_settings(platform_, settings_);
             platform_.set_ui_capture(true);
             last = SDL_GetTicksNS();

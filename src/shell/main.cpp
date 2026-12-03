@@ -24,8 +24,8 @@
 #include "options.hpp"
 #include "pack_pictures.hpp"
 #include "packaged_assets.hpp"
-#include "product_platform.hpp"
-#include "product_presentation.hpp"
+#include "platform.hpp"
+#include "presentation.hpp"
 #include "replay.hpp"
 #include "sdl_runtime.hpp"
 #include "settings.hpp"
@@ -37,7 +37,7 @@ using namespace shell;
 int main(int argc, char** argv) {
     AppLog log(connect_terminal());
     try {
-        const ProductOptions options =
+        const Options options =
             parse_options(argc, argv);
         if (options.version) {
             std::cout << "SkyRoads Definitive " << SKYROADS_VERSION << " (" << SKYROADS_COMMIT << ")"
@@ -74,10 +74,10 @@ int main(int argc, char** argv) {
         const std::filesystem::path settings_file = store.settings_path();
         skyroads::Settings settings = skyroads::load_settings(settings_file);
         if (!settings.load_problem.empty()) std::cerr << "skyroads: " << settings.load_problem << std::endl;
-        if (options.force_enhanced) settings.presentation = skyroads::ProductPresentationMode::EnhancedGeometry;
-        if (options.force_faithful) settings.presentation = skyroads::ProductPresentationMode::FaithfulIndexed;
+        if (options.force_enhanced) settings.presentation = skyroads::PresentationMode::EnhancedGeometry;
+        if (options.force_faithful) settings.presentation = skyroads::PresentationMode::FaithfulIndexed;
         if (options.crt) settings.crt = 2;
-        ProductPlatform platform(
+        Platform platform(
             options.capture_frame,
             settings,
             [&]() {

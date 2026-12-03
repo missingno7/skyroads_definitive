@@ -1,4 +1,4 @@
-#include "product_presentation.hpp"
+#include "presentation.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -7,7 +7,7 @@
 namespace skyroads {
 namespace {
 
-ProductViewportRect fit_aspect(
+ViewportRect fit_aspect(
     int width, int height, double aspect) {
     if (width <= 0 || height <= 0 ||
         !std::isfinite(aspect) || aspect <= 0.0) {
@@ -32,20 +32,20 @@ ProductViewportRect fit_aspect(
     };
 }
 
-ProductRecoveredProjection make_recovered_projection(
-    const ProductPresentationSample& sample,
-    const ProductViewportLayout& viewport) {
+RecoveredProjection make_recovered_projection(
+    const PresentationSample& sample,
+    const ViewportLayout& viewport) {
     if (viewport.content.width <= 0 ||
         viewport.central_logical.width <= 0) {
         throw std::invalid_argument(
             "product recovered projection viewport is invalid");
     }
-    ProductRecoveredProjection projection;
+    RecoveredProjection projection;
     projection.camera_track =
         static_cast<float>(
             sample.forward_row +
-            static_cast<double>(kProductRoadCellDepthOffset) -
-            static_cast<double>(kProductOriginalPhaseLag));
+            static_cast<double>(kRoadCellDepthOffset) -
+            static_cast<double>(kOriginalPhaseLag));
     projection.central_x_scale =
         static_cast<float>(viewport.central_logical.width) /
         static_cast<float>(viewport.content.width);
@@ -54,8 +54,8 @@ ProductRecoveredProjection make_recovered_projection(
 
 } // namespace
 
-ProductProjectedPoint project_product_point(
-    const ProductRecoveredProjection& projection,
+ProjectedPoint project_point(
+    const RecoveredProjection& projection,
     float world_x,
     float world_y,
     float world_z) {
@@ -83,8 +83,8 @@ ProductProjectedPoint project_product_point(
     };
 }
 
-ProductViewportLayout make_product_viewport_layout(
-    const ProductViewportRequest& request) {
+ViewportLayout make_viewport_layout(
+    const ViewportRequest& request) {
     if (request.drawable_width <= 0 ||
         request.drawable_height <= 0) {
         throw std::invalid_argument(
@@ -92,22 +92,22 @@ ProductViewportLayout make_product_viewport_layout(
     }
     const double logical_aspect =
         request.pixel_aspect ==
-                ProductPixelAspect::VgaCorrected4x3
+                PixelAspect::VgaCorrected4x3
         ? 4.0 / 3.0
         : static_cast<double>(kFaithfulWidth) /
               static_cast<double>(kFaithfulHeight);
-    const ProductViewportRect central = fit_aspect(
+    const ViewportRect central = fit_aspect(
         request.drawable_width,
         request.drawable_height,
         logical_aspect);
     const bool extended =
-        request.mode == ProductPresentationMode::EnhancedGeometry &&
+        request.mode == PresentationMode::EnhancedGeometry &&
         request.widescreen &&
         static_cast<double>(request.drawable_width) /
                 static_cast<double>(request.drawable_height) >
             logical_aspect;
-    const ProductViewportRect content = extended
-        ? ProductViewportRect{
+    const ViewportRect content = extended
+        ? ViewportRect{
               0, 0,
               request.drawable_width,
               request.drawable_height}
@@ -123,10 +123,10 @@ ProductViewportLayout make_product_viewport_layout(
     };
 }
 
-bool product_uses_faithful_indexed_compatibility(
-    const ProductViewportRequest& request) {
+bool uses_faithful_indexed_compatibility(
+    const ViewportRequest& request) {
     return request.mode ==
-               ProductPresentationMode::FaithfulIndexed ||
+               PresentationMode::FaithfulIndexed ||
         (request.drawable_width ==
              static_cast<int>(kFaithfulWidth) &&
          request.drawable_height ==
@@ -134,12 +134,12 @@ bool product_uses_faithful_indexed_compatibility(
          !request.widescreen);
 }
 
-ProductPresentationPacket make_product_presentation_packet(
-    std::shared_ptr<const ProductSceneMesh> mesh,
+PresentationPacket make_presentation_packet(
+    std::shared_ptr<const SceneMesh> mesh,
     const GameplayScene& previous,
     const GameplayScene& current,
     double alpha,
-    const ProductViewportRequest& viewport_request) {
+    const ViewportRequest& viewport_request) {
     if (!mesh) {
         throw std::invalid_argument(
             "product presentation requires a scene mesh");
@@ -151,7 +151,7 @@ ProductPresentationPacket make_product_presentation_packet(
     }
     const InterpolatedGameplayScene interpolated =
         interpolate_gameplay_scene(previous, current, alpha);
-    ProductPresentationSample sample{
+    PresentationSample sample{
         interpolated.forward_row,
         interpolated.cross_lane,
         interpolated.height,
@@ -166,8 +166,8 @@ ProductPresentationPacket make_product_presentation_packet(
         interpolated.current_tick,
         interpolated.alpha,
     };
-    const ProductViewportLayout viewport =
-        make_product_viewport_layout(viewport_request);
+    const ViewportLayout viewport =
+        make_viewport_layout(viewport_request);
     return {
         std::move(mesh),
         sample,

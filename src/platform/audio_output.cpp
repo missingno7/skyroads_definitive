@@ -34,9 +34,9 @@ SdlAudioOutput::SdlAudioOutput(
     const SDL_AudioSpec spec{
         SDL_AUDIO_S16,
         static_cast<int>(
-            skyroads::kProductAudioChannelCount),
+            skyroads::kAudioChannelCount),
         static_cast<int>(
-            skyroads::kProductAudioSampleRateHz),
+            skyroads::kAudioSampleRateHz),
     };
     stream_ = SDL_OpenAudioDeviceStream(
         SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK,
@@ -91,10 +91,10 @@ void SdlAudioOutput::stop_intro_sample() {
     intro_command_.fetch_add(1, std::memory_order_release);
 }
 
-skyroads::ProductMusicSubmitResult SdlAudioOutput::start_song(
+skyroads::MusicSubmitResult SdlAudioOutput::start_song(
     std::size_t song) {
     if (!enabled_) {
-        return skyroads::ProductMusicSubmitResult::Accepted;
+        return skyroads::MusicSubmitResult::Accepted;
     }
     // The original play_song() stops the OPL output before loading a
     // different score.  SDL may already hold rendered frames from the
@@ -104,13 +104,13 @@ skyroads::ProductMusicSubmitResult SdlAudioOutput::start_song(
     // only the stale queued PCM.  Repeated play_song(n) calls retain the
     // original no-restart behaviour.
     if (requested_song_ == static_cast<int>(song)) {
-        return skyroads::ProductMusicSubmitResult::Accepted;
+        return skyroads::MusicSubmitResult::Accepted;
     }
     if (!SDL_LockAudioStream(stream_)) {
         fail_sdl("SDL_LockAudioStream");
     }
     const auto result = mixer_.start_song(song);
-    if (result == skyroads::ProductMusicSubmitResult::Accepted) {
+    if (result == skyroads::MusicSubmitResult::Accepted) {
         if (!SDL_ClearAudioStream(stream_)) {
             (void)SDL_UnlockAudioStream(stream_);
             fail_sdl("SDL_ClearAudioStream");
@@ -123,11 +123,11 @@ skyroads::ProductMusicSubmitResult SdlAudioOutput::start_song(
     return result;
 }
 
-skyroads::ProductAudioSubmitResult SdlAudioOutput::submit_sfx(
+skyroads::AudioSubmitResult SdlAudioOutput::submit_sfx(
     const skyroads::GameplayAudioCommandTape& tape,
-    const skyroads::ProductSfxPlaybackOptions& options) {
+    const skyroads::SfxPlaybackOptions& options) {
     if (!enabled_) {
-        return skyroads::ProductAudioSubmitResult::Accepted;
+        return skyroads::AudioSubmitResult::Accepted;
     }
     return sfx_timeline_.submit(tape, options);
 }
@@ -173,21 +173,21 @@ void SdlAudioOutput::render_requested(
     int additional_amount) {
     if (additional_amount <= 0) return;
     constexpr std::size_t kFrames =
-        skyroads::kProductMixScratchFrames;
-    std::array<skyroads::ProductAudioFrame, kFrames> samples{};
-    std::array<skyroads::ProductAudioFrame, kFrames> sfx{};
-    std::array<skyroads::ProductAudioFrame, kFrames> intro{};
+        skyroads::kMixScratchFrames;
+    std::array<skyroads::AudioFrame, kFrames> samples{};
+    std::array<skyroads::AudioFrame, kFrames> sfx{};
+    std::array<skyroads::AudioFrame, kFrames> intro{};
     const std::int32_t music_gain = music_gain_q15_.load(std::memory_order_acquire);
     const std::int32_t sound_gain = sound_gain_q15_.load(std::memory_order_acquire);
-    const auto scaled = [](skyroads::ProductAudioFrame f, std::int32_t gain) {
+    const auto scaled = [](skyroads::AudioFrame f, std::int32_t gain) {
         if (gain >= 32768) return f;
-        return skyroads::ProductAudioFrame{skyroads::product_scale_s16_q15(f.left, gain),
-                                           skyroads::product_scale_s16_q15(f.right, gain)};
+        return skyroads::AudioFrame{skyroads::scale_s16_q15(f.left, gain),
+                                           skyroads::scale_s16_q15(f.right, gain)};
     };
     std::size_t frames_remaining =
         (static_cast<std::size_t>(additional_amount) +
-         sizeof(skyroads::ProductAudioFrame) - 1u) /
-        sizeof(skyroads::ProductAudioFrame);
+         sizeof(skyroads::AudioFrame) - 1u) /
+        sizeof(skyroads::AudioFrame);
     while (frames_remaining != 0) {
         const std::size_t requested_frames =
             std::min<std::size_t>(
@@ -196,20 +196,20 @@ void SdlAudioOutput::render_requested(
         (void)sfx_timeline_.drain(sfx.data(), requested_frames);
         // The intro's sample counts with the effects.
         std::fill(intro.begin(), intro.begin() + std::ptrdiff_t(requested_frames),
-                  skyroads::ProductAudioFrame{});
+                  skyroads::AudioFrame{});
         mix_intro_sample(intro.data(), requested_frames);
         for (std::size_t index = 0;
              index != requested_frames; ++index) {
-            const skyroads::ProductAudioFrame music = scaled(samples[index], music_gain);
-            skyroads::ProductAudioFrame effects = sfx[index];
-            effects.left = skyroads::product_saturating_add_s16(effects.left, intro[index].left);
-            effects.right = skyroads::product_saturating_add_s16(effects.right, intro[index].right);
+            const skyroads::AudioFrame music = scaled(samples[index], music_gain);
+            skyroads::AudioFrame effects = sfx[index];
+            effects.left = skyroads::saturating_add_s16(effects.left, intro[index].left);
+            effects.right = skyroads::saturating_add_s16(effects.right, intro[index].right);
             effects = scaled(effects, sound_gain);
             samples[index].left =
-                skyroads::product_saturating_add_s16(
+                skyroads::saturating_add_s16(
                     music.left, effects.left);
             samples[index].right =
-                skyroads::product_saturating_add_s16(
+                skyroads::saturating_add_s16(
                     music.right, effects.right);
         }
         if (muted_.load(std::memory_order_acquire)) {
@@ -220,7 +220,7 @@ void SdlAudioOutput::render_requested(
         }
         const std::size_t produced_bytes =
             requested_frames *
-            sizeof(skyroads::ProductAudioFrame);
+            sizeof(skyroads::AudioFrame);
         if (!SDL_PutAudioStreamData(
                 stream, samples.data(),
                 static_cast<int>(produced_bytes))) {
@@ -231,7 +231,7 @@ void SdlAudioOutput::render_requested(
 }
 
 void SdlAudioOutput::mix_intro_sample(
-    skyroads::ProductAudioFrame* output,
+    skyroads::AudioFrame* output,
     std::size_t frame_count) {
     const std::uint64_t command =
         intro_command_.load(std::memory_order_acquire);

@@ -1,6 +1,6 @@
 // One game session: a game (or a pack on its base game) running in the
 // window until the player leaves it. It is one of three things, on one set
-// of gameplay adapters, one sound output and one ProductFlow:
+// of gameplay adapters, one sound output and one MenuFlow:
 //   - the original game's own flow: intro, menus, road select, attract
 //     mode (game_session_original.cpp);
 //   - roads or a pack's maps played from the launcher, with the pause
@@ -18,14 +18,14 @@
 #include <utility>
 #include <vector>
 
-#include "app_product.hpp"
+#include "road_driver.hpp"
 #include "audio_output.hpp"
 #include "edition.hpp"
 #include "game_content.hpp"
 #include "gameplay_adapters.hpp"
 #include "music_layout.hpp"
 #include "picture_archive.hpp"
-#include "product_flow.hpp"
+#include "menu_flow.hpp"
 
 namespace skyroads {
 class AssetProvider;
@@ -33,7 +33,7 @@ class GameplayVisualAssets;
 class GhostRun;
 class Pack;
 struct DecodedRoadLevel;
-struct ProductUiSurface;
+struct MenuSurface;
 struct RoadDocument;
 struct RunRecord;
 struct Settings;
@@ -41,7 +41,7 @@ struct Settings;
 
 namespace shell {
 
-class ProductPlatform;
+class Platform;
 
 // A game to run a session on: its files, where its progress and records
 // are kept, and what it is.
@@ -85,7 +85,7 @@ std::shared_ptr<const skyroads::AssetProvider> open_distribution(
 // request.
 int run_game_session(
     SessionRequest request,
-    ProductPlatform& platform,
+    Platform& platform,
     skyroads::Settings& settings,
     const LaunchTarget& target);
 
@@ -101,12 +101,12 @@ class GameSession {
 public:
     GameSession(
         SessionRequest request,
-        ProductPersistence& persistence,
-        ProductContent content,
-        skyroads::ProductConfig config,
+        OriginalConfigStore& persistence,
+        GameContent content,
+        skyroads::OriginalConfig config,
         skyroads::MusicLayout music,
         skyroads::Settings& settings,
-        ProductPlatform& platform);
+        Platform& platform);
     ~GameSession();
 
     GameSession(const GameSession&) = delete;
@@ -156,9 +156,9 @@ private:
     // ---- game_session.cpp: what the three share
 
     void apply_effects(
-        const skyroads::ProductFlowEffects& effects);
-    static skyroads::ProductGameResult product_game_result(
-        const skyroads::ProductRunResult& result);
+        const skyroads::FlowEffects& effects);
+    static skyroads::GameResult game_result(
+        const skyroads::RunResult& result);
     skyroads::GameplayControlDevice
     gameplay_control_device() const;
     void settings_changed();
@@ -178,20 +178,20 @@ private:
     void show_main_menu_exit();
     void show_main_menu_entry();
     bool wait_intro_ticks(
-        const skyroads::ProductUiSurface& surface,
+        const skyroads::MenuSurface& surface,
         uint16_t ticks);
     bool leave_intro(
-        const skyroads::ProductUiSurface& surface,
+        const skyroads::MenuSurface& surface,
         bool skipped);
     bool show_intro();
-    skyroads::ProductUiSurface surface_for_screen(
-        skyroads::ProductFlowScreen screen) const;
+    skyroads::MenuSurface surface_for_screen(
+        skyroads::FlowScreen screen) const;
     void show_order_screen();
     // One road of the original menus (attract demo, level select)
     // through the native RoadRun. Esc ends the road at once, as in the
     // original; there is no pause menu here. A player road is recorded
     // into `record` when it is given.
-    skyroads::ProductRunResult run_road(
+    skyroads::RunResult run_road(
         bool attract, std::size_t playable_level, std::uint64_t maximum_frames,
         bool show_level_only = false, std::optional<skyroads::RunRecord>* record = nullptr);
 
@@ -207,7 +207,7 @@ private:
     // One road through the native RoadRun, frame by frame. Between frames
     // Esc opens the pause menu (the original aborted immediately).
     RoadEnd drive_road(const RoadSource& source, bool show_level_only,
-                       skyroads::ProductRunResult& result,
+                       skyroads::RunResult& result,
                        std::optional<skyroads::RunRecord>& record);
     // The launcher's road loop for a game: crash restarts the road, the
     // finish shows the results, Esc pauses. Runs are recorded; the fastest
@@ -218,9 +218,9 @@ private:
     int play_pack(std::size_t first);
     // Stats and replays for one finished or crashed run.
     FinishRecords keep_run(const RoadSource& source, bool completed,
-                           const skyroads::ProductRunResult& result,
+                           const skyroads::RunResult& result,
                            const std::optional<skyroads::RunRecord>& record);
-    ResultsChoice show_results(const RoadSource& source, const skyroads::ProductRunResult& result,
+    ResultsChoice show_results(const RoadSource& source, const skyroads::RunResult& result,
                                const FinishRecords& records,
                                const std::optional<skyroads::RunRecord>& record);
 
@@ -232,10 +232,10 @@ private:
     void watch_replay(const skyroads::RunRecord& run, const RoadSource& source);
 
     SessionRequest request_;
-    ProductPersistence* persistence_;
-    ProductContent content_;
+    OriginalConfigStore* persistence_;
+    GameContent content_;
     skyroads::Settings& settings_;
-    ProductPlatform& platform_;
+    Platform& platform_;
     skyroads::DemoGating demo_;
     std::vector<uint8_t> order_screen_bytes_;
     std::string content_id_;
@@ -243,8 +243,8 @@ private:
     SdlGameplayVideo video_;
     SdlAudioOutput audio_;
     SdlGameplayAudio gameplay_audio_;
-    skyroads::ProductFlow flow_;
-    skyroads::ProductTimerNoise timer_noise_{timer_noise_seed()};
+    skyroads::MenuFlow flow_;
+    skyroads::TimerNoise timer_noise_{timer_noise_seed()};
     bool main_menu_entry_pending_ = false;
     bool level_select_entry_pending_ = false;
     bool level_select_game_return_pending_ = false;

@@ -13,11 +13,11 @@
 
 #include "music_archive.hpp"
 #include "music_layout.hpp"
-#include "product_config.hpp"
+#include "original_config.hpp"
 
 namespace skyroads {
 
-inline constexpr uint32_t kProductLogicalTicksPerSecond = 36;
+inline constexpr uint32_t kLogicalTicksPerSecond = 36;
 
 // Timing (docs/TIMING.md). miscasm.asm programs PIT channel 0 with divisor
 // 0x19E4: 1193182 / 6628 = 180.0215 Hz. The handler advances the game clock
@@ -32,10 +32,10 @@ inline constexpr uint64_t kPitPeriodsPerTick = 5;
 
 // Every edition plays song 0 for the intro. The menu song and the road
 // songs are the edition's MusicLayout (music_layout.hpp); a road's song is
-// first + rnd() % count (see ProductTimerNoise for rnd()).
+// first + rnd() % count (see TimerNoise for rnd()).
 inline constexpr uint16_t kIntroMusicSong = 0;
 
-enum class ProductFlowScreen : uint8_t {
+enum class FlowScreen : uint8_t {
     Intro,
     MainMenu,
     Settings,
@@ -46,7 +46,7 @@ enum class ProductFlowScreen : uint8_t {
     Exit,
 };
 
-enum class ProductFlowInput : uint8_t {
+enum class FlowInput : uint8_t {
     None,
     Up,
     Down,
@@ -57,7 +57,7 @@ enum class ProductFlowInput : uint8_t {
     Skip,
 };
 
-enum class ProductGameResult : uint8_t {
+enum class GameResult : uint8_t {
     NoCrash = 0,
     WallCrash = 1,
     Explosion = 2,
@@ -68,7 +68,7 @@ enum class ProductGameResult : uint8_t {
     Abort = 7,
 };
 
-enum class ProductFlowEffectKind : uint8_t {
+enum class FlowEffectKind : uint8_t {
     PlaySong,
     EnterIntro,
     DrawMainMenu,
@@ -82,16 +82,16 @@ enum class ProductFlowEffectKind : uint8_t {
     Quit,
 };
 
-struct ProductFlowEffect {
-    ProductFlowEffectKind kind =
-        ProductFlowEffectKind::EnterIntro;
+struct FlowEffect {
+    FlowEffectKind kind =
+        FlowEffectKind::EnterIntro;
     uint16_t value = 0;
 };
 
-using ProductFlowEffects = std::vector<ProductFlowEffect>;
+using FlowEffects = std::vector<FlowEffect>;
 
-struct ProductTickInput {
-    ProductFlowInput command = ProductFlowInput::None;
+struct FlowTickInput {
+    FlowInput command = FlowInput::None;
     // A platform adapter provides edge events.  Held gameplay controls belong
     // to the gameplay input adapter, not to this menu seam.
     bool pressed = false;
@@ -109,9 +109,9 @@ struct ProductTickInput {
 // value 0..255 per call, which also keeps the original's slight bias toward
 // the first songs (256 % 12 = 4). The host seeds it from its own entropy;
 // a fixed seed gives a fixed sequence for tests and smoke runs.
-class ProductTimerNoise {
+class TimerNoise {
 public:
-    explicit ProductTimerNoise(uint64_t seed)
+    explicit TimerNoise(uint64_t seed)
         : state_(seed ^ UINT64_C(0x9E3779B97F4A7C15)) {
         if (state_ == 0) state_ = 1;
     }
@@ -147,17 +147,17 @@ inline uint16_t target_road_music_index(
     return selected;
 }
 
-class ProductFlow {
+class MenuFlow {
 public:
     // The songs come from the edition's executable (`layout`); without one,
     // from the archive's size (music_layout_for_song_count).
-    explicit ProductFlow(
-        ProductConfig config = {}, std::size_t help_pages = 3,
+    explicit MenuFlow(
+        OriginalConfig config = {}, std::size_t help_pages = 3,
         std::size_t music_song_count = kDemoMusicSongCount)
-        : ProductFlow(std::move(config), help_pages, music_song_count,
+        : MenuFlow(std::move(config), help_pages, music_song_count,
                       music_layout_for_song_count(music_song_count)) {}
 
-    ProductFlow(ProductConfig config, std::size_t help_pages,
+    MenuFlow(OriginalConfig config, std::size_t help_pages,
                 std::size_t music_song_count, MusicLayout layout)
         : config_(std::move(config)),
           help_pages_(help_pages),
@@ -178,30 +178,30 @@ public:
         }
     }
 
-    ProductFlowEffects start() {
-        require_screen(ProductFlowScreen::Intro);
+    FlowEffects start() {
+        require_screen(FlowScreen::Intro);
         return {
-            {ProductFlowEffectKind::PlaySong, kIntroMusicSong},
-            {ProductFlowEffectKind::EnterIntro, 0},
+            {FlowEffectKind::PlaySong, kIntroMusicSong},
+            {FlowEffectKind::EnterIntro, 0},
         };
     }
 
-    ProductFlowEffects restore_level_select(uint16_t selected_level) {
-        require_screen(ProductFlowScreen::Intro);
-        if (selected_level >= kProductLevelCount) {
+    FlowEffects restore_level_select(uint16_t selected_level) {
+        require_screen(FlowScreen::Intro);
+        if (selected_level >= kLevelCount) {
             throw std::out_of_range(
                 "restored product level is out of range");
         }
         selected_level_ = selected_level;
-        screen_ = ProductFlowScreen::LevelSelect;
+        screen_ = FlowScreen::LevelSelect;
         current_song_ = music_.menu_song;
         return {
-            {ProductFlowEffectKind::PlaySong, music_.menu_song},
-            {ProductFlowEffectKind::DrawLevelSelect, selected_level_},
+            {FlowEffectKind::PlaySong, music_.menu_song},
+            {FlowEffectKind::DrawLevelSelect, selected_level_},
         };
     }
 
-    ProductFlowScreen screen() const { return screen_; }
+    FlowScreen screen() const { return screen_; }
     uint16_t main_menu_cursor() const {
         return main_menu_cursor_;
     }
@@ -213,33 +213,33 @@ public:
     }
     uint16_t help_page() const { return help_page_; }
     uint16_t current_song() const { return current_song_; }
-    const ProductConfig& config() const { return config_; }
+    const OriginalConfig& config() const { return config_; }
 
-    ProductFlowEffects finish_intro(bool skipped) {
-        require_screen(ProductFlowScreen::Intro);
+    FlowEffects finish_intro(bool skipped) {
+        require_screen(FlowScreen::Intro);
         if (skipped) return enter_main_menu(false);
-        screen_ = ProductFlowScreen::AttractGameplay;
+        screen_ = FlowScreen::AttractGameplay;
         current_song_ = kIntroMusicSong;
         return {
-            {ProductFlowEffectKind::StartAttractLevel, 0},
+            {FlowEffectKind::StartAttractLevel, 0},
         };
     }
 
-    ProductFlowEffects input(
-        const ProductTickInput& input_event,
+    FlowEffects input(
+        const FlowTickInput& input_event,
         uint16_t random_sample = 0) {
         if (!input_event.pressed ||
-            input_event.command == ProductFlowInput::None) {
+            input_event.command == FlowInput::None) {
             return {};
         }
         switch (screen_) {
-        case ProductFlowScreen::MainMenu:
+        case FlowScreen::MainMenu:
             return input_main_menu(input_event.command);
-        case ProductFlowScreen::Settings:
+        case FlowScreen::Settings:
             return input_settings(input_event.command);
-        case ProductFlowScreen::Help:
+        case FlowScreen::Help:
             return input_help(input_event.command);
-        case ProductFlowScreen::LevelSelect:
+        case FlowScreen::LevelSelect:
             return input_level_select(
                 input_event.command, random_sample);
         default:
@@ -247,40 +247,40 @@ public:
         }
     }
 
-    ProductFlowEffects finish_game(ProductGameResult result) {
-        if (screen_ == ProductFlowScreen::AttractGameplay) {
-            if (result == ProductGameResult::Abort) {
+    FlowEffects finish_game(GameResult result) {
+        if (screen_ == FlowScreen::AttractGameplay) {
+            if (result == GameResult::Abort) {
                 return enter_main_menu(true);
             }
-            screen_ = ProductFlowScreen::Intro;
+            screen_ = FlowScreen::Intro;
             current_song_ = kIntroMusicSong;
             return {
-                {ProductFlowEffectKind::PlaySong, kIntroMusicSong},
-                {ProductFlowEffectKind::EnterIntro, 0},
+                {FlowEffectKind::PlaySong, kIntroMusicSong},
+                {FlowEffectKind::EnterIntro, 0},
             };
         }
-        require_screen(ProductFlowScreen::PlayerGameplay);
+        require_screen(FlowScreen::PlayerGameplay);
 
-        if (result == ProductGameResult::NoCrash) {
+        if (result == GameResult::NoCrash) {
             config_.record_completion(selected_level_);
             selected_level_ = static_cast<uint16_t>(
                 selected_level_ + 1u);
             clamp_level();
-            screen_ = ProductFlowScreen::LevelSelect;
+            screen_ = FlowScreen::LevelSelect;
             current_song_ = music_.menu_song;
             return {
-                {ProductFlowEffectKind::SaveConfig, 0},
-                {ProductFlowEffectKind::PlaySong, music_.menu_song},
-                {ProductFlowEffectKind::DrawLevelSelect,
+                {FlowEffectKind::SaveConfig, 0},
+                {FlowEffectKind::PlaySong, music_.menu_song},
+                {FlowEffectKind::DrawLevelSelect,
                  selected_level_},
             };
         }
-        if (result == ProductGameResult::Abort) {
-            screen_ = ProductFlowScreen::LevelSelect;
+        if (result == GameResult::Abort) {
+            screen_ = FlowScreen::LevelSelect;
             current_song_ = music_.menu_song;
             return {
-                {ProductFlowEffectKind::PlaySong, music_.menu_song},
-                {ProductFlowEffectKind::DrawLevelSelect,
+                {FlowEffectKind::PlaySong, music_.menu_song},
+                {FlowEffectKind::DrawLevelSelect,
                  selected_level_},
             };
         }
@@ -288,13 +288,13 @@ public:
         // The target's inner game loop retries the same road after a crash
         // without selecting another song or returning to the road menu.
         return {
-            {ProductFlowEffectKind::RestartPlayerLevel,
+            {FlowEffectKind::RestartPlayerLevel,
              selected_level_},
         };
     }
 
 private:
-    void require_screen(ProductFlowScreen expected) const {
+    void require_screen(FlowScreen expected) const {
         if (screen_ != expected) {
             throw std::logic_error(
                 "product flow operation is invalid for this screen");
@@ -302,81 +302,81 @@ private:
     }
 
     void clamp_level() {
-        if (selected_level_ >= kProductLevelCount) {
+        if (selected_level_ >= kLevelCount) {
             selected_level_ = static_cast<uint16_t>(
-                kProductLevelCount - 1u);
+                kLevelCount - 1u);
         }
     }
 
-    ProductFlowEffects enter_main_menu(bool draw) {
-        screen_ = ProductFlowScreen::MainMenu;
+    FlowEffects enter_main_menu(bool draw) {
+        screen_ = FlowScreen::MainMenu;
         current_song_ = music_.menu_song;
         return {
-            {ProductFlowEffectKind::PlaySong, music_.menu_song},
-            {ProductFlowEffectKind::DrawMainMenu,
+            {FlowEffectKind::PlaySong, music_.menu_song},
+            {FlowEffectKind::DrawMainMenu,
              static_cast<uint16_t>(draw ? 1u : 0u)},
         };
     }
 
-    ProductFlowEffects input_main_menu(
-        ProductFlowInput command) {
+    FlowEffects input_main_menu(
+        FlowInput command) {
         switch (command) {
-        case ProductFlowInput::Up:
+        case FlowInput::Up:
             if (main_menu_cursor_ != 0) --main_menu_cursor_;
             break;
-        case ProductFlowInput::Down:
+        case FlowInput::Down:
             if (main_menu_cursor_ < 2) ++main_menu_cursor_;
             break;
-        case ProductFlowInput::Back:
-            screen_ = ProductFlowScreen::Exit;
-            return {{ProductFlowEffectKind::Quit, 0}};
-        case ProductFlowInput::Confirm:
+        case FlowInput::Back:
+            screen_ = FlowScreen::Exit;
+            return {{FlowEffectKind::Quit, 0}};
+        case FlowInput::Confirm:
             if (main_menu_cursor_ == 0) {
-                screen_ = ProductFlowScreen::LevelSelect;
+                screen_ = FlowScreen::LevelSelect;
                 return {
-                    {ProductFlowEffectKind::DrawLevelSelect,
+                    {FlowEffectKind::DrawLevelSelect,
                      selected_level_},
                 };
             }
             if (main_menu_cursor_ == 1) {
-                screen_ = ProductFlowScreen::Settings;
+                screen_ = FlowScreen::Settings;
                 return {
-                    {ProductFlowEffectKind::DrawSettings,
+                    {FlowEffectKind::DrawSettings,
                      settings_cursor_},
                 };
             }
-            screen_ = ProductFlowScreen::Help;
+            screen_ = FlowScreen::Help;
             help_page_ = 0;
             return {
-                {ProductFlowEffectKind::DrawHelpPage, help_page_},
+                {FlowEffectKind::DrawHelpPage, help_page_},
             };
         default:
             break;
         }
         return {
-            {ProductFlowEffectKind::DrawMainMenu,
+            {FlowEffectKind::DrawMainMenu,
              main_menu_cursor_},
         };
     }
 
-    ProductFlowEffects input_settings(
-        ProductFlowInput command) {
+    FlowEffects input_settings(
+        FlowInput command) {
         switch (command) {
-        case ProductFlowInput::Left:
+        case FlowInput::Left:
             if (settings_cursor_ != 0) --settings_cursor_;
             break;
-        case ProductFlowInput::Right:
+        case FlowInput::Right:
             if (settings_cursor_ < 4) ++settings_cursor_;
             break;
-        case ProductFlowInput::Up:
+        case FlowInput::Up:
             if (settings_cursor_ == 3) settings_cursor_ = 0;
             else if (settings_cursor_ == 4) settings_cursor_ = 1;
             break;
-        case ProductFlowInput::Down:
+        case FlowInput::Down:
             if (settings_cursor_ == 0) settings_cursor_ = 3;
             else if (settings_cursor_ < 3) settings_cursor_ = 4;
             break;
-        case ProductFlowInput::Confirm:
+        case FlowInput::Confirm:
             if (settings_cursor_ <= 2) {
                 config_.control_device = settings_cursor_;
             } else {
@@ -384,53 +384,53 @@ private:
                     settings_cursor_ - 3u);
             }
             break;
-        case ProductFlowInput::Back:
-            screen_ = ProductFlowScreen::MainMenu;
+        case FlowInput::Back:
+            screen_ = FlowScreen::MainMenu;
             return {
-                {ProductFlowEffectKind::SaveConfig, 0},
-                {ProductFlowEffectKind::DrawMainMenu,
+                {FlowEffectKind::SaveConfig, 0},
+                {FlowEffectKind::DrawMainMenu,
                  main_menu_cursor_},
             };
         default:
             break;
         }
         return {
-            {ProductFlowEffectKind::DrawSettings,
+            {FlowEffectKind::DrawSettings,
              settings_cursor_},
         };
     }
 
-    ProductFlowEffects input_help(ProductFlowInput command) {
-        if (command == ProductFlowInput::Back) {
-            screen_ = ProductFlowScreen::MainMenu;
+    FlowEffects input_help(FlowInput command) {
+        if (command == FlowInput::Back) {
+            screen_ = FlowScreen::MainMenu;
             return {
-                {ProductFlowEffectKind::DrawMainMenu,
+                {FlowEffectKind::DrawMainMenu,
                  main_menu_cursor_},
             };
         }
-        if (command == ProductFlowInput::Confirm ||
-            command == ProductFlowInput::Skip) {
+        if (command == FlowInput::Confirm ||
+            command == FlowInput::Skip) {
             ++help_page_;
             if (help_page_ >= help_pages_) {
                 help_page_ = 0;
-                screen_ = ProductFlowScreen::MainMenu;
+                screen_ = FlowScreen::MainMenu;
                 return {
-                    {ProductFlowEffectKind::DrawMainMenu,
+                    {FlowEffectKind::DrawMainMenu,
                      main_menu_cursor_},
                 };
             }
             return {
-                {ProductFlowEffectKind::DrawHelpPage, help_page_},
+                {FlowEffectKind::DrawHelpPage, help_page_},
             };
         }
         return {};
     }
 
-    ProductFlowEffects input_level_select(
-        ProductFlowInput command, uint16_t random_sample) {
+    FlowEffects input_level_select(
+        FlowInput command, uint16_t random_sample) {
         clamp_level();
         switch (command) {
-        case ProductFlowInput::Left:
+        case FlowInput::Left:
             if (selected_level_ >= 15) {
                 selected_level_ =
                     static_cast<uint16_t>(selected_level_ - 15u);
@@ -438,21 +438,21 @@ private:
                 selected_level_ = 0;
             }
             break;
-        case ProductFlowInput::Right:
+        case FlowInput::Right:
             selected_level_ =
                 static_cast<uint16_t>(selected_level_ + 15u);
             clamp_level();
             break;
-        case ProductFlowInput::Up:
+        case FlowInput::Up:
             if (selected_level_ != 0) --selected_level_;
             break;
-        case ProductFlowInput::Down:
+        case FlowInput::Down:
             ++selected_level_;
             clamp_level();
             break;
-        case ProductFlowInput::Back:
+        case FlowInput::Back:
             return enter_main_menu(true);
-        case ProductFlowInput::Confirm: {
+        case FlowInput::Confirm: {
             const uint16_t music_index =
                 target_road_music_index(
                 random_sample, last_road_music_index_,
@@ -460,10 +460,10 @@ private:
             last_road_music_index_ = music_index;
             current_song_ = static_cast<uint16_t>(
                 music_.first_road_song + music_index);
-            screen_ = ProductFlowScreen::PlayerGameplay;
+            screen_ = FlowScreen::PlayerGameplay;
             return {
-                {ProductFlowEffectKind::PlaySong, current_song_},
-                {ProductFlowEffectKind::StartPlayerLevel,
+                {FlowEffectKind::PlaySong, current_song_},
+                {FlowEffectKind::StartPlayerLevel,
                  selected_level_},
             };
         }
@@ -471,15 +471,15 @@ private:
             break;
         }
         return {
-            {ProductFlowEffectKind::DrawLevelSelect,
+            {FlowEffectKind::DrawLevelSelect,
              selected_level_},
         };
     }
 
-    ProductConfig config_;
+    OriginalConfig config_;
     std::size_t help_pages_ = 3;
     MusicLayout music_;
-    ProductFlowScreen screen_ = ProductFlowScreen::Intro;
+    FlowScreen screen_ = FlowScreen::Intro;
     uint16_t main_menu_cursor_ = 0;
     uint16_t settings_cursor_ = 0;
     uint16_t selected_level_ = 0;

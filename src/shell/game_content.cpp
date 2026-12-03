@@ -9,11 +9,11 @@
 #include "asset_provider.hpp"
 #include "demo_recording.hpp"
 #include "file_io.hpp"
-#include "product_ui.hpp"
+#include "menu_surface.hpp"
 
 namespace shell {
 
-skyroads::SfxArchive ProductContent::load_sfx(const skyroads::AssetProvider& assets, bool* sampled) {
+skyroads::SfxArchive GameContent::load_sfx(const skyroads::AssetProvider& assets, bool* sampled) {
     std::vector<uint8_t> bytes;
     const bool present = assets.read("SFX.SND", bytes);
     if (sampled != nullptr) *sampled = present;
@@ -21,17 +21,17 @@ skyroads::SfxArchive ProductContent::load_sfx(const skyroads::AssetProvider& ass
     return skyroads::decode_sfx_archive(bytes);
 }
 
-std::vector<uint8_t> ProductContent::load_intro_sample(const skyroads::AssetProvider& assets) {
+std::vector<uint8_t> GameContent::load_intro_sample(const skyroads::AssetProvider& assets) {
     std::vector<uint8_t> bytes;
     if (!assets.read("INTRO.SND", bytes)) bytes.assign(32'100u, 0x80u);
     return bytes;
 }
 
-ProductContent ProductContent::load(const skyroads::AssetProvider& assets,
+GameContent GameContent::load(const skyroads::AssetProvider& assets,
                                     bool prerelease_demo) {
-    skyroads::ProductResources gameplay =
-        skyroads::ProductResources::load(assets);
-    ProductUiAssets ui{
+    skyroads::GameResources gameplay =
+        skyroads::GameResources::load(assets);
+    MenuAssets ui{
         skyroads::decode_picture_archive_sequence(
             assets.read_required("INTRO.LZS")),
         skyroads::decode_picture_palette_sequence(
@@ -69,7 +69,7 @@ ProductContent ProductContent::load(const skyroads::AssetProvider& assets,
                   std::move(demo_bytes))
             : skyroads::DemoRecording::parse(
                   std::move(demo_bytes)));
-    ProductContent content(
+    GameContent content(
         std::move(gameplay), std::move(ui),
         std::move(sfx), std::move(music),
         std::move(animation), std::move(intro_sample),
@@ -78,9 +78,9 @@ ProductContent ProductContent::load(const skyroads::AssetProvider& assets,
     return content;
 }
 
-ProductContent::ProductContent(
-    skyroads::ProductResources gameplay,
-    ProductUiAssets ui,
+GameContent::GameContent(
+    skyroads::GameResources gameplay,
+    MenuAssets ui,
     skyroads::SfxArchive sfx,
     skyroads::MusicArchive music,
     skyroads::IntroAnimation animation,
@@ -94,14 +94,14 @@ ProductContent::ProductContent(
       intro_sample_(std::move(intro_sample)),
       demo_(std::move(demo)) {}
 
-ProductPersistence::ProductPersistence(std::filesystem::path installation)
+OriginalConfigStore::OriginalConfigStore(std::filesystem::path installation)
     : directory_(std::move(installation)) {}
 
-skyroads::ProductConfig ProductPersistence::load_config(
+skyroads::OriginalConfig OriginalConfigStore::load_config(
     const skyroads::AssetProvider& assets) const {
     if (!directory_.empty()) {
         if (const auto stored = skyroads::read_file_if_exists(config_path())) {
-            const skyroads::ProductConfigLoad load = skyroads::load_product_config(*stored);
+            const skyroads::OriginalConfigLoad load = skyroads::load_original_config(*stored);
             if (load.accepted()) return load.value;
             SDL_Log("SKYROADS.CFG in %s is damaged; kept as SKYROADS.CFG.corrupt",
                     skyroads::path_utf8(directory_).c_str());
@@ -110,27 +110,27 @@ skyroads::ProductConfig ProductPersistence::load_config(
     }
     std::vector<uint8_t> bytes;
     if (assets.read("SKYROADS.CFG", bytes)) {
-        const skyroads::ProductConfigLoad load = skyroads::load_product_config(bytes);
+        const skyroads::OriginalConfigLoad load = skyroads::load_original_config(bytes);
         if (load.accepted()) return load.value;
     }
-    return skyroads::ProductConfig{};
+    return skyroads::OriginalConfig{};
 }
 
-void ProductPersistence::save_config(
-    const skyroads::ProductConfig& config) const {
+void OriginalConfigStore::save_config(
+    const skyroads::OriginalConfig& config) const {
     if (directory_.empty()) return;
     // Progress that cannot be written stays in memory for this
     // session; the game goes on.
     try {
         skyroads::write_file_atomic(
             config_path(),
-            skyroads::encode_product_config(config));
+            skyroads::encode_original_config(config));
     } catch (const std::exception& error) {
         SDL_Log("progress not saved: %s", error.what());
     }
 }
 
-std::filesystem::path ProductPersistence::config_path() const {
+std::filesystem::path OriginalConfigStore::config_path() const {
     return directory_ / "SKYROADS.CFG";
 }
 

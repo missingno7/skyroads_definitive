@@ -23,7 +23,7 @@ file says which it is; changes since the import are in the history.
 | `src/render/gpu/` | earlier project: the GLES3 renderer, scene and mesh, presentation policy. Written here: `gameplay_picture.*`, and the UI canvas path of the renderer |
 | `src/assets/` | earlier project: the decoders of the original's files (`*_archive.hpp`, `road_cell.hpp`, `sfx_event.hpp`, `tunnel_profile.hpp`). Written here: `asset_provider.*`, `road_format.*`, `music_layout.hpp` |
 | `src/core/` | written here (hashing, inflate, JSON, PNG, file I/O), except `lzs_decoder.hpp` from the earlier project |
-| `src/runtime/` | earlier project: `app_product.*`, `product_config.hpp`, `product_flow.hpp`, `product_input.hpp`. Written here: `RoadRun`, runs and replays, ghosts, statistics |
+| `src/runtime/` | earlier project: `road_driver.*`, `original_config.hpp`, `menu_flow.hpp`, `semantic_input.hpp`. Written here: `RoadRun`, runs and replays, ghosts, statistics |
 | `src/shell/`, `src/platform/` | grown from the earlier project's SDL shell, a single file at the import; most of it written here |
 | `src/app/` | written here (launcher, settings, menus, editor view), except `android_touch_controls.hpp` from the earlier project |
 | `src/editions/`, `src/editor/`, `src/tools/` | written here |

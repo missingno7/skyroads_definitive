@@ -18,7 +18,7 @@ namespace skyroads {
 class GameLibrary;
 class GameplayVisualAssets;
 class Pack;
-class ProductResources;
+class GameResources;
 struct LibraryEntry;
 struct PackMap;
 }
@@ -71,7 +71,7 @@ private:
 
     const skyroads::GameLibrary& library_;
     std::map<std::string, skyroads::PictureArchive> pictures_;
-    std::map<std::string, std::unique_ptr<skyroads::ProductResources>> games_;
+    std::map<std::string, std::unique_ptr<skyroads::GameResources>> games_;
 };
 
 // Gives the map `map_id` of `pack` the PNG file `png` as its own background
@@ -105,7 +105,7 @@ private:
     const skyroads::GameLibrary& library_;
     const skyroads::Pack* pack_ = nullptr;
     std::map<skyroads::PictureKey, skyroads::RgbaImage> cache_;
-    std::map<std::string, std::unique_ptr<skyroads::ProductResources>> games_;
+    std::map<std::string, std::unique_ptr<skyroads::GameResources>> games_;
 };
 
 } // namespace shell

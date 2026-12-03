@@ -9,7 +9,7 @@
 //  * product: ProductHost, through the adapter interfaces the game uses
 //    (run_product_level). Adapters observe every displayed frame and every
 //    control read.
-//  * driven:  ProductRoadDriver over RoadRun, as the game runs a road.
+//  * driven:  RoadDriver over RoadRun, as the game runs a road.
 //
 // The two hosts share their clock, page and adapter-call code
 // (SessionHostBase), so the cross-check between them checks what differs:
@@ -36,7 +36,7 @@
 #include <utility>
 #include <vector>
 
-#include "app_product.hpp"
+#include "road_driver.hpp"
 #include "asset_provider.hpp"
 #include "demo_controller.hpp"
 #include "edition.hpp"
@@ -44,9 +44,9 @@
 #include "gameplay_picture.hpp"
 #include "gameplay_sound.hpp"
 #include "gameplay_scene.hpp"
-#include "product_flow.hpp"
-#include "product_presentation.hpp"
-#include "product_scene_mesh.hpp"
+#include "menu_flow.hpp"
+#include "presentation.hpp"
+#include "scene_mesh.hpp"
 #include "reference_host.hpp"
 #include "state_hash.hpp"
 #include "road_run.hpp"
@@ -413,7 +413,7 @@ public:
         tag(1);
         h_.u64(playable); h_.u64(archive); h_.u64(world);
         h_.u64(level.rows.size());
-        hash_into(h_, product_gameplay_config(level, true));
+        hash_into(h_, gameplay_config(level, true));
         h_.u64(trek.phases().size());
         for (uint8_t p : bootstrap) h_.u8(p);
         for (const auto& c : palette) { h_.u8(c.red); h_.u8(c.green); h_.u8(c.blue); }
@@ -540,12 +540,12 @@ public:
         if (found == cache_.end()) {
             Entry e;
             e.geometry = DecodedLevelGeometry::decode(level, playable);
-            e.mesh = build_product_scene_mesh(e.geometry);
+            e.mesh = build_scene_mesh(e.geometry);
             found = cache_.emplace(key, std::move(e)).first;
         }
         entry_ = &found->second;
         builder_ = std::make_unique<GameplaySceneBuilder>(
-            entry_->geometry, palette, product_gameplay_config(level, true));
+            entry_->geometry, palette, gameplay_config(level, true));
         previous_.reset();
         current_.reset();
         tick_ = 0;
@@ -576,15 +576,15 @@ public:
     void draw_gameplay_controls(const GameplayState&) override {
         // The SDL shell presents inside the frame wait; mirror that here.
         if (!current_ || !previous_) return;
-        ProductViewportRequest request;
+        ViewportRequest request;
         request.drawable_width = settings_.width;
         request.drawable_height = settings_.height;
-        request.mode = ProductPresentationMode::EnhancedGeometry;
+        request.mode = PresentationMode::EnhancedGeometry;
         request.widescreen = settings_.widescreen;
         const int presents = settings_.interpolation ? 4 : 1;
         for (int i = 1; i <= presents; ++i) {
             const double alpha = static_cast<double>(i) / presents;
-            const ProductPresentationPacket packet = make_product_presentation_packet(
+            const PresentationPacket packet = make_presentation_packet(
                 entry_->mesh, *previous_, *current_, alpha, request);
             const InterpolatedGameplayScene lerp =
                 interpolate_gameplay_scene(*previous_, *current_, alpha);
@@ -610,7 +610,7 @@ private:
     }
     struct Entry {
         std::shared_ptr<const DecodedLevelGeometry> geometry;
-        std::shared_ptr<const ProductSceneMesh> mesh;
+        std::shared_ptr<const SceneMesh> mesh;
     };
     ScenePresentationSettings settings_;
     std::map<std::pair<std::size_t, std::size_t>, Entry> cache_;
@@ -690,7 +690,7 @@ struct RunConfig {
     const DemoController* demo_controller = nullptr;
     VideoKind video = VideoKind::Digest;
     bool keep_events = true;
-    ProductTickObserver* observer = nullptr;  // product driver only
+    TickObserver* observer = nullptr;  // product driver only
     // Every faithful frame (VideoKind::Faithful or All).
     FaithfulVideo::Sink on_faithful_frame;
 };
@@ -885,10 +885,10 @@ private:
 
 class Engine {
 public:
-    explicit Engine(const ProductResources& resources, std::optional<DemoController> demo)
+    explicit Engine(const GameResources& resources, std::optional<DemoController> demo)
         : resources_(resources), demo_(std::move(demo)) {}
 
-    const ProductResources& resources() const { return resources_; }
+    const GameResources& resources() const { return resources_; }
     const DemoController* demo() const { return demo_ ? &*demo_ : nullptr; }
 
     bool road_present(std::size_t archive_index) const {
@@ -937,18 +937,18 @@ public:
 
     // The reference ProductHost via run_product_level.
     RunSummary product(const RunConfig& config) {
-        return through_adapters(config, [&](const ProductRunRequest& request, AppInputAdapter& input,
+        return through_adapters(config, [&](const RunRequest& request, AppInputAdapter& input,
                                             VideoTap& tap, TraceAudio& audio) {
             return run_product_level(resources_, request, input, tap, audio);
         });
     }
 
-    // The game's own path: ProductRoadDriver (RoadRun driven frame by
+    // The game's own path: RoadDriver (RoadRun driven frame by
     // frame) with the same adapters as product().
     RunSummary driven(const RunConfig& config) {
-        return through_adapters(config, [&](const ProductRunRequest& request, AppInputAdapter& input,
+        return through_adapters(config, [&](const RunRequest& request, AppInputAdapter& input,
                                             VideoTap& tap, TraceAudio& audio) {
-            ProductRoadDriver driver(resources_, request, input, tap, audio);
+            RoadDriver driver(resources_, request, input, tap, audio);
             driver.open();
             while (driver.frame(driver.run().displayed_frames() >= config.max_frames)) {
             }
@@ -966,7 +966,7 @@ private:
             TraceAudio audio;
             VideoTap tap(presentation);
             ProductInput input(config, audio, out);
-            ProductRunRequest request;
+            RunRequest request;
             request.attract = config.attract;
             request.playable_level = config.playable_level;
             request.maximum_displayed_frames = config.max_frames;
@@ -975,7 +975,7 @@ private:
             request.control_device = config.demo ? GameplayControlDevice::Demo
                                                  : GameplayControlDevice::Keyboard;
             request.tick_observer = config.observer;
-            const ProductRunResult result = run(request, input, tap, audio);
+            const RunResult result = run(request, input, tap, audio);
             out.exit = exit_name(result.game.result.exit);
             out.crash = result.game.result.target_return_value();
             out.session_result = result.game.result;
@@ -1061,7 +1061,7 @@ private:
         out.frame_digest = f.value();
     }
 
-    const ProductResources& resources_;
+    const GameResources& resources_;
     std::optional<DemoController> demo_;
     std::array<std::unique_ptr<SceneVideo>, 3> scenes_{};
 };
@@ -1071,7 +1071,7 @@ private:
 struct LoadedEdition {
     std::string id;
     std::filesystem::path path;
-    std::unique_ptr<ProductResources> resources;
+    std::unique_ptr<GameResources> resources;
     std::optional<DemoController> demo;
 };
 
@@ -1080,7 +1080,7 @@ inline LoadedEdition load_edition(const std::filesystem::path& dir) {
     e.path = dir;
     e.id = dir.filename().string();
     auto provider = std::shared_ptr<const AssetProvider>(open_directory_provider(dir));
-    e.resources = std::make_unique<ProductResources>(ProductResources::load(*provider));
+    e.resources = std::make_unique<GameResources>(GameResources::load(*provider));
     std::vector<uint8_t> demo_bytes;
     if (provider->read("DEMO.REC", demo_bytes)) {
         const InstallationReport report = identify_installation(*provider);

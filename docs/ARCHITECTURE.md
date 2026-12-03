@@ -57,7 +57,7 @@ here three times, on purpose:
 - **`RoadRun`** (`runtime/road_run.hpp`) is the same game as a state machine
   that the caller advances one frame at a time, so that the program can
   pause, show menus and keep its window alive. This is what the game runs.
-  `ProductRoadDriver` wraps it with the adapter calls for picture and sound.
+  `RoadDriver` wraps it with the adapter calls for picture and sound.
 - **`GameplayStepper`** (`runtime/replay.hpp`) advances ticks alone, for
   replays, ghosts and checking a recorded run.
 
@@ -83,7 +83,7 @@ settings, creates the platform and then runs one of three things.
 - **A game session** plays one game: its original flow from the intro on, or
   roads and pack maps directly with a pause menu, results, statistics and
   replays, or a replay in the player. It owns the adapters that connect the
-  game's interfaces (`runtime/app_product.hpp`) to the platform.
+  game's interfaces (`runtime/road_driver.hpp`) to the platform.
 - **The editor session** edits the maps of one of the player's packs
   (`app/editor_view` on an `editor/EditorDocument`) and playtests them
   through a game session.
@@ -93,7 +93,7 @@ draw into a `UiCanvas`, and return commands. That is what lets
 `skyroads-ui-gallery` render every screen at many window sizes, and the view
 tests run, without a window.
 
-`platform/ProductPlatform` is the window: the GL context and its loss and
+`platform/Platform` is the window: the GL context and its loss and
 recovery, events turned into UI events and semantic game input (keyboard,
 gamepad, touch), presenting a canvas, an indexed frame or a 3D scene, frame
 pacing, file dialogs. It does not know what a menu or a setting is.

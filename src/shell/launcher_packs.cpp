@@ -11,7 +11,7 @@
 #include <system_error>
 #include <utility>
 
-#include "app_product.hpp"
+#include "road_driver.hpp"
 #include "asset_provider.hpp"
 #include "edition.hpp"
 #include "editor_document.hpp"
@@ -44,7 +44,7 @@ std::vector<std::uint8_t> Launcher::pack_thumbnail(const skyroads::LibraryEntry&
     }
     if (pack.maps.empty()) return {};
     try {
-        skyroads::ProductResources* res = resources_for(entry);
+        skyroads::GameResources* res = resources_for(entry);
         if (res == nullptr) return {};
         const skyroads::PackMap& first = pack.maps.front();
         const std::size_t world = std::size_t(std::clamp(first.look.world, 0, skyroads::kPackWorlds - 1));
@@ -324,7 +324,7 @@ bool Launcher::pack_deletable(const skyroads::LibraryEntry& e) const {
     return true;  // a ZIP of its own
 }
 
-void Launcher::file_chosen(const ProductPlatform::FileChoice& choice) {
+void Launcher::file_chosen(const Platform::FileChoice& choice) {
     const auto asked = file_requests_.find(choice.request);
     if (asked == file_requests_.end()) return;  // not asked for here
     const FileRequest request = std::move(asked->second);

@@ -8,8 +8,8 @@
 #include <string>
 #include <vector>
 
-#include "product_config.hpp"
-#include "product_flow.hpp"
+#include "original_config.hpp"
+#include "menu_flow.hpp"
 
 namespace {
 
@@ -55,47 +55,47 @@ std::vector<uint8_t> read_file(const std::string& path) {
 }
 
 bool has_effect(
-    const skyroads::ProductFlowEffects& effects,
-    skyroads::ProductFlowEffectKind kind,
+    const skyroads::FlowEffects& effects,
+    skyroads::FlowEffectKind kind,
     uint16_t value) {
     return std::any_of(
         effects.begin(), effects.end(),
-        [&](const skyroads::ProductFlowEffect& effect) {
+        [&](const skyroads::FlowEffect& effect) {
             return effect.kind == kind && effect.value == value;
         });
 }
 
-skyroads::ProductFlowEffects press(
-    skyroads::ProductFlow& flow,
-    skyroads::ProductFlowInput command,
+skyroads::FlowEffects press(
+    skyroads::MenuFlow& flow,
+    skyroads::FlowInput command,
     uint16_t random_sample = 0) {
     return flow.input({command, true}, random_sample);
 }
 
 void test_config(const std::vector<uint8_t>& shipped) {
     check(
-        skyroads::kProductConfigBytes == 66,
+        skyroads::kOriginalConfigBytes == 66,
         "target config shape must remain 66 bytes");
     check(
-        shipped.size() == skyroads::kProductConfigBytes,
+        shipped.size() == skyroads::kOriginalConfigBytes,
         "shipped SKYROADS.CFG must contain 66 bytes");
 
-    const skyroads::ProductConfig empty;
+    const skyroads::OriginalConfig empty;
     check(
-        skyroads::product_config_checksum(empty) == 528,
+        skyroads::original_config_checksum(empty) == 528,
         "zero config checksum must be 1+...+32 = 528");
 
-    const skyroads::ProductConfigLoad shipped_load =
-        skyroads::load_product_config(shipped);
+    const skyroads::OriginalConfigLoad shipped_load =
+        skyroads::load_original_config(shipped);
     check(
         shipped_load.status ==
-            skyroads::ProductConfigLoadStatus::Accepted &&
+            skyroads::OriginalConfigLoadStatus::Accepted &&
             shipped_load.stored_checksum == 528 &&
             shipped_load.computed_checksum == 528 &&
             shipped_load.value.road_completed[0] == 1,
         "shipped progress marker must pass the target's weak checksum");
 
-    skyroads::ProductConfig config;
+    skyroads::OriginalConfig config;
     config.control_device = 2;
     config.silence = 7;
     for (std::size_t index = 0;
@@ -104,9 +104,9 @@ void test_config(const std::vector<uint8_t>& shipped) {
             static_cast<uint16_t>(index * 257u + 3u);
     }
     const std::vector<uint8_t> encoded =
-        skyroads::encode_product_config(config);
-    const skyroads::ProductConfigLoad decoded =
-        skyroads::load_product_config(encoded);
+        skyroads::encode_original_config(config);
+    const skyroads::OriginalConfigLoad decoded =
+        skyroads::load_original_config(encoded);
     check(
         decoded.accepted() && decoded.value == config,
         "encoded config must round-trip all raw target words");
@@ -116,8 +116,8 @@ void test_config(const std::vector<uint8_t>& shipped) {
         std::vector<uint8_t> mutant = encoded;
         mutant[offset] ^= 0x80u;
         check(
-            skyroads::load_product_config(mutant).status ==
-                skyroads::ProductConfigLoadStatus::ChecksumMismatch,
+            skyroads::load_original_config(mutant).status ==
+                skyroads::OriginalConfigLoadStatus::ChecksumMismatch,
             "single-byte config mutation must reject at byte " +
                 std::to_string(offset));
     }
@@ -126,24 +126,24 @@ void test_config(const std::vector<uint8_t>& shipped) {
         std::vector<uint8_t> mutant = encoded;
         mutant[offset] ^= 0x80u;
         check(
-            skyroads::load_product_config(mutant).accepted(),
+            skyroads::load_original_config(mutant).accepted(),
             "target checksum blind spot must preserve mutation at byte " +
                 std::to_string(offset));
     }
     check(
-        skyroads::load_product_config(nullptr, 0).status ==
-            skyroads::ProductConfigLoadStatus::Missing,
+        skyroads::load_original_config(nullptr, 0).status ==
+            skyroads::OriginalConfigLoadStatus::Missing,
         "missing config must use zero fallback");
     check_throws<std::invalid_argument>(
-        [] { (void)skyroads::load_product_config(nullptr, 1); },
+        [] { (void)skyroads::load_original_config(nullptr, 1); },
         "non-empty null config must fail");
     check(
-        skyroads::load_product_config(
+        skyroads::load_original_config(
             encoded.data(), encoded.size() - 1u).status ==
-            skyroads::ProductConfigLoadStatus::WrongSize,
+            skyroads::OriginalConfigLoadStatus::WrongSize,
         "short config must use zero fallback");
 
-    skyroads::ProductConfig progress;
+    skyroads::OriginalConfig progress;
     progress.road_completed[4] = 0xFFFFu;
     progress.record_completion(4);
     check(
@@ -168,102 +168,102 @@ void test_music_selection() {
 }
 
 void test_intro_and_menus() {
-    skyroads::ProductFlow attract;
+    skyroads::MenuFlow attract;
     check(
         has_effect(
             attract.start(),
-            skyroads::ProductFlowEffectKind::PlaySong, 0),
+            skyroads::FlowEffectKind::PlaySong, 0),
         "startup must select intro song zero");
     auto effects = attract.finish_intro(false);
     check(
         attract.screen() ==
-                skyroads::ProductFlowScreen::AttractGameplay &&
+                skyroads::FlowScreen::AttractGameplay &&
             has_effect(
                 effects,
-                skyroads::ProductFlowEffectKind::StartAttractLevel,
+                skyroads::FlowEffectKind::StartAttractLevel,
                 0),
         "unskipped intro must route to attract road zero");
     effects = attract.finish_game(
-        skyroads::ProductGameResult::WallCrash);
+        skyroads::GameResult::WallCrash);
     check(
-        attract.screen() == skyroads::ProductFlowScreen::Intro &&
+        attract.screen() == skyroads::FlowScreen::Intro &&
             has_effect(
                 effects,
-                skyroads::ProductFlowEffectKind::EnterIntro, 0),
+                skyroads::FlowEffectKind::EnterIntro, 0),
         "completed/crashed attract run must route back to intro");
     (void)attract.finish_intro(false);
     effects = attract.finish_game(
-        skyroads::ProductGameResult::Abort);
+        skyroads::GameResult::Abort);
     check(
         attract.screen() ==
-                skyroads::ProductFlowScreen::MainMenu &&
+                skyroads::FlowScreen::MainMenu &&
             has_effect(
                 effects,
-                skyroads::ProductFlowEffectKind::DrawMainMenu, 1),
+                skyroads::FlowEffectKind::DrawMainMenu, 1),
         "aborted attract run must open the main menu");
 
-    skyroads::ProductFlow flow({}, 2);
+    skyroads::MenuFlow flow({}, 2);
     (void)flow.start();
     effects = flow.finish_intro(true);
     check(
-        flow.screen() == skyroads::ProductFlowScreen::MainMenu &&
+        flow.screen() == skyroads::FlowScreen::MainMenu &&
             has_effect(
                 effects,
-                skyroads::ProductFlowEffectKind::DrawMainMenu, 0) &&
+                skyroads::FlowEffectKind::DrawMainMenu, 0) &&
             has_effect(
                 effects,
-                skyroads::ProductFlowEffectKind::PlaySong, 2) &&
+                skyroads::FlowEffectKind::PlaySong, 2) &&
             flow.current_song() == 2,
         "a ten-song archive (1993) must enter its menu with song two");
 
     // Without an edition, the layout follows the archive's size.
-    auto menu_song = [](skyroads::ProductFlow f) {
+    auto menu_song = [](skyroads::MenuFlow f) {
         const auto menu = f.finish_intro(true);
-        return has_effect(menu, skyroads::ProductFlowEffectKind::PlaySong, f.current_song())
+        return has_effect(menu, skyroads::FlowEffectKind::PlaySong, f.current_song())
                    ? int(f.current_song())
                    : -1;
     };
-    check(menu_song(skyroads::ProductFlow({}, 2, skyroads::kFullMusicSongCount)) == 1,
+    check(menu_song(skyroads::MenuFlow({}, 2, skyroads::kFullMusicSongCount)) == 1,
           "a fourteen-song archive must default to menu song one");
-    check(menu_song(skyroads::ProductFlow({}, 3, skyroads::kBetaMusicSongCount)) == 1,
+    check(menu_song(skyroads::MenuFlow({}, 3, skyroads::kBetaMusicSongCount)) == 1,
           "the eight-song beta archive must default to menu song one");
 
     // The executable decides: the German builds play the 1993 songs from
     // their fourteen-song archive.
-    check(menu_song(skyroads::ProductFlow({}, 2, skyroads::kFullMusicSongCount,
+    check(menu_song(skyroads::MenuFlow({}, 2, skyroads::kFullMusicSongCount,
                                           skyroads::kMusicLayout1993)) == 2,
           "the German layout must play menu song two");
     {
-        skyroads::ProductFlow german({}, 2, skyroads::kFullMusicSongCount,
+        skyroads::MenuFlow german({}, 2, skyroads::kFullMusicSongCount,
                                      skyroads::kMusicLayout1993);
         (void)german.finish_intro(true);
-        (void)german.input({skyroads::ProductFlowInput::Confirm, true}, 0);
+        (void)german.input({skyroads::FlowInput::Confirm, true}, 0);
         bool in_range = true;
         for (uint16_t sample = 0; sample < 256; ++sample) {
-            skyroads::ProductFlow g = german;
-            (void)g.input({skyroads::ProductFlowInput::Confirm, true}, sample);
+            skyroads::MenuFlow g = german;
+            (void)g.input({skyroads::FlowInput::Confirm, true}, sample);
             in_range = in_range && g.current_song() >= 1 && g.current_song() <= 9;
         }
         check(in_range, "German road songs must be 1..9");
     }
     {
-        skyroads::ProductFlow beta({}, 3, skyroads::kBetaMusicSongCount,
+        skyroads::MenuFlow beta({}, 3, skyroads::kBetaMusicSongCount,
                                    skyroads::kMusicLayoutBeta);
         (void)beta.finish_intro(true);
-        (void)beta.input({skyroads::ProductFlowInput::Confirm, true}, 0);
+        (void)beta.input({skyroads::FlowInput::Confirm, true}, 0);
         bool in_range = true;
         for (uint16_t sample = 0; sample < 256; ++sample) {
-            skyroads::ProductFlow g = beta;
-            (void)g.input({skyroads::ProductFlowInput::Confirm, true}, sample);
+            skyroads::MenuFlow g = beta;
+            (void)g.input({skyroads::FlowInput::Confirm, true}, sample);
             in_range = in_range && g.current_song() >= 2 && g.current_song() <= 7;
         }
         check(in_range, "beta road songs must be 2..7");
     }
     check_throws<std::invalid_argument>(
-        [] { skyroads::ProductFlow({}, 3, skyroads::kBetaMusicSongCount, skyroads::kMusicLayoutXmas); },
+        [] { skyroads::MenuFlow({}, 3, skyroads::kBetaMusicSongCount, skyroads::kMusicLayoutXmas); },
         "a layout naming songs the archive lacks must be refused");
     check_throws<std::invalid_argument>(
-        [] { skyroads::ProductFlow({}, 3, 9); },
+        [] { skyroads::MenuFlow({}, 3, 9); },
         "an unsupported music song count must be refused");
 
     check(
@@ -284,9 +284,9 @@ void test_intro_and_menus() {
         }
         check(bias, "road music keeps the one-byte rnd() bias");
 
-        skyroads::ProductTimerNoise a(7);
-        skyroads::ProductTimerNoise b(7);
-        skyroads::ProductTimerNoise other(8);
+        skyroads::TimerNoise a(7);
+        skyroads::TimerNoise b(7);
+        skyroads::TimerNoise other(8);
         std::array<int, 256> seen{};
         bool same = true;
         bool differs = false;
@@ -308,145 +308,145 @@ void test_intro_and_menus() {
         check(!repeats, "a road song never plays twice in a row");
     }
 
-    (void)press(flow, skyroads::ProductFlowInput::Down);
-    effects = press(flow, skyroads::ProductFlowInput::Confirm);
+    (void)press(flow, skyroads::FlowInput::Down);
+    effects = press(flow, skyroads::FlowInput::Confirm);
     check(
-        flow.screen() == skyroads::ProductFlowScreen::Settings &&
+        flow.screen() == skyroads::FlowScreen::Settings &&
             has_effect(
                 effects,
-                skyroads::ProductFlowEffectKind::DrawSettings, 0),
+                skyroads::FlowEffectKind::DrawSettings, 0),
         "main-menu item one must enter settings");
 
-    (void)press(flow, skyroads::ProductFlowInput::Down);
+    (void)press(flow, skyroads::FlowInput::Down);
     check(
         flow.settings_cursor() == 3,
         "settings down from keyboard must select sound-on");
-    (void)press(flow, skyroads::ProductFlowInput::Right);
-    (void)press(flow, skyroads::ProductFlowInput::Confirm);
+    (void)press(flow, skyroads::FlowInput::Right);
+    (void)press(flow, skyroads::FlowInput::Confirm);
     check(
         flow.settings_cursor() == 4 && flow.config().silence == 1,
         "settings item four must enable silence");
-    (void)press(flow, skyroads::ProductFlowInput::Up);
-    (void)press(flow, skyroads::ProductFlowInput::Confirm);
+    (void)press(flow, skyroads::FlowInput::Up);
+    (void)press(flow, skyroads::FlowInput::Confirm);
     check(
         flow.settings_cursor() == 1 &&
             flow.config().control_device == 1,
         "settings up from silence must select joystick");
-    effects = press(flow, skyroads::ProductFlowInput::Back);
+    effects = press(flow, skyroads::FlowInput::Back);
     check(
-        flow.screen() == skyroads::ProductFlowScreen::MainMenu &&
+        flow.screen() == skyroads::FlowScreen::MainMenu &&
             has_effect(
                 effects,
-                skyroads::ProductFlowEffectKind::SaveConfig, 0),
+                skyroads::FlowEffectKind::SaveConfig, 0),
         "leaving settings must persist config");
 
-    (void)press(flow, skyroads::ProductFlowInput::Down);
-    effects = press(flow, skyroads::ProductFlowInput::Confirm);
+    (void)press(flow, skyroads::FlowInput::Down);
+    effects = press(flow, skyroads::FlowInput::Confirm);
     check(
-        flow.screen() == skyroads::ProductFlowScreen::Help &&
+        flow.screen() == skyroads::FlowScreen::Help &&
             has_effect(
                 effects,
-                skyroads::ProductFlowEffectKind::DrawHelpPage, 0),
+                skyroads::FlowEffectKind::DrawHelpPage, 0),
         "main-menu item two must enter help");
-    effects = press(flow, skyroads::ProductFlowInput::Confirm);
+    effects = press(flow, skyroads::FlowInput::Confirm);
     check(
         flow.help_page() == 1 &&
             has_effect(
                 effects,
-                skyroads::ProductFlowEffectKind::DrawHelpPage, 1),
+                skyroads::FlowEffectKind::DrawHelpPage, 1),
         "help confirm must advance a page");
-    effects = press(flow, skyroads::ProductFlowInput::Skip);
+    effects = press(flow, skyroads::FlowInput::Skip);
     check(
-        flow.screen() == skyroads::ProductFlowScreen::MainMenu &&
+        flow.screen() == skyroads::FlowScreen::MainMenu &&
             has_effect(
                 effects,
-                skyroads::ProductFlowEffectKind::DrawMainMenu, 2),
+                skyroads::FlowEffectKind::DrawMainMenu, 2),
         "last help page must return to menu");
-    effects = press(flow, skyroads::ProductFlowInput::Back);
+    effects = press(flow, skyroads::FlowInput::Back);
     check(
-        flow.screen() == skyroads::ProductFlowScreen::Exit &&
+        flow.screen() == skyroads::FlowScreen::Exit &&
             has_effect(
                 effects,
-                skyroads::ProductFlowEffectKind::Quit, 0),
+                skyroads::FlowEffectKind::Quit, 0),
         "main-menu back must quit");
 }
 
 void test_level_flow() {
-    skyroads::ProductFlow flow;
+    skyroads::MenuFlow flow;
     (void)flow.start();
     (void)flow.finish_intro(true);
-    auto effects = press(flow, skyroads::ProductFlowInput::Confirm);
+    auto effects = press(flow, skyroads::FlowInput::Confirm);
     check(
         flow.screen() ==
-                skyroads::ProductFlowScreen::LevelSelect &&
+                skyroads::FlowScreen::LevelSelect &&
             has_effect(
                 effects,
-                skyroads::ProductFlowEffectKind::DrawLevelSelect,
+                skyroads::FlowEffectKind::DrawLevelSelect,
                 0),
         "main-menu start must enter level selection");
 
-    (void)press(flow, skyroads::ProductFlowInput::Right);
+    (void)press(flow, skyroads::FlowInput::Right);
     check(
         flow.selected_level() == 15,
         "level-select right must cross to the second 15-level page");
-    (void)press(flow, skyroads::ProductFlowInput::Down);
-    (void)press(flow, skyroads::ProductFlowInput::Left);
+    (void)press(flow, skyroads::FlowInput::Down);
+    (void)press(flow, skyroads::FlowInput::Left);
     check(
         flow.selected_level() == 1,
         "level-select left must preserve the row within a page");
-    (void)press(flow, skyroads::ProductFlowInput::Up);
-    (void)press(flow, skyroads::ProductFlowInput::Up);
+    (void)press(flow, skyroads::FlowInput::Up);
+    (void)press(flow, skyroads::FlowInput::Up);
     check(
         flow.selected_level() == 0,
         "level-select up must clamp at zero");
 
     effects = press(
-        flow, skyroads::ProductFlowInput::Confirm, 17);
+        flow, skyroads::FlowInput::Confirm, 17);
     check(
         flow.screen() ==
-                skyroads::ProductFlowScreen::PlayerGameplay &&
+                skyroads::FlowScreen::PlayerGameplay &&
             flow.current_song() == 9 &&
             has_effect(
                 effects,
-                skyroads::ProductFlowEffectKind::StartPlayerLevel,
+                skyroads::FlowEffectKind::StartPlayerLevel,
                 0),
         "demo level start must select song 1+(sample mod 9)");
     effects = flow.finish_game(
-        skyroads::ProductGameResult::Explosion);
+        skyroads::GameResult::Explosion);
     check(
         flow.screen() ==
-                skyroads::ProductFlowScreen::PlayerGameplay &&
+                skyroads::FlowScreen::PlayerGameplay &&
             flow.current_song() == 9 &&
             has_effect(
                 effects,
-                skyroads::ProductFlowEffectKind::RestartPlayerLevel,
+                skyroads::FlowEffectKind::RestartPlayerLevel,
                 0),
         "crash must retry without selecting another song");
     effects = flow.finish_game(
-        skyroads::ProductGameResult::NoCrash);
+        skyroads::GameResult::NoCrash);
     check(
         flow.screen() ==
-                skyroads::ProductFlowScreen::LevelSelect &&
+                skyroads::FlowScreen::LevelSelect &&
             flow.selected_level() == 1 &&
             flow.config().road_completed[0] == 1 &&
             has_effect(
                 effects,
-                skyroads::ProductFlowEffectKind::SaveConfig, 0),
+                skyroads::FlowEffectKind::SaveConfig, 0),
         "completion must increment progress, advance, save, and select");
 
     effects = press(
-        flow, skyroads::ProductFlowInput::Confirm, 8);
+        flow, skyroads::FlowInput::Confirm, 8);
     check(
         flow.current_song() == 1,
         "immediate repeat of music index eight must advance to zero");
     effects = flow.finish_game(
-        skyroads::ProductGameResult::Abort);
+        skyroads::GameResult::Abort);
     check(
         flow.screen() ==
-                skyroads::ProductFlowScreen::LevelSelect &&
+                skyroads::FlowScreen::LevelSelect &&
             has_effect(
                 effects,
-                skyroads::ProductFlowEffectKind::DrawLevelSelect, 1),
+                skyroads::FlowEffectKind::DrawLevelSelect, 1),
         "player abort must return to level selection");
 }
 
@@ -454,7 +454,7 @@ void test_level_flow() {
 
 int main(int argc, char** argv) {
     if (argc != 2) {
-        std::cerr << "usage: product_flow_test SKYROADS.CFG\n";
+        std::cerr << "usage: menu_flow_test SKYROADS.CFG\n";
         return 2;
     }
     try {

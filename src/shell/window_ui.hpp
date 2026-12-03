@@ -8,7 +8,7 @@
 #include <utility>
 
 #include "library_view.hpp"
-#include "product_input.hpp"
+#include "semantic_input.hpp"
 
 namespace shell {
 
@@ -50,12 +50,12 @@ std::optional<skyroads::LauncherInput> pointer_input(const UiEvent& event, const
 // The semantic actions that mean the same on every screen, in the order
 // the screens read them. Back, Jump, Menu and Overlay follow in each
 // screen's own table: Jump confirms in a menu and marks in the library.
-inline constexpr std::pair<skyroads::ProductAction, skyroads::LauncherInput::Kind> kCommonActions[] = {
-    {skyroads::ProductAction::Up, skyroads::LauncherInput::Kind::Up},
-    {skyroads::ProductAction::Down, skyroads::LauncherInput::Kind::Down},
-    {skyroads::ProductAction::Left, skyroads::LauncherInput::Kind::Left},
-    {skyroads::ProductAction::Right, skyroads::LauncherInput::Kind::Right},
-    {skyroads::ProductAction::Confirm, skyroads::LauncherInput::Kind::Confirm},
+inline constexpr std::pair<skyroads::AppAction, skyroads::LauncherInput::Kind> kCommonActions[] = {
+    {skyroads::AppAction::Up, skyroads::LauncherInput::Kind::Up},
+    {skyroads::AppAction::Down, skyroads::LauncherInput::Kind::Down},
+    {skyroads::AppAction::Left, skyroads::LauncherInput::Kind::Left},
+    {skyroads::AppAction::Right, skyroads::LauncherInput::Kind::Right},
+    {skyroads::AppAction::Confirm, skyroads::LauncherInput::Kind::Confirm},
 };
 
 } // namespace shell

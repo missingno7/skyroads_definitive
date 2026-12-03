@@ -18,7 +18,7 @@
 
 #include "library_view.hpp"
 #include "pack_pictures.hpp"
-#include "product_platform.hpp"
+#include "platform.hpp"
 #include "road_preview.hpp"
 #include "roads_archive.hpp"
 #include "settings_view.hpp"
@@ -26,7 +26,7 @@
 
 namespace skyroads {
 class GameLibrary;
-class ProductResources;
+class GameResources;
 class UserDataStore;
 struct LibraryEntry;
 struct PackMap;
@@ -38,7 +38,7 @@ namespace shell {
 
 class Launcher {
 public:
-    Launcher(ProductPlatform& platform,
+    Launcher(Platform& platform,
              skyroads::Settings& settings,
              skyroads::UserDataStore& store,
              skyroads::GameLibrary& library);
@@ -80,7 +80,7 @@ private:
     bool edit_map(const std::string& id, std::size_t map);
 
     // Shared art of a playable entry (a pack uses its base game's).
-    skyroads::ProductResources* resources_for(const skyroads::LibraryEntry& entry);
+    skyroads::GameResources* resources_for(const skyroads::LibraryEntry& entry);
     std::optional<CurrentRoad> current_road(const std::string& id, std::size_t road);
 
     void refresh();
@@ -123,7 +123,7 @@ private:
     // folder or a ZIP with other things in it).
     bool pack_deletable(const skyroads::LibraryEntry& e) const;
     // A file chosen in a native dialog (title image, background, exports).
-    void file_chosen(const ProductPlatform::FileChoice& choice);
+    void file_chosen(const Platform::FileChoice& choice);
 
     // ---- launcher_replays.cpp
 
@@ -137,7 +137,7 @@ private:
     // Watch, keep, rename or delete one stored run, then back to the list.
     void run_action(const skyroads::ReplayOp& command);
 
-    ProductPlatform& platform_;
+    Platform& platform_;
     skyroads::Settings& settings_;
     skyroads::UserDataStore& store_;
     skyroads::GameLibrary& library_;
@@ -149,7 +149,7 @@ private:
     std::unordered_map<std::string, std::vector<std::uint8_t>> thumbnails_;
     std::unordered_map<std::string, std::vector<std::uint8_t>> road_select_art_;
     std::unordered_map<std::string, std::vector<std::vector<std::uint8_t>>> world_art_;
-    std::unordered_map<std::string, std::unique_ptr<skyroads::ProductResources>> resources_;
+    std::unordered_map<std::string, std::unique_ptr<skyroads::GameResources>> resources_;
     RoadPreview preview_;
     LookResolver looks_{library_};
     BackgroundPictures pictures_{library_};

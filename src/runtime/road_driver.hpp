@@ -14,7 +14,7 @@
 
 #include "gameplay_game.hpp"
 #include "gameplay_sound.hpp"
-#include "product_flow.hpp"
+#include "menu_flow.hpp"
 #include "gameplay_visual_assets.hpp"
 #include "asset_provider.hpp"
 #include "roads_archive.hpp"
@@ -22,9 +22,9 @@
 
 namespace skyroads {
 
-class ProductResources {
+class GameResources {
 public:
-    static ProductResources load(const AssetProvider& assets);
+    static GameResources load(const AssetProvider& assets);
 
     const RoadsArchive& roads() const {
         return roads_;
@@ -39,7 +39,7 @@ public:
     }
 
 private:
-    ProductResources(
+    GameResources(
         RoadsArchive roads,
         TrekArchive trek,
         GameplayVisualAssets visuals)
@@ -55,27 +55,27 @@ private:
 // Observes every fixed physics step of a product run: the controls the
 // session applied, the game clock the step saw, and its result. Used for
 // ghost recording/playback; observers never feed back into the simulation.
-class ProductTickObserver {
+class TickObserver {
 public:
-    virtual ~ProductTickObserver() = default;
+    virtual ~TickObserver() = default;
     virtual void on_tick(const InputActions& controls, std::uint16_t clock,
                          const GameplayTickResult& result) = 0;
 };
 
 // Several observers of one run (the recorder, a ghost, a tick counter), in
 // order.
-class ProductTickObservers final : public ProductTickObserver {
+class TickObservers final : public TickObserver {
 public:
-    void add(ProductTickObserver* observer) {
+    void add(TickObserver* observer) {
         if (observer != nullptr) observers_.push_back(observer);
     }
     void on_tick(const InputActions& controls, std::uint16_t clock,
                  const GameplayTickResult& result) override {
-        for (ProductTickObserver* observer : observers_) observer->on_tick(controls, clock, result);
+        for (TickObserver* observer : observers_) observer->on_tick(controls, clock, result);
     }
 
 private:
-    std::vector<ProductTickObserver*> observers_;
+    std::vector<TickObserver*> observers_;
 };
 
 // Input owns semantic actions only.  Device key codes and event APIs belong
@@ -167,7 +167,7 @@ public:
     }
 };
 
-struct ProductRunRequest {
+struct RunRequest {
     // Zero-based playable selector.  ROADS.LZS archive entry zero is the
     // attract road, so playable selector N resolves to archive entry N + 1.
     std::size_t playable_level = 0;
@@ -184,20 +184,20 @@ struct ProductRunRequest {
     // DEMO_VERSION show_level_only preview (German shareware demo).
     bool show_level_only = false;
     // Optional per-tick observer (ghost recording/playback).
-    ProductTickObserver* tick_observer = nullptr;
+    TickObserver* tick_observer = nullptr;
     // A road given directly (a pack map) instead of an archive entry
-    // (ProductRoadDriver only). It is drawn with the art of `world`;
+    // (RoadDriver only). It is drawn with the art of `world`;
     // playable_level then only tags the scene (0..29) and `final_road`
     // chooses the completion message.
     std::shared_ptr<const DecodedRoadLevel> road;
     std::size_t world = 0;
     bool final_road = false;
-    // Art to draw with instead of the resources' own (ProductRoadDriver
+    // Art to draw with instead of the resources' own (RoadDriver
     // only): the base game's art with the map's background in `world`.
     std::shared_ptr<const GameplayVisualAssets> visuals;
 };
 
-struct ProductRunResult {
+struct RunResult {
     GameplayGameOutcome game{};
     std::size_t archive_index = 0;
     std::size_t world = 0;
@@ -206,14 +206,14 @@ struct ProductRunResult {
     std::uint64_t emitted_sfx = 0;
 };
 
-std::size_t product_world_for_level(
+std::size_t world_for_level(
     std::size_t playable_level);
 
-GameplayConfig product_gameplay_config(
+GameplayConfig gameplay_config(
     const DecodedRoadLevel& level,
     bool adjust_jumps);
 
-uint16_t product_road_word(
+uint16_t level_road_word(
     const DecodedRoadLevel& level,
     const RoadCellResult& cell);
 
@@ -226,16 +226,16 @@ class RoadRun;
 // exactly the order the verifier's reference host makes them
 // (src/tools/reference_host.hpp), so presentation and audio match the
 // session transliteration of game.c (skyroads-verify roadrun-check).
-class ProductRoadDriver {
+class RoadDriver {
 public:
-    ProductRoadDriver(const ProductResources& resources,
-                      const ProductRunRequest& request,
+    RoadDriver(const GameResources& resources,
+                      const RunRequest& request,
                       AppInputAdapter& input,
                       AppVideoAdapter& video,
                       AppAudioAdapter& audio);
-    ~ProductRoadDriver();
-    ProductRoadDriver(const ProductRoadDriver&) = delete;
-    ProductRoadDriver& operator=(const ProductRoadDriver&) = delete;
+    ~RoadDriver();
+    RoadDriver(const RoadDriver&) = delete;
+    RoadDriver& operator=(const RoadDriver&) = delete;
 
     void open();               // dashboard, opening ship, palette fade-in
     bool frame(bool escape);   // false once the run has ended
@@ -243,7 +243,7 @@ public:
     void close();              // completion message, palette fade-out
 
     const RoadRun& run() const;
-    ProductRunResult result() const;
+    RunResult result() const;
 
 private:
     struct Impl;

@@ -1,5 +1,5 @@
 // The original game's own flow: the intro, the menus, the road select and
-// the attract demo, as ProductFlow steps through them.
+// the attract demo, as MenuFlow steps through them.
 #include "game_session.hpp"
 
 #include <SDL3/SDL.h>
@@ -13,9 +13,9 @@
 #include "original_menus.hpp"
 #include "overlay_menus.hpp"
 #include "picture_archive.hpp"
-#include "product_input.hpp"
-#include "product_platform.hpp"
-#include "product_ui.hpp"
+#include "semantic_input.hpp"
+#include "platform.hpp"
+#include "menu_surface.hpp"
 #include "replay.hpp"
 #include "road_run.hpp"
 #include "settings.hpp"
@@ -24,21 +24,21 @@ namespace shell {
 
 namespace {
 
-using skyroads::ProductAction;
+using skyroads::AppAction;
 
 } // namespace
 
 int GameSession::play_original_game() {
     apply_effects(flow_.start());
     bool has_last_screen = false;
-    skyroads::ProductFlowScreen last_screen = skyroads::ProductFlowScreen::Intro;
+    skyroads::FlowScreen last_screen = skyroads::FlowScreen::Intro;
     while (!platform_.quitting() &&
            flow_.screen() !=
-               skyroads::ProductFlowScreen::Exit) {
-        const skyroads::ProductFlowScreen screen =
+               skyroads::FlowScreen::Exit) {
+        const skyroads::FlowScreen screen =
             flow_.screen();
         if (screen ==
-            skyroads::ProductFlowScreen::Intro) {
+            skyroads::FlowScreen::Intro) {
             const bool skipped = show_intro();
             main_menu_entry_pending_ = skipped;
             apply_effects(flow_.finish_intro(skipped));
@@ -46,17 +46,17 @@ int GameSession::play_original_game() {
             continue;
         }
         if (screen ==
-            skyroads::ProductFlowScreen::AttractGameplay) {
+            skyroads::FlowScreen::AttractGameplay) {
             const auto result = run_road(
                 true, 0,
                 std::numeric_limits<std::uint64_t>::max());
             apply_effects(flow_.finish_game(
-                product_game_result(result)));
+                game_result(result)));
             has_last_screen = false;
             continue;
         }
         if (screen ==
-            skyroads::ProductFlowScreen::PlayerGameplay) {
+            skyroads::FlowScreen::PlayerGameplay) {
             const bool preview =
                 demo_.active() &&
                 flow_.selected_level() >= demo_.full_roads;
@@ -79,20 +79,20 @@ int GameSession::play_original_game() {
                 // the order-information screen of the edition.
                 show_order_screen();
                 apply_effects(flow_.finish_game(
-                    skyroads::ProductGameResult::Abort));
+                    skyroads::GameResult::Abort));
             } else {
                 apply_effects(flow_.finish_game(
-                    product_game_result(result)));
+                    game_result(result)));
             }
             level_select_game_return_pending_ = true;
             has_last_screen = false;
             continue;
         }
 
-        skyroads::ProductUiSurface surface =
+        skyroads::MenuSurface surface =
             surface_for_screen(screen);
         if (screen ==
-                skyroads::ProductFlowScreen::MainMenu &&
+                skyroads::FlowScreen::MainMenu &&
             main_menu_entry_pending_) {
             show_main_menu_entry();
             main_menu_entry_pending_ = false;
@@ -100,7 +100,7 @@ int GameSession::play_original_game() {
             has_last_screen = true;
             continue;
         } else if (screen ==
-                       skyroads::ProductFlowScreen::LevelSelect &&
+                       skyroads::FlowScreen::LevelSelect &&
                    level_select_game_return_pending_) {
             show_level_select_game_return();
             level_select_game_return_pending_ = false;
@@ -108,7 +108,7 @@ int GameSession::play_original_game() {
             has_last_screen = true;
             continue;
         } else if (screen ==
-                       skyroads::ProductFlowScreen::LevelSelect &&
+                       skyroads::FlowScreen::LevelSelect &&
                    level_select_entry_pending_) {
             show_level_select_entry();
             level_select_entry_pending_ = false;
@@ -125,24 +125,24 @@ int GameSession::play_original_game() {
         }
         platform_.pump_events();
         if (platform_.input().consume_pressed(
-                ProductAction::Overlay)) {
+                AppAction::Overlay)) {
             open_settings(platform_, settings_, &surface);
         }
-        const skyroads::ProductTickInput command =
+        const skyroads::FlowTickInput command =
             platform_.input().consume_flow_input();
         if (command.pressed) {
             if (screen ==
-                    skyroads::ProductFlowScreen::MainMenu &&
+                    skyroads::FlowScreen::MainMenu &&
                 command.command ==
-                    skyroads::ProductFlowInput::Confirm &&
+                    skyroads::FlowInput::Confirm &&
                 flow_.main_menu_cursor() == 0) {
                 show_main_menu_exit();
                 level_select_entry_pending_ = true;
             }
             if (screen ==
-                    skyroads::ProductFlowScreen::LevelSelect &&
+                    skyroads::FlowScreen::LevelSelect &&
                 command.command ==
-                    skyroads::ProductFlowInput::Confirm &&
+                    skyroads::FlowInput::Confirm &&
                 demo_.active() &&
                 flow_.selected_level() >= demo_.preview_roads) {
                 // intro.c road menu: RET on a road the demo does not
@@ -152,16 +152,16 @@ int GameSession::play_original_game() {
                 continue;
             }
             if (screen ==
-                    skyroads::ProductFlowScreen::LevelSelect &&
+                    skyroads::FlowScreen::LevelSelect &&
                 command.command ==
-                    skyroads::ProductFlowInput::Confirm) {
+                    skyroads::FlowInput::Confirm) {
                 show_level_select_exit();
             }
             const auto effects =
                 flow_.input(command, next_random());
             apply_effects(effects);
             if (screen ==
-                    skyroads::ProductFlowScreen::Settings &&
+                    skyroads::FlowScreen::Settings &&
                 settings_.muted != flow_.config().muted()) {
                 settings_.muted = flow_.config().muted();
                 platform_.settings_changed();
@@ -182,7 +182,7 @@ void GameSession::show_level_select_game_return() {
 }
 
 void GameSession::show_level_select_exit() {
-    skyroads::ProductUiSurface surface =
+    skyroads::MenuSurface surface =
         make_level_exit_surface(
             content_.ui(), flow_, 0);
     platform_.present_indexed(
@@ -191,7 +191,7 @@ void GameSession::show_level_select_exit() {
         std::uint64_t deadline = SDL_GetTicksNS();
         for (std::size_t time = 1; time <= 36; ++time) {
             deadline += UINT64_C(1000000000) /
-                skyroads::kProductLogicalTicksPerSecond;
+                skyroads::kLogicalTicksPerSecond;
             while (!platform_.quitting() &&
                    SDL_GetTicksNS() < deadline) {
                 platform_.pump_events();
@@ -206,7 +206,7 @@ void GameSession::show_level_select_exit() {
 }
 
 void GameSession::show_level_select_entry() {
-    skyroads::ProductUiSurface surface =
+    skyroads::MenuSurface surface =
         make_main_menu_exit_surface(
             content_.ui(), content_.animation(), 0, 36);
     {
@@ -217,7 +217,7 @@ void GameSession::show_level_select_entry() {
             platform_.present_indexed(
                 surface.pixels, surface.palette);
             deadline += UINT64_C(1000000000) /
-                skyroads::kProductLogicalTicksPerSecond;
+                skyroads::kLogicalTicksPerSecond;
             while (!platform_.quitting() &&
                    SDL_GetTicksNS() < deadline) {
                 platform_.pump_events();
@@ -228,7 +228,7 @@ void GameSession::show_level_select_entry() {
 }
 
 void GameSession::show_main_menu_exit() {
-    skyroads::ProductUiSurface surface =
+    skyroads::MenuSurface surface =
         make_main_menu_exit_surface(
             content_.ui(), content_.animation(),
             flow_.main_menu_cursor(), 0);
@@ -238,7 +238,7 @@ void GameSession::show_main_menu_exit() {
         std::uint64_t deadline = SDL_GetTicksNS();
         for (std::size_t time = 1; time <= 36; ++time) {
             deadline += UINT64_C(1000000000) /
-                skyroads::kProductLogicalTicksPerSecond;
+                skyroads::kLogicalTicksPerSecond;
             while (!platform_.quitting() &&
                    SDL_GetTicksNS() < deadline) {
                 platform_.pump_events();
@@ -254,7 +254,7 @@ void GameSession::show_main_menu_exit() {
 }
 
 void GameSession::show_main_menu_entry() {
-    skyroads::ProductUiSurface surface =
+    skyroads::MenuSurface surface =
         make_main_menu_fade_surface(
             content_.ui(), content_.animation(), 0);
     {
@@ -265,7 +265,7 @@ void GameSession::show_main_menu_entry() {
             platform_.present_indexed(
                 surface.pixels, surface.palette);
             deadline += UINT64_C(1000000000) /
-                skyroads::kProductLogicalTicksPerSecond;
+                skyroads::kLogicalTicksPerSecond;
             while (!platform_.quitting() &&
                    SDL_GetTicksNS() < deadline) {
                 platform_.pump_events();
@@ -281,11 +281,11 @@ void GameSession::show_main_menu_entry() {
 }
 
 bool GameSession::wait_intro_ticks(
-    const skyroads::ProductUiSurface& surface,
+    const skyroads::MenuSurface& surface,
     uint16_t ticks) {
     const std::uint64_t duration =
         UINT64_C(1000000000) * ticks /
-        skyroads::kProductLogicalTicksPerSecond;
+        skyroads::kLogicalTicksPerSecond;
     const std::uint64_t deadline =
         SDL_GetTicksNS() + duration;
     while (!platform_.quitting() &&
@@ -294,7 +294,7 @@ bool GameSession::wait_intro_ticks(
             surface.pixels, surface.palette);
         platform_.pump_events();
         if (platform_.input().consume_pressed(
-                ProductAction::Overlay)) {
+                AppAction::Overlay)) {
             open_settings(platform_, settings_, &surface);
             continue;
         }
@@ -307,7 +307,7 @@ bool GameSession::wait_intro_ticks(
 }
 
 bool GameSession::leave_intro(
-    const skyroads::ProductUiSurface& surface,
+    const skyroads::MenuSurface& surface,
     bool skipped) {
     audio_.stop_intro_sample();
     // intro.c preserves the live animation/background framebuffer when
@@ -320,7 +320,7 @@ bool GameSession::leave_intro(
 }
 
 bool GameSession::show_intro() {
-    skyroads::ProductUiSurface surface =
+    skyroads::MenuSurface surface =
         make_intro_animation_surface(
             content_.ui(), content_.animation());
     // intro.c uses FADE_TIME (36 timer ticks) here.
@@ -379,20 +379,20 @@ bool GameSession::show_intro() {
     return platform_.quitting();
 }
 
-skyroads::ProductUiSurface GameSession::surface_for_screen(
-    skyroads::ProductFlowScreen screen) const {
+skyroads::MenuSurface GameSession::surface_for_screen(
+    skyroads::FlowScreen screen) const {
     switch (screen) {
-    case skyroads::ProductFlowScreen::MainMenu:
+    case skyroads::FlowScreen::MainMenu:
         return make_main_menu_surface(
             content_.ui(), content_.animation(),
             flow_.main_menu_cursor());
-    case skyroads::ProductFlowScreen::Settings:
+    case skyroads::FlowScreen::Settings:
         return make_settings_surface(
             content_.ui(), flow_);
-    case skyroads::ProductFlowScreen::Help:
+    case skyroads::FlowScreen::Help:
         return make_help_surface(
             content_.ui(), flow_.help_page());
-    case skyroads::ProductFlowScreen::LevelSelect:
+    case skyroads::FlowScreen::LevelSelect:
         return make_level_surface(
             content_.ui(), flow_);
     default:
@@ -403,10 +403,10 @@ skyroads::ProductUiSurface GameSession::surface_for_screen(
 
 void GameSession::show_order_screen() {
     if (order_screen_bytes_.empty()) return;
-    skyroads::ProductUiSurface surface;
+    skyroads::MenuSurface surface;
     const skyroads::PictureArchive archive =
         skyroads::decode_picture_archive(order_screen_bytes_);
-    skyroads::product_ui_draw_archive(surface, archive, 0, false);
+    skyroads::menu_draw_archive(surface, archive, 0, false);
     platform_.fade_indexed(surface, true, 18);
     platform_.input().clear_edges();
     // order_info1(): xgetch() waits for any key.
@@ -420,13 +420,13 @@ void GameSession::show_order_screen() {
     platform_.input().clear_edges();
 }
 
-skyroads::ProductRunResult GameSession::run_road(
+skyroads::RunResult GameSession::run_road(
     bool attract, std::size_t playable_level, std::uint64_t maximum_frames,
     bool show_level_only, std::optional<skyroads::RunRecord>* record) {
     platform_.input().clear_edges();
     gameplay_audio_.begin_level();
     input_.set_demo_mode(attract);
-    skyroads::ProductRunRequest request;
+    skyroads::RunRequest request;
     request.playable_level = playable_level;
     request.attract = attract;
     request.show_level_only = show_level_only;
@@ -443,12 +443,12 @@ skyroads::ProductRunResult GameSession::run_road(
                          std::string(), request.sound);
         request.tick_observer = &*recorder;
     }
-    skyroads::ProductRoadDriver driver(content_.gameplay(), request, input_, video_,
+    skyroads::RoadDriver driver(content_.gameplay(), request, input_, video_,
                                        gameplay_audio_);
     driver.open();
     bool leave = false;
     for (;;) {
-        if (platform_.input().consume_pressed(ProductAction::Overlay)) {
+        if (platform_.input().consume_pressed(AppAction::Overlay)) {
             if (platform_.touch_input() && !attract) {
                 // A finger has no Esc: its on-screen button asks, and
                 // leaving is what Esc does in the original.
@@ -465,7 +465,7 @@ skyroads::ProductRunResult GameSession::run_road(
         if (!driver.frame(escape)) break;
     }
     driver.close();
-    const skyroads::ProductRunResult result = driver.result();
+    const skyroads::RunResult result = driver.result();
     if (recorder) {
         recorder->finish(result.game.result);
         *record = recorder->record();

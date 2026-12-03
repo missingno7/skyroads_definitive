@@ -4,10 +4,10 @@
 
 namespace skyroads {
 
-RoadRun::RoadRun(DecodedRoadLevel level, RoadRunConfig config, ProductTickObserver* observer)
+RoadRun::RoadRun(DecodedRoadLevel level, RoadRunConfig config, TickObserver* observer)
     : level_(std::move(level)),
       run_(config),
-      config_(product_gameplay_config(level_, config.adjust_jumps)),
+      config_(gameplay_config(level_, config.adjust_jumps)),
       observer_(observer),
       session_(initialize_gameplay_session(config_, config.entry_words)) {
     // run_gameplay_game: show_level_only and its timer are set on entry.
@@ -127,7 +127,7 @@ void RoadRun::racing_end(RoadRunControls& controls, RoadRunFrame& out) {
         if (s.show_level_only) controls_ = InputActions{};
     }
 
-    const auto road_word = [&](const RoadCellResult& cell) { return product_road_word(level_, cell); };
+    const auto road_word = [&](const RoadCellResult& cell) { return level_road_word(level_, cell); };
     const auto max_h = [](std::uint16_t seg) { return kTargetTunnelProfile.maximum(seg); };
     const auto min_h = [](std::uint16_t seg) { return kTargetTunnelProfile.minimum(seg); };
     for (;;) {

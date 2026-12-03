@@ -12,25 +12,25 @@
 #include "gameplay_core.hpp"
 #include "ghost.hpp"
 #include "gles3_renderer.hpp"
-#include "product_audio_mixer.hpp"
-#include "product_flow.hpp"
-#include "product_input.hpp"
-#include "product_platform.hpp"
-#include "product_ui.hpp"
+#include "audio_mixer.hpp"
+#include "menu_flow.hpp"
+#include "semantic_input.hpp"
+#include "platform.hpp"
+#include "menu_surface.hpp"
 #include "settings.hpp"
 
 namespace shell {
 
 namespace {
 
-using skyroads::ProductAction;
+using skyroads::AppAction;
 
 } // namespace
 
 // ------------------------------------------------------------------- input
 
 SdlGameplayInput::SdlGameplayInput(
-    ProductPlatform& platform,
+    Platform& platform,
     const skyroads::DemoController& demo)
     : platform_(&platform),
       demo_(&demo) {}
@@ -55,13 +55,13 @@ bool SdlGameplayInput::escape_requested(
     if (demo_mode_) {
         return
             platform_->input().consume_pressed(
-                ProductAction::Back) ||
+                AppAction::Back) ||
             platform_->input().consume_pressed(
-                ProductAction::Confirm) ||
+                AppAction::Confirm) ||
             platform_->input().consume_pressed(
-                ProductAction::Jump);
+                AppAction::Jump);
     }
-    return platform_->input().held(ProductAction::Back);
+    return platform_->input().held(AppAction::Back);
 }
 
 // ------------------------------------------------------------------- sound
@@ -111,21 +111,21 @@ void SdlGameplayAudio::emit_sfx(
                                         : skyroads::GameplayAudioBackend::SoundBlaster);
     const skyroads::GameplayAudioCommandTape tape =
         gameplay_.dispatch(emission.event, emission.clock);
-    skyroads::ProductSfxPlaybackOptions options;
+    skyroads::SfxPlaybackOptions options;
     if (settings_->stereo) {
         options.spatial_mode =
-            skyroads::ProductSfxSpatialMode::EqualPowerStereo;
+            skyroads::SfxSpatialMode::EqualPowerStereo;
         const std::int32_t centered =
             static_cast<std::int32_t>(emission.position.y) -
             0x8000;
         options.semantic_pan = std::clamp<std::int32_t>(
-            centered, -skyroads::kProductSfxSemanticPanLimit,
-            skyroads::kProductSfxSemanticPanLimit);
+            centered, -skyroads::kSfxSemanticPanLimit,
+            skyroads::kSfxSemanticPanLimit);
     }
-    const skyroads::ProductAudioSubmitResult result =
+    const skyroads::AudioSubmitResult result =
         output_->submit_sfx(tape, options);
     if (result !=
-        skyroads::ProductAudioSubmitResult::Accepted) {
+        skyroads::AudioSubmitResult::Accepted) {
         throw std::runtime_error(
             "SDL product audio rejected gameplay command tape: " +
             std::to_string(static_cast<unsigned>(result)));
@@ -138,7 +138,7 @@ bool SdlGameplayAudio::speaker_now() const {
 
 // ----------------------------------------------------------------- picture
 
-SdlGameplayVideo::SdlGameplayVideo(ProductPlatform& platform)
+SdlGameplayVideo::SdlGameplayVideo(Platform& platform)
     : platform_(&platform) {}
 
 void SdlGameplayVideo::begin_level(
@@ -209,7 +209,7 @@ void SdlGameplayVideo::draw_opening_ship(
 void SdlGameplayVideo::palette_transition(
     skyroads::GameplayPaletteTransition transition,
     uint16_t ticks) {
-    skyroads::ProductUiSurface screen{
+    skyroads::MenuSurface screen{
         frame_, palette_,
     };
     if (platform_->enhanced_presentation() && picture_.has_scenes()) {
@@ -246,7 +246,7 @@ void SdlGameplayVideo::palette_transition(
             if (step != steps) {
                 next_step_ns +=
                     UINT64_C(1000000000) /
-                    skyroads::kProductLogicalTicksPerSecond;
+                    skyroads::kLogicalTicksPerSecond;
                 while (!platform_->quitting() &&
                        SDL_GetTicksNS() < next_step_ns) {
                     SDL_Delay(1);
@@ -323,7 +323,7 @@ void SdlGameplayVideo::delay_ticks(uint16_t ticks) {
     const std::uint64_t deadline =
         SDL_GetTicksNS() +
         UINT64_C(1000000000) * ticks /
-            skyroads::kProductLogicalTicksPerSecond;
+            skyroads::kLogicalTicksPerSecond;
     while (!platform_->quitting() &&
            SDL_GetTicksNS() < deadline) {
         platform_->pump_events();
@@ -346,7 +346,7 @@ void SdlGameplayVideo::update_enhanced_presentation(
     if (menu_button_) add_android_menu_button(picture_.layers());
 }
 
-void SdlGameplayVideo::add_android_menu_button(skyroads::ProductEnhancedRasterLayers& layers) {
+void SdlGameplayVideo::add_android_menu_button(skyroads::EnhancedRasterLayers& layers) {
     (void)layers;
 #if defined(__ANDROID__)
     // A discoverable Android-only replacement for the former invisible

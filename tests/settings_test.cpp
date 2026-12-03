@@ -20,7 +20,7 @@ void check(bool ok, const char* what) {
 int main() {
     try {
         const Settings desktop = default_settings();
-        check(desktop.presentation == ProductPresentationMode::EnhancedGeometry && desktop.widescreen &&
+        check(desktop.presentation == PresentationMode::EnhancedGeometry && desktop.widescreen &&
                   desktop.wide_background == WideBackground::Fill && desktop.stereo && desktop.interpolation &&
                   desktop.ghost && desktop.run_timer && !desktop.show_frame_rate && desktop.crt == 0 &&
                   !desktop.fullscreen && desktop.frame_limit == FrameLimit::Display,
@@ -29,8 +29,8 @@ int main() {
         // Every field survives a round trip.
         Settings s;
         s.fullscreen = true;
-        s.presentation = ProductPresentationMode::EnhancedGeometry;
-        s.pixel_aspect = ProductPixelAspect::Square;
+        s.presentation = PresentationMode::EnhancedGeometry;
+        s.pixel_aspect = PixelAspect::Square;
         s.widescreen = true;
         s.wide_background = WideBackground::Stretch;
         s.interpolation = false;
@@ -136,7 +136,7 @@ int main() {
             Settings s = desktop;
             s.widescreen = false;
             check(waiting(s) == Ids{Id::WideBackground}, "the wide background needs Widescreen");
-            s.presentation = ProductPresentationMode::FaithfulIndexed;
+            s.presentation = PresentationMode::FaithfulIndexed;
             check(waiting(s) == Ids{Id::Widescreen, Id::WideBackground, Id::SmoothMotion, Id::FrameLimit},
                   "the Faithful mode has no 3D view; its timer still shows the ghost's gap");
             s.run_timer = false;

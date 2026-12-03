@@ -1,4 +1,4 @@
-#include "product_platform.hpp"
+#include "platform.hpp"
 
 #include <GLES3/gl3.h>
 
@@ -12,14 +12,14 @@
 #include <utility>
 #include <vector>
 
-#include "product_flow.hpp"
-#include "product_presentation.hpp"
+#include "menu_flow.hpp"
+#include "presentation.hpp"
 #include "sdl_runtime.hpp"
 #include "settings.hpp"
 
 // The window, the settings that concern it, the app's lifecycle, the GL
 // context, frame pacing and the native file dialogs. Presenting is in
-// product_platform_present.cpp, input in product_platform_input.cpp.
+// platform_present.cpp, input in platform_input.cpp.
 
 namespace shell {
 
@@ -30,12 +30,12 @@ constexpr std::uint64_t kSpinNs = UINT64_C(200000);
 
 } // namespace
 
-struct ProductPlatform::FileChoices {
+struct Platform::FileChoices {
     std::mutex mutex;
     std::vector<FileChoice> ready;
 };
 
-ProductPlatform::ProductPlatform(
+Platform::Platform(
     std::string capture_frame,
     skyroads::Settings& settings,
     std::function<void()> on_settings_changed)
@@ -46,7 +46,7 @@ ProductPlatform::ProductPlatform(
     SDL_Log(
         "SkyRoads Definitive presentation=%s widescreen=%d interpolation=%d",
         settings_->presentation ==
-                skyroads::ProductPresentationMode::EnhancedGeometry
+                skyroads::PresentationMode::EnhancedGeometry
             ? "enhanced"
             : "faithful",
         settings_->widescreen ? 1 : 0,
@@ -76,7 +76,7 @@ ProductPlatform::ProductPlatform(
     display_refresh_hz_ = detect_display_refresh_hz();
     apply_settings();
     if (!SDL_AddEventWatch(
-            &ProductPlatform::lifecycle_watch, this)) {
+            &Platform::lifecycle_watch, this)) {
         fail_sdl("SDL_AddEventWatch");
     }
     watch_installed_ = true;
@@ -97,10 +97,10 @@ ProductPlatform::ProductPlatform(
     next_render_ns_ = next_tick_ns_;
 }
 
-ProductPlatform::~ProductPlatform() {
+Platform::~Platform() {
     if (watch_installed_) {
         SDL_RemoveEventWatch(
-            &ProductPlatform::lifecycle_watch, this);
+            &Platform::lifecycle_watch, this);
     }
     for (const OpenGamepad& gamepad : gamepads_) {
         SDL_CloseGamepad(gamepad.handle);
@@ -112,70 +112,70 @@ ProductPlatform::~ProductPlatform() {
     }
 }
 
-void ProductPlatform::set_session_listener(
+void Platform::set_session_listener(
     std::function<void()> settings_changed,
     std::function<void(bool suspended)> suspension_changed) {
     session_settings_changed_ = std::move(settings_changed);
     session_suspension_changed_ = std::move(suspension_changed);
 }
 
-void ProductPlatform::clear_session_listener() {
+void Platform::clear_session_listener() {
     session_settings_changed_ = nullptr;
     session_suspension_changed_ = nullptr;
 }
 
-void ProductPlatform::set_window_title(const std::string& title) {
+void Platform::set_window_title(const std::string& title) {
     SDL_SetWindowTitle(window_, title.c_str());
 }
 
-void ProductPlatform::set_window_size(int width, int height) {
+void Platform::set_window_size(int width, int height) {
     if (SDL_GetWindowFlags(window_) & SDL_WINDOW_FULLSCREEN) SDL_SetWindowFullscreen(window_, false);
     window_locked_ = true;
     SDL_SetWindowSize(window_, width, height);
 }
 
-void ProductPlatform::window_pixel_size(int& width, int& height) const {
+void Platform::window_pixel_size(int& width, int& height) const {
     if (!SDL_GetWindowSizeInPixels(window_, &width, &height)) {
         fail_sdl("SDL_GetWindowSizeInPixels");
     }
 }
 
-float ProductPlatform::window_pixel_density() const {
+float Platform::window_pixel_density() const {
     const float d = SDL_GetWindowPixelDensity(window_);
     return d > 0.0f ? d : 1.0f;
 }
 
-bool ProductPlatform::enhanced_presentation() const {
+bool Platform::enhanced_presentation() const {
     return settings_->presentation ==
-        skyroads::ProductPresentationMode::EnhancedGeometry;
+        skyroads::PresentationMode::EnhancedGeometry;
 }
 
-void ProductPlatform::settings_changed() {
+void Platform::settings_changed() {
     apply_settings();
     next_render_ns_ = SDL_GetTicksNS();
     notify_settings_changed();
 }
 
-void ProductPlatform::apply_settings() {
+void Platform::apply_settings() {
     renderer_.set_crt_strength(skyroads::crt_strength(settings_->crt));
     renderer_.set_wide_background(settings_->wide_background);
     apply_fullscreen();
 }
 
 // Saved first (the constructor's callback), then heard by the session.
-void ProductPlatform::notify_settings_changed() {
+void Platform::notify_settings_changed() {
     if (on_settings_changed_) on_settings_changed_();
     if (session_settings_changed_) session_settings_changed_();
 }
 
-void ProductPlatform::toggle_fullscreen() {
+void Platform::toggle_fullscreen() {
     if (window_locked_) return;
     settings_->fullscreen = !settings_->fullscreen;
     apply_fullscreen();
     notify_settings_changed();
 }
 
-void ProductPlatform::apply_fullscreen() {
+void Platform::apply_fullscreen() {
 #if !defined(SDL_PLATFORM_ANDROID)
     if (window_locked_ || window_ == nullptr) return;
     const bool now = (SDL_GetWindowFlags(window_) & SDL_WINDOW_FULLSCREEN) != 0;
@@ -183,7 +183,7 @@ void ProductPlatform::apply_fullscreen() {
 #endif
 }
 
-double ProductPlatform::detect_display_refresh_hz() const {
+double Platform::detect_display_refresh_hz() const {
     if (window_ == nullptr) return 60.0;
     const SDL_DisplayID display =
         SDL_GetDisplayForWindow(window_);
@@ -209,10 +209,10 @@ double ProductPlatform::detect_display_refresh_hz() const {
         : 60.0;
 }
 
-bool SDLCALL ProductPlatform::lifecycle_watch(
+bool SDLCALL Platform::lifecycle_watch(
     void* userdata, SDL_Event* event) {
-    ProductPlatform* self =
-        static_cast<ProductPlatform*>(userdata);
+    Platform* self =
+        static_cast<Platform*>(userdata);
     switch (event->type) {
     case SDL_EVENT_TERMINATING:
         self->terminate_requested_.store(
@@ -234,7 +234,7 @@ bool SDLCALL ProductPlatform::lifecycle_watch(
     return true;
 }
 
-void ProductPlatform::apply_lifecycle_requests() {
+void Platform::apply_lifecycle_requests() {
     if (terminate_requested_.exchange(
             false, std::memory_order_acq_rel)) {
         enter_background();
@@ -251,14 +251,14 @@ void ProductPlatform::apply_lifecycle_requests() {
     }
 }
 
-void ProductPlatform::enter_background() {
+void Platform::enter_background() {
     if (suspended_) return;
     release_all_touches();
     suspended_ = true;
     if (session_suspension_changed_) session_suspension_changed_(true);
 }
 
-void ProductPlatform::enter_foreground() {
+void Platform::enter_foreground() {
     if (!suspended_) return;
     recreate_context();
     // Discard elapsed wall time while the app was suspended.  The next
@@ -271,7 +271,7 @@ void ProductPlatform::enter_foreground() {
     if (session_suspension_changed_) session_suspension_changed_(false);
 }
 
-void ProductPlatform::create_context(bool lost) {
+void Platform::create_context(bool lost) {
     context_ = SDL_GL_CreateContext(window_);
     if (context_ == nullptr) {
         fail_sdl("SDL_GL_CreateContext (OpenGL ES 3)");
@@ -294,7 +294,7 @@ void ProductPlatform::create_context(bool lost) {
     }
 }
 
-void ProductPlatform::destroy_context() {
+void Platform::destroy_context() {
     if (context_ == nullptr) return;
     if (SDL_GL_MakeCurrent(window_, context_)) {
         glFinish();
@@ -315,7 +315,7 @@ void ProductPlatform::destroy_context() {
     context_ = nullptr;
 }
 
-void ProductPlatform::recreate_context() {
+void Platform::recreate_context() {
     if (context_ == nullptr) {
         create_context(false);
         return;
@@ -372,14 +372,14 @@ void ProductPlatform::recreate_context() {
     }
 }
 
-void ProductPlatform::make_current() {
+void Platform::make_current() {
     if (context_ == nullptr ||
         !SDL_GL_MakeCurrent(window_, context_)) {
         fail_sdl("SDL_GL_MakeCurrent");
     }
 }
 
-void ProductPlatform::set_gameplay_active(bool active) {
+void Platform::set_gameplay_active(bool active) {
     if (active && !gameplay_active_) {
         reset_performance_metrics();
         display_refresh_hz_ = detect_display_refresh_hz();
@@ -393,7 +393,7 @@ void ProductPlatform::set_gameplay_active(bool active) {
     }
 }
 
-void ProductPlatform::wait_until_next_outer_frame(
+void Platform::wait_until_next_outer_frame(
     const std::function<void(double)>& present) {
     note_gameplay_tick();
     constexpr std::uint64_t second =
@@ -480,13 +480,13 @@ void ProductPlatform::wait_until_next_outer_frame(
     present(alpha);
 }
 
-void ProductPlatform::resync_frame_clock() {
+void Platform::resync_frame_clock() {
     next_tick_ns_ = SDL_GetTicksNS();
     tick_remainder_ = 0;
     next_render_ns_ = next_tick_ns_;
 }
 
-void ProductPlatform::reset_performance_metrics() {
+void Platform::reset_performance_metrics() {
     performance_window_start_ns_ = SDL_GetTicksNS();
     performance_window_frames_ = 0;
     performance_window_ticks_ = 0;
@@ -494,7 +494,7 @@ void ProductPlatform::reset_performance_metrics() {
     measured_tps_ = 0.0;
 }
 
-void ProductPlatform::update_performance_metrics(std::uint64_t now) {
+void Platform::update_performance_metrics(std::uint64_t now) {
     if (performance_window_start_ns_ == 0) {
         performance_window_start_ns_ = now;
         return;
@@ -513,17 +513,17 @@ void ProductPlatform::update_performance_metrics(std::uint64_t now) {
     performance_window_ticks_ = 0;
 }
 
-void ProductPlatform::note_performance_frame() {
+void Platform::note_performance_frame() {
     ++performance_window_frames_;
     update_performance_metrics(SDL_GetTicksNS());
 }
 
-void ProductPlatform::note_gameplay_tick() {
+void Platform::note_gameplay_tick() {
     ++performance_window_ticks_;
     update_performance_metrics(SDL_GetTicksNS());
 }
 
-int ProductPlatform::show_file_dialog(const char* kind, const char* extension, const std::string& name,
+int Platform::show_file_dialog(const char* kind, const char* extension, const std::string& name,
                                       bool save) {
     struct Request {
         std::shared_ptr<FileChoices> sink;
@@ -553,15 +553,15 @@ int ProductPlatform::show_file_dialog(const char* kind, const char* extension, c
     return file_requests_;
 }
 
-int ProductPlatform::ask_open_file(const char* kind, const char* extension) {
+int Platform::ask_open_file(const char* kind, const char* extension) {
     return show_file_dialog(kind, extension, {}, false);
 }
 
-int ProductPlatform::ask_save_file(const char* kind, const char* extension, const std::string& name) {
+int Platform::ask_save_file(const char* kind, const char* extension, const std::string& name) {
     return show_file_dialog(kind, extension, name, true);
 }
 
-std::optional<ProductPlatform::FileChoice> ProductPlatform::take_file_choice() {
+std::optional<Platform::FileChoice> Platform::take_file_choice() {
     std::lock_guard<std::mutex> lock(file_choices_->mutex);
     if (file_choices_->ready.empty()) return std::nullopt;
     FileChoice c = std::move(file_choices_->ready.front());

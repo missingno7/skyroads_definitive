@@ -10,18 +10,18 @@
 #include "gameplay_scene.hpp"
 #include "gameplay_visual_assets.hpp"
 #include "gles3_renderer.hpp"
-#include "product_scene_mesh.hpp"
+#include "scene_mesh.hpp"
 #include "replay.hpp"
 #include "roads_archive.hpp"
 #include "ui_canvas.hpp"
 
 namespace skyroads {
-class ProductResources;
+class GameResources;
 }
 
 namespace shell {
 
-class ProductPlatform;
+class Platform;
 
 // Live enhanced 3D view of a road in a canvas rectangle: the editor preview
 // and the launcher road preview. World picture without the dashboard,
@@ -31,7 +31,7 @@ class ProductPlatform;
 class RoadPreview {
 public:
     // `resources` is referred to until the next set_level.
-    void set_level(const skyroads::ProductResources& resources,
+    void set_level(const skyroads::GameResources& resources,
                    std::size_t playable_level,
                    const skyroads::DecodedRoadLevel& level,
                    std::shared_ptr<const skyroads::GameplayVisualAssets> visuals = nullptr);
@@ -46,37 +46,37 @@ public:
 
     // The road seen from a camera row (fractional; the lens is fixed on the
     // road's centre), with an optional overlay: 3D editing.
-    void present_view(ProductPlatform& platform, const skyroads::UiCanvas& canvas, skyroads::UiRect r,
+    void present_view(Platform& platform, const skyroads::UiCanvas& canvas, skyroads::UiRect r,
                       double row, const skyroads::UiCanvas* overlay) const;
 
     // Fly-through: `row` in road rows (fractional), `lane` in 0..7 lanes
     // (3.5 = centre).
-    void present(ProductPlatform& platform, const skyroads::UiCanvas& canvas,
+    void present(Platform& platform, const skyroads::UiCanvas& canvas,
                  skyroads::UiRect r, double row, double lane) const;
 
     // Replay: `seconds` since the preview started. One game tick per
     // 1/36 s as in the game, the last frame held briefly, then it loops.
-    void present_replay(ProductPlatform& platform, const skyroads::UiCanvas& canvas,
+    void present_replay(Platform& platform, const skyroads::UiCanvas& canvas,
                         skyroads::UiRect r, double seconds);
 
 private:
     void restart_replay();
     void show_state();
-    void present_scenes(ProductPlatform& platform, const skyroads::UiCanvas& canvas,
+    void present_scenes(Platform& platform, const skyroads::UiCanvas& canvas,
                         skyroads::UiRect r,
-                        const std::shared_ptr<const skyroads::ProductSceneMesh>& mesh,
+                        const std::shared_ptr<const skyroads::SceneMesh>& mesh,
                         const skyroads::GameplayScene& previous,
                         const skyroads::GameplayScene& current, double alpha,
-                        const skyroads::ProductEnhancedRasterLayers& layers,
+                        const skyroads::EnhancedRasterLayers& layers,
                         const skyroads::UiCanvas* overlay = nullptr) const;
 
     std::shared_ptr<const skyroads::DecodedLevelGeometry> geometry_;
-    std::shared_ptr<const skyroads::ProductSceneMesh> mesh_;
+    std::shared_ptr<const skyroads::SceneMesh> mesh_;
     std::unique_ptr<skyroads::GameplaySceneBuilder> builder_;
-    std::unique_ptr<skyroads::ProductEnhancedRasterLayers> layers_;
+    std::unique_ptr<skyroads::EnhancedRasterLayers> layers_;
     skyroads::GameplayPalette palette_{};
     std::size_t rows_ = 0;
-    const skyroads::ProductResources* resources_ = nullptr;
+    const skyroads::GameResources* resources_ = nullptr;
     std::shared_ptr<const skyroads::GameplayVisualAssets> visuals_;
     std::size_t playable_level_ = 0;
     skyroads::DecodedRoadLevel level_{};

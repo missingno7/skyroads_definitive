@@ -1,4 +1,4 @@
-#include "app_product.hpp"
+#include "road_driver.hpp"
 
 #include <array>
 #include <limits>
@@ -9,12 +9,12 @@
 
 #include "hud_segment_archive.hpp"
 #include "picture_archive.hpp"
-#include "product_flow.hpp"
+#include "menu_flow.hpp"
 #include "road_run.hpp"
 
 namespace skyroads {
 
-ProductResources ProductResources::load(const AssetProvider& assets) {
+GameResources GameResources::load(const AssetProvider& assets) {
     RoadsArchive roads = RoadsArchive::parse(
         assets.read_required("ROADS.LZS"));
     std::array<
@@ -74,14 +74,14 @@ ProductResources ProductResources::load(const AssetProvider& assets) {
                 assets.read_required("FUL_DISP.DAT"),
                 10));
 
-    return ProductResources(
+    return GameResources(
         std::move(roads),
         TrekArchive::parse(
             assets.read_required("TREKDAT.LZS")),
         std::move(visuals));
 }
 
-std::size_t product_world_for_level(
+std::size_t world_for_level(
     std::size_t playable_level) {
     if (playable_level >= kPlayableLevelCount) {
         throw std::out_of_range(
@@ -90,7 +90,7 @@ std::size_t product_world_for_level(
     return playable_level / 3u;
 }
 
-GameplayConfig product_gameplay_config(
+GameplayConfig gameplay_config(
     const DecodedRoadLevel& level,
     bool adjust_jumps) {
     if (level.rows.size() >
@@ -107,7 +107,7 @@ GameplayConfig product_gameplay_config(
     };
 }
 
-uint16_t product_road_word(
+uint16_t level_road_word(
     const DecodedRoadLevel& level,
     const RoadCellResult& cell) {
     if (!cell.in_range ||
@@ -144,7 +144,7 @@ private:
     std::uint64_t reads_ = 0;
 };
 
-RoadRunConfig road_run_config(const ProductRunRequest& request) {
+RoadRunConfig road_run_config(const RunRequest& request) {
     RoadRunConfig c;
     c.adjust_jumps = request.adjust_jumps;
     c.device = request.control_device;
@@ -156,12 +156,12 @@ RoadRunConfig road_run_config(const ProductRunRequest& request) {
 
 } // namespace
 
-struct ProductRoadDriver::Impl {
-    Impl(const ProductResources& resources, const ProductRunRequest& req,
+struct RoadDriver::Impl {
+    Impl(const GameResources& resources, const RunRequest& req,
          AppInputAdapter& in, AppVideoAdapter& vid, AppAudioAdapter& aud)
         : request(req),
           archive_index(req.road || req.attract ? 0u : road_archive_index_for_playable(req.playable_level)),
-          world(req.road ? req.world : req.attract ? 0u : product_world_for_level(req.playable_level)),
+          world(req.road ? req.world : req.attract ? 0u : world_for_level(req.playable_level)),
           input(in), video(vid), audio(aud), controls(in),
           run(req.road ? *req.road : resources.roads().decode(archive_index), road_run_config(req),
               req.tick_observer) {
@@ -184,7 +184,7 @@ struct ProductRoadDriver::Impl {
         video.switch_pages(page);
     }
 
-    ProductRunRequest request;
+    RunRequest request;
     std::size_t archive_index;
     std::size_t world;
     AppInputAdapter& input;
@@ -196,18 +196,18 @@ struct ProductRoadDriver::Impl {
     std::uint64_t emitted_sfx = 0;
 };
 
-ProductRoadDriver::ProductRoadDriver(const ProductResources& resources,
-                                     const ProductRunRequest& request,
+RoadDriver::RoadDriver(const GameResources& resources,
+                                     const RunRequest& request,
                                      AppInputAdapter& input, AppVideoAdapter& video,
                                      AppAudioAdapter& audio)
     : impl_(std::make_unique<Impl>(resources, request, input, video, audio)) {}
 
-ProductRoadDriver::~ProductRoadDriver() = default;
+RoadDriver::~RoadDriver() = default;
 
-const RoadRun& ProductRoadDriver::run() const { return impl_->run; }
+const RoadRun& RoadDriver::run() const { return impl_->run; }
 
 // run_gameplay_game_parent, before the session.
-void ProductRoadDriver::open() {
+void RoadDriver::open() {
     Impl& d = *impl_;
     d.video.begin_game_scratch();
     d.video.reset_dashboard(gameplay_dashboard_reset());
@@ -224,7 +224,7 @@ void ProductRoadDriver::open() {
     d.video.palette_transition(GameplayPaletteTransition::FadeIn, kGameplayPaletteFadeTicks);
 }
 
-bool ProductRoadDriver::frame(bool escape) {
+bool RoadDriver::frame(bool escape) {
     Impl& d = *impl_;
     if (d.run.finished()) return false;
     const bool road_end = d.run.phase() == RoadRunPhase::RoadEnd;
@@ -249,10 +249,10 @@ bool ProductRoadDriver::frame(bool escape) {
     return true;
 }
 
-void ProductRoadDriver::abort() { impl_->run.abort(); }
+void RoadDriver::abort() { impl_->run.abort(); }
 
 // run_gameplay_game_parent, after the session.
-void ProductRoadDriver::close() {
+void RoadDriver::close() {
     Impl& d = *impl_;
     if (d.page != 0) {
         d.page = 0;
@@ -271,9 +271,9 @@ void ProductRoadDriver::close() {
     d.video.palette_transition(GameplayPaletteTransition::FadeOut, kGameplayPaletteFadeTicks);
 }
 
-ProductRunResult ProductRoadDriver::result() const {
+RunResult RoadDriver::result() const {
     const Impl& d = *impl_;
-    ProductRunResult r;
+    RunResult r;
     r.archive_index = d.archive_index;
     r.world = d.world;
     r.game.session = d.run.session();

@@ -22,7 +22,7 @@ the other tools (`SKYROADS_BUILD_TOOLS`). How to run the tests is in
 |---|---|---|---|
 | The original game | `SKYROADS.EXE` (English 1993) under the PortForge interpreter | — | committed traces and frame hashes in `tests/expected/oracle/` |
 | The session | the transliteration of `game.c` (`src/game/gameplay_session.hpp`, `gameplay_game.hpp`), run by a reference host in the verifier | the original, per tick and per displayed frame | `skyroads-verify oracle`, `frames` |
-| `RoadRun` | the state machine the game runs a road on (`src/runtime/road_run.hpp`), driven by `ProductRoadDriver` | the session: frames, control reads, effects, exit, final state | `skyroads-verify roadrun-check` |
+| `RoadRun` | the state machine the game runs a road on (`src/runtime/road_run.hpp`), driven by `RoadDriver` | the session: frames, control reads, effects, exit, final state | `skyroads-verify roadrun-check` |
 | Replays and ghosts | `GameplayStepper` re-simulating a `.srrun` | the run that was recorded, tick by tick | `skyroads-verify ghost-check` |
 | The replay player | `ReplayPlayback` drawn through the game's own picture | the original's frames | `skyroads-verify frames --replay T` |
 
@@ -144,7 +144,7 @@ On success it prints a summary table and `PASS accuracy-report ...`. Without
 |---|---|---|
 | `trace` | the session under `TraceHost`, which reads the input script itself | the state after every physics tick and at every control read: the per-tick trace |
 | `product` | the session under `ProductHost` (`run_product_level`), through the video, audio and input adapter interfaces | every displayed frame and every control read |
-| `driven` | `ProductRoadDriver` over `RoadRun`, as the game runs a road | the same as `product` |
+| `driven` | `RoadDriver` over `RoadRun`, as the game runs a road | the same as `product` |
 
 `TraceHost` and `ProductHost` share their clock, page and adapter-call code
 (`SessionHostBase` in `src/tools/reference_host.hpp`).
@@ -163,7 +163,7 @@ the same way directly and through the input adapter.
 | `fuzz` | random scripts: determinism, presentation independence, invariants (below) |
 | `golden` | per-edition regression digests: `--write FILE` or `--check FILE` |
 | `demo` | DEMO.REC played to the road end |
-| `roadrun-check` | `RoadRun` and `ProductRoadDriver` against the session |
+| `roadrun-check` | `RoadRun` and `RoadDriver` against the session |
 | `ghost-check` | recorded runs: `.srrun` round trip and exact re-simulation |
 | `record` | writes a scripted run as a `.srrun` |
 | `run-check` | checks saved `.srrun` files against a game |
@@ -269,7 +269,7 @@ for each seed and road:
    - `digest`: the adapter-call digest;
    - `faithful`: the full indexed 320x200 frame and the copydif presenter;
    - `scene`: the enhanced `GameplayScene` and whole-level
-     `ProductSceneMesh`, with presentation packets at alpha 0.25..1;
+     `SceneMesh`, with presentation packets at alpha 0.25..1;
    - `scene-wide`: widescreen;
    - `scene-nointerp`: one present per frame.
 3. The state invariants: fuel and oxygen ≤ 30000, the crash type in range,

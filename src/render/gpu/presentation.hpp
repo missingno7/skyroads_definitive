@@ -6,16 +6,16 @@
 #include <memory>
 
 #include "gameplay_scene.hpp"
-#include "product_scene_mesh.hpp"
+#include "scene_mesh.hpp"
 
 namespace skyroads {
 
-enum class ProductPresentationMode : uint8_t {
+enum class PresentationMode : uint8_t {
     FaithfulIndexed,
     EnhancedGeometry,
 };
 
-enum class ProductPixelAspect : uint8_t {
+enum class PixelAspect : uint8_t {
     // Preserve the literal 320:200 pixel grid (8:5 display aspect).
     Square,
     // VGA 320x200 was conventionally displayed on a 4:3 raster: each
@@ -32,43 +32,43 @@ enum class WideBackground : uint8_t {
     Black = 3,    // the original picture centred, black bars at the sides
 };
 
-struct ProductViewportRequest {
+struct ViewportRequest {
     int drawable_width = 0;
     int drawable_height = 0;
-    ProductPresentationMode mode =
-        ProductPresentationMode::FaithfulIndexed;
-    ProductPixelAspect pixel_aspect =
-        ProductPixelAspect::VgaCorrected4x3;
+    PresentationMode mode =
+        PresentationMode::FaithfulIndexed;
+    PixelAspect pixel_aspect =
+        PixelAspect::VgaCorrected4x3;
     bool widescreen = false;
 };
 
-struct ProductViewportRect {
+struct ViewportRect {
     int x = 0;
     int y = 0;
     int width = 0;
     int height = 0;
 };
 
-struct ProductViewportLayout {
-    ProductViewportRect output{};
+struct ViewportLayout {
+    ViewportRect output{};
     // Actual rendering area.  Faithful presentation always uses the central
     // logical viewport.  Enhanced widescreen may extend beyond it.
-    ProductViewportRect content{};
+    ViewportRect content{};
     // The original logical 320x200 view remains centered and stable even
     // when enhanced presentation exposes additional horizontal scene.
-    ProductViewportRect central_logical{};
+    ViewportRect central_logical{};
     double logical_display_aspect = 4.0 / 3.0;
     double content_aspect = 4.0 / 3.0;
     bool uses_extended_sides = false;
 };
 
-ProductViewportLayout make_product_viewport_layout(
-    const ProductViewportRequest& request);
+ViewportLayout make_viewport_layout(
+    const ViewportRequest& request);
 
-bool product_uses_faithful_indexed_compatibility(
-    const ProductViewportRequest& request);
+bool uses_faithful_indexed_compatibility(
+    const ViewportRequest& request);
 
-struct ProductPresentationSample {
+struct PresentationSample {
     double forward_row = 0.0;
     double cross_lane = 0.0;
     double height = 0.0;
@@ -92,7 +92,7 @@ struct ProductPresentationSample {
 // are recovered from the target's projected road spans and the corresponding
 // tables, not from a conventional field-of-view camera.  World X/Y use road
 // cell units and depth is measured relative to camera_track.
-struct ProductRecoveredProjection {
+struct RecoveredProjection {
     float camera_track = 0.0f;
     float camera_height = 1.4971649422f;
     float horizon_y = 32.5900849601f;
@@ -105,7 +105,7 @@ struct ProductRecoveredProjection {
     float central_x_scale = 1.0f;
 };
 
-struct ProductProjectedPoint {
+struct ProjectedPoint {
     float logical_x = 0.0f;
     float logical_y = 0.0f;
     float clip_x = 0.0f;
@@ -113,24 +113,24 @@ struct ProductProjectedPoint {
     float clip_z = 0.0f;
 };
 
-ProductProjectedPoint project_product_point(
-    const ProductRecoveredProjection& projection,
+ProjectedPoint project_point(
+    const RecoveredProjection& projection,
     float world_x,
     float world_y,
     float world_z);
 
-struct ProductPresentationPacket {
-    std::shared_ptr<const ProductSceneMesh> mesh;
-    ProductPresentationSample sample{};
-    ProductViewportLayout viewport{};
-    ProductRecoveredProjection projection{};
+struct PresentationPacket {
+    std::shared_ptr<const SceneMesh> mesh;
+    PresentationSample sample{};
+    ViewportLayout viewport{};
+    RecoveredProjection projection{};
 };
 
-ProductPresentationPacket make_product_presentation_packet(
-    std::shared_ptr<const ProductSceneMesh> mesh,
+PresentationPacket make_presentation_packet(
+    std::shared_ptr<const SceneMesh> mesh,
     const GameplayScene& previous,
     const GameplayScene& current,
     double alpha,
-    const ProductViewportRequest& viewport);
+    const ViewportRequest& viewport);
 
 } // namespace skyroads

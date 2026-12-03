@@ -1,6 +1,6 @@
 #include "gles3_renderer.hpp"
-#include "product_presentation.hpp"
-#include "product_scene_mesh.hpp"
+#include "presentation.hpp"
+#include "scene_mesh.hpp"
 #include "roads_archive.hpp"
 
 #include <array>
@@ -66,7 +66,7 @@ uint32_t float_bits(float value) {
     return result;
 }
 
-uint64_t mesh_digest(const skyroads::ProductSceneMesh& mesh) {
+uint64_t mesh_digest(const skyroads::SceneMesh& mesh) {
     Digest digest;
     digest.qword(mesh.identity());
     for (const auto& vertex : mesh.vertices()) {
@@ -367,7 +367,7 @@ public:
 
 int main(int argc, char** argv) {
     if (argc != 2) {
-        std::cerr << "usage: product_presentation_test ROADS.LZS\n";
+        std::cerr << "usage: presentation_test ROADS.LZS\n";
         return 2;
     }
     try {
@@ -381,7 +381,7 @@ int main(int argc, char** argv) {
         Digest aggregate;
         std::shared_ptr<const skyroads::DecodedLevelGeometry>
             first_geometry;
-        std::shared_ptr<const skyroads::ProductSceneMesh> first_mesh;
+        std::shared_ptr<const skyroads::SceneMesh> first_mesh;
         skyroads::DecodedRoadLevel first_level;
         std::set<uint64_t> mesh_identities;
         std::set<uint32_t> tube_outer_materials;
@@ -395,9 +395,9 @@ int main(int argc, char** argv) {
             const auto geometry =
                 skyroads::DecodedLevelGeometry::decode(level, playable);
             const auto mesh =
-                skyroads::build_product_scene_mesh(geometry);
+                skyroads::build_scene_mesh(geometry);
             const auto rebuilt =
-                skyroads::build_product_scene_mesh(geometry);
+                skyroads::build_scene_mesh(geometry);
             if (mesh->identity() != rebuilt->identity() ||
                 mesh_digest(*mesh) != mesh_digest(*rebuilt)) {
                 throw std::runtime_error(
@@ -480,7 +480,7 @@ int main(int argc, char** argv) {
                 if (carved_tunnel) {
                     const float expected_front =
                         static_cast<float>(cell.row) +
-                        skyroads::kProductRoadCellDepthOffset;
+                        skyroads::kRoadCellDepthOffset;
                     const float expected_back = expected_front + 1.0f;
                     if (std::abs(min_tunnel_z - expected_front) >
                             0.00001f ||
@@ -609,14 +609,14 @@ int main(int argc, char** argv) {
 
         const uint64_t topology_before =
             mesh_digest(*first_mesh);
-        const skyroads::ProductViewportRequest widescreen_request{
+        const skyroads::ViewportRequest widescreen_request{
             1920, 1080,
-            skyroads::ProductPresentationMode::EnhancedGeometry,
-            skyroads::ProductPixelAspect::VgaCorrected4x3,
+            skyroads::PresentationMode::EnhancedGeometry,
+            skyroads::PixelAspect::VgaCorrected4x3,
             true,
         };
         const auto packet =
-            skyroads::make_product_presentation_packet(
+            skyroads::make_presentation_packet(
                 first_mesh,
                 previous,
                 current,
@@ -635,7 +635,7 @@ int main(int argc, char** argv) {
             throw std::runtime_error(
                 "presentation tween isolation differs");
         }
-        const auto projected = skyroads::project_product_point(
+        const auto projected = skyroads::project_point(
             packet.projection, 0.0f, 0.0f,
             packet.projection.camera_track);
         if (std::abs(projected.logical_x - 160.0f) > 0.0001f ||
@@ -646,7 +646,7 @@ int main(int argc, char** argv) {
                 "recovered TREKDAT projection calibration differs");
         }
         const auto packet_camera_moved =
-            skyroads::make_product_presentation_packet(
+            skyroads::make_presentation_packet(
                 first_mesh,
                 previous,
                 current,
@@ -662,43 +662,43 @@ int main(int argc, char** argv) {
         }
 
         const auto faithful_4x3 =
-            skyroads::make_product_viewport_layout(
+            skyroads::make_viewport_layout(
                 {1920, 1080,
-                 skyroads::ProductPresentationMode::FaithfulIndexed,
-                 skyroads::ProductPixelAspect::VgaCorrected4x3,
+                 skyroads::PresentationMode::FaithfulIndexed,
+                 skyroads::PixelAspect::VgaCorrected4x3,
                  true});
         const auto enhanced_4x3 =
-            skyroads::make_product_viewport_layout(
+            skyroads::make_viewport_layout(
                 widescreen_request);
         const auto enhanced_center =
-            skyroads::make_product_viewport_layout(
+            skyroads::make_viewport_layout(
                 {1920, 1080,
-                 skyroads::ProductPresentationMode::EnhancedGeometry,
-                 skyroads::ProductPixelAspect::VgaCorrected4x3,
+                 skyroads::PresentationMode::EnhancedGeometry,
+                 skyroads::PixelAspect::VgaCorrected4x3,
                  false});
         const auto square_pixels =
-            skyroads::make_product_viewport_layout(
+            skyroads::make_viewport_layout(
                 {1920, 1080,
-                 skyroads::ProductPresentationMode::FaithfulIndexed,
-                 skyroads::ProductPixelAspect::Square,
+                 skyroads::PresentationMode::FaithfulIndexed,
+                 skyroads::PixelAspect::Square,
                  false});
         const auto portrait =
-            skyroads::make_product_viewport_layout(
+            skyroads::make_viewport_layout(
                 {800, 1200,
-                 skyroads::ProductPresentationMode::EnhancedGeometry,
-                 skyroads::ProductPixelAspect::VgaCorrected4x3,
+                 skyroads::PresentationMode::EnhancedGeometry,
+                 skyroads::PixelAspect::VgaCorrected4x3,
                  true});
         const bool enhanced_original_compatibility =
-            skyroads::product_uses_faithful_indexed_compatibility(
+            skyroads::uses_faithful_indexed_compatibility(
                 {320, 200,
-                 skyroads::ProductPresentationMode::EnhancedGeometry,
-                 skyroads::ProductPixelAspect::VgaCorrected4x3,
+                 skyroads::PresentationMode::EnhancedGeometry,
+                 skyroads::PixelAspect::VgaCorrected4x3,
                  false});
         const bool enhanced_scaled_compatibility =
-            skyroads::product_uses_faithful_indexed_compatibility(
+            skyroads::uses_faithful_indexed_compatibility(
                 {640, 400,
-                 skyroads::ProductPresentationMode::EnhancedGeometry,
-                 skyroads::ProductPixelAspect::VgaCorrected4x3,
+                 skyroads::PresentationMode::EnhancedGeometry,
+                 skyroads::PixelAspect::VgaCorrected4x3,
                  false});
         if (faithful_4x3.content.x != 240 ||
             faithful_4x3.content.width != 1440 ||
@@ -774,7 +774,7 @@ int main(int argc, char** argv) {
             throw std::runtime_error(
                 "stable GLES mesh upload differs");
         }
-        skyroads::ProductEnhancedRasterLayers raster_layers;
+        skyroads::EnhancedRasterLayers raster_layers;
         raster_layers.ship_visible = true;
         raster_layers.ship_pixels[0] = 72;
         raster_layers.shadow_visible = true;
@@ -802,7 +802,7 @@ int main(int argc, char** argv) {
                 "native shadow billboard tween differs");
         }
         const auto billboard =
-            skyroads::product_billboard_viewport(
+            skyroads::billboard_viewport(
                 packet.viewport.central_logical,
                 84.0f, 118.0f,
                 skyroads::kFaithfulCarWidth,
@@ -813,25 +813,25 @@ int main(int argc, char** argv) {
                 "top-down ship billboard conversion differs");
         }
         const auto left_extension =
-            skyroads::product_billboard_viewport(
+            skyroads::billboard_viewport(
                 packet.viewport.central_logical,
                 -10.0f, 50.0f,
                 skyroads::kFaithfulCarWidth,
                 skyroads::kFaithfulCarHeight);
         const auto right_extension =
-            skyroads::product_billboard_viewport(
+            skyroads::billboard_viewport(
                 packet.viewport.central_logical,
                 328.0f, 0.0f,
                 skyroads::kFaithfulCarWidth,
                 skyroads::kFaithfulCarHeight);
         const auto top_edge =
-            skyroads::product_billboard_viewport(
+            skyroads::billboard_viewport(
                 packet.viewport.central_logical,
                 160.0f, 0.0f,
                 skyroads::kFaithfulCarWidth,
                 skyroads::kFaithfulCarHeight);
         const auto partly_above =
-            skyroads::product_billboard_viewport(
+            skyroads::billboard_viewport(
                 packet.viewport.central_logical,
                 160.0f, -12.0f,
                 skyroads::kFaithfulCarWidth,
@@ -964,10 +964,10 @@ int main(int argc, char** argv) {
 
         expect_failure(
             [&] {
-                (void)skyroads::make_product_viewport_layout(
+                (void)skyroads::make_viewport_layout(
                     {0, 600,
-                     skyroads::ProductPresentationMode::FaithfulIndexed,
-                     skyroads::ProductPixelAspect::Square,
+                     skyroads::PresentationMode::FaithfulIndexed,
+                     skyroads::PixelAspect::Square,
                      false});
             },
             "zero viewport");
@@ -980,7 +980,7 @@ int main(int argc, char** argv) {
                     other_geometry, palette, config);
                 const auto other_scene = other_builder.build(
                     current_state, current_persistent, 101);
-                (void)skyroads::make_product_presentation_packet(
+                (void)skyroads::make_presentation_packet(
                     first_mesh,
                     previous,
                     other_scene,
@@ -990,7 +990,7 @@ int main(int argc, char** argv) {
             "mesh scene mismatch");
         expect_failure(
             [&] {
-                (void)skyroads::build_product_scene_mesh(nullptr);
+                (void)skyroads::build_scene_mesh(nullptr);
             },
             "null geometry");
 

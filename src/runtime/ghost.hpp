@@ -1,6 +1,6 @@
 // A ghost: a recorded run (normally your best on the road) driven beside the
 // live run, one recorded tick for each tick the player runs. It shares the
-// RoadRun tick stream through ProductTickObserver, so both start together
+// RoadRun tick stream through TickObserver, so both start together
 // and never drift: the ghost re-simulates its own recorded controls with
 // GameplayStepper and needs no physics of its own.
 //
@@ -12,12 +12,12 @@
 #include <optional>
 #include <vector>
 
-#include "app_product.hpp"
+#include "road_driver.hpp"
 #include "replay.hpp"
 
 namespace skyroads {
 
-class GhostRun final : public ProductTickObserver {
+class GhostRun final : public TickObserver {
 public:
     // Returns nothing when the run does not reproduce on `level` (another
     // road version, damage), so a wrong ghost is never shown.

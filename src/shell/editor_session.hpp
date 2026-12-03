@@ -12,7 +12,7 @@
 #include "editor_document.hpp"
 #include "pack.hpp"
 #include "pack_pictures.hpp"
-#include "product_platform.hpp"
+#include "platform.hpp"
 #include "road_format.hpp"
 #include "road_preview.hpp"
 #include "ui_canvas.hpp"
@@ -21,7 +21,7 @@ namespace skyroads {
 class AssetProvider;
 class EditorView;
 class GameLibrary;
-class ProductResources;
+class GameResources;
 class UserDataStore;
 struct EditorCommand;
 struct LibraryEntry;
@@ -38,7 +38,7 @@ class EditorSession {
 public:
     // Opens `entry` (one of your packs) on its map `map_index` (0-based).
     // `audio`: false plays its playtests without sound (--no-audio).
-    EditorSession(ProductPlatform& platform,
+    EditorSession(Platform& platform,
                   skyroads::Settings& settings,
                   skyroads::UserDataStore& store,
                   skyroads::GameLibrary& library,
@@ -65,7 +65,7 @@ private:
     // pack at once (only the pack's settings: unsaved road edits stay
     // unsaved).
     void background_chosen(const skyroads::BackgroundChoice& choice);
-    void picture_chosen(const ProductPlatform::FileChoice& choice);
+    void picture_chosen(const Platform::FileChoice& choice);
     void store_background();
 
     // Writes the open map (and any other edited map) into the pack.
@@ -86,14 +86,14 @@ private:
         skyroads::EditorDocument document;
     };
 
-    ProductPlatform& platform_;
+    Platform& platform_;
     skyroads::Settings& settings_;
     skyroads::UserDataStore& store_;
     skyroads::GameLibrary& library_;
     std::filesystem::path folder_;
     skyroads::Pack pack_;
     std::shared_ptr<const skyroads::AssetProvider> base_provider_;
-    std::unique_ptr<skyroads::ProductResources> resources_;
+    std::unique_ptr<skyroads::GameResources> resources_;
     std::map<std::size_t, Edited> edited_;
     LookResolver looks_{library_};
     BackgroundPictures pictures_{library_};

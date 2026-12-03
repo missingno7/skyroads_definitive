@@ -272,7 +272,7 @@ brush, selection, clipboard and undo/redo are shared.
   its near part, where cells are large.
 
 `EditorView` does the projection and picking (`to_screen3d`, `cell_at3d`,
-`draw_overlay3d`) with the recovered projection in `product_presentation`;
+`draw_overlay3d`) with the recovered projection in `presentation`;
 the shell renders the road into `view3d_rect()` and draws the overlay over it.
 
 ### Controls

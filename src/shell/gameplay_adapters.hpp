@@ -1,4 +1,4 @@
-// The game's adapter interfaces (src/runtime/app_product.hpp) on the
+// The game's adapter interfaces (src/runtime/road_driver.hpp) on the
 // platform: a road's input from the semantic input state or the demo
 // recording, its sound effects through the audio output, and its picture
 // through the platform's presenter.
@@ -7,7 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "app_product.hpp"
+#include "road_driver.hpp"
 #include "gameplay_audio.hpp"
 #include "gameplay_picture.hpp"
 #include "gameplay_sound.hpp"
@@ -22,14 +22,14 @@ struct SfxArchive;
 
 namespace shell {
 
-class ProductPlatform;
+class Platform;
 class SdlAudioOutput;
 
 class SdlGameplayInput final
     : public skyroads::AppInputAdapter {
 public:
     SdlGameplayInput(
-        ProductPlatform& platform,
+        Platform& platform,
         const skyroads::DemoController& demo);
 
     // The attract demo: the actions come from DEMO.REC, and a key ends it.
@@ -45,7 +45,7 @@ public:
         std::uint64_t displayed_frames) override;
 
 private:
-    ProductPlatform* platform_;
+    Platform* platform_;
     const skyroads::DemoController* demo_;
     bool demo_mode_ = false;
 };
@@ -86,7 +86,7 @@ private:
 class SdlGameplayVideo final
     : public skyroads::AppVideoAdapter {
 public:
-    explicit SdlGameplayVideo(ProductPlatform& platform);
+    explicit SdlGameplayVideo(Platform& platform);
 
     void begin_level(
         std::size_t playable_level,
@@ -166,10 +166,10 @@ private:
         const skyroads::GameplayState& state,
         const skyroads::FaithfulFrameResult& result,
         bool sticky);
-    static void add_android_menu_button(skyroads::ProductEnhancedRasterLayers& layers);
+    static void add_android_menu_button(skyroads::EnhancedRasterLayers& layers);
     bool present(double alpha);
 
-    ProductPlatform* platform_;
+    Platform* platform_;
     std::size_t world_ = 0;
     const skyroads::GameplayVisualAssets* visuals_ = nullptr;
     skyroads::IndexedFrame frame_{};

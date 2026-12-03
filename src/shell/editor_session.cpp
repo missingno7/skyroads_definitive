@@ -10,7 +10,7 @@
 #include <utility>
 #include <vector>
 
-#include "app_product.hpp"
+#include "road_driver.hpp"
 #include "editor_view.hpp"
 #include "file_io.hpp"
 #include "game_session.hpp"
@@ -19,8 +19,8 @@
 #include "overlay_menus.hpp"
 #include "picture_archive.hpp"
 #include "picture_grid.hpp"
-#include "product_input.hpp"
-#include "product_presentation.hpp"
+#include "semantic_input.hpp"
+#include "presentation.hpp"
 #include "roads_archive.hpp"
 #include "settings.hpp"
 #include "window_ui.hpp"
@@ -65,7 +65,7 @@ skyroads::EditorInput::Key map_key(int scancode, char& ch) {
 
 } // namespace
 
-EditorSession::EditorSession(ProductPlatform& platform,
+EditorSession::EditorSession(Platform& platform,
                              skyroads::Settings& settings,
                              skyroads::UserDataStore& store,
                              skyroads::GameLibrary& library,
@@ -79,8 +79,8 @@ EditorSession::EditorSession(ProductPlatform& platform,
     pack_ = skyroads::Pack::load(folder_);
     if (pack_.maps.empty()) throw std::runtime_error("the pack has no maps");
     base_provider_ = entry.provider;
-    resources_ = std::make_unique<skyroads::ProductResources>(
-        skyroads::ProductResources::load(*base_provider_));
+    resources_ = std::make_unique<skyroads::GameResources>(
+        skyroads::GameResources::load(*base_provider_));
     open_map(std::min(map_index, pack_.maps.size() - 1));
 }
 
@@ -92,8 +92,8 @@ bool EditorSession::run() {
     // The editor is a keyboard's and a pointer's; a gamepad can still move
     // the cursor, try the map and leave.
     struct PointerMode {
-        ProductPlatform& p;
-        explicit PointerMode(ProductPlatform& platform) : p(platform) {
+        Platform& p;
+        explicit PointerMode(Platform& platform) : p(platform) {
             p.set_touch_pointer_mode(true);
             p.set_gamepad_keys(true);
         }
@@ -119,8 +119,8 @@ bool EditorSession::run() {
             }
         }
         for (std::size_t a = 0;
-             a < static_cast<std::size_t>(skyroads::ProductAction::Count); ++a) {
-            if (platform_.input().consume_pressed(static_cast<skyroads::ProductAction>(a))) input = true;
+             a < static_cast<std::size_t>(skyroads::AppAction::Count); ++a) {
+            if (platform_.input().consume_pressed(static_cast<skyroads::AppAction>(a))) input = true;
         }
         while (auto choice = platform_.take_file_choice()) {
             input = true;
@@ -208,7 +208,7 @@ void EditorSession::background_chosen(const skyroads::BackgroundChoice& choice) 
     store_background();
 }
 
-void EditorSession::picture_chosen(const ProductPlatform::FileChoice& choice) {
+void EditorSession::picture_chosen(const Platform::FileChoice& choice) {
     const auto asked = picture_requests_.find(choice.request);
     if (asked == picture_requests_.end()) return;  // not asked for here
     const std::string map_id = std::move(asked->second);
@@ -514,7 +514,7 @@ void EditorSession::draw(double t) {
         platform_.present_canvas(canvas_.pixels(), cw, ch, canvas_.version());
         return;
     }
-    view_->set_pixel_aspect_vga(settings_.pixel_aspect == skyroads::ProductPixelAspect::VgaCorrected4x3);
+    view_->set_pixel_aspect_vga(settings_.pixel_aspect == skyroads::PixelAspect::VgaCorrected4x3);
     if (view_->view3d()) {
         // 3D editing: the road through the game's own renderer fills the
         // editing area, with the cursor, selection and hover outlined.

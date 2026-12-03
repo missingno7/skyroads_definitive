@@ -1,4 +1,4 @@
-#include "product_platform.hpp"
+#include "platform.hpp"
 
 #include <GLES3/gl3.h>
 
@@ -12,19 +12,19 @@
 #include <string>
 #include <vector>
 
-#include "product_flow.hpp"
-#include "product_presentation.hpp"
-#include "product_ui.hpp"
+#include "menu_flow.hpp"
+#include "presentation.hpp"
+#include "menu_surface.hpp"
 #include "sdl_runtime.hpp"
 #include "settings.hpp"
 
-// ProductPlatform: what reaches the window. Every present ends in
+// Platform: what reaches the window. Every present ends in
 // finish_present (the composited panel, the frame-rate overlay, the frame
 // capture, the buffer swap).
 
 namespace shell {
 
-void ProductPlatform::present_canvas(const std::vector<uint8_t>& rgba,
+void Platform::present_canvas(const std::vector<uint8_t>& rgba,
                                      int width, int height, std::uint64_t version) {
     if (suspended_) return;
     make_current();
@@ -36,14 +36,14 @@ void ProductPlatform::present_canvas(const std::vector<uint8_t>& rgba,
     finish_present();
 }
 
-void ProductPlatform::present_canvas_with_preview(
+void Platform::present_canvas_with_preview(
     const std::vector<uint8_t>& rgba, int width, int height,
     int px, int py, int pw, int ph,
-    const std::shared_ptr<const skyroads::ProductSceneMesh>& mesh,
+    const std::shared_ptr<const skyroads::SceneMesh>& mesh,
     const skyroads::GameplayScene& previous,
     const skyroads::GameplayScene& current,
     double alpha,
-    const skyroads::ProductEnhancedRasterLayers& layers,
+    const skyroads::EnhancedRasterLayers& layers,
     const skyroads::UiCanvas* overlay, std::uint64_t canvas_version) {
     if (suspended_) return;
     make_current();
@@ -52,9 +52,9 @@ void ProductPlatform::present_canvas_with_preview(
     window_pixel_size(out_w, out_h);
     renderer_.draw_rgba_canvas(api_, rgba.data(), width, height, out_w, out_h, canvas_version);
     if (pw > 8 && ph > 8) {
-        auto packet = skyroads::make_product_presentation_packet(
+        auto packet = skyroads::make_presentation_packet(
             mesh, previous, current, alpha,
-            {pw, ph, skyroads::ProductPresentationMode::EnhancedGeometry,
+            {pw, ph, skyroads::PresentationMode::EnhancedGeometry,
              settings_->pixel_aspect, true});
         for (auto* rect : {&packet.viewport.output, &packet.viewport.content,
                            &packet.viewport.central_logical}) {
@@ -74,7 +74,7 @@ void ProductPlatform::present_canvas_with_preview(
     finish_present();
 }
 
-void ProductPlatform::present_indexed(
+void Platform::present_indexed(
     const skyroads::IndexedFrame& pixels,
     const skyroads::GameplayPalette& palette) {
     if (suspended_) return;
@@ -97,10 +97,10 @@ void ProductPlatform::present_indexed(
         palette == indexed_palette_) {
         return;
     }
-    const skyroads::ProductViewportLayout viewport =
-        skyroads::make_product_viewport_layout({
+    const skyroads::ViewportLayout viewport =
+        skyroads::make_viewport_layout({
             width, height,
-            skyroads::ProductPresentationMode::FaithfulIndexed,
+            skyroads::PresentationMode::FaithfulIndexed,
             settings_->pixel_aspect,
             false,
         });
@@ -115,8 +115,8 @@ void ProductPlatform::present_indexed(
     indexed_palette_ = palette;
 }
 
-void ProductPlatform::fade_indexed(
-    const skyroads::ProductUiSurface& surface,
+void Platform::fade_indexed(
+    const skyroads::MenuSurface& surface,
     bool fade_in,
     std::uint16_t logical_ticks) {
     const std::size_t steps =
@@ -153,7 +153,7 @@ void ProductPlatform::fade_indexed(
             const std::uint64_t nanoseconds =
                 UINT64_C(1000000000) *
                 logical_ticks /
-                skyroads::kProductLogicalTicksPerSecond /
+                skyroads::kLogicalTicksPerSecond /
                 steps;
             next_step_ns += nanoseconds;
             while (!quitting_) {
@@ -170,13 +170,13 @@ void ProductPlatform::fade_indexed(
     }
 }
 
-bool ProductPlatform::present_gameplay(
+bool Platform::present_gameplay(
     const skyroads::IndexedFrame& pixels,
     const skyroads::GameplayPalette& palette,
-    const std::shared_ptr<const skyroads::ProductSceneMesh>& mesh,
+    const std::shared_ptr<const skyroads::SceneMesh>& mesh,
     const skyroads::GameplayScene& previous,
     const skyroads::GameplayScene& current,
-    const skyroads::ProductEnhancedRasterLayers& raster_layers,
+    const skyroads::EnhancedRasterLayers& raster_layers,
     double alpha, float palette_gain) {
     if (suspended_) return false;
     has_last_gameplay_ = true;
@@ -197,7 +197,7 @@ bool ProductPlatform::present_gameplay(
     // The enhanced policy has an exact compatibility point.  At the
     // original logical resolution it presents the deterministic indexed
     // raster, not a merely similar hardware-triangle reconstruction.
-    if (skyroads::product_uses_faithful_indexed_compatibility({
+    if (skyroads::uses_faithful_indexed_compatibility({
             width,
             height,
             settings_->presentation,
@@ -212,12 +212,12 @@ bool ProductPlatform::present_gameplay(
     const double effective_alpha =
         settings_->interpolation ? alpha : 1.0;
     auto packet =
-        skyroads::make_product_presentation_packet(
+        skyroads::make_presentation_packet(
             mesh, previous, current,
             effective_alpha,
             {
                 width, height,
-                skyroads::ProductPresentationMode::EnhancedGeometry,
+                skyroads::PresentationMode::EnhancedGeometry,
                 settings_->pixel_aspect,
                 settings_->widescreen,
             });
@@ -238,8 +238,8 @@ bool ProductPlatform::present_gameplay(
     return true;
 }
 
-void ProductPlatform::present_overlay(const skyroads::UiCanvas& panel, int x, int y,
-                                      const skyroads::ProductUiSurface* menu) {
+void Platform::present_overlay(const skyroads::UiCanvas& panel, int x, int y,
+                                      const skyroads::MenuSurface* menu) {
     if (suspended_) return;
     make_current();
     int width = 0;
@@ -251,7 +251,7 @@ void ProductPlatform::present_overlay(const skyroads::UiCanvas& panel, int x, in
     finish_present();
 }
 
-void ProductPlatform::set_present_panel(const skyroads::UiCanvas* canvas, int x, int y) {
+void Platform::set_present_panel(const skyroads::UiCanvas* canvas, int x, int y) {
     panel_ = canvas;
     panel_x_ = x;
     panel_y_ = y;
@@ -259,27 +259,27 @@ void ProductPlatform::set_present_panel(const skyroads::UiCanvas* canvas, int x,
 
 // Redraws what is behind an overlay panel: the original menu screen
 // `menu`, or (null) the road's last picture in the current mode.
-void ProductPlatform::draw_overlay_background(int width, int height,
-                                              const skyroads::ProductUiSurface* menu) {
+void Platform::draw_overlay_background(int width, int height,
+                                              const skyroads::MenuSurface* menu) {
     const bool enhanced = menu == nullptr && has_last_gameplay_ && last_mesh_ &&
-        !skyroads::product_uses_faithful_indexed_compatibility({
+        !skyroads::uses_faithful_indexed_compatibility({
             width, height, settings_->presentation,
             settings_->pixel_aspect, settings_->widescreen});
     if (enhanced) {
-        auto packet = skyroads::make_product_presentation_packet(
+        auto packet = skyroads::make_presentation_packet(
             last_mesh_, *last_previous_, *last_current_,
             settings_->interpolation ? last_alpha_ : 1.0,
-            {width, height, skyroads::ProductPresentationMode::EnhancedGeometry,
+            {width, height, skyroads::PresentationMode::EnhancedGeometry,
              settings_->pixel_aspect, settings_->widescreen});
         packet.sample.palette = last_palette_;
         packet.sample.palette_gain = last_palette_gain_;
         renderer_.draw_enhanced(api_, packet, *last_layers_);
         return;
     }
-    const skyroads::ProductViewportLayout viewport =
-        skyroads::make_product_viewport_layout({
+    const skyroads::ViewportLayout viewport =
+        skyroads::make_viewport_layout({
             width, height,
-            skyroads::ProductPresentationMode::FaithfulIndexed,
+            skyroads::PresentationMode::FaithfulIndexed,
             settings_->pixel_aspect, false});
     if (menu != nullptr) {
         renderer_.draw_faithful_indexed(api_, menu->pixels, menu->palette, viewport);
@@ -288,7 +288,7 @@ void ProductPlatform::draw_overlay_background(int width, int height,
     }
 }
 
-void ProductPlatform::finish_present() {
+void Platform::finish_present() {
     int panel_w = 0;
     int panel_h = 0;
     window_pixel_size(panel_w, panel_h);
@@ -364,7 +364,7 @@ void ProductPlatform::finish_present() {
 
 // "Show frame rate": frames and game ticks per second in the top left
 // corner while a road runs, in either display mode.
-void ProductPlatform::draw_frame_rate(int window_height) {
+void Platform::draw_frame_rate(int window_height) {
     const int fps = std::max(0, static_cast<int>(std::lround(measured_fps_)));
     const int tps_tenths = std::max(0, static_cast<int>(std::lround(measured_tps_ * 10.0)));
     const std::string frames = std::to_string(fps) + " fps";
@@ -386,7 +386,7 @@ void ProductPlatform::draw_frame_rate(int window_height) {
 
 // SKYROADS_FRAME_STATS=1: every five seconds the log gets the frame
 // rate and the spread of frame intervals (for pacing work).
-void ProductPlatform::note_frame_stats() {
+void Platform::note_frame_stats() {
     static const bool enabled = std::getenv("SKYROADS_FRAME_STATS") != nullptr;
     if (!enabled) return;
     const std::uint64_t now = SDL_GetTicksNS();

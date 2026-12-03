@@ -11,13 +11,13 @@
 
 namespace skyroads {
 
-struct ProductUiSurface {
+struct MenuSurface {
     IndexedFrame pixels{};
     GameplayPalette palette{};
 };
 
-inline void product_ui_install_palette(
-    ProductUiSurface& surface,
+inline void menu_install_palette(
+    MenuSurface& surface,
     const PictureArchive& archive,
     std::size_t base) {
     if (base > surface.palette.size() ||
@@ -33,8 +33,8 @@ inline void product_ui_install_palette(
     }
 }
 
-inline void product_ui_draw_picture(
-    ProductUiSurface& surface,
+inline void menu_draw_picture(
+    MenuSurface& surface,
     const IndexedPicture& picture,
     uint8_t palette_base,
     bool transparent_zero = true) {
@@ -83,20 +83,20 @@ inline void product_ui_draw_picture(
     }
 }
 
-inline void product_ui_draw_picture_at(
-    ProductUiSurface& surface,
+inline void menu_draw_picture_at(
+    MenuSurface& surface,
     const IndexedPicture& picture,
     uint32_t destination_offset,
     uint8_t palette_base,
     bool transparent_zero = true) {
     IndexedPicture positioned = picture;
     positioned.destination_offset = destination_offset;
-    product_ui_draw_picture(
+    menu_draw_picture(
         surface, positioned, palette_base, transparent_zero);
 }
 
-inline void product_ui_draw_archive(
-    ProductUiSurface& surface,
+inline void menu_draw_archive(
+    MenuSurface& surface,
     const PictureArchive& archive,
     uint8_t palette_base,
     bool transparent_zero = true,
@@ -105,9 +105,9 @@ inline void product_ui_draw_archive(
         throw std::out_of_range(
             "product UI picture index is out of range");
     }
-    product_ui_install_palette(
+    menu_install_palette(
         surface, archive, palette_base);
-    product_ui_draw_picture(
+    menu_draw_picture(
         surface, archive.pictures[picture_index],
         palette_base, transparent_zero);
 }
@@ -128,11 +128,11 @@ inline std::vector<PictureArchive> compose_level_select(
         archives[1].pictures.size() != kEpisodeTiles) {
         return archives;
     }
-    ProductUiSurface surface;
-    product_ui_draw_archive(surface, archives[0], kBackdropBase, false);
-    product_ui_install_palette(surface, archives[1], 0);
+    MenuSurface surface;
+    menu_draw_archive(surface, archives[0], kBackdropBase, false);
+    menu_install_palette(surface, archives[1], 0);
     for (const IndexedPicture& tile : archives[1].pictures) {
-        product_ui_draw_picture(surface, tile, 0, true);
+        menu_draw_picture(surface, tile, 0, true);
     }
     PictureArchive composed;
     composed.palette.assign(
@@ -149,8 +149,8 @@ inline std::vector<PictureArchive> compose_level_select(
     return out;
 }
 
-inline void product_ui_rect(
-    ProductUiSurface& surface,
+inline void menu_fill_rect(
+    MenuSurface& surface,
     int x, int y, int width, int height,
     uint8_t color) {
     if (width < 0 || height < 0) {

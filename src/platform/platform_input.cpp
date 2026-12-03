@@ -1,4 +1,4 @@
-#include "product_platform.hpp"
+#include "platform.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -6,46 +6,46 @@
 #include <utility>
 #include <vector>
 
-#include "product_presentation.hpp"
+#include "presentation.hpp"
 #include "settings.hpp"
 
-// ProductPlatform: the event pump, and what keys, gamepads and fingers
+// Platform: the event pump, and what keys, gamepads and fingers
 // mean. Screens that capture UI events get them as UiEvent; everything
-// else arrives as semantic actions in ProductSemanticInput.
+// else arrives as semantic actions in SemanticInput.
 
 namespace shell {
 
-using skyroads::ProductAction;
-using skyroads::ProductInputSource;
+using skyroads::AppAction;
+using skyroads::InputSource;
 
 namespace {
 
-std::optional<ProductAction> keyboard_action(
+std::optional<AppAction> keyboard_action(
     SDL_Scancode code) {
     switch (code) {
     case SDL_SCANCODE_UP:
     case SDL_SCANCODE_W:
-        return ProductAction::Up;
+        return AppAction::Up;
     case SDL_SCANCODE_DOWN:
     case SDL_SCANCODE_S:
-        return ProductAction::Down;
+        return AppAction::Down;
     case SDL_SCANCODE_LEFT:
     case SDL_SCANCODE_A:
-        return ProductAction::Left;
+        return AppAction::Left;
     case SDL_SCANCODE_RIGHT:
     case SDL_SCANCODE_D:
-        return ProductAction::Right;
+        return AppAction::Right;
     case SDL_SCANCODE_SPACE:
-        return ProductAction::Jump;
+        return AppAction::Jump;
     case SDL_SCANCODE_RETURN:
     case SDL_SCANCODE_KP_ENTER:
-        return ProductAction::Confirm;
+        return AppAction::Confirm;
     case SDL_SCANCODE_ESCAPE:
-        return ProductAction::Back;
+        return AppAction::Back;
     case SDL_SCANCODE_F1:
     case SDL_SCANCODE_TAB:
     case SDL_SCANCODE_P:
-        return ProductAction::Overlay;
+        return AppAction::Overlay;
     default:
         return std::nullopt;
     }
@@ -81,7 +81,7 @@ std::uint64_t now_ms() { return SDL_GetTicksNS() / UINT64_C(1000000); }
 
 } // namespace
 
-void ProductPlatform::pump_events() {
+void Platform::pump_events() {
     release_due_touch_actions();
     push_gestures(gestures_.tick(now_ms()));
     apply_lifecycle_requests();
@@ -106,9 +106,9 @@ void ProductPlatform::pump_events() {
             break;
         case SDL_EVENT_WINDOW_FOCUS_LOST:
             input_.release_source(
-                ProductInputSource::Keyboard);
+                InputSource::Keyboard);
             input_.release_source(
-                ProductInputSource::Gamepad);
+                InputSource::Gamepad);
             release_all_touches();
             break;
         case SDL_EVENT_DROP_FILE:
@@ -218,13 +218,13 @@ void ProductPlatform::pump_events() {
     push_gestures(gestures_.tick(now_ms()));
 }
 
-std::vector<UiEvent> ProductPlatform::take_ui_events() {
+std::vector<UiEvent> Platform::take_ui_events() {
     std::vector<UiEvent> out;
     out.swap(ui_events_);
     return out;
 }
 
-void ProductPlatform::set_ui_capture(bool capture) {
+void Platform::set_ui_capture(bool capture) {
     if (capture != ui_capture_) {
         // Fingers down now belong to the other mode; start both afresh.
         release_all_touches();
@@ -234,25 +234,25 @@ void ProductPlatform::set_ui_capture(bool capture) {
     if (!capture) ui_events_.clear();
 }
 
-void ProductPlatform::push_ui_event(UiEvent event) {
+void Platform::push_ui_event(UiEvent event) {
     if (ui_capture_) ui_events_.push_back(std::move(event));
 }
 
-float ProductPlatform::touch_target_points() const { return 48.0f * points_per_dp(); }
+float Platform::touch_target_points() const { return 48.0f * points_per_dp(); }
 
-void ProductPlatform::set_touch_pointer_mode(bool on) { gestures_.set_pointer_mode(on); }
+void Platform::set_touch_pointer_mode(bool on) { gestures_.set_pointer_mode(on); }
 
-void ProductPlatform::set_text_input(bool enabled) {
+void Platform::set_text_input(bool enabled) {
     if (enabled) SDL_StartTextInput(window_);
     else SDL_StopTextInput(window_);
 }
 
-void ProductPlatform::set_text_input_area(int x, int y, int w, int h) {
+void Platform::set_text_input_area(int x, int y, int w, int h) {
     const SDL_Rect area{x, y, w, h};
     SDL_SetTextInputArea(window_, &area, 0);
 }
 
-void ProductPlatform::open_gamepad(SDL_JoystickID id) {
+void Platform::open_gamepad(SDL_JoystickID id) {
     const auto existing = std::find_if(
         gamepads_.begin(), gamepads_.end(),
         [id](const OpenGamepad& gamepad) {
@@ -267,7 +267,7 @@ void ProductPlatform::open_gamepad(SDL_JoystickID id) {
     gamepads_.push_back({id, handle});
 }
 
-void ProductPlatform::close_gamepad(SDL_JoystickID id) {
+void Platform::close_gamepad(SDL_JoystickID id) {
     const auto found = std::find_if(
         gamepads_.begin(), gamepads_.end(),
         [id](const OpenGamepad& gamepad) {
@@ -276,10 +276,10 @@ void ProductPlatform::close_gamepad(SDL_JoystickID id) {
     if (found == gamepads_.end()) return;
     SDL_CloseGamepad(found->handle);
     gamepads_.erase(found);
-    input_.release_source(ProductInputSource::Gamepad);
+    input_.release_source(InputSource::Gamepad);
 }
 
-void ProductPlatform::handle_key(
+void Platform::handle_key(
     SDL_Scancode code, bool down, bool repeat) {
     const auto action = keyboard_action(code);
     if (!action || (repeat && down)) return;
@@ -290,11 +290,11 @@ void ProductPlatform::handle_key(
     // opened is let go.
     if (down && ui_capture_ && page_key(code)) return;
     input_.set(
-        ProductInputSource::Keyboard,
+        InputSource::Keyboard,
         *action, down);
 }
 
-void ProductPlatform::handle_gamepad_button(uint8_t button, bool down) {
+void Platform::handle_gamepad_button(uint8_t button, bool down) {
     if (down && gamepad_keys_) {
         SDL_Scancode key = SDL_SCANCODE_UNKNOWN;
         switch (button) {
@@ -308,63 +308,63 @@ void ProductPlatform::handle_gamepad_button(uint8_t button, bool down) {
         }
         if (key != SDL_SCANCODE_UNKNOWN) push_ui_event({UiEvent::Kind::Key, int(key), 0, 0, {}, 0});
     }
-    std::optional<ProductAction> action;
+    std::optional<AppAction> action;
     switch (button) {
     case SDL_GAMEPAD_BUTTON_DPAD_UP:
-        action = ProductAction::Up;
+        action = AppAction::Up;
         break;
     case SDL_GAMEPAD_BUTTON_DPAD_DOWN:
-        action = ProductAction::Down;
+        action = AppAction::Down;
         break;
     case SDL_GAMEPAD_BUTTON_DPAD_LEFT:
-        action = ProductAction::Left;
+        action = AppAction::Left;
         break;
     case SDL_GAMEPAD_BUTTON_DPAD_RIGHT:
-        action = ProductAction::Right;
+        action = AppAction::Right;
         break;
     case SDL_GAMEPAD_BUTTON_SOUTH:
         action = gameplay_active_
-            ? ProductAction::Jump
-            : ProductAction::Confirm;
+            ? AppAction::Jump
+            : AppAction::Confirm;
         break;
     case SDL_GAMEPAD_BUTTON_EAST:
-        action = ProductAction::Back;
+        action = AppAction::Back;
         break;
     case SDL_GAMEPAD_BUTTON_START:
-        action = ProductAction::Overlay;
+        action = AppAction::Overlay;
         break;
     case SDL_GAMEPAD_BUTTON_NORTH:
-        action = ProductAction::Menu;
+        action = AppAction::Menu;
         break;
     default:
         break;
     }
     if (action) {
         input_.set(
-            ProductInputSource::Gamepad,
+            InputSource::Gamepad,
             *action, down);
     }
 }
 
-void ProductPlatform::handle_gamepad_axis(uint8_t axis, Sint16 value) {
+void Platform::handle_gamepad_axis(uint8_t axis, Sint16 value) {
     constexpr Sint16 threshold = 12000;
     if (axis == SDL_GAMEPAD_AXIS_LEFTX) {
         input_.set(
-            ProductInputSource::Gamepad,
-            ProductAction::Left,
+            InputSource::Gamepad,
+            AppAction::Left,
             value < -threshold);
         input_.set(
-            ProductInputSource::Gamepad,
-            ProductAction::Right,
+            InputSource::Gamepad,
+            AppAction::Right,
             value > threshold);
     } else if (axis == SDL_GAMEPAD_AXIS_LEFTY) {
         input_.set(
-            ProductInputSource::Gamepad,
-            ProductAction::Up,
+            InputSource::Gamepad,
+            AppAction::Up,
             value < -threshold);
         input_.set(
-            ProductInputSource::Gamepad,
-            ProductAction::Down,
+            InputSource::Gamepad,
+            AppAction::Down,
             value > threshold);
     }
 }
@@ -372,7 +372,7 @@ void ProductPlatform::handle_gamepad_axis(uint8_t axis, Sint16 value) {
 // Screens that take pointer input (ui_capture) get gestures; gameplay and
 // the original's own menus get AndroidTouchControls. SDL's mouse events
 // made from touches are off (sdl_runtime.cpp), so a touch has one meaning.
-void ProductPlatform::handle_touch_down(
+void Platform::handle_touch_down(
     SDL_FingerID finger, float x, float y) {
     touch_input_ = true;
     if (ui_capture_) {
@@ -388,7 +388,7 @@ void ProductPlatform::handle_touch_down(
         now_ms(), gameplay_active_));
 }
 
-void ProductPlatform::handle_touch_move(
+void Platform::handle_touch_move(
     SDL_FingerID finger, float x, float y) {
     if (ui_capture_) {
         float px = 0, py = 0;
@@ -401,7 +401,7 @@ void ProductPlatform::handle_touch_move(
         now_ms()));
 }
 
-void ProductPlatform::to_points(float nx, float ny, float& x, float& y) const {
+void Platform::to_points(float nx, float ny, float& x, float& y) const {
     int w = 0, h = 0;
     SDL_GetWindowSize(window_, &w, &h);
     x = nx * float(w);
@@ -410,7 +410,7 @@ void ProductPlatform::to_points(float nx, float ny, float& x, float& y) const {
 
 // Window points per density-independent pixel (160 dpi), from the
 // display's content scale: about 2.6 on a phone, 1 on a plain desktop.
-float ProductPlatform::points_per_dp() const {
+float Platform::points_per_dp() const {
     const SDL_DisplayID display = SDL_GetDisplayForWindow(window_);
     float scale = display != 0 ? SDL_GetDisplayContentScale(display) : 1.0f;
     if (!(scale > 0.0f)) scale = 1.0f;
@@ -419,7 +419,7 @@ float ProductPlatform::points_per_dp() const {
     return scale / density;
 }
 
-void ProductPlatform::push_gestures(const std::vector<skyroads::TouchGesture>& gestures) {
+void Platform::push_gestures(const std::vector<skyroads::TouchGesture>& gestures) {
     using G = skyroads::TouchGesture::Kind;
     for (const skyroads::TouchGesture& g : gestures) {
         UiEvent e{UiEvent::Kind::Motion, 0, g.x, g.y, {}, 0};
@@ -475,16 +475,16 @@ void ProductPlatform::push_gestures(const std::vector<skyroads::TouchGesture>& g
     }
 }
 
-void ProductPlatform::update_android_touch_overlay_bounds() {
+void Platform::update_android_touch_overlay_bounds() {
 #if defined(__ANDROID__)
     int width = 0;
     int height = 0;
     if (!SDL_GetWindowSizeInPixels(window_, &width, &height) ||
         width <= 0 || height <= 0) return;
-    const skyroads::ProductViewportLayout viewport =
-        skyroads::make_product_viewport_layout({
+    const skyroads::ViewportLayout viewport =
+        skyroads::make_viewport_layout({
             width, height,
-            skyroads::ProductPresentationMode::EnhancedGeometry,
+            skyroads::PresentationMode::EnhancedGeometry,
             settings_->pixel_aspect,
             settings_->widescreen,
         });
@@ -505,7 +505,7 @@ void ProductPlatform::update_android_touch_overlay_bounds() {
 #endif
 }
 
-void ProductPlatform::handle_touch_up(SDL_FingerID finger, float x, float y) {
+void Platform::handle_touch_up(SDL_FingerID finger, float x, float y) {
     if (ui_capture_) {
         float px = 0, py = 0;
         to_points(x, y, px, py);
@@ -517,13 +517,13 @@ void ProductPlatform::handle_touch_up(SDL_FingerID finger, float x, float y) {
         SDL_GetTicksNS() / UINT64_C(1000000)));
 }
 
-void ProductPlatform::handle_touch_cancel(SDL_FingerID finger) {
+void Platform::handle_touch_cancel(SDL_FingerID finger) {
     (void)gestures_.cancel(static_cast<int64_t>(finger));
     apply_touch_changes(android_touch_.cancel(
         static_cast<int64_t>(finger)));
 }
 
-void ProductPlatform::apply_touch_changes(
+void Platform::apply_touch_changes(
     const std::vector<skyroads::AndroidTouchActionChange>& changes) {
     for (const auto& change : changes) {
         const std::size_t index = static_cast<std::size_t>(change.action);
@@ -531,7 +531,7 @@ void ProductPlatform::apply_touch_changes(
             ++touch_counts_[index];
             touch_release_deadline_ns_[index] = 0;
         } else if (touch_counts_[index] != 0) {
-            if (change.action == ProductAction::Jump) {
+            if (change.action == AppAction::Jump) {
                 touch_release_deadline_ns_[index] = SDL_GetTicksNS() +
                     UINT64_C(120000000);
                 continue;
@@ -539,19 +539,19 @@ void ProductPlatform::apply_touch_changes(
             --touch_counts_[index];
         }
         input_.set(
-            ProductInputSource::Touch,
+            InputSource::Touch,
             change.action, touch_counts_[index] != 0);
     }
 }
 
-void ProductPlatform::release_all_touches() {
+void Platform::release_all_touches() {
     apply_touch_changes(android_touch_.cancel_all());
-    input_.release_source(ProductInputSource::Touch);
+    input_.release_source(InputSource::Touch);
     touch_counts_.fill(0);
     touch_release_deadline_ns_.fill(0);
 }
 
-void ProductPlatform::release_due_touch_actions() {
+void Platform::release_due_touch_actions() {
     const std::uint64_t now = SDL_GetTicksNS();
     for (std::size_t index = 0;
          index < touch_release_deadline_ns_.size(); ++index) {
@@ -559,8 +559,8 @@ void ProductPlatform::release_due_touch_actions() {
             now < touch_release_deadline_ns_[index]) continue;
         touch_release_deadline_ns_[index] = 0;
         touch_counts_[index] = 0;
-        input_.set(ProductInputSource::Touch,
-            static_cast<ProductAction>(index), false);
+        input_.set(InputSource::Touch,
+            static_cast<AppAction>(index), false);
     }
 }
 

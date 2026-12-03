@@ -6,9 +6,9 @@
 #include <vector>
 
 #include "asset_provider.hpp"
-#include "product_input.hpp"
-#include "product_intro_pcm.hpp"
-#include "product_ui.hpp"
+#include "semantic_input.hpp"
+#include "intro_pcm.hpp"
+#include "menu_surface.hpp"
 
 namespace {
 
@@ -37,48 +37,48 @@ void check_throws(Action action, const std::string& message) {
 }
 
 void test_semantic_input() {
-    using skyroads::ProductAction;
-    using skyroads::ProductInputSource;
-    skyroads::ProductSemanticInput input;
+    using skyroads::AppAction;
+    using skyroads::InputSource;
+    skyroads::SemanticInput input;
     input.set(
-        ProductInputSource::Keyboard,
-        ProductAction::Up, true);
+        InputSource::Keyboard,
+        AppAction::Up, true);
     check(
-        input.held(ProductAction::Up) &&
-            input.consume_pressed(ProductAction::Up) &&
-            !input.consume_pressed(ProductAction::Up),
+        input.held(AppAction::Up) &&
+            input.consume_pressed(AppAction::Up) &&
+            !input.consume_pressed(AppAction::Up),
         "semantic input rising edge");
     input.set(
-        ProductInputSource::Gamepad,
-        ProductAction::Up, true);
+        InputSource::Gamepad,
+        AppAction::Up, true);
     input.set(
-        ProductInputSource::Keyboard,
-        ProductAction::Up, false);
+        InputSource::Keyboard,
+        AppAction::Up, false);
     check(
-        input.held(ProductAction::Up),
+        input.held(AppAction::Up),
         "semantic input source aggregation");
-    input.release_source(ProductInputSource::Gamepad);
+    input.release_source(InputSource::Gamepad);
     check(
-        !input.held(ProductAction::Up),
+        !input.held(AppAction::Up),
         "semantic input source release");
     input.set(
-        ProductInputSource::Replay,
-        ProductAction::Left, true);
+        InputSource::Replay,
+        AppAction::Left, true);
     input.set(
-        ProductInputSource::ReplayMouse,
-        ProductAction::Left, false);
+        InputSource::ReplayMouse,
+        AppAction::Left, false);
     check(
-        input.held(ProductAction::Left),
+        input.held(AppAction::Left),
         "replay mouse must not release a held replay keyboard key");
-    input.release_source(ProductInputSource::Replay);
-    input.release_source(ProductInputSource::ReplayMouse);
+    input.release_source(InputSource::Replay);
+    input.release_source(InputSource::ReplayMouse);
 
     input.set(
-        ProductInputSource::Touch,
-        ProductAction::Left, true);
+        InputSource::Touch,
+        AppAction::Left, true);
     input.set(
-        ProductInputSource::Touch,
-        ProductAction::Jump, true);
+        InputSource::Touch,
+        AppAction::Jump, true);
     const skyroads::InputActions gameplay =
         input.gameplay_actions();
     check(
@@ -86,13 +86,13 @@ void test_semantic_input() {
         "semantic gameplay projection");
     input.clear_edges();
     input.set(
-        ProductInputSource::Keyboard,
-        ProductAction::Confirm, true);
-    const skyroads::ProductTickInput flow =
+        InputSource::Keyboard,
+        AppAction::Confirm, true);
+    const skyroads::FlowTickInput flow =
         input.consume_flow_input();
     check(
         flow.pressed &&
-            flow.command == skyroads::ProductFlowInput::Confirm,
+            flow.command == skyroads::FlowInput::Confirm,
         "semantic menu projection");
 
 }
@@ -108,9 +108,9 @@ void test_ui_composition() {
     picture.pixels = {0, 1};
     archive.pictures.push_back(picture);
 
-    skyroads::ProductUiSurface surface;
+    skyroads::MenuSurface surface;
     surface.pixels[321] = 77;
-    skyroads::product_ui_draw_archive(
+    skyroads::menu_draw_archive(
         surface, archive, 10, true);
     check(
         surface.pixels[321] == 77 &&
@@ -122,13 +122,13 @@ void test_ui_composition() {
         [&] {
             skyroads::IndexedPicture malformed = picture;
             malformed.pixels.pop_back();
-            skyroads::product_ui_draw_picture(
+            skyroads::menu_draw_picture(
                 surface, malformed, 0);
         },
         "indexed UI pixel count validation");
     check_throws<std::out_of_range>(
         [&] {
-            skyroads::product_ui_install_palette(
+            skyroads::menu_install_palette(
                 surface, archive, 255);
         },
         "indexed UI palette bounds");
@@ -162,12 +162,12 @@ void test_asset_reader(const std::string& directory) {
 
     const std::vector<uint8_t> intro =
         reader.read_required("INTRO.SND");
-    skyroads::ProductIntroPcmPlayer player(intro);
+    skyroads::IntroPcmPlayer player(intro);
     player.restart();
     uint64_t digest = UINT64_C(14695981039346656037);
     uint64_t mixed_frames = 0;
     while (player.active()) {
-        std::array<skyroads::ProductAudioFrame, 257> frames{};
+        std::array<skyroads::AudioFrame, 257> frames{};
         const std::size_t mixed =
             player.mix(frames.data(), frames.size());
         mixed_frames += mixed;
@@ -186,10 +186,10 @@ void test_asset_reader(const std::string& directory) {
         }
     }
     check(
-        mixed_frames == skyroads::kProductIntroOutputFrames &&
+        mixed_frames == skyroads::kIntroOutputFrames &&
             mixed_frames == 255'773u &&
             player.output_frames() == mixed_frames &&
-            player.source_cursor() == skyroads::kProductIntroPcmBytes,
+            player.source_cursor() == skyroads::kIntroPcmBytes,
         "intro PCM rational output duration");
     check(
         digest == UINT64_C(0x00e9a59b93a6f0dd),
@@ -197,7 +197,7 @@ void test_asset_reader(const std::string& directory) {
     check_throws<std::invalid_argument>(
         [] {
             const std::vector<uint8_t> short_sample(1, 0);
-            skyroads::ProductIntroPcmPlayer invalid(short_sample);
+            skyroads::IntroPcmPlayer invalid(short_sample);
         },
         "intro PCM exact source length");
 }
@@ -248,7 +248,7 @@ void test_tiled_level_select() {
 int main(int argc, char** argv) {
     if (argc != 2) {
         std::cerr
-            << "usage: product_platform_test <asset-directory>\n";
+            << "usage: platform_test <asset-directory>\n";
         return 2;
     }
     try {
@@ -270,7 +270,7 @@ int main(int argc, char** argv) {
         return 0;
     } catch (const std::exception& error) {
         std::cerr
-            << "product_platform_test: "
+            << "platform_test: "
             << error.what() << '\n';
         return 1;
     }

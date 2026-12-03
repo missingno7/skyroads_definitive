@@ -16,8 +16,8 @@
 #include "gameplay_audio.hpp"
 #include "music_archive.hpp"
 #include "music_sequencer.hpp"
-#include "product_audio_mixer.hpp"
-#include "product_music_mixer.hpp"
+#include "audio_mixer.hpp"
+#include "music_mixer.hpp"
 #include "sfx_archive.hpp"
 
 namespace {
@@ -136,7 +136,7 @@ std::string hex64(uint64_t value) {
 }
 
 uint64_t frame_digest(
-    const std::vector<skyroads::ProductAudioFrame>& frames) {
+    const std::vector<skyroads::AudioFrame>& frames) {
     Fnv1a64 hash;
     hash.u64(frames.size());
     for (const auto& frame : frames) {
@@ -162,7 +162,7 @@ uint64_t expected_register_digest(
                     hash.byte(value);
                     ++write_count;
                 },
-                skyroads::kProductMusicImmediateCommandBudget);
+                skyroads::kMusicImmediateCommandBudget);
         check(
             state.command_cursor <= song.commands.size(),
             "allocation-free sequencer cursor stays bounded");
@@ -174,8 +174,8 @@ uint64_t expected_ticks_for_frames(uint64_t frame_count) {
     if (frame_count == 0) return 0;
     return 1u +
         ((frame_count - 1u) *
-         skyroads::kProductMusicTickRateHz) /
-            skyroads::kProductAudioSampleRateHz;
+         skyroads::kMusicTickRateHz) /
+            skyroads::kAudioSampleRateHz;
 }
 
 skyroads::GameplayAudioCommandTape sampled_tape(
@@ -221,14 +221,14 @@ void check_pcm_and_registers(
         18, 74, 126, 164, 79, 197, 176, 132, 112, 156,
     }};
 
-    skyroads::ProductMusicMixer mixer(archive);
+    skyroads::MusicMixer mixer(archive);
     for (std::size_t song = 0;
          song != archive.song_count(); ++song) {
         check(
             mixer.start_song(song) ==
-                skyroads::ProductMusicSubmitResult::Accepted,
+                skyroads::MusicSubmitResult::Accepted,
             "song start accepted " + std::to_string(song));
-        std::vector<skyroads::ProductAudioFrame> frames(
+        std::vector<skyroads::AudioFrame> frames(
             kFrames, {123, -456});
         const uint64_t before =
             allocations.load(std::memory_order_relaxed);
@@ -247,7 +247,7 @@ void check_pcm_and_registers(
         check(
             std::all_of(
                 frames.begin(), frames.end(),
-                [](const skyroads::ProductAudioFrame& frame) {
+                [](const skyroads::AudioFrame& frame) {
                     return frame.left == frame.right;
                 }),
             "music is centered mono " + std::to_string(song));
@@ -298,13 +298,13 @@ void check_pcm_and_registers(
 void check_rational_cadence_and_restart(
     const skyroads::MusicArchive& archive) {
     constexpr std::size_t kFrames = 48'001;
-    std::vector<skyroads::ProductAudioFrame> contiguous(kFrames);
-    std::vector<skyroads::ProductAudioFrame> partitioned(kFrames);
+    std::vector<skyroads::AudioFrame> contiguous(kFrames);
+    std::vector<skyroads::AudioFrame> partitioned(kFrames);
 
-    skyroads::ProductMusicMixer first(archive);
+    skyroads::MusicMixer first(archive);
     check(
         first.start_song(3) ==
-            skyroads::ProductMusicSubmitResult::Accepted,
+            skyroads::MusicSubmitResult::Accepted,
         "contiguous cadence start");
     check(
         first.render(contiguous.data(), contiguous.size()) ==
@@ -314,10 +314,10 @@ void check_rational_cadence_and_restart(
         first.sequencer_ticks() == 181,
         "48,001 frames contain 181 immediate-first ticks");
 
-    skyroads::ProductMusicMixer second(archive);
+    skyroads::MusicMixer second(archive);
     check(
         second.start_song(3) ==
-            skyroads::ProductMusicSubmitResult::Accepted,
+            skyroads::MusicSubmitResult::Accepted,
         "partitioned cadence start");
     constexpr std::array<std::size_t, 7> kBlocks{{
         1, 2, 263, 5, 997, 64, 4'093,
@@ -355,10 +355,10 @@ void check_rational_cadence_and_restart(
         first.register_write_count();
     check(
         first.start_song(3) ==
-            skyroads::ProductMusicSubmitResult::Accepted &&
+            skyroads::MusicSubmitResult::Accepted &&
             first.pending_commands() == 0,
         "same-song request is accepted without a restart command");
-    std::array<skyroads::ProductAudioFrame, 19> continued{};
+    std::array<skyroads::AudioFrame, 19> continued{};
     check(
         first.render(continued.data(), continued.size()) ==
             continued.size() &&
@@ -369,57 +369,57 @@ void check_rational_cadence_and_restart(
         "same-song request preserves active playback state");
     check(
         first.start_song(4) ==
-            skyroads::ProductMusicSubmitResult::Accepted,
+            skyroads::MusicSubmitResult::Accepted,
         "different-song restart accepted");
-    std::vector<skyroads::ProductAudioFrame> restarted(kFrames);
+    std::vector<skyroads::AudioFrame> restarted(kFrames);
     check(
         first.render(restarted.data(), restarted.size()) ==
             restarted.size(),
         "different-song request resets playback");
     check(
         first.stop() ==
-            skyroads::ProductMusicSubmitResult::Accepted,
+            skyroads::MusicSubmitResult::Accepted,
         "music stop accepted");
-    std::array<skyroads::ProductAudioFrame, 19> silence;
+    std::array<skyroads::AudioFrame, 19> silence;
     silence.fill({1, -1});
     check(
         first.render(silence.data(), silence.size()) == 0 &&
             std::all_of(
                 silence.begin(), silence.end(),
-                [](const skyroads::ProductAudioFrame& frame) {
+                [](const skyroads::AudioFrame& frame) {
                     return frame ==
-                        skyroads::ProductAudioFrame{};
+                        skyroads::AudioFrame{};
                 }),
         "music stop is immediate silence");
 }
 
 void check_music_queue_bounds(
     const skyroads::MusicArchive& archive) {
-    skyroads::ProductMusicMixer mixer(archive);
+    skyroads::MusicMixer mixer(archive);
     check(
         mixer.start_song(archive.song_count()) ==
-            skyroads::ProductMusicSubmitResult::InvalidSong,
+            skyroads::MusicSubmitResult::InvalidSong,
         "out-of-range song rejected");
     for (std::size_t index = 0;
-         index != skyroads::kProductMusicCommandCapacity;
+         index != skyroads::kMusicCommandCapacity;
          ++index) {
         check(
             mixer.stop() ==
-                skyroads::ProductMusicSubmitResult::Accepted,
+                skyroads::MusicSubmitResult::Accepted,
             "music queue fill " + std::to_string(index));
     }
     check(
         mixer.pending_commands() ==
-            skyroads::kProductMusicCommandCapacity,
+            skyroads::kMusicCommandCapacity,
         "music queue reports full capacity");
     check(
         mixer.start_song(0) ==
-            skyroads::ProductMusicSubmitResult::QueueFull,
+            skyroads::MusicSubmitResult::QueueFull,
         "music queue rejects seventeenth command");
-    skyroads::ProductAudioFrame frame{1, -1};
+    skyroads::AudioFrame frame{1, -1};
     check(
         mixer.render(&frame, 1) == 0 &&
-            frame == skyroads::ProductAudioFrame{} &&
+            frame == skyroads::AudioFrame{} &&
             mixer.pending_commands() == 0,
         "music callback drains bounded FIFO");
     check_throws<std::invalid_argument>(
@@ -433,11 +433,11 @@ void check_music_queue_bounds(
 void check_equal_power_spatial_sfx(
     const skyroads::SfxArchive& archive) {
     const auto left =
-        skyroads::product_equal_power_sfx_gains(-32'767);
+        skyroads::equal_power_sfx_gains(-32'767);
     const auto center =
-        skyroads::product_equal_power_sfx_gains(0);
+        skyroads::equal_power_sfx_gains(0);
     const auto right =
-        skyroads::product_equal_power_sfx_gains(32'767);
+        skyroads::equal_power_sfx_gains(32'767);
     check(
         left.left_q15 == 32'768 &&
             left.right_q15 == 0 &&
@@ -452,7 +452,7 @@ void check_equal_power_spatial_sfx(
     for (int32_t pan = -32'767;
          pan <= 32'767; pan += 257) {
         const auto gains =
-            skyroads::product_equal_power_sfx_gains(pan);
+            skyroads::equal_power_sfx_gains(pan);
         const int64_t power =
             static_cast<int64_t>(gains.left_q15) *
                 gains.left_q15 +
@@ -469,7 +469,7 @@ void check_equal_power_spatial_sfx(
     }
     check_throws<std::out_of_range>(
         [] {
-            (void)skyroads::product_equal_power_sfx_gains(
+            (void)skyroads::equal_power_sfx_gains(
                 -32'768);
         },
         "reserved negative pan rejected");
@@ -478,41 +478,41 @@ void check_equal_power_spatial_sfx(
         sampled_tape(archive, skyroads::SfxEvent::Bounce);
     const auto tape_before = tape;
     const int16_t source =
-        skyroads::product_pcm_u8_to_s16(
+        skyroads::pcm_u8_to_s16(
             archive.sample(skyroads::SfxEvent::Bounce)
                 .unsigned_pcm.front());
     check(source != 0, "spatial fixture begins with audible PCM");
     const std::array<
-        skyroads::ProductSfxPlaybackOptions, 3> options{{
+        skyroads::SfxPlaybackOptions, 3> options{{
         {
-            skyroads::ProductSfxSpatialMode::EqualPowerStereo,
+            skyroads::SfxSpatialMode::EqualPowerStereo,
             -32'767,
         },
         {
-            skyroads::ProductSfxSpatialMode::EqualPowerStereo,
+            skyroads::SfxSpatialMode::EqualPowerStereo,
             0,
         },
         {
-            skyroads::ProductSfxSpatialMode::EqualPowerStereo,
+            skyroads::SfxSpatialMode::EqualPowerStereo,
             32'767,
         },
     }};
-    const std::array<skyroads::ProductAudioFrame, 3> expected{{
+    const std::array<skyroads::AudioFrame, 3> expected{{
         {source, 0},
         {
-            skyroads::product_scale_s16_q15(source, 23'170),
-            skyroads::product_scale_s16_q15(source, 23'170),
+            skyroads::scale_s16_q15(source, 23'170),
+            skyroads::scale_s16_q15(source, 23'170),
         },
         {0, source},
     }};
     for (std::size_t index = 0;
          index != options.size(); ++index) {
-        skyroads::ProductAudioMixer mixer(archive);
+        skyroads::AudioMixer mixer(archive);
         check(
             mixer.submit(tape, options[index]) ==
-                skyroads::ProductAudioSubmitResult::Accepted,
+                skyroads::AudioSubmitResult::Accepted,
             "spatial SFX submit " + std::to_string(index));
-        skyroads::ProductAudioFrame frame{};
+        skyroads::AudioFrame frame{};
         check(
             mixer.render(&frame, 1) == 1 &&
                 frame == expected[index],
@@ -523,27 +523,27 @@ void check_equal_power_spatial_sfx(
             "spatial rendering leaves target command tape unchanged");
     }
 
-    skyroads::ProductAudioMixer invalid(archive);
+    skyroads::AudioMixer invalid(archive);
     check(
         invalid.submit(
             tape,
             {
-                skyroads::ProductSfxSpatialMode::
+                skyroads::SfxSpatialMode::
                     EqualPowerStereo,
                 -32'768,
             }) ==
-            skyroads::ProductAudioSubmitResult::
+            skyroads::AudioSubmitResult::
                 InvalidSpatialOptions,
         "invalid spatial pan queues nothing");
     check(
         invalid.submit(
             tape,
             {
-                skyroads::ProductSfxSpatialMode::
+                skyroads::SfxSpatialMode::
                     FaithfulCentered,
                 1,
             }) ==
-            skyroads::ProductAudioSubmitResult::
+            skyroads::AudioSubmitResult::
                 InvalidSpatialOptions,
         "faithful mode rejects hidden pan");
 }
@@ -552,44 +552,44 @@ void check_saturating_final_mix(
     const skyroads::SfxArchive& sfx_archive,
     const skyroads::MusicArchive& music_archive) {
     check(
-        skyroads::product_saturating_add_s16(30'000, 10'000) ==
+        skyroads::saturating_add_s16(30'000, 10'000) ==
                 32'767 &&
-            skyroads::product_saturating_add_s16(
+            skyroads::saturating_add_s16(
                 -30'000, -10'000) == -32'768 &&
-            skyroads::product_saturating_add_s16(
+            skyroads::saturating_add_s16(
                 -12'000, 7'000) == -5'000,
         "signed-16 saturating addition boundaries");
 
     const auto tape =
         sampled_tape(sfx_archive, skyroads::SfxEvent::Explosion);
     constexpr std::size_t kFrames = 16'384;
-    std::vector<skyroads::ProductAudioFrame> expected_sfx(kFrames);
-    std::vector<skyroads::ProductAudioFrame> expected_music(kFrames);
-    std::vector<skyroads::ProductAudioFrame> actual(kFrames);
+    std::vector<skyroads::AudioFrame> expected_sfx(kFrames);
+    std::vector<skyroads::AudioFrame> expected_music(kFrames);
+    std::vector<skyroads::AudioFrame> actual(kFrames);
 
-    skyroads::ProductAudioMixer sfx(sfx_archive);
-    skyroads::ProductMusicMixer music(music_archive);
+    skyroads::AudioMixer sfx(sfx_archive);
+    skyroads::MusicMixer music(music_archive);
     check(
         sfx.submit(tape) ==
-                skyroads::ProductAudioSubmitResult::Accepted &&
+                skyroads::AudioSubmitResult::Accepted &&
             music.start_song(0) ==
-                skyroads::ProductMusicSubmitResult::Accepted,
+                skyroads::MusicSubmitResult::Accepted,
         "independent final-mix references start");
     (void)sfx.render(expected_sfx.data(), expected_sfx.size());
     (void)music.render(
         expected_music.data(), expected_music.size());
 
-    skyroads::ProductAudibleMixer combined(
+    skyroads::AudibleMixer combined(
         sfx_archive, music_archive);
     check(
         combined.submit_sfx(tape) ==
-                skyroads::ProductAudioSubmitResult::Accepted &&
+                skyroads::AudioSubmitResult::Accepted &&
             combined.start_song(0) ==
-                skyroads::ProductMusicSubmitResult::Accepted,
+                skyroads::MusicSubmitResult::Accepted,
         "combined sources start");
     const uint64_t before =
         allocations.load(std::memory_order_relaxed);
-    const skyroads::ProductAudibleRenderResult rendered =
+    const skyroads::AudibleRenderResult rendered =
         combined.render(actual.data(), actual.size());
     const uint64_t after =
         allocations.load(std::memory_order_relaxed);
@@ -604,11 +604,11 @@ void check_saturating_final_mix(
     std::size_t saturated = 0;
     for (std::size_t index = 0;
          index != actual.size(); ++index) {
-        const skyroads::ProductAudioFrame expected{
-            skyroads::product_saturating_add_s16(
+        const skyroads::AudioFrame expected{
+            skyroads::saturating_add_s16(
                 expected_sfx[index].left,
                 expected_music[index].left),
-            skyroads::product_saturating_add_s16(
+            skyroads::saturating_add_s16(
                 expected_sfx[index].right,
                 expected_music[index].right),
         };
@@ -633,7 +633,7 @@ void check_saturating_final_mix(
 int main(int argc, char** argv) {
     if (argc != 2) {
         std::cerr
-            << "usage: product_music_mixer_test <asset-directory>\n";
+            << "usage: music_mixer_test <asset-directory>\n";
         return 2;
     }
     try {
@@ -691,7 +691,7 @@ int main(int argc, char** argv) {
             << " detached=yes\n";
         return 0;
     } catch (const std::exception& error) {
-        std::cerr << "product_music_mixer_test: "
+        std::cerr << "music_mixer_test: "
                   << error.what() << '\n';
         return 1;
     }

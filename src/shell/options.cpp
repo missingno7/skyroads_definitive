@@ -57,8 +57,8 @@ void print_usage(const char* executable) {
 
 } // namespace
 
-ProductOptions parse_options(int argc, char** argv) {
-    ProductOptions result;
+Options parse_options(int argc, char** argv) {
+    Options result;
     for (int index = 1; index < argc; ++index) {
         const std::string option = argv[index];
         if (option == "--help" || option == "-h") {

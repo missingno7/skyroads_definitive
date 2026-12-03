@@ -17,7 +17,7 @@
 
 #include "faithful_video.hpp"
 #include "gameplay_visual_assets.hpp"
-#include "product_presentation.hpp"
+#include "presentation.hpp"
 
 namespace skyroads {
 
@@ -146,7 +146,7 @@ struct WideCockpit {
 };
 
 // Target-derived indexed assets composited around the continuous native mesh.
-struct ProductEnhancedRasterLayers {
+struct EnhancedRasterLayers {
     IndexedFrame background{};
     // When set, the 320x138 world picture is scaled uniformly to cover the
     // whole viewport (top aligned, cropped) instead of the original
@@ -225,13 +225,13 @@ struct ProductEnhancedRasterLayers {
 
 // Convert one top-down 320x200 logical sprite rectangle into OpenGL's
 // bottom-up viewport coordinates.
-ProductViewportRect product_billboard_viewport(
-    const ProductViewportRect& logical_viewport,
+ViewportRect billboard_viewport(
+    const ViewportRect& logical_viewport,
     float logical_x, float logical_y,
     std::size_t logical_width, std::size_t logical_height);
 // The same for a scaled sprite (logical sizes need not be whole pixels).
-ProductViewportRect product_billboard_viewport(
-    const ProductViewportRect& logical_viewport,
+ViewportRect billboard_viewport(
+    const ViewportRect& logical_viewport,
     float logical_x, float logical_y,
     float logical_width, float logical_height);
 
@@ -267,7 +267,7 @@ public:
     }
 
     bool upload_scene_mesh(
-        Gles3Api& api, const ProductSceneMesh& mesh);
+        Gles3Api& api, const SceneMesh& mesh);
 
     // 0 disables; 0..1 blends the optional CRT scanline/mask filter into
     // indexed layers. Presentation only.
@@ -278,12 +278,12 @@ public:
         Gles3Api& api,
         const IndexedFrame& indices,
         const GameplayPalette& palette,
-        const ProductViewportLayout& viewport);
+        const ViewportLayout& viewport);
 
     void draw_enhanced(
         Gles3Api& api,
-        const ProductPresentationPacket& packet,
-        const ProductEnhancedRasterLayers& layers);
+        const PresentationPacket& packet,
+        const EnhancedRasterLayers& layers);
 
     // Presents a top-down RGBA8 canvas (row 0 = top) covering the whole
     // output; used by the library browser and editor UI.
@@ -316,7 +316,7 @@ private:
         Gles3Api& api,
         const IndexedFrame& indices,
         const IndexedFrame* mask,
-        const ProductViewportRect& viewport,
+        const ViewportRect& viewport,
         float horizontal_scale,
         bool mirror_horizontal,
         float source_offset_x = 0.0f,
@@ -326,22 +326,22 @@ private:
         const void* key = nullptr);  // its texture's key; null: `indices` itself
     // The CRT filter over a finished picture: `area` is drawn over,
     // `picture` the 320x200 picture whose rows the scanlines follow.
-    void apply_crt(Gles3Api& api, const ProductViewportRect& area,
-                   const ProductViewportRect& picture, float strength);
+    void apply_crt(Gles3Api& api, const ViewportRect& area,
+                   const ViewportRect& picture, float strength);
     void draw_wide_cockpit(
         Gles3Api& api,
         const WideCockpit& cockpit,
-        const ProductViewportRect& viewport,
+        const ViewportRect& viewport,
         float horizontal_scale);
     void draw_ghost_billboard(
         Gles3Api& api,
-        const ProductEnhancedRasterLayers& layers,
-        const ProductViewportRect& logical_viewport,
+        const EnhancedRasterLayers& layers,
+        const ViewportRect& logical_viewport,
         float alpha, float clip_depth, float palette_gain);
     void draw_ship_billboard(
         Gles3Api& api,
         const std::array<uint8_t, kFaithfulCarBytes>& indices,
-        const ProductViewportRect& logical_viewport,
+        const ViewportRect& logical_viewport,
         float logical_x, float logical_y,
         float clip_depth);
     void clear_handles();

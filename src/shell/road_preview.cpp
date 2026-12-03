@@ -4,28 +4,28 @@
 #include <cmath>
 #include <utility>
 
-#include "app_product.hpp"
+#include "road_driver.hpp"
 #include "faithful_frame.hpp"
 #include "gameplay_core.hpp"
-#include "product_platform.hpp"
+#include "platform.hpp"
 #include "road_cell.hpp"
 #include "road_stats.hpp"
 
 namespace shell {
 
-void RoadPreview::set_level(const skyroads::ProductResources& resources,
+void RoadPreview::set_level(const skyroads::GameResources& resources,
                             std::size_t playable_level,
                             const skyroads::DecodedRoadLevel& level,
                             std::shared_ptr<const skyroads::GameplayVisualAssets> visuals) {
     visuals_ = std::move(visuals);
     const skyroads::GameplayVisualAssets& art = visuals_ ? *visuals_ : resources.visuals();
     geometry_ = skyroads::DecodedLevelGeometry::decode(level, playable_level);
-    mesh_ = skyroads::build_product_scene_mesh(geometry_);
+    mesh_ = skyroads::build_scene_mesh(geometry_);
     const std::size_t world = playable_level / 3u;
     palette_ = art.palette(level.palette, world);
     builder_ = std::make_unique<skyroads::GameplaySceneBuilder>(
-        geometry_, palette_, skyroads::product_gameplay_config(level, true));
-    layers_ = std::make_unique<skyroads::ProductEnhancedRasterLayers>();
+        geometry_, palette_, skyroads::gameplay_config(level, true));
+    layers_ = std::make_unique<skyroads::EnhancedRasterLayers>();
     layers_->background = art.world_frame(world);
     layers_->background_fill = true;
     rows_ = level.rows.size();
@@ -40,7 +40,7 @@ void RoadPreview::set_replay(std::optional<skyroads::RunRecord> run) {
     stepper_.reset();
 }
 
-void RoadPreview::present_view(ProductPlatform& platform, const skyroads::UiCanvas& canvas, skyroads::UiRect r,
+void RoadPreview::present_view(Platform& platform, const skyroads::UiCanvas& canvas, skyroads::UiRect r,
                                double row, const skyroads::UiCanvas* overlay) const {
     skyroads::GameplayState state;
     state.position.x = static_cast<std::uint32_t>(std::max(0.0, row) * 65536.0);
@@ -51,7 +51,7 @@ void RoadPreview::present_view(ProductPlatform& platform, const skyroads::UiCanv
     present_scenes(platform, canvas, r, mesh_, scene, scene, 1.0, *layers_, overlay);
 }
 
-void RoadPreview::present(ProductPlatform& platform, const skyroads::UiCanvas& canvas,
+void RoadPreview::present(Platform& platform, const skyroads::UiCanvas& canvas,
                           skyroads::UiRect r, double row, double lane) const {
     skyroads::GameplayState state;
     state.position.x = static_cast<std::uint32_t>(std::max(0.0, row) * 65536.0);
@@ -64,7 +64,7 @@ void RoadPreview::present(ProductPlatform& platform, const skyroads::UiCanvas& c
     present_scenes(platform, canvas, r, mesh_, scene, scene, 1.0, *layers_);
 }
 
-void RoadPreview::present_replay(ProductPlatform& platform, const skyroads::UiCanvas& canvas,
+void RoadPreview::present_replay(Platform& platform, const skyroads::UiCanvas& canvas,
                                  skyroads::UiRect r, double seconds) {
     const std::uint64_t ticks = replay_->ticks.size();
     const std::uint64_t hold = std::uint64_t(1.5 * skyroads::kGameTicksPerSecond);
@@ -95,19 +95,19 @@ void RoadPreview::show_state() {
     const skyroads::FaithfulFrameResult frame = picture_.render_state(stepper_->state(), sticky);
     picture_.update_enhanced(stepper_->state(), frame, sticky, 0);
     // World and ship only: no dashboard over the preview.
-    skyroads::ProductEnhancedRasterLayers& layers = picture_.layers();
+    skyroads::EnhancedRasterLayers& layers = picture_.layers();
     layers.foreground.fill(0);
     layers.cockpit_mask.fill(0);
     layers.wide_cockpit = nullptr;
     layers.background_fill = true;
 }
 
-void RoadPreview::present_scenes(ProductPlatform& platform, const skyroads::UiCanvas& canvas,
+void RoadPreview::present_scenes(Platform& platform, const skyroads::UiCanvas& canvas,
                                  skyroads::UiRect r,
-                                 const std::shared_ptr<const skyroads::ProductSceneMesh>& mesh,
+                                 const std::shared_ptr<const skyroads::SceneMesh>& mesh,
                                  const skyroads::GameplayScene& previous,
                                  const skyroads::GameplayScene& current, double alpha,
-                                 const skyroads::ProductEnhancedRasterLayers& layers,
+                                 const skyroads::EnhancedRasterLayers& layers,
                                  const skyroads::UiCanvas* overlay) const {
     int w = 0;
     int h = 0;

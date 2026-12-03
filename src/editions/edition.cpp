@@ -5,7 +5,7 @@
 #include <stdexcept>
 #include <system_error>
 
-#include "app_product.hpp"
+#include "road_driver.hpp"
 #include "file_io.hpp"
 #include "hash.hpp"
 #include "roads_archive.hpp"
@@ -257,7 +257,7 @@ InstallationReport identify_installation(const AssetProvider& provider) {
             (void)roads.decode(i);
             if (i > 0) ++report.road_count;
         }
-        (void)ProductResources::load(provider);
+        (void)GameResources::load(provider);
     } catch (const std::exception& error) {
         report.notes.push_back(std::string("structural validation failed: ") + error.what());
         return report;

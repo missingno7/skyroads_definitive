@@ -58,7 +58,7 @@ add_library(skyroads-engine STATIC
     src/assets/road_format.cpp
     src/render/faithful/dashboard_extension.cpp
     src/render/faithful/world_picture.cpp
-    src/runtime/app_product.cpp
+    src/runtime/road_driver.cpp
     src/runtime/ghost.cpp
     src/runtime/replay.cpp
     src/runtime/replay_playback.cpp
@@ -70,8 +70,8 @@ add_library(skyroads-engine STATIC
     src/editions/pack.cpp
     src/editor/editor_document.cpp
     src/editor/road_cell_semantics.cpp
-    src/render/gpu/product_presentation.cpp
-    src/render/gpu/product_scene_mesh.cpp
+    src/render/gpu/presentation.cpp
+    src/render/gpu/scene_mesh.cpp
 )
 target_include_directories(skyroads-engine PUBLIC
     ${SKYROADS_SRC}/core
@@ -142,8 +142,8 @@ if(ANDROID)
 endif()
 
 add_library(skyroads-audio STATIC
-    src/audio/product_audio_mixer.cpp
-    src/audio/product_music_mixer.cpp
+    src/audio/audio_mixer.cpp
+    src/audio/music_mixer.cpp
 )
 target_include_directories(skyroads-audio PUBLIC ${SKYROADS_SRC}/audio)
 target_link_libraries(skyroads-audio PUBLIC skyroads-engine nuked-opl3)
@@ -193,9 +193,9 @@ if(SKYROADS_BUILD_APP)
         src/platform/app_log.cpp
         src/platform/audio_output.cpp
         src/platform/packaged_assets.cpp
-        src/platform/product_platform.cpp
-        src/platform/product_platform_input.cpp
-        src/platform/product_platform_present.cpp
+        src/platform/platform.cpp
+        src/platform/platform_input.cpp
+        src/platform/platform_present.cpp
         src/platform/sdl_runtime.cpp
         src/platform/trash.cpp
         src/platform/user_folders.cpp

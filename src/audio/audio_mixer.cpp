@@ -1,4 +1,4 @@
-#include "product_audio_mixer.hpp"
+#include "audio_mixer.hpp"
 
 #include <limits>
 #include <stdexcept>
@@ -22,19 +22,19 @@ uint64_t output_frame_count(const SfxSample& sample) {
     }
     if (count >
         std::numeric_limits<uint64_t>::max() /
-            kProductAudioSampleRateHz) {
+            kAudioSampleRateHz) {
         throw std::overflow_error(
             "sampled product audio duration is not representable");
     }
     const uint64_t numerator =
-        count * kProductAudioSampleRateHz;
+        count * kAudioSampleRateHz;
     return numerator / rate +
            (numerator % rate != 0 ? 1u : 0u);
 }
 
 uint32_t rounded_sqrt_ratio_q15(uint32_t numerator) {
     constexpr uint64_t kDenominator =
-        static_cast<uint64_t>(kProductSfxSemanticPanLimit) * 2u;
+        static_cast<uint64_t>(kSfxSemanticPanLimit) * 2u;
     constexpr uint64_t kQ15Squared = UINT64_C(1) << 30;
     const uint64_t target =
         static_cast<uint64_t>(numerator) * kQ15Squared;
@@ -67,24 +67,24 @@ uint32_t rounded_sqrt_ratio_q15(uint32_t numerator) {
 
 } // namespace
 
-ProductSfxChannelGains product_equal_power_sfx_gains(
+SfxChannelGains equal_power_sfx_gains(
     int32_t semantic_pan) {
-    if (semantic_pan < -kProductSfxSemanticPanLimit ||
-        semantic_pan > kProductSfxSemanticPanLimit) {
+    if (semantic_pan < -kSfxSemanticPanLimit ||
+        semantic_pan > kSfxSemanticPanLimit) {
         throw std::out_of_range(
             "semantic SFX pan is outside [-32767, 32767]");
     }
     const uint32_t left_power = static_cast<uint32_t>(
-        kProductSfxSemanticPanLimit - semantic_pan);
+        kSfxSemanticPanLimit - semantic_pan);
     const uint32_t right_power = static_cast<uint32_t>(
-        kProductSfxSemanticPanLimit + semantic_pan);
+        kSfxSemanticPanLimit + semantic_pan);
     return {
         rounded_sqrt_ratio_q15(left_power),
         rounded_sqrt_ratio_q15(right_power),
     };
 }
 
-int16_t product_scale_s16_q15(
+int16_t scale_s16_q15(
     int16_t sample, uint32_t gain_q15) {
     if (gain_q15 > 32'768u) {
         throw std::out_of_range("SFX Q15 gain exceeds unity");
@@ -99,7 +99,7 @@ int16_t product_scale_s16_q15(
         product < 0 ? -rounded : rounded);
 }
 
-ProductAudioMixer::ProductAudioMixer(const SfxArchive& archive)
+AudioMixer::AudioMixer(const SfxArchive& archive)
     : archive_(&archive) {
     if (archive.samples.size() != kGameplaySfxCount) {
         throw std::invalid_argument(
@@ -114,10 +114,10 @@ ProductAudioMixer::ProductAudioMixer(const SfxArchive& archive)
     }
 }
 
-ProductAudioSubmitResult ProductAudioMixer::validate(
+AudioSubmitResult AudioMixer::validate(
     const GameplayAudioCommand& command) const {
     if (!valid_event(command.event)) {
-        return ProductAudioSubmitResult::InvalidEvent;
+        return AudioSubmitResult::InvalidEvent;
     }
 
     switch (command.kind) {
@@ -125,9 +125,9 @@ ProductAudioSubmitResult ProductAudioMixer::validate(
         if (command.time_constant != 0 ||
             command.sample_rate_hz != 0 ||
             command.sample_count != 0) {
-            return ProductAudioSubmitResult::MetadataMismatch;
+            return AudioSubmitResult::MetadataMismatch;
         }
-        return ProductAudioSubmitResult::Accepted;
+        return AudioSubmitResult::Accepted;
 
     case GameplayAudioCommandKind::PlaySample: {
         const SfxSample& sample =
@@ -137,56 +137,56 @@ ProductAudioSubmitResult ProductAudioMixer::validate(
         if (command.time_constant != sample.time_constant ||
             command.sample_rate_hz != sample.sample_rate_hz() ||
             command.sample_count != sample.unsigned_pcm.size()) {
-            return ProductAudioSubmitResult::MetadataMismatch;
+            return AudioSubmitResult::MetadataMismatch;
         }
-        return ProductAudioSubmitResult::Accepted;
+        return AudioSubmitResult::Accepted;
     }
 
     case GameplayAudioCommandKind::EnableSpeaker:
         if (command.time_constant != 0 ||
             command.sample_rate_hz != 0 ||
             command.sample_count != 0) {
-            return ProductAudioSubmitResult::MetadataMismatch;
+            return AudioSubmitResult::MetadataMismatch;
         }
-        return ProductAudioSubmitResult::Accepted;
+        return AudioSubmitResult::Accepted;
     }
-    return ProductAudioSubmitResult::UnsupportedCommand;
+    return AudioSubmitResult::UnsupportedCommand;
 }
 
-ProductAudioSubmitResult ProductAudioMixer::submit(
+AudioSubmitResult AudioMixer::submit(
     const GameplayAudioCommandTape& tape) {
-    return submit(tape, ProductSfxPlaybackOptions{});
+    return submit(tape, SfxPlaybackOptions{});
 }
 
-bool ProductAudioMixer::valid_options(
-    const ProductSfxPlaybackOptions& options) {
+bool AudioMixer::valid_options(
+    const SfxPlaybackOptions& options) {
     switch (options.spatial_mode) {
-    case ProductSfxSpatialMode::FaithfulCentered:
+    case SfxSpatialMode::FaithfulCentered:
         return options.semantic_pan == 0;
-    case ProductSfxSpatialMode::EqualPowerStereo:
+    case SfxSpatialMode::EqualPowerStereo:
         return
             options.semantic_pan >=
-                -kProductSfxSemanticPanLimit &&
+                -kSfxSemanticPanLimit &&
             options.semantic_pan <=
-                kProductSfxSemanticPanLimit;
+                kSfxSemanticPanLimit;
     }
     return false;
 }
 
-ProductAudioSubmitResult ProductAudioMixer::submit(
+AudioSubmitResult AudioMixer::submit(
     const GameplayAudioCommandTape& tape,
-    ProductSfxPlaybackOptions options) {
+    SfxPlaybackOptions options) {
     if (tape.count > tape.commands.size()) {
-        return ProductAudioSubmitResult::InvalidTape;
+        return AudioSubmitResult::InvalidTape;
     }
     if (!valid_options(options)) {
-        return ProductAudioSubmitResult::InvalidSpatialOptions;
+        return AudioSubmitResult::InvalidSpatialOptions;
     }
 
     for (std::size_t index = 0; index != tape.count; ++index) {
-        const ProductAudioSubmitResult result =
+        const AudioSubmitResult result =
             validate(tape.commands[index]);
-        if (result != ProductAudioSubmitResult::Accepted) {
+        if (result != AudioSubmitResult::Accepted) {
             return result;
         }
     }
@@ -196,18 +196,18 @@ ProductAudioSubmitResult ProductAudioMixer::submit(
     const uint64_t read =
         read_cursor_.load(std::memory_order_acquire);
     const uint64_t pending = write - read;
-    if (pending > kProductAudioCommandCapacity ||
+    if (pending > kAudioCommandCapacity ||
         tape.count >
-            kProductAudioCommandCapacity -
+            kAudioCommandCapacity -
                 static_cast<std::size_t>(pending)) {
-        return ProductAudioSubmitResult::QueueFull;
+        return AudioSubmitResult::QueueFull;
     }
 
     for (std::size_t index = 0; index != tape.count; ++index) {
         commands_[
             static_cast<std::size_t>(
                 (write + index) %
-                kProductAudioCommandCapacity)] =
+                kAudioCommandCapacity)] =
             {tape.commands[index], options};
     }
     // One release publishes the complete tape.  The consumer cannot observe
@@ -215,22 +215,22 @@ ProductAudioSubmitResult ProductAudioMixer::submit(
     write_cursor_.store(
         write + tape.count,
         std::memory_order_release);
-    return ProductAudioSubmitResult::Accepted;
+    return AudioSubmitResult::Accepted;
 }
 
-std::size_t ProductAudioMixer::pending_commands() const {
+std::size_t AudioMixer::pending_commands() const {
     const uint64_t write =
         write_cursor_.load(std::memory_order_acquire);
     const uint64_t read =
         read_cursor_.load(std::memory_order_acquire);
     const uint64_t pending = write - read;
-    if (pending > kProductAudioCommandCapacity) {
-        return kProductAudioCommandCapacity;
+    if (pending > kAudioCommandCapacity) {
+        return kAudioCommandCapacity;
     }
     return static_cast<std::size_t>(pending);
 }
 
-void ProductAudioMixer::apply(
+void AudioMixer::apply(
     const QueuedCommand& queued) {
     const GameplayAudioCommand& command = queued.command;
     switch (command.kind) {
@@ -251,10 +251,10 @@ void ProductAudioMixer::apply(
         spatial_mode_ = queued.options.spatial_mode;
         channel_gains_ =
             spatial_mode_ ==
-                    ProductSfxSpatialMode::EqualPowerStereo
-                ? product_equal_power_sfx_gains(
+                    SfxSpatialMode::EqualPowerStereo
+                ? equal_power_sfx_gains(
                       queued.options.semantic_pan)
-                : ProductSfxChannelGains{};
+                : SfxChannelGains{};
         active_ = output_frame_count_ != 0;
         return;
     }
@@ -270,7 +270,7 @@ void ProductAudioMixer::apply(
     }
 }
 
-void ProductAudioMixer::speaker_tick() {
+void AudioMixer::speaker_tick() {
     drain_commands();
     uint16_t word = 0;
     if (speaker_selected_) {
@@ -285,17 +285,17 @@ void ProductAudioMixer::speaker_tick() {
 // divisor's input ticks, low for the other half), averaged over the frame so
 // tones far above the output rate, such as the terminator's divisor 2
 // (about 597 kHz, which no speaker reproduces), come out as silence.
-int16_t ProductAudioMixer::speaker_sample() {
+int16_t AudioMixer::speaker_sample() {
     if (!speaker_gate_) return 0;
     // Above the audible band (1193182 / 60 = 19.9 kHz) the cone does not
     // follow: the terminator's divisor 2 is about 597 kHz. Averaging alone
     // would leave each frame's partial cycle as an aliased whine.
-    if (speaker_divisor_ < kProductSpeakerLowestAudibleDivisor) {
+    if (speaker_divisor_ < kSpeakerLowestAudibleDivisor) {
         speaker_phase_ = 0;
         return 0;
     }
     constexpr uint64_t kFrame = kPitInputFrequency;  // one output frame, in 1/48000 PIT ticks
-    const uint64_t period = uint64_t(speaker_divisor_) * kProductAudioSampleRateHz;
+    const uint64_t period = uint64_t(speaker_divisor_) * kAudioSampleRateHz;
     const uint64_t half = period / 2u;
     const auto high_until = [&](uint64_t x) {
         return (x / period) * half + std::min<uint64_t>(x % period, half);
@@ -303,12 +303,12 @@ int16_t ProductAudioMixer::speaker_sample() {
     const uint64_t start = speaker_phase_;
     const uint64_t high = high_until(start + kFrame) - high_until(start);
     speaker_phase_ = (start + kFrame) % period;
-    const int64_t level = (2 * int64_t(high) - int64_t(kFrame)) * kProductSpeakerAmplitude /
+    const int64_t level = (2 * int64_t(high) - int64_t(kFrame)) * kSpeakerAmplitude /
                           int64_t(kFrame);
     return static_cast<int16_t>(level);
 }
 
-void ProductAudioMixer::drain_commands() {
+void AudioMixer::drain_commands() {
     uint64_t read =
         read_cursor_.load(std::memory_order_relaxed);
     const uint64_t write =
@@ -316,14 +316,14 @@ void ProductAudioMixer::drain_commands() {
     while (read != write) {
         apply(commands_[
             static_cast<std::size_t>(
-                read % kProductAudioCommandCapacity)]);
+                read % kAudioCommandCapacity)]);
         ++read;
     }
     read_cursor_.store(read, std::memory_order_release);
 }
 
-std::size_t ProductAudioMixer::render(
-    ProductAudioFrame* output,
+std::size_t AudioMixer::render(
+    AudioFrame* output,
     std::size_t frame_count) {
     if (output == nullptr && frame_count != 0) {
         throw std::invalid_argument(
@@ -334,7 +334,7 @@ std::size_t ProductAudioMixer::render(
     std::size_t audible_frames = 0;
     for (std::size_t frame = 0;
          frame != frame_count; ++frame) {
-        ProductAudioFrame value{};
+        AudioFrame value{};
         const int16_t speaker = speaker_sample();
         if (active_) {
             const SfxSample& sample =
@@ -344,18 +344,18 @@ std::size_t ProductAudioMixer::render(
             const uint64_t source_index =
                 (output_frame_cursor_ *
                  sample.sample_rate_hz()) /
-                kProductAudioSampleRateHz;
-            const int16_t mono = product_pcm_u8_to_s16(
+                kAudioSampleRateHz;
+            const int16_t mono = pcm_u8_to_s16(
                 sample.unsigned_pcm[
                     static_cast<std::size_t>(source_index)]);
             if (spatial_mode_ ==
-                ProductSfxSpatialMode::FaithfulCentered) {
+                SfxSpatialMode::FaithfulCentered) {
                 value = {mono, mono};
             } else {
                 value = {
-                    product_scale_s16_q15(
+                    scale_s16_q15(
                         mono, channel_gains_.left_q15),
-                    product_scale_s16_q15(
+                    scale_s16_q15(
                         mono, channel_gains_.right_q15),
                 };
             }
@@ -366,8 +366,8 @@ std::size_t ProductAudioMixer::render(
             }
         }
         if (speaker != 0) {
-            value.left = product_saturating_add_s16(value.left, speaker);
-            value.right = product_saturating_add_s16(value.right, speaker);
+            value.left = saturating_add_s16(value.left, speaker);
+            value.right = saturating_add_s16(value.right, speaker);
             ++audible_frames;
         }
         output[frame] = value;
@@ -375,34 +375,34 @@ std::size_t ProductAudioMixer::render(
     return audible_frames;
 }
 
-std::size_t ProductSfxTimeline::queued_frames() const {
+std::size_t SfxTimeline::queued_frames() const {
     const uint64_t write =
         write_cursor_.load(std::memory_order_acquire);
     const uint64_t read =
         read_cursor_.load(std::memory_order_acquire);
     const uint64_t queued = write - read;
     return static_cast<std::size_t>(std::min<uint64_t>(
-        queued, kProductSfxTimelineFrameCapacity));
+        queued, kSfxTimelineFrameCapacity));
 }
 
-void ProductSfxTimeline::advance_by(uint32_t logical_ticks) {
+void SfxTimeline::advance_by(uint32_t logical_ticks) {
     if (logical_ticks == 0) return;
-    if (logical_ticks > kProductSfxTimelineTicksPerSecond * 10u)
+    if (logical_ticks > kSfxTimelineTicksPerSecond * 10u)
         throw std::runtime_error(
             "product SFX timeline advanced by more than ten seconds");
     const uint64_t numerator =
-        static_cast<uint64_t>(logical_ticks) * kProductAudioSampleRateHz +
+        static_cast<uint64_t>(logical_ticks) * kAudioSampleRateHz +
         tick_phase_;
     const uint64_t frame_count =
-        numerator / kProductSfxTimelineTicksPerSecond;
+        numerator / kSfxTimelineTicksPerSecond;
 
     const uint64_t read =
         read_cursor_.load(std::memory_order_acquire);
     const uint64_t write =
         write_cursor_.load(std::memory_order_relaxed);
     const uint64_t queued = write - read;
-    if (queued > kProductSfxTimelineFrameCapacity ||
-        frame_count > kProductSfxTimelineFrameCapacity - queued)
+    if (queued > kSfxTimelineFrameCapacity ||
+        frame_count > kSfxTimelineFrameCapacity - queued)
         throw std::runtime_error(
             "product SFX canonical queue is full");
 
@@ -411,19 +411,19 @@ void ProductSfxTimeline::advance_by(uint32_t logical_ticks) {
     uint64_t produced = 0;
     for (uint32_t tick = 0; tick != logical_ticks; ++tick) {
         const uint64_t tick_numerator =
-            static_cast<uint64_t>(kProductAudioSampleRateHz) + tick_phase_;
+            static_cast<uint64_t>(kAudioSampleRateHz) + tick_phase_;
         const uint64_t tick_frames =
-            tick_numerator / kProductSfxTimelineTicksPerSecond;
+            tick_numerator / kSfxTimelineTicksPerSecond;
         tick_phase_ = static_cast<uint32_t>(
-            tick_numerator % kProductSfxTimelineTicksPerSecond);
+            tick_numerator % kSfxTimelineTicksPerSecond);
         mixer_.speaker_tick();
         const uint64_t end = produced + tick_frames;
         while (produced != end) {
             const std::size_t offset = static_cast<std::size_t>(
-                (write + produced) % kProductSfxTimelineFrameCapacity);
+                (write + produced) % kSfxTimelineFrameCapacity);
             const std::size_t contiguous = std::min<std::size_t>(
                 static_cast<std::size_t>(end - produced),
-                kProductSfxTimelineFrameCapacity - offset);
+                kSfxTimelineFrameCapacity - offset);
             (void)mixer_.render(frames_.data() + offset, contiguous);
             produced += contiguous;
         }
@@ -434,13 +434,13 @@ void ProductSfxTimeline::advance_by(uint32_t logical_ticks) {
                         std::memory_order_release);
 }
 
-ProductAudioSubmitResult ProductSfxTimeline::submit(
+AudioSubmitResult SfxTimeline::submit(
     const GameplayAudioCommandTape& tape,
-    ProductSfxPlaybackOptions options) {
+    SfxPlaybackOptions options) {
     return mixer_.submit(tape, options);
 }
 
-void ProductSfxTimeline::begin_level() {
+void SfxTimeline::begin_level() {
     GameplayAudioCommandTape stop;
     stop.commands[0].kind = GameplayAudioCommandKind::StopSample;
     stop.commands[0].event = SfxEvent::Explosion;
@@ -448,8 +448,8 @@ void ProductSfxTimeline::begin_level() {
     (void)mixer_.submit(stop);
 }
 
-std::size_t ProductSfxTimeline::drain(
-    ProductAudioFrame* output, std::size_t frame_count) {
+std::size_t SfxTimeline::drain(
+    AudioFrame* output, std::size_t frame_count) {
     if (output == nullptr && frame_count != 0)
         throw std::invalid_argument(
             "product SFX timeline output is null");
@@ -461,7 +461,7 @@ std::size_t ProductSfxTimeline::drain(
         std::min<uint64_t>(write - read, frame_count));
     for (std::size_t index = 0; index != available; ++index)
         output[index] = frames_[static_cast<std::size_t>(
-            (read + index) % kProductSfxTimelineFrameCapacity)];
+            (read + index) % kSfxTimelineFrameCapacity)];
     for (std::size_t index = available; index != frame_count; ++index)
         output[index] = {};
     read += available;

@@ -1,4 +1,4 @@
-#include "product_music_mixer.hpp"
+#include "music_mixer.hpp"
 
 #include <limits>
 #include <stdexcept>
@@ -30,7 +30,7 @@ int16_t centered_opl_sample(const int16_t samples[2]) {
 
 } // namespace
 
-ProductMusicMixer::ProductMusicMixer(
+MusicMixer::MusicMixer(
     const MusicArchive& archive) {
     if (archive.song_count() != kDemoMusicSongCount &&
         archive.song_count() != kFullMusicSongCount &&
@@ -44,81 +44,81 @@ ProductMusicMixer::ProductMusicMixer(
          index != archive.song_count(); ++index) {
         sequencers_.emplace_back(archive.decode(index));
     }
-    OPL3_Reset(&chip_, kProductAudioSampleRateHz);
+    OPL3_Reset(&chip_, kAudioSampleRateHz);
 }
 
-void ProductMusicMixer::enqueue(ProductMusicCommand command) {
+void MusicMixer::enqueue(MixerMusicCommand command) {
     const uint64_t write =
         write_cursor_.load(std::memory_order_relaxed);
     commands_[
         static_cast<std::size_t>(
-            write % kProductMusicCommandCapacity)] =
+            write % kMusicCommandCapacity)] =
         command;
     write_cursor_.store(write + 1u, std::memory_order_release);
 }
 
-ProductMusicSubmitResult ProductMusicMixer::start_song(
+MusicSubmitResult MusicMixer::start_song(
     std::size_t song_index) {
     if (song_index >= sequencers_.size() ||
         song_index >
             static_cast<std::size_t>(
                 std::numeric_limits<uint8_t>::max())) {
-        return ProductMusicSubmitResult::InvalidSong;
+        return MusicSubmitResult::InvalidSong;
     }
     // intro.c:play_song only stops and reloads MUZAX when Playing_Song
     // differs.  Keep the producer-side requested identity so duplicate menu
     // routing cannot reset the pending or active song between transitions.
     if (requested_song_ == static_cast<int>(song_index)) {
-        return ProductMusicSubmitResult::Accepted;
+        return MusicSubmitResult::Accepted;
     }
     const uint64_t write =
         write_cursor_.load(std::memory_order_relaxed);
     const uint64_t read =
         read_cursor_.load(std::memory_order_acquire);
-    if (write - read >= kProductMusicCommandCapacity) {
-        return ProductMusicSubmitResult::QueueFull;
+    if (write - read >= kMusicCommandCapacity) {
+        return MusicSubmitResult::QueueFull;
     }
     enqueue({
-        ProductMusicCommandKind::StartSong,
+        MixerMusicCommandKind::StartSong,
         static_cast<uint8_t>(song_index),
     });
     requested_song_ = static_cast<int>(song_index);
-    return ProductMusicSubmitResult::Accepted;
+    return MusicSubmitResult::Accepted;
 }
 
-ProductMusicSubmitResult ProductMusicMixer::stop() {
+MusicSubmitResult MusicMixer::stop() {
     const uint64_t write =
         write_cursor_.load(std::memory_order_relaxed);
     const uint64_t read =
         read_cursor_.load(std::memory_order_acquire);
-    if (write - read >= kProductMusicCommandCapacity) {
-        return ProductMusicSubmitResult::QueueFull;
+    if (write - read >= kMusicCommandCapacity) {
+        return MusicSubmitResult::QueueFull;
     }
-    enqueue({ProductMusicCommandKind::Stop, 0});
+    enqueue({MixerMusicCommandKind::Stop, 0});
     requested_song_ = -1;
-    return ProductMusicSubmitResult::Accepted;
+    return MusicSubmitResult::Accepted;
 }
 
-std::size_t ProductMusicMixer::pending_commands() const {
+std::size_t MusicMixer::pending_commands() const {
     const uint64_t write =
         write_cursor_.load(std::memory_order_acquire);
     const uint64_t read =
         read_cursor_.load(std::memory_order_acquire);
     const uint64_t pending = write - read;
     return static_cast<std::size_t>(
-        pending > kProductMusicCommandCapacity
-            ? kProductMusicCommandCapacity
+        pending > kMusicCommandCapacity
+            ? kMusicCommandCapacity
             : pending);
 }
 
-void ProductMusicMixer::reset_playback(
+void MusicMixer::reset_playback(
     std::size_t song_index) {
     active_song_ = song_index;
     sequencers_[song_index].reset();
-    OPL3_Reset(&chip_, kProductAudioSampleRateHz);
+    OPL3_Reset(&chip_, kAudioSampleRateHz);
     active_ = true;
     faulted_ = false;
-    cadence_phase_ = kProductAudioSampleRateHz;
+    cadence_phase_ = kAudioSampleRateHz;
     playback_frames_ = 0;
     sequencer_ticks_ = 0;
     register_write_count_ = 0;
@@ -126,22 +126,22 @@ void ProductMusicMixer::reset_playback(
         UINT64_C(14695981039346656037);
 }
 
-void ProductMusicMixer::apply(
-    ProductMusicCommand command) {
+void MusicMixer::apply(
+    MixerMusicCommand command) {
     switch (command.kind) {
-    case ProductMusicCommandKind::StartSong:
+    case MixerMusicCommandKind::StartSong:
         reset_playback(command.song_index);
         return;
-    case ProductMusicCommandKind::Stop:
+    case MixerMusicCommandKind::Stop:
         active_ = false;
         faulted_ = false;
         cadence_phase_ = 0;
-        OPL3_Reset(&chip_, kProductAudioSampleRateHz);
+        OPL3_Reset(&chip_, kAudioSampleRateHz);
         return;
     }
 }
 
-void ProductMusicMixer::drain_commands() {
+void MusicMixer::drain_commands() {
     uint64_t read =
         read_cursor_.load(std::memory_order_relaxed);
     const uint64_t write =
@@ -149,13 +149,13 @@ void ProductMusicMixer::drain_commands() {
     while (read != write) {
         apply(commands_[
             static_cast<std::size_t>(
-                read % kProductMusicCommandCapacity)]);
+                read % kMusicCommandCapacity)]);
         ++read;
     }
     read_cursor_.store(read, std::memory_order_release);
 }
 
-void ProductMusicMixer::write_register(
+void MusicMixer::write_register(
     uint8_t address, uint8_t value) {
     OPL3_WriteRegBuffered(&chip_, address, value);
     hash_register_byte(register_write_digest_, address);
@@ -163,13 +163,13 @@ void ProductMusicMixer::write_register(
     ++register_write_count_;
 }
 
-void ProductMusicMixer::tick_sequencer() {
+void MusicMixer::tick_sequencer() {
     try {
         (void)sequencers_[active_song_].tick_to(
             [this](uint8_t address, uint8_t value) {
                 write_register(address, value);
             },
-            kProductMusicImmediateCommandBudget);
+            kMusicImmediateCommandBudget);
         ++sequencer_ticks_;
     } catch (const MusicSequencerError&) {
         // Product assets are fully validated before release.  This branch is
@@ -178,12 +178,12 @@ void ProductMusicMixer::tick_sequencer() {
         active_ = false;
         faulted_ = true;
         cadence_phase_ = 0;
-        OPL3_Reset(&chip_, kProductAudioSampleRateHz);
+        OPL3_Reset(&chip_, kAudioSampleRateHz);
     }
 }
 
-std::size_t ProductMusicMixer::render(
-    ProductAudioFrame* output,
+std::size_t MusicMixer::render(
+    AudioFrame* output,
     std::size_t frame_count) {
     if (output == nullptr && frame_count != 0) {
         throw std::invalid_argument(
@@ -194,12 +194,12 @@ std::size_t ProductMusicMixer::render(
     std::size_t active_frames = 0;
     for (std::size_t frame = 0;
          frame != frame_count; ++frame) {
-        ProductAudioFrame value{};
+        AudioFrame value{};
         if (active_) {
             if (cadence_phase_ >=
-                kProductAudioSampleRateHz) {
+                kAudioSampleRateHz) {
                 cadence_phase_ -=
-                    kProductAudioSampleRateHz;
+                    kAudioSampleRateHz;
                 tick_sequencer();
             }
             if (active_) {
@@ -208,7 +208,7 @@ std::size_t ProductMusicMixer::render(
                 const int16_t mono =
                     centered_opl_sample(samples);
                 value = {mono, mono};
-                cadence_phase_ += kProductMusicTickRateHz;
+                cadence_phase_ += kMusicTickRateHz;
                 ++playback_frames_;
                 ++active_frames;
             }
@@ -218,21 +218,21 @@ std::size_t ProductMusicMixer::render(
     return active_frames;
 }
 
-ProductAudibleMixer::ProductAudibleMixer(
+AudibleMixer::AudibleMixer(
     const SfxArchive& sfx_archive,
     const MusicArchive& music_archive)
     : sfx_(sfx_archive),
       music_(music_archive) {}
 
-ProductAudibleRenderResult ProductAudibleMixer::render(
-    ProductAudioFrame* output,
+AudibleRenderResult AudibleMixer::render(
+    AudioFrame* output,
     std::size_t frame_count) {
     if (output == nullptr && frame_count != 0) {
         throw std::invalid_argument(
             "product audible output is null");
     }
 
-    ProductAudibleRenderResult result;
+    AudibleRenderResult result;
     std::size_t cursor = 0;
     while (cursor != frame_count) {
         const std::size_t remaining = frame_count - cursor;
@@ -246,13 +246,13 @@ ProductAudibleRenderResult ProductAudibleMixer::render(
             music_.render(music_scratch_.data(), count);
         for (std::size_t index = 0;
              index != count; ++index) {
-            ProductAudioFrame& destination =
+            AudioFrame& destination =
                 output[cursor + index];
-            const ProductAudioFrame& music =
+            const AudioFrame& music =
                 music_scratch_[index];
-            destination.left = product_saturating_add_s16(
+            destination.left = saturating_add_s16(
                 destination.left, music.left);
-            destination.right = product_saturating_add_s16(
+            destination.right = saturating_add_s16(
                 destination.right, music.right);
         }
         cursor += count;

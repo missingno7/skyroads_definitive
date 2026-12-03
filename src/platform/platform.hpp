@@ -16,13 +16,13 @@
 #include "android_touch_controls.hpp"
 #include "gameplay_visual_assets.hpp"
 #include "gles3_renderer.hpp"
-#include "product_input.hpp"
+#include "semantic_input.hpp"
 #include "sdl_gles3_api.hpp"
 #include "touch_gestures.hpp"
 #include "ui_canvas.hpp"
 
 namespace skyroads {
-struct ProductUiSurface;
+struct MenuSurface;
 struct Settings;
 }
 
@@ -46,18 +46,18 @@ struct UiEvent {
     bool cancelled = false;
 };
 
-class ProductPlatform {
+class Platform {
 public:
     // `settings` is the player's one settings record; `on_settings_changed`
     // runs after every change to it (it is saved there).
-    ProductPlatform(
+    Platform(
         std::string capture_frame,
         skyroads::Settings& settings,
         std::function<void()> on_settings_changed);
-    ~ProductPlatform();
+    ~Platform();
 
-    ProductPlatform(const ProductPlatform&) = delete;
-    ProductPlatform& operator=(const ProductPlatform&) = delete;
+    Platform(const Platform&) = delete;
+    Platform& operator=(const Platform&) = delete;
 
     // ---- the running game session
 
@@ -102,7 +102,7 @@ public:
     // The app is in the background (Android): nothing is presented.
     bool suspended() const { return suspended_; }
 
-    skyroads::ProductSemanticInput& input() {
+    skyroads::SemanticInput& input() {
         return input_;
     }
 
@@ -144,11 +144,11 @@ public:
     void present_canvas_with_preview(
         const std::vector<uint8_t>& rgba, int width, int height,
         int px, int py, int pw, int ph,
-        const std::shared_ptr<const skyroads::ProductSceneMesh>& mesh,
+        const std::shared_ptr<const skyroads::SceneMesh>& mesh,
         const skyroads::GameplayScene& previous,
         const skyroads::GameplayScene& current,
         double alpha,
-        const skyroads::ProductEnhancedRasterLayers& layers,
+        const skyroads::EnhancedRasterLayers& layers,
         const skyroads::UiCanvas* overlay = nullptr, std::uint64_t canvas_version = 0);
 
     void present_indexed(
@@ -156,7 +156,7 @@ public:
         const skyroads::GameplayPalette& palette);
 
     void fade_indexed(
-        const skyroads::ProductUiSurface& surface,
+        const skyroads::MenuSurface& surface,
         bool fade_in,
         std::uint16_t logical_ticks = 18);
 
@@ -167,10 +167,10 @@ public:
     bool present_gameplay(
         const skyroads::IndexedFrame& pixels,
         const skyroads::GameplayPalette& palette,
-        const std::shared_ptr<const skyroads::ProductSceneMesh>& mesh,
+        const std::shared_ptr<const skyroads::SceneMesh>& mesh,
         const skyroads::GameplayScene& previous,
         const skyroads::GameplayScene& current,
-        const skyroads::ProductEnhancedRasterLayers& raster_layers,
+        const skyroads::EnhancedRasterLayers& raster_layers,
         double alpha, float palette_gain = 1.0f);
 
     // A road's picture has been presented since gameplay became active.
@@ -181,7 +181,7 @@ public:
     // over the road's last picture in the current display mode, or over
     // `menu`, an original menu screen.
     void present_overlay(const skyroads::UiCanvas& panel, int x, int y,
-                         const skyroads::ProductUiSurface* menu = nullptr);
+                         const skyroads::MenuSurface* menu = nullptr);
 
     // A UI panel composited over every present until cleared; window
     // pixels, top-left origin.
@@ -226,7 +226,7 @@ private:
     };
     struct FileChoices;
 
-    // product_platform.cpp: window, settings, lifecycle, GL context, pacing.
+    // platform.cpp: window, settings, lifecycle, GL context, pacing.
     void apply_settings();
     void notify_settings_changed();
     // Alt+Enter / F11: borderless fullscreen and back; remembered.
@@ -247,13 +247,13 @@ private:
     void note_gameplay_tick();
     int show_file_dialog(const char* kind, const char* extension, const std::string& name, bool save);
 
-    // product_platform_present.cpp
-    void draw_overlay_background(int width, int height, const skyroads::ProductUiSurface* menu);
+    // platform_present.cpp
+    void draw_overlay_background(int width, int height, const skyroads::MenuSurface* menu);
     void finish_present();
     void draw_frame_rate(int window_height);
     void note_frame_stats();
 
-    // product_platform_input.cpp
+    // platform_input.cpp
     void push_ui_event(UiEvent event);
     void open_gamepad(SDL_JoystickID id);
     void close_gamepad(SDL_JoystickID id);
@@ -277,10 +277,10 @@ private:
     // panel. Pointers refer to the gameplay video adapter's members and
     // are only used while gameplay is active.
     bool has_last_gameplay_ = false;
-    std::shared_ptr<const skyroads::ProductSceneMesh> last_mesh_;
+    std::shared_ptr<const skyroads::SceneMesh> last_mesh_;
     const skyroads::GameplayScene* last_previous_ = nullptr;
     const skyroads::GameplayScene* last_current_ = nullptr;
-    const skyroads::ProductEnhancedRasterLayers* last_layers_ = nullptr;
+    const skyroads::EnhancedRasterLayers* last_layers_ = nullptr;
     double last_alpha_ = 1.0;
     skyroads::IndexedFrame last_indexed_{};
     skyroads::GameplayPalette last_palette_{};
@@ -314,7 +314,7 @@ private:
     SDL_GLContext context_ = nullptr;
     skyroads::SdlGles3Api api_;
     skyroads::Gles3Renderer renderer_;
-    skyroads::ProductSemanticInput input_;
+    skyroads::SemanticInput input_;
     skyroads::Settings* settings_ = nullptr;
     std::function<void()> on_settings_changed_;
     std::function<void()> session_settings_changed_;
@@ -323,11 +323,11 @@ private:
     std::vector<OpenGamepad> gamepads_;
     std::array<
         std::size_t,
-        static_cast<std::size_t>(skyroads::ProductAction::Count)>
+        static_cast<std::size_t>(skyroads::AppAction::Count)>
         touch_counts_{};
     std::array<
         std::uint64_t,
-        static_cast<std::size_t>(skyroads::ProductAction::Count)>
+        static_cast<std::size_t>(skyroads::AppAction::Count)>
         touch_release_deadline_ns_{};
     std::uint64_t next_tick_ns_ = 0;
     std::uint64_t tick_remainder_ = 0;

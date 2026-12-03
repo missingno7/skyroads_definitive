@@ -277,23 +277,23 @@ skyroads_test(faithful_video_test LABEL assets
     ARGS "{GAME}/TREKDAT.LZS" "{GAME}/ROADS.LZS" "{GAME}/CARS.LZS"
     REQUIRED_FILES TREKDAT.LZS ROADS.LZS CARS.LZS)
 
-skyroads_test(product_flow_test LABEL assets
+skyroads_test(menu_flow_test LABEL assets
     ARGS "{GAME}/SKYROADS.CFG"
     REQUIRED_FILES SKYROADS.CFG
     PINNED_SHA256 ${SHA_CFG})
 
-skyroads_test(product_platform_test LABEL assets
+skyroads_test(platform_test LABEL assets
     ARGS "{GAME}"
     REQUIRED_FILES SPEED.DAT SKYROADS.CFG INTRO.SND)
 
-skyroads_test(product_audio_mixer_test LABEL assets
+skyroads_test(audio_mixer_test LABEL assets
     LIBS skyroads-audio
     ARGS "{GAME}"
     REQUIRED_FILES SFX.SND
     PINNED_SHA256 ${SHA_SFX}
     RUNS 2)
 
-skyroads_test(product_music_mixer_test LABEL assets
+skyroads_test(music_mixer_test LABEL assets
     LIBS skyroads-audio
     ARGS "{GAME}"
     REQUIRED_FILES MUZAX.LZS SFX.SND
@@ -303,7 +303,7 @@ skyroads_test(product_music_mixer_test LABEL assets
                     "sfx_spatial=equal-power-q15" "final_mix=saturating"
                     "callback_allocations=0")
 
-skyroads_test(product_presentation_test LABEL assets
+skyroads_test(presentation_test LABEL assets
     LIBS skyroads-gpu
     ARGS "{GAME}/ROADS.LZS"
     REQUIRED_FILES ROADS.LZS
@@ -416,7 +416,7 @@ skyroads_test(verification_demo_playback_test LABEL assets
     REQUIRED_FILES DEMO.REC
     PINNED_SHA256 ${SHA_DEMO}
     EXPECT_CONTAINS "DEMO exit=complete product_equals_trace=yes")
-# One road as the game runs it (ProductRoadDriver over RoadRun), its record
+# One road as the game runs it (RoadDriver over RoadRun), its record
 # pinned: the same frames and final state as the session's (trace and
 # product drivers give this line too), here without jump adjustment, which
 # no other run uses. The last tick is x=545808 y=32768 z=10240 fuel=28983

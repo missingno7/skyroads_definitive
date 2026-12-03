@@ -7,12 +7,12 @@
 #include <unordered_map>
 #include <vector>
 
-#include "product_input.hpp"
+#include "semantic_input.hpp"
 
 namespace skyroads {
 
 struct AndroidTouchActionChange {
-    ProductAction action = ProductAction::Confirm;
+    AppAction action = AppAction::Confirm;
     bool down = false;
 };
 
@@ -36,17 +36,17 @@ public:
             y <= overlay_bottom_) {
             contact.state = State::Overlay;
             contacts_[pointer] = contact;
-            return pulse(ProductAction::Overlay);
+            return pulse(AppAction::Overlay);
         }
         if (gameplay && x < kSideBoundary) {
             contact.state = State::Left;
             contacts_[pointer] = contact;
-            return begin_steering(ProductAction::Left);
+            return begin_steering(AppAction::Left);
         }
         if (gameplay && x > 1.0f - kSideBoundary) {
             contact.state = State::Right;
             contacts_[pointer] = contact;
-            return begin_steering(ProductAction::Right);
+            return begin_steering(AppAction::Right);
         }
         if (gameplay && steering_active()) {
             // With a steering finger already held there is no gesture
@@ -54,7 +54,7 @@ public:
             // on touch-down so steering+jump never waits for touch release.
             contact.state = State::Jump;
             contacts_[pointer] = contact;
-            return pulse(ProductAction::Jump);
+            return pulse(AppAction::Jump);
         }
         contacts_[pointer] = contact;
         return {};
@@ -82,7 +82,7 @@ public:
         contact.state = dy < 0.0f ? State::Up : State::Down;
         return hold(
             contact.state == State::Up
-                ? ProductAction::Up : ProductAction::Down,
+                ? AppAction::Up : AppAction::Down,
             true);
     }
 
@@ -93,17 +93,17 @@ public:
         const Contact contact = found->second;
         contacts_.erase(found);
         switch (contact.state) {
-        case State::Left: return hold(ProductAction::Left, false);
-        case State::Right: return hold(ProductAction::Right, false);
-        case State::Up: return hold(ProductAction::Up, false);
-        case State::Down: return hold(ProductAction::Down, false);
+        case State::Left: return hold(AppAction::Left, false);
+        case State::Right: return hold(AppAction::Right, false);
+        case State::Up: return hold(AppAction::Up, false);
+        case State::Down: return hold(AppAction::Down, false);
         case State::Pending: {
             const float dx = x - contact.start_x;
             const float dy = y - contact.start_y;
             if (now_ms - contact.started_ms <= kTapTimeoutMs &&
                 std::abs(dx) < kVerticalActivation &&
                 std::abs(dy) < kVerticalActivation) {
-                return pulse(ProductAction::Jump);
+                return pulse(AppAction::Jump);
             }
             return {};
         }
@@ -111,12 +111,12 @@ public:
             const float dx = x - contact.start_x;
             const float dy = y - contact.start_y;
             if (std::max(std::abs(dx), std::abs(dy)) < kVerticalActivation) {
-                return pulse(ProductAction::Confirm);
+                return pulse(AppAction::Confirm);
             }
             if (std::abs(dx) >= std::abs(dy)) {
-                return pulse(dx < 0.0f ? ProductAction::Left : ProductAction::Right);
+                return pulse(dx < 0.0f ? AppAction::Left : AppAction::Right);
             }
-            return pulse(dy < 0.0f ? ProductAction::Up : ProductAction::Down);
+            return pulse(dy < 0.0f ? AppAction::Up : AppAction::Down);
         }
         case State::Overlay:
         case State::Jump:
@@ -162,10 +162,10 @@ private:
     };
 
     static std::vector<AndroidTouchActionChange> hold(
-        ProductAction action, bool down) {
+        AppAction action, bool down) {
         return {{action, down}};
     }
-    static std::vector<AndroidTouchActionChange> pulse(ProductAction action) {
+    static std::vector<AndroidTouchActionChange> pulse(AppAction action) {
         return {{action, true}, {action, false}};
     }
 
@@ -180,7 +180,7 @@ private:
     }
 
     std::vector<AndroidTouchActionChange> begin_steering(
-        ProductAction action) {
+        AppAction action) {
         std::vector<AndroidTouchActionChange> result = hold(action, true);
         // Handle the inverse finger order too: if the centre finger landed
         // just before the steering finger, promote that pending tap to the
@@ -188,17 +188,17 @@ private:
         for (auto& entry : contacts_) {
             if (entry.second.state != State::Pending) continue;
             entry.second.state = State::Jump;
-            const auto jump = pulse(ProductAction::Jump);
+            const auto jump = pulse(AppAction::Jump);
             result.insert(result.end(), jump.begin(), jump.end());
         }
         return result;
     }
     static std::vector<AndroidTouchActionChange> release(State state) {
         switch (state) {
-        case State::Left: return hold(ProductAction::Left, false);
-        case State::Right: return hold(ProductAction::Right, false);
-        case State::Up: return hold(ProductAction::Up, false);
-        case State::Down: return hold(ProductAction::Down, false);
+        case State::Left: return hold(AppAction::Left, false);
+        case State::Right: return hold(AppAction::Right, false);
+        case State::Up: return hold(AppAction::Up, false);
+        case State::Down: return hold(AppAction::Down, false);
         default: return {};
         }
     }

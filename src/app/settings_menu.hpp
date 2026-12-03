@@ -49,13 +49,13 @@ inline SettingItem setting_row(SettingId id, Settings& s, double display_hz, con
     };
     // What each of these changes, and so when it changes nothing:
     //  - Widescreen, Smooth motion and Frame rate limit act on the 3D view
-    //    alone (make_product_viewport_layout; ProductPlatform's enhanced
+    //    alone (make_viewport_layout; Platform's enhanced
     //    present and its frame pacing), which the Faithful mode does not draw.
     //  - Wide background fills the sides Widescreen adds to the 3D view.
     //  - The ghost is drawn in the 3D view and gives the timer its gap, so
     //    in the Faithful mode it needs the timer (which shows in both).
     //  - Muted, nothing sounds: the volumes, the device and stereo wait.
-    const bool enhanced = s.presentation == ProductPresentationMode::EnhancedGeometry;
+    const bool enhanced = s.presentation == PresentationMode::EnhancedGeometry;
     const char* const view3d = enhanced ? "" : "Needs the Enhanced display mode";
     const char* const sound = s.muted ? "Muted" : "";
     switch (id) {
@@ -68,15 +68,15 @@ inline SettingItem setting_row(SettingId id, Settings& s, double display_hz, con
         row("DISPLAY", "Display mode", "Original 320x200 picture, or 3D at any size.",
             {"Faithful 320x200", "Enhanced 3D"});
         if (store) {
-            s.presentation = *store ? ProductPresentationMode::EnhancedGeometry
-                                    : ProductPresentationMode::FaithfulIndexed;
+            s.presentation = *store ? PresentationMode::EnhancedGeometry
+                                    : PresentationMode::FaithfulIndexed;
         }
-        item.value = s.presentation == ProductPresentationMode::EnhancedGeometry ? 1 : 0;
+        item.value = s.presentation == PresentationMode::EnhancedGeometry ? 1 : 0;
         break;
     case SettingId::PixelShape:
         row("DISPLAY", "Pixel shape", "4:3 is the shape the game was made for.", {"VGA 4:3", "Square pixels"});
-        if (store) s.pixel_aspect = *store ? ProductPixelAspect::Square : ProductPixelAspect::VgaCorrected4x3;
-        item.value = s.pixel_aspect == ProductPixelAspect::Square ? 1 : 0;
+        if (store) s.pixel_aspect = *store ? PixelAspect::Square : PixelAspect::VgaCorrected4x3;
+        item.value = s.pixel_aspect == PixelAspect::Square ? 1 : 0;
         break;
     case SettingId::Widescreen:
         row("DISPLAY", "Widescreen", "Fills wide screens in the 3D view.", {"Off", "On"}, view3d);

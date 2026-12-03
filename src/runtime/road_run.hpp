@@ -17,9 +17,9 @@
 #include <cstdint>
 #include <vector>
 
-#include "app_product.hpp"
+#include "road_driver.hpp"
 #include "gameplay_session.hpp"
-#include "product_flow.hpp"
+#include "menu_flow.hpp"
 #include "roads_archive.hpp"
 
 namespace skyroads {
@@ -55,7 +55,7 @@ struct RoadRunFrame {
 class RoadRun {
 public:
     RoadRun(DecodedRoadLevel level, RoadRunConfig config,
-            ProductTickObserver* observer = nullptr);
+            TickObserver* observer = nullptr);
 
     // Advances one outer frame. `escape` is the original Esc test at the
     // head of the frame (or of a road-end frame). Returns false once the
@@ -93,7 +93,7 @@ private:
     DecodedRoadLevel level_;
     RoadRunConfig run_;
     GameplayConfig config_;
-    ProductTickObserver* observer_ = nullptr;
+    TickObserver* observer_ = nullptr;
     GameplaySession session_;
     GameplaySessionResult result_{};
     RoadRunPhase phase_ = RoadRunPhase::Racing;

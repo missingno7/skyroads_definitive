@@ -11,7 +11,7 @@
 #include <vector>
 
 #include "gameplay_audio.hpp"
-#include "product_audio_mixer.hpp"
+#include "audio_mixer.hpp"
 #include "sfx_archive.hpp"
 
 namespace {
@@ -93,7 +93,7 @@ uint64_t archive_digest(const skyroads::SfxArchive& archive) {
 }
 
 uint64_t frame_digest(
-    const std::vector<skyroads::ProductAudioFrame>& frames,
+    const std::vector<skyroads::AudioFrame>& frames,
     std::size_t count) {
     Fnv1a64 hash;
     hash.u64(count);
@@ -108,7 +108,7 @@ uint64_t expected_frame_count(
     const skyroads::SfxSample& sample) {
     const uint64_t numerator =
         static_cast<uint64_t>(sample.unsigned_pcm.size()) *
-        skyroads::kProductAudioSampleRateHz;
+        skyroads::kAudioSampleRateHz;
     const uint64_t rate = sample.sample_rate_hz();
     return numerator / rate +
            (numerator % rate != 0 ? 1u : 0u);
@@ -125,19 +125,19 @@ skyroads::GameplayAudioCommandTape sampled_tape(
 
 void check_conversion_contract() {
     check(
-        skyroads::kProductAudioSampleRateHz == 48'000,
+        skyroads::kAudioSampleRateHz == 48'000,
         "stable output rate");
     check(
-        skyroads::kProductAudioChannelCount == 2,
+        skyroads::kAudioChannelCount == 2,
         "stable output channel count");
     check(
-        skyroads::product_pcm_u8_to_s16(0) == -32768,
+        skyroads::pcm_u8_to_s16(0) == -32768,
         "unsigned zero conversion");
     check(
-        skyroads::product_pcm_u8_to_s16(128) == 0,
+        skyroads::pcm_u8_to_s16(128) == 0,
         "unsigned center conversion");
     check(
-        skyroads::product_pcm_u8_to_s16(255) == 32512,
+        skyroads::pcm_u8_to_s16(255) == 32512,
         "unsigned maximum conversion");
 }
 
@@ -169,13 +169,13 @@ check_all_waveforms(const skyroads::SfxArchive& archive) {
             expected_count == kExpectedFrames[selector],
             "output frame count " + std::to_string(selector));
 
-        skyroads::ProductAudioMixer mixer(archive);
+        skyroads::AudioMixer mixer(archive);
         check(
             mixer.submit(sampled_tape(archive, event)) ==
-                skyroads::ProductAudioSubmitResult::Accepted,
+                skyroads::AudioSubmitResult::Accepted,
             "sample tape accepted " + std::to_string(selector));
 
-        std::vector<skyroads::ProductAudioFrame> frames(
+        std::vector<skyroads::AudioFrame> frames(
             static_cast<std::size_t>(expected_count) + 7u,
             {123, -456});
         const std::size_t audible =
@@ -191,9 +191,9 @@ check_all_waveforms(const skyroads::SfxArchive& archive) {
         for (uint64_t frame = 0; frame != expected_count; ++frame) {
             const uint64_t source_index =
                 (frame * sample.sample_rate_hz()) /
-                skyroads::kProductAudioSampleRateHz;
+                skyroads::kAudioSampleRateHz;
             const int16_t expected =
-                skyroads::product_pcm_u8_to_s16(
+                skyroads::pcm_u8_to_s16(
                     sample.unsigned_pcm[
                         static_cast<std::size_t>(source_index)]);
             const auto& actual =
@@ -207,10 +207,10 @@ check_all_waveforms(const skyroads::SfxArchive& archive) {
             const uint64_t rounded_source_index = std::min<uint64_t>(
                 sample.unsigned_pcm.size() - 1u,
                 (frame * sample.sample_rate_hz() +
-                 skyroads::kProductAudioSampleRateHz / 2u) /
-                    skyroads::kProductAudioSampleRateHz);
+                 skyroads::kAudioSampleRateHz / 2u) /
+                    skyroads::kAudioSampleRateHz);
             const int16_t rounded_mutant =
-                skyroads::product_pcm_u8_to_s16(
+                skyroads::pcm_u8_to_s16(
                     sample.unsigned_pcm[
                         static_cast<std::size_t>(
                             rounded_source_index)]);
@@ -230,7 +230,7 @@ check_all_waveforms(const skyroads::SfxArchive& archive) {
              frame != frames.size(); ++frame) {
             check(
                 frames[frame] ==
-                    skyroads::ProductAudioFrame{},
+                    skyroads::AudioFrame{},
                 "trailing silence " +
                     std::to_string(selector));
         }
@@ -260,12 +260,12 @@ void check_stop_restart_and_immutability(
     const uint16_t started_before = gameplay.sound_started_at();
     const uint8_t timer_before = gameplay.timer_counter();
 
-    skyroads::ProductAudioMixer mixer(archive);
+    skyroads::AudioMixer mixer(archive);
     check(
         mixer.submit(tape) ==
-            skyroads::ProductAudioSubmitResult::Accepted,
+            skyroads::AudioSubmitResult::Accepted,
         "initial bounce accepted");
-    std::array<skyroads::ProductAudioFrame, 257> first{};
+    std::array<skyroads::AudioFrame, 257> first{};
     check(
         mixer.render(first.data(), first.size()) == first.size(),
         "initial bounce prefix");
@@ -274,9 +274,9 @@ void check_stop_restart_and_immutability(
     // even when it names the already active sample.
     check(
         mixer.submit(tape) ==
-            skyroads::ProductAudioSubmitResult::Accepted,
+            skyroads::AudioSubmitResult::Accepted,
         "retrigger accepted");
-    std::array<skyroads::ProductAudioFrame, 257> restarted{};
+    std::array<skyroads::AudioFrame, 257> restarted{};
     check(
         mixer.render(restarted.data(), restarted.size()) ==
             restarted.size(),
@@ -287,13 +287,13 @@ void check_stop_restart_and_immutability(
 
     // Deliberate missing-restart mutant: simply continue the first playback.
     // Its next block must differ from a real restarted block.
-    skyroads::ProductAudioMixer no_restart_mutant(archive);
+    skyroads::AudioMixer no_restart_mutant(archive);
     check(
         no_restart_mutant.submit(tape) ==
-            skyroads::ProductAudioSubmitResult::Accepted,
+            skyroads::AudioSubmitResult::Accepted,
         "missing-restart mutant setup");
-    std::array<skyroads::ProductAudioFrame, 257> discarded{};
-    std::array<skyroads::ProductAudioFrame, 257> continued{};
+    std::array<skyroads::AudioFrame, 257> discarded{};
+    std::array<skyroads::AudioFrame, 257> continued{};
     (void)no_restart_mutant.render(
         discarded.data(), discarded.size());
     (void)no_restart_mutant.render(
@@ -307,9 +307,9 @@ void check_stop_restart_and_immutability(
     stop.count = 1;
     check(
         mixer.submit(stop) ==
-            skyroads::ProductAudioSubmitResult::Accepted,
+            skyroads::AudioSubmitResult::Accepted,
         "standalone stop accepted");
-    std::array<skyroads::ProductAudioFrame, 64> silence;
+    std::array<skyroads::AudioFrame, 64> silence;
     silence.fill({1, -1});
     check(
         mixer.render(silence.data(), silence.size()) == 0,
@@ -318,9 +318,9 @@ void check_stop_restart_and_immutability(
         std::all_of(
             silence.begin(),
             silence.end(),
-            [](const skyroads::ProductAudioFrame& frame) {
+            [](const skyroads::AudioFrame& frame) {
                 return frame ==
-                       skyroads::ProductAudioFrame{};
+                       skyroads::AudioFrame{};
             }),
         "stop produces centered digital silence");
     check(!mixer.active(), "stop clears active lifetime");
@@ -342,65 +342,65 @@ void check_order_capacity_and_rejections(
     const auto bounce =
         sampled_tape(archive, skyroads::SfxEvent::Bounce);
 
-    skyroads::ProductAudioMixer ordered(archive);
+    skyroads::AudioMixer ordered(archive);
     check(
         ordered.submit(explosion) ==
-            skyroads::ProductAudioSubmitResult::Accepted &&
+            skyroads::AudioSubmitResult::Accepted &&
             ordered.submit(bounce) ==
-            skyroads::ProductAudioSubmitResult::Accepted,
+            skyroads::AudioSubmitResult::Accepted,
         "ordered tapes accepted");
-    skyroads::ProductAudioFrame first{};
+    skyroads::AudioFrame first{};
     check(
         ordered.render(&first, 1) == 1,
         "ordered queue produces a frame");
     const int16_t bounce_first =
-        skyroads::product_pcm_u8_to_s16(
+        skyroads::pcm_u8_to_s16(
             archive.sample(skyroads::SfxEvent::Bounce)
                 .unsigned_pcm.front());
     check(
-        first == skyroads::ProductAudioFrame{
+        first == skyroads::AudioFrame{
             bounce_first, bounce_first},
         "later FIFO restart wins before callback output");
 
     skyroads::GameplayAudioCommandTape stop;
     stop.commands[0] = explosion.commands[0];
     stop.count = 1;
-    skyroads::ProductAudioMixer bounded(archive);
+    skyroads::AudioMixer bounded(archive);
     for (std::size_t index = 0;
-         index != skyroads::kProductAudioCommandCapacity - 1u;
+         index != skyroads::kAudioCommandCapacity - 1u;
          ++index) {
         check(
             bounded.submit(stop) ==
-                skyroads::ProductAudioSubmitResult::Accepted,
+                skyroads::AudioSubmitResult::Accepted,
             "bounded queue fill " + std::to_string(index));
     }
     check(
         bounded.pending_commands() ==
-            skyroads::kProductAudioCommandCapacity - 1u,
+            skyroads::kAudioCommandCapacity - 1u,
         "bounded queue reports fifteen commands");
     check(
         bounded.submit(explosion) ==
-            skyroads::ProductAudioSubmitResult::QueueFull,
+            skyroads::AudioSubmitResult::QueueFull,
         "two-command tape rejected when one slot remains");
     check(
         bounded.pending_commands() ==
-            skyroads::kProductAudioCommandCapacity - 1u,
+            skyroads::kAudioCommandCapacity - 1u,
         "queue-full rejection is atomic");
-    skyroads::ProductAudioFrame silent{1, 1};
+    skyroads::AudioFrame silent{1, 1};
     check(
         bounded.render(&silent, 1) == 0 &&
-            silent == skyroads::ProductAudioFrame{},
+            silent == skyroads::AudioFrame{},
         "rejected tape leaves no partial play command");
     check(
         bounded.pending_commands() == 0,
         "callback drains bounded queue");
 
-    skyroads::ProductAudioMixer rejected(archive);
+    skyroads::AudioMixer rejected(archive);
     auto wrong_metadata = explosion;
     ++wrong_metadata.commands[1].sample_rate_hz;
     check(
         rejected.submit(wrong_metadata) ==
-            skyroads::ProductAudioSubmitResult::MetadataMismatch,
+            skyroads::AudioSubmitResult::MetadataMismatch,
         "sample-rate metadata mutation rejected");
     check(
         rejected.pending_commands() == 0,
@@ -410,7 +410,7 @@ void check_order_capacity_and_rejections(
     wrong_stop.commands[0].sample_count = 1;
     check(
         rejected.submit(wrong_stop) ==
-            skyroads::ProductAudioSubmitResult::MetadataMismatch,
+            skyroads::AudioSubmitResult::MetadataMismatch,
         "stop metadata mutation rejected");
 
     auto invalid_event = stop;
@@ -418,7 +418,7 @@ void check_order_capacity_and_rejections(
         static_cast<skyroads::SfxEvent>(255);
     check(
         rejected.submit(invalid_event) ==
-            skyroads::ProductAudioSubmitResult::InvalidEvent,
+            skyroads::AudioSubmitResult::InvalidEvent,
         "invalid selector rejected");
 
     // PC speaker: gen_sound_fx enables the speaker and points at the
@@ -427,8 +427,8 @@ void check_order_capacity_and_rejections(
     {
         skyroads::GameplayAudio speaker(archive);
         speaker.set_backend(skyroads::GameplayAudioBackend::PcSpeaker);
-        skyroads::ProductAudioMixer pc(archive);
-        std::vector<skyroads::ProductAudioFrame> out(1333);
+        skyroads::AudioMixer pc(archive);
+        std::vector<skyroads::AudioFrame> out(1333);
         auto crossings = [&]() {
             int n = 0;
             for (std::size_t i = 1; i < out.size(); ++i)
@@ -437,14 +437,14 @@ void check_order_capacity_and_rejections(
         };
         auto all_quiet = [&]() {
             for (const auto& f : out)
-                if (std::abs(int(f.left)) > 2 * skyroads::kProductSpeakerAmplitude / 100) return false;
+                if (std::abs(int(f.left)) > 2 * skyroads::kSpeakerAmplitude / 100) return false;
             return true;
         };
         pc.speaker_tick();
         (void)pc.render(out.data(), out.size());
         check(all_quiet() && pc.speaker_divisor() == 2, "speaker silent before any effect");
         check(pc.submit(speaker.dispatch(skyroads::SfxEvent::Bounce, 0)) ==
-                  skyroads::ProductAudioSubmitResult::Accepted,
+                  skyroads::AudioSubmitResult::Accepted,
               "speaker command accepted");
         (void)pc.render(out.data(), out.size());
         check(all_quiet(), "the tone starts at the next timer step, not at the call");
@@ -452,7 +452,7 @@ void check_order_capacity_and_rejections(
         (void)pc.render(out.data(), out.size());
         // 1193182 / 4002 = 298.1 Hz: about 2 * 298.1 / 36 = 16.6 crossings per tick.
         check(pc.speaker_divisor() == 4002 && std::abs(crossings() - 17) <= 1, "first bounce tone");
-        check(out[0] == skyroads::ProductAudioFrame{out[0].left, out[0].left}, "speaker is centred mono");
+        check(out[0] == skyroads::AudioFrame{out[0].left, out[0].left}, "speaker is centred mono");
         pc.speaker_tick();
         (void)pc.render(out.data(), out.size());
         // 1193182 / 1702 = 701 Hz: about 38.9 crossings per tick.
@@ -468,28 +468,28 @@ void check_order_capacity_and_rejections(
     invalid_tape.count = 3;
     check(
         rejected.submit(invalid_tape) ==
-            skyroads::ProductAudioSubmitResult::InvalidTape,
+            skyroads::AudioSubmitResult::InvalidTape,
         "oversized command tape rejected");
 }
 
-std::vector<skyroads::ProductAudioFrame> render_timed_sfx(
+std::vector<skyroads::AudioFrame> render_timed_sfx(
     const skyroads::SfxArchive& archive,
     const std::vector<std::size_t>& callback_partitions) {
-    skyroads::ProductSfxTimeline timeline(archive);
+    skyroads::SfxTimeline timeline(archive);
     timeline.begin_level();
     timeline.advance_by(2);
     check(
         timeline.submit(
             sampled_tape(archive, skyroads::SfxEvent::Bounce),
-            {}) == skyroads::ProductAudioSubmitResult::Accepted,
+            {}) == skyroads::AudioSubmitResult::Accepted,
         "timestamped SFX accepted");
     timeline.advance_by(2);
     check(timeline.generated_frames() == 5'333,
           "logical tick conversion retains fractional phase");
 
-    std::vector<skyroads::ProductAudioFrame> result;
+    std::vector<skyroads::AudioFrame> result;
     for (const std::size_t count : callback_partitions) {
-        std::vector<skyroads::ProductAudioFrame> part(count);
+        std::vector<skyroads::AudioFrame> part(count);
         const std::size_t consumed = timeline.drain(part.data(), count);
         check(consumed == count,
               "prepared canonical SFX unexpectedly underruns");
@@ -506,14 +506,14 @@ void check_timeline_callback_independence(
     check(one == varied,
           "timestamped SFX changed with callback partitioning");
 
-    skyroads::ProductSfxTimeline empty(archive);
-    std::array<skyroads::ProductAudioFrame, 64> host{};
+    skyroads::SfxTimeline empty(archive);
+    std::array<skyroads::AudioFrame, 64> host{};
     check(empty.drain(host.data(), host.size()) == 0 &&
               empty.generated_frames() == 0 &&
               empty.underrun_frames() == host.size(),
           "host callback advanced canonical SFX source state");
 
-    skyroads::ProductSfxTimeline level_transition(archive);
+    skyroads::SfxTimeline level_transition(archive);
     level_transition.advance_by(1);
     level_transition.begin_level();
     level_transition.advance_by(1);
@@ -521,9 +521,9 @@ void check_timeline_callback_independence(
               level_transition.generated_frames() == 2'666,
           "level transition reset the monotonic product audio timeline");
 
-    skyroads::ProductSfxTimeline fast_smoke(archive);
+    skyroads::SfxTimeline fast_smoke(archive);
     constexpr std::uint32_t buffered_ticks =
-        skyroads::kProductSfxTimelineTicksPerSecond * 3u;
+        skyroads::kSfxTimelineTicksPerSecond * 3u;
     fast_smoke.advance_by(buffered_ticks);
     check(fast_smoke.logical_ticks() == buffered_ticks &&
               fast_smoke.generated_frames() == 144'000u &&
@@ -536,7 +536,7 @@ void check_timeline_callback_independence(
 int main(int argc, char** argv) {
     if (argc != 2) {
         std::cerr
-            << "usage: product_audio_mixer_test <asset-directory>\n";
+            << "usage: audio_mixer_test <asset-directory>\n";
         return 2;
     }
     try {
@@ -561,7 +561,7 @@ int main(int argc, char** argv) {
                          sample.unsigned_pcm[0] == 0x80;
         }
         check(all_silent, "silent SFX stand-in holds only silence");
-        skyroads::ProductAudioMixer silent_mixer(silent);
+        skyroads::AudioMixer silent_mixer(silent);
         (void)silent_mixer;
 
         if (failures != 0) {
@@ -583,7 +583,7 @@ int main(int argc, char** argv) {
             << " mutation_cases=9 detached=yes\n";
         return 0;
     } catch (const std::exception& error) {
-        std::cerr << "product_audio_mixer_test: "
+        std::cerr << "audio_mixer_test: "
                   << error.what() << '\n';
         return 1;
     }

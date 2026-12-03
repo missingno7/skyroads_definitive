@@ -11,7 +11,7 @@
 #include <cstdint>
 #include <stdexcept>
 
-#include "app_product.hpp"
+#include "road_driver.hpp"
 #include "gameplay_game.hpp"
 #include "tunnel_profile.hpp"
 
@@ -140,7 +140,7 @@ protected:
 // pressed: the game pauses by not advancing a road, outside the session.
 class ProductHost : public SessionHostBase {
 public:
-    ProductHost(const ProductRunRequest& request, AppInputAdapter& input, AppVideoAdapter& video,
+    ProductHost(const RunRequest& request, AppInputAdapter& input, AppVideoAdapter& video,
                 AppAudioAdapter& audio)
         : SessionHostBase(video, audio, request.sound), request_(request), input_(input) {}
 
@@ -165,7 +165,7 @@ public:
     std::uint64_t simulation_ticks() const { return simulation_ticks_; }
 
 private:
-    const ProductRunRequest& request_;
+    const RunRequest& request_;
     AppInputAdapter& input_;
     std::uint64_t simulation_ticks_ = 0;
 };
@@ -179,19 +179,19 @@ struct ReferenceRoad {
     GameplayConfig config{};
     GameplayGameRequest game;
 
-    uint16_t road_word(const RoadCellResult& cell) const { return product_road_word(level, cell); }
+    uint16_t road_word(const RoadCellResult& cell) const { return level_road_word(level, cell); }
     static uint16_t max_tunnel_height(uint16_t segment) { return kTargetTunnelProfile.maximum(segment); }
     static uint16_t min_tunnel_height(uint16_t segment) { return kTargetTunnelProfile.minimum(segment); }
 };
 
-inline ReferenceRoad open_reference_road(const ProductResources& resources, bool attract,
+inline ReferenceRoad open_reference_road(const GameResources& resources, bool attract,
                                          std::size_t playable_level, bool adjust_jumps,
                                          GameplayControlDevice control_device, AppVideoAdapter& video) {
     ReferenceRoad road;
     road.archive_index = attract ? 0u : road_archive_index_for_playable(playable_level);
-    road.world = attract ? 0u : product_world_for_level(playable_level);
+    road.world = attract ? 0u : world_for_level(playable_level);
     road.level = resources.roads().decode(road.archive_index);
-    road.config = product_gameplay_config(road.level, adjust_jumps);
+    road.config = gameplay_config(road.level, adjust_jumps);
     video.begin_level(attract ? 0u : playable_level, road.archive_index, road.world, road.level,
                       resources.trek(), resources.visuals(), resources.visuals().base_frame(road.world),
                       resources.visuals().palette(road.level.palette, road.world));
@@ -202,7 +202,7 @@ inline ReferenceRoad open_reference_road(const ProductResources& resources, bool
 }
 
 // The whole road in one call through the session, with a ProductHost.
-inline ProductRunResult run_product_level(const ProductResources& resources, const ProductRunRequest& request,
+inline RunResult run_product_level(const GameResources& resources, const RunRequest& request,
                                           AppInputAdapter& input, AppVideoAdapter& video,
                                           AppAudioAdapter& audio) {
     if (resources.roads().level_count() != kPlayableLevelCount + 1u) {
@@ -214,7 +214,7 @@ inline ProductRunResult run_product_level(const ProductResources& resources, con
     road.game.show_level_only = request.show_level_only;
 
     ProductHost host(request, input, video, audio);
-    ProductRunResult result;
+    RunResult result;
     result.archive_index = road.archive_index;
     result.world = road.world;
     result.game = run_gameplay_game(

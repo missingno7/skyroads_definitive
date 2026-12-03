@@ -148,7 +148,7 @@ public:
                             explicit_roof == 0 ? 61 : explicit_roof),
                         // Identity metadata only (hashed into the mesh id).
                         // The rendered wall faces use explicit selectors in
-                        // product_scene_mesh.cpp, measured from TREKDAT:
+                        // scene_mesh.cpp, measured from TREKDAT:
                         // front = 62, side = 63 (left) / 64 (right).
                         62,
                         64,

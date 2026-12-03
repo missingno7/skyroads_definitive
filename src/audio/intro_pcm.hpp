@@ -12,28 +12,28 @@
 #include <stdexcept>
 #include <vector>
 
-#include "product_audio_mixer.hpp"
+#include "audio_mixer.hpp"
 
 namespace skyroads {
 
-inline constexpr std::size_t kProductIntroPcmBytes = 32'100;
-inline constexpr uint32_t kProductIntroSbTimeConstant = 90;
-inline constexpr uint64_t kProductIntroRateNumerator = 1'000'000;
-inline constexpr uint64_t kProductIntroRateDenominator =
-    256u - kProductIntroSbTimeConstant;
-inline constexpr uint64_t kProductIntroPhaseDenominator =
-    kProductIntroRateDenominator * kProductAudioSampleRateHz;
-inline constexpr uint64_t kProductIntroOutputFrames =
-    (kProductIntroPcmBytes * kProductIntroPhaseDenominator +
-     kProductIntroRateNumerator - 1u) /
-    kProductIntroRateNumerator;
+inline constexpr std::size_t kIntroPcmBytes = 32'100;
+inline constexpr uint32_t kIntroSbTimeConstant = 90;
+inline constexpr uint64_t kIntroRateNumerator = 1'000'000;
+inline constexpr uint64_t kIntroRateDenominator =
+    256u - kIntroSbTimeConstant;
+inline constexpr uint64_t kIntroPhaseDenominator =
+    kIntroRateDenominator * kAudioSampleRateHz;
+inline constexpr uint64_t kIntroOutputFrames =
+    (kIntroPcmBytes * kIntroPhaseDenominator +
+     kIntroRateNumerator - 1u) /
+    kIntroRateNumerator;
 
-class ProductIntroPcmPlayer {
+class IntroPcmPlayer {
 public:
-    explicit ProductIntroPcmPlayer(
+    explicit IntroPcmPlayer(
         const std::vector<uint8_t>& samples)
         : samples_(&samples) {
-        if (samples.size() != kProductIntroPcmBytes) {
+        if (samples.size() != kIntroPcmBytes) {
             throw std::invalid_argument(
                 "INTRO.SND must contain exactly 32,100 bytes");
         }
@@ -53,7 +53,7 @@ public:
     // Adds at most frame_count centered-mono frames to output and returns the
     // number that came from INTRO.SND.  The caller owns output initialization.
     std::size_t mix(
-        ProductAudioFrame* output,
+        AudioFrame* output,
         std::size_t frame_count) {
         if (frame_count != 0 && output == nullptr) {
             throw std::invalid_argument(
@@ -66,18 +66,18 @@ public:
                 break;
             }
             const int16_t sample =
-                product_pcm_u8_to_s16((*samples_)[cursor_]);
+                pcm_u8_to_s16((*samples_)[cursor_]);
             output[mixed].left =
-                product_saturating_add_s16(
+                saturating_add_s16(
                     output[mixed].left, sample);
             output[mixed].right =
-                product_saturating_add_s16(
+                saturating_add_s16(
                     output[mixed].right, sample);
             ++mixed;
             ++output_frames_;
-            phase_ += kProductIntroRateNumerator;
-            while (phase_ >= kProductIntroPhaseDenominator) {
-                phase_ -= kProductIntroPhaseDenominator;
+            phase_ += kIntroRateNumerator;
+            while (phase_ >= kIntroPhaseDenominator) {
+                phase_ -= kIntroPhaseDenominator;
                 ++cursor_;
             }
         }

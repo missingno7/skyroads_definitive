@@ -8,8 +8,8 @@
 #include <cstdint>
 #include <vector>
 
-#include "product_intro_pcm.hpp"
-#include "product_music_mixer.hpp"
+#include "intro_pcm.hpp"
+#include "music_mixer.hpp"
 
 namespace skyroads {
 struct Settings;
@@ -42,12 +42,12 @@ public:
     void play_intro_sample();
     void stop_intro_sample();
 
-    skyroads::ProductMusicSubmitResult start_song(
+    skyroads::MusicSubmitResult start_song(
         std::size_t song);
 
-    skyroads::ProductAudioSubmitResult submit_sfx(
+    skyroads::AudioSubmitResult submit_sfx(
         const skyroads::GameplayAudioCommandTape& tape,
-        const skyroads::ProductSfxPlaybackOptions& options);
+        const skyroads::SfxPlaybackOptions& options);
 
     void begin_sfx_timeline();
     void advance_sfx_timeline(std::uint32_t logical_ticks);
@@ -66,12 +66,12 @@ private:
         int additional_amount);
 
     void mix_intro_sample(
-        skyroads::ProductAudioFrame* output,
+        skyroads::AudioFrame* output,
         std::size_t frame_count);
 
-    skyroads::ProductAudibleMixer mixer_;
-    skyroads::ProductSfxTimeline sfx_timeline_;
-    skyroads::ProductIntroPcmPlayer intro_player_;
+    skyroads::AudibleMixer mixer_;
+    skyroads::SfxTimeline sfx_timeline_;
+    skyroads::IntroPcmPlayer intro_player_;
     bool enabled_ = false;
     SDL_AudioStream* stream_ = nullptr;
     std::atomic<bool> muted_{false};

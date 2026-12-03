@@ -3,11 +3,11 @@
 #include <algorithm>
 #include <array>
 
-#include "app_product.hpp"
+#include "road_driver.hpp"
 #include "car_inside_tunnel.hpp"
 #include "dashboard_extension.hpp"
 #include "hash.hpp"
-#include "product_presentation.hpp"
+#include "presentation.hpp"
 #include "tunnel_profile.hpp"
 
 namespace skyroads {
@@ -74,9 +74,9 @@ void GameplayPicture::begin_level(std::size_t playable_level, std::size_t world,
     presentation_ = {};
     whole_next_ = false;
     road_bytes_ = serialize_road(level_);
-    config_ = product_gameplay_config(level_, true);
+    config_ = gameplay_config(level_, true);
     geometry_ = DecodedLevelGeometry::decode(level_, playable_level_);
-    mesh_ = build_product_scene_mesh(geometry_);
+    mesh_ = build_scene_mesh(geometry_);
     scene_builder_ = std::make_unique<GameplaySceneBuilder>(geometry_, palette, config_);
     layers_.reset();
     // The widescreen cockpit depends only on the dashboard: built once per game.
@@ -117,7 +117,7 @@ bool GameplayPicture::inside_tunnel(const GameplayState& state) const {
         state.position.z,
     };
     return car_inside_tunnel(
-               input, [&](const RoadCellResult& cell) { return product_road_word(level_, cell); },
+               input, [&](const RoadCellResult& cell) { return level_road_word(level_, cell); },
                [](std::uint16_t segment) {
                    return CarInsideTunnelClipBounds{kTargetTunnelProfile.minimum(segment),
                                                     kTargetTunnelProfile.maximum(segment)};
@@ -129,7 +129,7 @@ std::uint16_t GameplayPicture::surface_height(const GameplayState& state, std::u
                                               bool inside) const {
     const RoadCellResult cell = road_cell_offset(static_cast<std::uint16_t>(state.position.x),
                                                  static_cast<std::uint16_t>(state.position.x >> 16), cross);
-    const std::uint16_t word = product_road_word(level_, cell);
+    const std::uint16_t word = level_road_word(level_, cell);
     const std::uint16_t kind = static_cast<std::uint16_t>((word >> 8) & 0x0Fu);
     if (kind != 0 && !inside) {
         if (kind == 1) return 0;
@@ -206,7 +206,7 @@ GameplayPicture::ShipPlacement GameplayPicture::place_ship(const GameplayState& 
 }
 
 void GameplayPicture::update_ghost(const GameplayState& player) {
-    ProductEnhancedRasterLayers& layers = *layers_;
+    EnhancedRasterLayers& layers = *layers_;
     layers.ghost_visible = false;
     if (ghost_ == nullptr) {
         ghost_was_visible_ = false;
@@ -217,7 +217,7 @@ void GameplayPicture::update_ghost(const GameplayState& player) {
     const float depth = static_cast<float>(
         (static_cast<double>(ghost_->position.x) - static_cast<double>(player.position.x)) /
         kSceneForwardUnitsPerRow);
-    const ProductRecoveredProjection lens{};
+    const RecoveredProjection lens{};
     // Too close behind (it would fill the view) or beyond the horizon.
     if (depth < lens.near_clip + 0.7f || depth > lens.vanishing_depth - 0.35f) {
         ghost_was_visible_ = false;
@@ -243,7 +243,7 @@ void GameplayPicture::update_ghost(const GameplayState& player) {
     layers.ghost_pixels = visuals_->ship_raster(at.frame);
     layers.ghost_visible = std::any_of(layers.ghost_pixels.begin(), layers.ghost_pixels.end(),
                                        [](std::uint8_t pixel) { return pixel != 0; });
-    const ProductEnhancedRasterLayers::GhostBillboard now{foot_x - w * 0.5f * scale, foot_y - h * scale, scale,
+    const EnhancedRasterLayers::GhostBillboard now{foot_x - w * 0.5f * scale, foot_y - h * scale, scale,
                                                           depth};
     // (make_layers starts the layers afresh each frame, so the last
     // position is kept here.)
@@ -305,7 +305,7 @@ void GameplayPicture::advance_dashboard(const GameplayState& state) {
     advance_faithful_dashboard(*visuals_, hud_for(state), presentation_);
 }
 
-void GameplayPicture::make_layers(const FaithfulFrameResult& frame, ProductEnhancedRasterLayers& layers) const {
+void GameplayPicture::make_layers(const FaithfulFrameResult& frame, EnhancedRasterLayers& layers) const {
     layers = {};
     layers.background = visuals_->world_frame(world_);
     layers.foreground = frame.pixels;
@@ -350,7 +350,7 @@ void GameplayPicture::make_layers(const FaithfulFrameResult& frame, ProductEnhan
 
 void GameplayPicture::update_enhanced(const GameplayState& state, const FaithfulFrameResult& frame,
                                       bool sticky, std::uint16_t visible_page) {
-    if (!layers_) layers_ = std::make_unique<ProductEnhancedRasterLayers>();
+    if (!layers_) layers_ = std::make_unique<EnhancedRasterLayers>();
     make_layers(frame, *layers_);
     const float now[4] = {frame.native_ship_x, frame.native_ship_y, frame.native_shadow_x,
                           frame.native_shadow_y};

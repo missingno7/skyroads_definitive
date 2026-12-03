@@ -38,7 +38,7 @@
 #include <string>
 #include <vector>
 
-#include "app_product.hpp"
+#include "road_driver.hpp"
 #include "gameplay_session.hpp"
 #include "roads_archive.hpp"
 
@@ -150,8 +150,8 @@ struct RunCheck {
 };
 RunCheck check_run(const RunRecord& run, const DecodedRoadLevel& level);
 
-// Records the run in progress (ProductRunRequest::tick_observer).
-class RunRecorder final : public ProductTickObserver {
+// Records the run in progress (RunRequest::tick_observer).
+class RunRecorder final : public TickObserver {
 public:
     RunRecorder(std::uint32_t road, const DecodedRoadLevel& level, bool adjust_jumps,
                 std::string content_id, std::string map = {}, GameplaySoundGate sound = {},

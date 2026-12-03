@@ -9,7 +9,7 @@
 namespace shell {
 
 // Text is UTF-8 as given (paths are turned into paths where they are used).
-struct ProductOptions {
+struct Options {
     std::string asset_directory;         // --assets: one distribution (folder, ZIP, "zip!/folder")
     std::string game;                    // --game: library id, profile id or path
     std::vector<std::string> library_dirs;
@@ -32,6 +32,6 @@ struct ProductOptions {
 
 // Reads the command line. --help prints the usage and exits; an unknown
 // option or a bad value throws std::invalid_argument or std::out_of_range.
-ProductOptions parse_options(int argc, char** argv);
+Options parse_options(int argc, char** argv);
 
 } // namespace shell

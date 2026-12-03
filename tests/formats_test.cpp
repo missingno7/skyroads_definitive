@@ -197,7 +197,7 @@ void settings(const fs::path& data, const fs::path& out, bool write) {
     const fs::path file = data / "settings-v1.json";
     if (write) {
         Settings s;
-        s.presentation = ProductPresentationMode::FaithfulIndexed;
+        s.presentation = PresentationMode::FaithfulIndexed;
         s.crt = 1;
         s.music_volume = 70;
         std::string text = settings_to_json(s);
@@ -208,7 +208,7 @@ void settings(const fs::path& data, const fs::path& out, bool write) {
     }
     const std::string text = read_text(file);
     const Settings s = settings_from_json(text);
-    check(s.presentation == ProductPresentationMode::FaithfulIndexed && s.crt == 1 && s.music_volume == 70 &&
+    check(s.presentation == PresentationMode::FaithfulIndexed && s.crt == 1 && s.music_volume == 70 &&
               !s.keep_file,
           "settings sample: values read");
     const std::string again = settings_to_json(s);

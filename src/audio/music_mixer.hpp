@@ -14,28 +14,28 @@
 
 #include "music_archive.hpp"
 #include "music_sequencer.hpp"
-#include "product_audio_mixer.hpp"
+#include "audio_mixer.hpp"
 #include "opl3.h"
 
 namespace skyroads {
 
-inline constexpr uint32_t kProductMusicTickRateHz = 180;
-inline constexpr std::size_t kProductMusicCommandCapacity = 16;
+inline constexpr uint32_t kMusicTickRateHz = 180;
+inline constexpr std::size_t kMusicCommandCapacity = 16;
 inline constexpr std::size_t
-    kProductMusicImmediateCommandBudget = 4'096;
-inline constexpr std::size_t kProductMixScratchFrames = 256;
+    kMusicImmediateCommandBudget = 4'096;
+inline constexpr std::size_t kMixScratchFrames = 256;
 
-enum class ProductMusicCommandKind : uint8_t {
+enum class MixerMusicCommandKind : uint8_t {
     StartSong,
     Stop,
 };
 
-struct ProductMusicCommand {
-    ProductMusicCommandKind kind = ProductMusicCommandKind::Stop;
+struct MixerMusicCommand {
+    MixerMusicCommandKind kind = MixerMusicCommandKind::Stop;
     uint8_t song_index = 0;
 };
 
-enum class ProductMusicSubmitResult : uint8_t {
+enum class MusicSubmitResult : uint8_t {
     Accepted,
     QueueFull,
     InvalidSong,
@@ -45,22 +45,22 @@ enum class ProductMusicSubmitResult : uint8_t {
 // audio consumer renders.  Construction performs every archive decode and
 // allocation.  On valid product assets render() takes no locks, allocates no
 // memory, and bounds immediate command work per 180 Hz tick.
-class ProductMusicMixer {
+class MusicMixer {
 public:
-    explicit ProductMusicMixer(const MusicArchive& archive);
+    explicit MusicMixer(const MusicArchive& archive);
 
-    ProductMusicMixer(const ProductMusicMixer&) = delete;
-    ProductMusicMixer& operator=(const ProductMusicMixer&) = delete;
-    ProductMusicMixer(ProductMusicMixer&&) = delete;
-    ProductMusicMixer& operator=(ProductMusicMixer&&) = delete;
+    MusicMixer(const MusicMixer&) = delete;
+    MusicMixer& operator=(const MusicMixer&) = delete;
+    MusicMixer(MusicMixer&&) = delete;
+    MusicMixer& operator=(MusicMixer&&) = delete;
 
-    ProductMusicSubmitResult start_song(std::size_t song_index);
-    ProductMusicSubmitResult stop();
+    MusicSubmitResult start_song(std::size_t song_index);
+    MusicSubmitResult stop();
 
     // Returns the number of frames produced while music was active.  Inactive
     // frames are always overwritten with digital silence.
     std::size_t render(
-        ProductAudioFrame* output,
+        AudioFrame* output,
         std::size_t frame_count);
 
     std::size_t pending_commands() const;
@@ -79,9 +79,9 @@ public:
     uint32_t cadence_phase() const { return cadence_phase_; }
 
 private:
-    void enqueue(ProductMusicCommand command);
+    void enqueue(MixerMusicCommand command);
     void drain_commands();
-    void apply(ProductMusicCommand command);
+    void apply(MixerMusicCommand command);
     void reset_playback(std::size_t song_index);
     void tick_sequencer();
     void write_register(uint8_t address, uint8_t value);
@@ -90,8 +90,8 @@ private:
     opl3_chip chip_{};
 
     std::array<
-        ProductMusicCommand,
-        kProductMusicCommandCapacity> commands_{};
+        MixerMusicCommand,
+        kMusicCommandCapacity> commands_{};
     std::atomic<uint64_t> read_cursor_{0};
     std::atomic<uint64_t> write_cursor_{0};
 
@@ -115,7 +115,7 @@ private:
         UINT64_C(14695981039346656037);
 };
 
-struct ProductAudibleRenderResult {
+struct AudibleRenderResult {
     std::size_t sfx_frames = 0;
     std::size_t music_frames = 0;
 };
@@ -123,36 +123,36 @@ struct ProductAudibleRenderResult {
 // Final callback-facing composition seam.  It keeps the target-faithful SFX
 // command tape intact, renders music independently, and performs one
 // saturating signed-16 addition per channel.
-class ProductAudibleMixer {
+class AudibleMixer {
 public:
-    ProductAudibleMixer(
+    AudibleMixer(
         const SfxArchive& sfx_archive,
         const MusicArchive& music_archive);
 
-    ProductAudibleMixer(const ProductAudibleMixer&) = delete;
-    ProductAudibleMixer& operator=(const ProductAudibleMixer&) = delete;
-    ProductAudibleMixer(ProductAudibleMixer&&) = delete;
-    ProductAudibleMixer& operator=(ProductAudibleMixer&&) = delete;
+    AudibleMixer(const AudibleMixer&) = delete;
+    AudibleMixer& operator=(const AudibleMixer&) = delete;
+    AudibleMixer(AudibleMixer&&) = delete;
+    AudibleMixer& operator=(AudibleMixer&&) = delete;
 
-    ProductAudioSubmitResult submit_sfx(
+    AudioSubmitResult submit_sfx(
         const GameplayAudioCommandTape& tape) {
         return sfx_.submit(tape);
     }
 
-    ProductMusicSubmitResult start_song(std::size_t song_index) {
+    MusicSubmitResult start_song(std::size_t song_index) {
         return music_.start_song(song_index);
     }
 
-    ProductAudibleRenderResult render(
-        ProductAudioFrame* output,
+    AudibleRenderResult render(
+        AudioFrame* output,
         std::size_t frame_count);
 
 private:
-    ProductAudioMixer sfx_;
-    ProductMusicMixer music_;
+    AudioMixer sfx_;
+    MusicMixer music_;
     std::array<
-        ProductAudioFrame,
-        kProductMixScratchFrames> music_scratch_{};
+        AudioFrame,
+        kMixScratchFrames> music_scratch_{};
 };
 
 } // namespace skyroads

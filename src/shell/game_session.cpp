@@ -12,9 +12,9 @@
 #include "file_io.hpp"
 #include "gameplay_session.hpp"
 #include "pack.hpp"
-#include "product_config.hpp"
-#include "product_music_mixer.hpp"
-#include "product_platform.hpp"
+#include "original_config.hpp"
+#include "music_mixer.hpp"
+#include "platform.hpp"
 #include "replay.hpp"
 #include "roads_archive.hpp"
 #include "settings.hpp"
@@ -43,17 +43,17 @@ std::shared_ptr<const skyroads::AssetProvider> open_distribution(
 
 int run_game_session(
     SessionRequest request,
-    ProductPlatform& platform,
+    Platform& platform,
     skyroads::Settings& settings,
     const LaunchTarget& target) {
     const skyroads::AssetProvider& assets = *target.provider;
-    ProductPersistence persistence(target.data_dir);
-    const skyroads::ProductConfig config =
+    OriginalConfigStore persistence(target.data_dir);
+    const skyroads::OriginalConfig config =
         persistence.load_config(assets);
     if (!settings.muted && config.muted()) {
         settings.muted = true;
     }
-    ProductContent content = ProductContent::load(
+    GameContent content = GameContent::load(
         assets, target.profile != nullptr && target.profile->prerelease_demo);
     platform.set_window_title(
         target.title.empty() ? "SkyRoads Definitive"
@@ -74,12 +74,12 @@ int run_game_session(
 
 GameSession::GameSession(
     SessionRequest request,
-    ProductPersistence& persistence,
-    ProductContent content,
-    skyroads::ProductConfig config,
+    OriginalConfigStore& persistence,
+    GameContent content,
+    skyroads::OriginalConfig config,
     skyroads::MusicLayout music,
     skyroads::Settings& settings,
-    ProductPlatform& platform)
+    Platform& platform)
     : request_(std::move(request)),
       persistence_(&persistence),
       content_(std::move(content)),
@@ -152,23 +152,23 @@ int GameSession::run() {
 }
 
 void GameSession::apply_effects(
-    const skyroads::ProductFlowEffects& effects) {
+    const skyroads::FlowEffects& effects) {
     for (const auto& effect : effects) {
         switch (effect.kind) {
-        case skyroads::ProductFlowEffectKind::PlaySong: {
+        case skyroads::FlowEffectKind::PlaySong: {
             const auto result =
                 audio_.start_song(effect.value);
             if (result !=
-                skyroads::ProductMusicSubmitResult::Accepted) {
+                skyroads::MusicSubmitResult::Accepted) {
                 throw std::runtime_error(
                     "product music command queue rejected song");
             }
             break;
         }
-        case skyroads::ProductFlowEffectKind::SaveConfig:
+        case skyroads::FlowEffectKind::SaveConfig:
             persistence_->save_config(flow_.config());
             break;
-        case skyroads::ProductFlowEffectKind::Quit:
+        case skyroads::FlowEffectKind::Quit:
             return;
         default:
             // Drawing and gameplay effects are represented by the flow's
@@ -178,26 +178,26 @@ void GameSession::apply_effects(
     }
 }
 
-skyroads::ProductGameResult GameSession::product_game_result(
-    const skyroads::ProductRunResult& result) {
+skyroads::GameResult GameSession::game_result(
+    const skyroads::RunResult& result) {
     const uint16_t value =
         result.game.result.target_return_value();
     if (value > static_cast<uint16_t>(
-                    skyroads::ProductGameResult::Abort)) {
+                    skyroads::GameResult::Abort)) {
         throw std::runtime_error(
             "gameplay returned an unknown product result");
     }
-    return static_cast<skyroads::ProductGameResult>(value);
+    return static_cast<skyroads::GameResult>(value);
 }
 
 skyroads::GameplayControlDevice
 GameSession::gameplay_control_device() const {
     // SKYROADS.CFG keeps the raw word (any value passes its checksum);
     // anything unknown plays with the keyboard.
-    switch (static_cast<skyroads::ProductControlDevice>(flow_.config().control_device)) {
-    case skyroads::ProductControlDevice::Joystick:
+    switch (static_cast<skyroads::ConfigControlDevice>(flow_.config().control_device)) {
+    case skyroads::ConfigControlDevice::Joystick:
         return skyroads::GameplayControlDevice::Joystick;
-    case skyroads::ProductControlDevice::Mouse:
+    case skyroads::ConfigControlDevice::Mouse:
         return skyroads::GameplayControlDevice::Mouse;
     default:
         return skyroads::GameplayControlDevice::Keyboard;
@@ -210,8 +210,8 @@ void GameSession::settings_changed() {
 
 void GameSession::start_road_music() {
     apply_effects(flow_.restore_level_select(0));
-    skyroads::ProductTickInput in;
-    in.command = skyroads::ProductFlowInput::Confirm;
+    skyroads::FlowTickInput in;
+    in.command = skyroads::FlowInput::Confirm;
     in.pressed = true;
     apply_effects(flow_.input(in, next_random()));
 }

@@ -6,12 +6,12 @@
 #include <filesystem>
 #include <vector>
 
-#include "app_product.hpp"
+#include "road_driver.hpp"
 #include "demo_controller.hpp"
 #include "intro_animation.hpp"
 #include "music_archive.hpp"
 #include "picture_archive.hpp"
-#include "product_config.hpp"
+#include "original_config.hpp"
 #include "sfx_archive.hpp"
 
 namespace skyroads {
@@ -21,7 +21,7 @@ class AssetProvider;
 namespace shell {
 
 // The original menus' pictures, decoded.
-struct ProductUiAssets {
+struct MenuAssets {
     std::vector<skyroads::PictureArchive> intro;
     std::vector<
         std::vector<skyroads::PicturePaletteColor>>
@@ -33,7 +33,7 @@ struct ProductUiAssets {
 };
 
 // Everything decoded for one game session.
-class ProductContent {
+class GameContent {
 public:
     // A distribution without SFX.SND or INTRO.SND (the 1992 beta used the
     // PC speaker) plays silent stand-ins generated here, never another
@@ -43,13 +43,13 @@ public:
 
     // `prerelease_demo` selects the 1992 beta's DEMO.REC shape (see
     // EditionProfile::prerelease_demo).
-    static ProductContent load(const skyroads::AssetProvider& assets,
+    static GameContent load(const skyroads::AssetProvider& assets,
                                bool prerelease_demo = false);
 
-    const skyroads::ProductResources& gameplay() const {
+    const skyroads::GameResources& gameplay() const {
         return gameplay_;
     }
-    const ProductUiAssets& ui() const { return ui_; }
+    const MenuAssets& ui() const { return ui_; }
     const skyroads::SfxArchive& sfx() const { return sfx_; }
     // Whether the distribution has SFX.SND. Without it the release code
     // finds no samples to play and the effects go to the PC speaker.
@@ -64,17 +64,17 @@ public:
     const skyroads::DemoController& demo() const { return demo_; }
 
 private:
-    ProductContent(
-        skyroads::ProductResources gameplay,
-        ProductUiAssets ui,
+    GameContent(
+        skyroads::GameResources gameplay,
+        MenuAssets ui,
         skyroads::SfxArchive sfx,
         skyroads::MusicArchive music,
         skyroads::IntroAnimation animation,
         std::vector<uint8_t> intro_sample,
         skyroads::DemoController demo);
 
-    skyroads::ProductResources gameplay_;
-    ProductUiAssets ui_;
+    skyroads::GameResources gameplay_;
+    MenuAssets ui_;
     skyroads::SfxArchive sfx_;
     skyroads::MusicArchive music_;
     skyroads::IntroAnimation animation_;
@@ -84,19 +84,19 @@ private:
 };
 
 // The player's progress in one installation of a game.
-class ProductPersistence {
+class OriginalConfigStore {
 public:
     // `installation` holds per-installation progress (SKYROADS.CFG).
-    explicit ProductPersistence(std::filesystem::path installation);
+    explicit OriginalConfigStore(std::filesystem::path installation);
 
     // The player's progress for this installation. A damaged file is kept
     // as SKYROADS.CFG.corrupt; without a sound one the installation starts
     // from the distribution's own SKYROADS.CFG, never another edition's.
-    skyroads::ProductConfig load_config(
+    skyroads::OriginalConfig load_config(
         const skyroads::AssetProvider& assets) const;
 
     void save_config(
-        const skyroads::ProductConfig& config) const;
+        const skyroads::OriginalConfig& config) const;
 
     const std::filesystem::path& directory() const {
         return directory_;

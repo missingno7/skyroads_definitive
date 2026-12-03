@@ -19,8 +19,8 @@
 #include "overlay_menus.hpp"
 #include "pack.hpp"
 #include "process_slab.hpp"
-#include "product_input.hpp"
-#include "product_platform.hpp"
+#include "semantic_input.hpp"
+#include "platform.hpp"
 #include "replay.hpp"
 #include "road_format.hpp"
 #include "road_run.hpp"
@@ -34,10 +34,10 @@ namespace shell {
 
 namespace {
 
-using skyroads::ProductAction;
+using skyroads::AppAction;
 
 // Ticks of the run so far (the observer sees every one).
-struct TickCount final : skyroads::ProductTickObserver {
+struct TickCount final : skyroads::TickObserver {
     std::uint32_t count = 0;
     void on_tick(const skyroads::InputActions&, std::uint16_t, const skyroads::GameplayTickResult&) override {
         ++count;
@@ -98,7 +98,7 @@ GameSession::RoadSource GameSession::game_road(std::size_t playable) const {
     RoadSource s;
     s.number = static_cast<std::uint32_t>(playable + 1u);
     s.scene_tag = playable;
-    s.world = skyroads::product_world_for_level(playable);
+    s.world = skyroads::world_for_level(playable);
     s.final_road = playable + 1u == skyroads::kPlayableLevelCount;
     s.title = "Road " + std::to_string(playable + 1u);
     return s;
@@ -154,12 +154,12 @@ std::optional<skyroads::GhostRun> GameSession::ghost_for(const RoadSource& sourc
 }
 
 GameSession::RoadEnd GameSession::drive_road(const RoadSource& source, bool show_level_only,
-                                skyroads::ProductRunResult& result,
+                                skyroads::RunResult& result,
                                 std::optional<skyroads::RunRecord>& record) {
     platform_.input().clear_edges();
     gameplay_audio_.begin_level();
     input_.set_demo_mode(false);
-    skyroads::ProductRunRequest request;
+    skyroads::RunRequest request;
     request.playable_level = source.scene_tag;
     request.show_level_only = show_level_only;
     request.adjust_jumps = true;  // sky2.c enables it globally
@@ -173,7 +173,7 @@ GameSession::RoadEnd GameSession::drive_road(const RoadSource& source, bool show
     }
     // Every real run is recorded (a demo's preview is not a run), and
     // raced against a ghost when there is one.
-    skyroads::ProductTickObservers observers;
+    skyroads::TickObservers observers;
     std::optional<skyroads::RunRecorder> recorder;
     std::optional<skyroads::GhostRun> ghost;
     TickCount ticks;
@@ -187,7 +187,7 @@ GameSession::RoadEnd GameSession::drive_road(const RoadSource& source, bool show
         observers.add(&ticks);
         request.tick_observer = &observers;
     }
-    skyroads::ProductRoadDriver driver(
+    skyroads::RoadDriver driver(
         content_.gameplay(), request, input_, video_, gameplay_audio_);
     RunHud hud;
     auto update_hud = [&]() {
@@ -216,10 +216,10 @@ GameSession::RoadEnd GameSession::drive_road(const RoadSource& source, bool show
         update_hud();
         // F1 opens the settings. A finger has no Esc: its on-screen button
         // (the same action) pauses, and the settings are a row of that menu.
-        const bool menu_button = platform_.input().consume_pressed(ProductAction::Overlay);
+        const bool menu_button = platform_.input().consume_pressed(AppAction::Overlay);
         const bool by_touch = menu_button && platform_.touch_input();
         if (menu_button && !by_touch) open_settings(platform_, settings_);
-        if (platform_.input().consume_pressed(ProductAction::Back) || by_touch) {
+        if (platform_.input().consume_pressed(AppAction::Back) || by_touch) {
             skyroads::MenuView menu;
             menu.set_title("PAUSED");
             menu.set_subtitle(source.title);
@@ -273,17 +273,17 @@ GameSession::RoadEnd GameSession::drive_road(const RoadSource& source, bool show
 int GameSession::play_roads(std::size_t road) {
     apply_effects(flow_.restore_level_select(static_cast<uint16_t>(road - 1u)));
     auto confirm = [&]() {
-        skyroads::ProductTickInput in;
-        in.command = skyroads::ProductFlowInput::Confirm;
+        skyroads::FlowTickInput in;
+        in.command = skyroads::FlowInput::Confirm;
         in.pressed = true;
         apply_effects(flow_.input(in, next_random()));  // road music
     };
     // The level select's cursor onto a road (Up/Down as in the menu).
     auto select_road = [&](std::size_t target) {
         for (int step = 0; step < 64 && flow_.selected_level() != target; ++step) {
-            skyroads::ProductTickInput move;
-            move.command = flow_.selected_level() < target ? skyroads::ProductFlowInput::Down
-                                                           : skyroads::ProductFlowInput::Up;
+            skyroads::FlowTickInput move;
+            move.command = flow_.selected_level() < target ? skyroads::FlowInput::Down
+                                                           : skyroads::FlowInput::Up;
             move.pressed = true;
             apply_effects(flow_.input(move, next_random()));
         }
@@ -295,7 +295,7 @@ int GameSession::play_roads(std::size_t road) {
         const bool preview =
             demo_.active() && level >= static_cast<std::size_t>(demo_.full_roads);
         const RoadSource source = game_road(level);
-        skyroads::ProductRunResult result;
+        skyroads::RunResult result;
         std::optional<skyroads::RunRecord> record;
         const RoadEnd end = drive_road(source, preview, result, record);
         if (end == RoadEnd::Restart) continue;  // music keeps playing
@@ -306,10 +306,10 @@ int GameSession::play_roads(std::size_t road) {
         }
         if (end == RoadEnd::Quit || preview) {
             if (preview) show_order_screen();
-            apply_effects(flow_.finish_game(skyroads::ProductGameResult::Abort));
+            apply_effects(flow_.finish_game(skyroads::GameResult::Abort));
             break;
         }
-        apply_effects(flow_.finish_game(product_game_result(result)));
+        apply_effects(flow_.finish_game(game_result(result)));
         persistence_->save_config(flow_.config());
         if (!completed) continue;  // RestartPlayerLevel: same road, same song
         if (request_.playtest) break;
@@ -338,7 +338,7 @@ int GameSession::play_pack(std::size_t first) {
     std::size_t index = std::min(first, pack.maps.size() - 1);
     while (!platform_.quitting()) {
         const RoadSource source = pack_map(index);
-        skyroads::ProductRunResult result;
+        skyroads::RunResult result;
         std::optional<skyroads::RunRecord> record;
         const RoadEnd end = drive_road(source, false, result, record);
         if (end == RoadEnd::Restart) continue;
@@ -357,7 +357,7 @@ int GameSession::play_pack(std::size_t first) {
 }
 
 GameSession::FinishRecords GameSession::keep_run(const RoadSource& source, bool completed,
-                                    const skyroads::ProductRunResult& result,
+                                    const skyroads::RunResult& result,
                                     const std::optional<skyroads::RunRecord>& record) {
     FinishRecords out;
     const std::filesystem::path dir = persistence_->directory();
@@ -386,7 +386,7 @@ GameSession::FinishRecords GameSession::keep_run(const RoadSource& source, bool 
     return out;
 }
 
-GameSession::ResultsChoice GameSession::show_results(const RoadSource& source, const skyroads::ProductRunResult& result,
+GameSession::ResultsChoice GameSession::show_results(const RoadSource& source, const skyroads::RunResult& result,
                                         const FinishRecords& records,
                                         const std::optional<skyroads::RunRecord>& record) {
     const std::uint32_t ticks = result.game.session.physics_ticks;

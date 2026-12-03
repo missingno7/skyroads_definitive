@@ -4,7 +4,7 @@
 
 #include <algorithm>
 
-#include "product_platform.hpp"
+#include "platform.hpp"
 
 namespace shell {
 

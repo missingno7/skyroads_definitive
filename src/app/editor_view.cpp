@@ -2,8 +2,8 @@
 #include "editor_view_style.hpp"
 
 #include "gameplay_core.hpp"
-#include "product_presentation.hpp"
-#include "product_scene_mesh.hpp"
+#include "presentation.hpp"
+#include "scene_mesh.hpp"
 
 #include <algorithm>
 #include <array>
@@ -1312,8 +1312,8 @@ void EditorView::draw_cell(UiCanvas& cv, UiRect r, std::size_t row, std::size_t 
                 if (structure_is_open(st) && block_steps(below) == 0) {
                     // The opening (0.86 of the lane, 0.37 high: most of a
                     // step), standing on the road.
-                    const float a = float(front.w) * kProductTunnelOpeningHalfWidth;
-                    const float b = float(step_h) * (kProductTunnelOpeningHeight / kProductHalfStructureHeight);
+                    const float a = float(front.w) * kTunnelOpeningHalfWidth;
+                    const float b = float(step_h) * (kTunnelOpeningHeight / kHalfStructureHeight);
                     const float cx = float(front.x) + float(front.w) * 0.5f;
                     const int base = front.y + front.h;
                     for (int y = base - int(std::ceil(b)); y < base; ++y) {
@@ -1445,7 +1445,7 @@ void EditorView::draw_cell_picture(UiCanvas& cv, UiRect r, std::uint16_t w, std:
     }
     // The deck is drawn thicker than its 0.15 (a fifth of the row), so the
     // road reads from above; the structures keep their proportions over it.
-    const float full = kProductFullStructureHeight;
+    const float full = kFullStructureHeight;
     const int top_margin = std::max(1, r.h / 8);
     const int deck_h = std::max(2, r.h / 5);
     const float v = float(r.h - top_margin - deck_h) / full;  // pixels per lane width, upwards
@@ -1468,9 +1468,9 @@ void EditorView::draw_cell_picture(UiCanvas& cv, UiRect r, std::uint16_t w, std:
     if (structure && f.structure_type() == CellStructure::Tunnel) {
         // The tube's wall is thin (0.07 lane widths): at least two pixels.
         const float wall = float(std::max(2, r.h / 10));
-        const float ao = float(r.w) * 0.5f, bo = kProductTubeOuterHeight * v;
-        const float ai = std::min(float(r.w) * kProductTubeInnerHalfWidth, ao - wall);
-        const float bi = std::min(kProductTubeInnerHeight * v, bo - wall);
+        const float ao = float(r.w) * 0.5f, bo = kTubeOuterHeight * v;
+        const float ai = std::min(float(r.w) * kTubeInnerHalfWidth, ao - wall);
+        const float bi = std::min(kTubeInnerHeight * v, bo - wall);
         const Rgba c = col(kTunnelColour);
         for (int y = ground - int(std::ceil(bo)); y < ground; ++y) {
             const float dy = float(ground - y) - 0.5f;
@@ -1487,11 +1487,11 @@ void EditorView::draw_cell_picture(UiCanvas& cv, UiRect r, std::uint16_t w, std:
         return;  // tunnel tops are plain (norm_road)
     } else if (structure) {
         const CellStructure st = f.structure_type();
-        const float height = structure_height(st) == 2 ? full : kProductHalfStructureHeight;
+        const float height = structure_height(st) == 2 ? full : kHalfStructureHeight;
         const int top = ground - int(std::lround(height * v));
         const int top_line = std::max(1, r.h / 8);
         const bool open = structure_is_open(st);
-        const float ao = float(r.w) * kProductTunnelOpeningHalfWidth, bo = kProductTunnelOpeningHeight * v;
+        const float ao = float(r.w) * kTunnelOpeningHalfWidth, bo = kTunnelOpeningHeight * v;
         for (int y = top; y < ground; ++y) {
             const Rgba c = y < top + top_line ? col(roles.top) : col(roles.front);
             const float hole = open ? ellipse(ao, bo, float(ground - y) - 0.5f) : -1.0f;
@@ -2020,21 +2020,21 @@ void EditorView::follow_cursor3d() {
 bool EditorView::to_screen3d(float x, float y, float z, float& sx, float& sy) const {
     const UiRect& r = view3d_rect_;
     if (r.w <= 0 || r.h <= 0) return false;
-    ProductViewportRequest request;
+    ViewportRequest request;
     request.drawable_width = r.w;
     request.drawable_height = r.h;
-    request.mode = ProductPresentationMode::EnhancedGeometry;
-    request.pixel_aspect = vga_aspect_ ? ProductPixelAspect::VgaCorrected4x3 : ProductPixelAspect::Square;
+    request.mode = PresentationMode::EnhancedGeometry;
+    request.pixel_aspect = vga_aspect_ ? PixelAspect::VgaCorrected4x3 : PixelAspect::Square;
     request.widescreen = true;
-    const ProductViewportLayout layout = make_product_viewport_layout(request);
-    ProductRecoveredProjection projection;
-    // As make_product_presentation_packet places it: the camera row, the
+    const ViewportLayout layout = make_viewport_layout(request);
+    RecoveredProjection projection;
+    // As make_presentation_packet places it: the camera row, the
     // cells' depth offset, less the original's average phase lag.
-    projection.camera_track = float(camera_row_) + kProductRoadCellDepthOffset - kProductOriginalPhaseLag;
+    projection.camera_track = float(camera_row_) + kRoadCellDepthOffset - kOriginalPhaseLag;
     projection.central_x_scale = float(layout.central_logical.width) / float(std::max(1, layout.content.width));
     const float depth = z - projection.camera_track;
     if (depth <= projection.near_clip || depth >= projection.vanishing_depth) return false;
-    const ProductProjectedPoint p = project_product_point(projection, x, y, z);
+    const ProjectedPoint p = project_point(projection, x, y, z);
     // Clip space to canvas pixels (GL y runs up; the layout is centred).
     sx = float(r.x + layout.content.x) + (p.clip_x + 1.0f) * 0.5f * float(layout.content.width);
     sy = float(r.y + r.h) - (float(layout.content.y) + (p.clip_y + 1.0f) * 0.5f * float(layout.content.height));
@@ -2048,9 +2048,9 @@ float EditorView::cell_top3d(std::size_t row, std::size_t lane) const {
     const std::uint16_t word = doc_.cell(row, lane);
     switch ((word >> 8) & 0x0F) {
     case 2:
-    case 3: return kProductHalfStructureHeight;
+    case 3: return kHalfStructureHeight;
     case 4:
-    case 5: return kProductFullStructureHeight;
+    case 5: return kFullStructureHeight;
     default: return 0.0f;
     }
 }
@@ -2073,7 +2073,7 @@ bool inside_quad(const float (&qx)[4], const float (&qy)[4], float px, float py)
 
 bool EditorView::cell_center3d(std::size_t row, std::size_t lane, float& x, float& y) const {
     const float cx = float(lane) - float(kRoadLanes) * 0.5f + 0.5f;
-    const float cz = float(row) + kProductRoadCellDepthOffset + 0.5f;
+    const float cz = float(row) + kRoadCellDepthOffset + 0.5f;
     return to_screen3d(cx, cell_top3d(row, lane), cz, x, y) && view3d_rect_.contains(int(x), int(y));
 }
 
@@ -2087,7 +2087,7 @@ bool EditorView::cell_at3d(float x, float y, CellPos& out) const {
     for (long row = std::max(0L, first); row <= last && row < long(kMaxEditorRows); ++row) {
         for (std::size_t lane = 0; lane < kRoadLanes; ++lane) {
             const float x0 = float(lane) - float(kRoadLanes) * 0.5f, x1 = x0 + 1.0f;
-            const float z0 = float(row) + kProductRoadCellDepthOffset, z1 = z0 + 1.0f;
+            const float z0 = float(row) + kRoadCellDepthOffset, z1 = z0 + 1.0f;
             const float top = cell_top3d(std::size_t(row), lane);
             float qx[4], qy[4];
             // The top face...
@@ -2129,12 +2129,12 @@ void EditorView::draw_ghost3d(UiCanvas& cv) const {
     constexpr std::uint8_t kGhost = 150;
     const int ox = view3d_rect_.x, oy = view3d_rect_.y;
     const float x0 = float(hover_.lane) - float(kRoadLanes) * 0.5f, x1 = x0 + 1.0f, xc = x0 + 0.5f;
-    const float z0 = float(hover_.row) + kProductRoadCellDepthOffset, z1 = z0 + 1.0f;
-    // The eye of the game's lens (ProductRecoveredProjection): over the road's
+    const float z0 = float(hover_.row) + kRoadCellDepthOffset, z1 = z0 + 1.0f;
+    // The eye of the game's lens (RecoveredProjection): over the road's
     // middle, near_bias behind the camera row.
-    const ProductRecoveredProjection lens;
+    const RecoveredProjection lens;
     const float eye_y = lens.camera_height;
-    const float eye_z = float(camera_row_) + kProductRoadCellDepthOffset - kProductOriginalPhaseLag - lens.near_bias;
+    const float eye_z = float(camera_row_) + kRoadCellDepthOffset - kOriginalPhaseLag - lens.near_bias;
     struct P3 {
         float x, y, z;
     };
@@ -2173,15 +2173,15 @@ void EditorView::draw_ghost3d(UiCanvas& cv) const {
         return std::pair<float, float>{a * std::cos(angle), b * std::sin(angle)};
     };
     if (f.slab) {
-        box(-kProductDeckThickness, 0.0f, f.slab, std::uint8_t(f.slab + kSlabFrontBase),
+        box(-kDeckThickness, 0.0f, f.slab, std::uint8_t(f.slab + kSlabFrontBase),
             std::uint8_t(f.slab + kSlabRightBase), std::uint8_t(f.slab + kSlabLeftBase), true);
     }
     if (f.structure == 0) return;
     const CellStructure st = f.structure_type();
     if (st == CellStructure::Tunnel) {
         // The tube: its front ring and its outer skin.
-        const float ao = 0.5f, bo = kProductTubeOuterHeight;
-        const float ai = kProductTubeInnerHalfWidth, bi = kProductTubeInnerHeight;
+        const float ao = 0.5f, bo = kTubeOuterHeight;
+        const float ai = kTubeInnerHalfWidth, bi = kTubeInnerHeight;
         for (int k = 0; k < kArc; ++k) {
             const auto [oa, oya] = arc(ao, bo, k);
             const auto [ob, oyb] = arc(ao, bo, k + 1);
@@ -2196,12 +2196,12 @@ void EditorView::draw_ghost3d(UiCanvas& cv) const {
         return;
     }
     const CellPaletteRoles roles = cell_palette_roles(w);
-    const float h = structure_height(st) == 2 ? kProductFullStructureHeight : kProductHalfStructureHeight;
+    const float h = structure_height(st) == 2 ? kFullStructureHeight : kHalfStructureHeight;
     box(0.0f, h, roles.top, kWallFront, kWallRight, kWallLeft, !structure_is_open(st));
     if (structure_is_open(st)) {
         // The front around the arch's opening: the two piers, then strips
         // from the arch up to the block's top.
-        const float a = kProductTunnelOpeningHalfWidth, b = kProductTunnelOpeningHeight;
+        const float a = kTunnelOpeningHalfWidth, b = kTunnelOpeningHeight;
         face({{x0, 0, z0}, {xc - a, 0, z0}, {xc - a, h, z0}, {x0, h, z0}}, 0, 0, -1, kWallFront);
         face({{xc + a, 0, z0}, {x1, 0, z0}, {x1, h, z0}, {xc + a, h, z0}}, 0, 0, -1, kWallFront);
         for (int k = 0; k < kArc; ++k) {
@@ -2327,7 +2327,7 @@ void EditorView::draw_grid3d(UiCanvas& cv) const {
     // The tube's outer arc, left foot to right foot.
     const auto arc = [](float xc, float z, int k) {
         const float angle = 3.14159265f * (1.0f - float(k) / float(kArc));
-        return P3{xc + 0.5f * std::cos(angle), kProductTubeOuterHeight * std::sin(angle), z};
+        return P3{xc + 0.5f * std::cos(angle), kTubeOuterHeight * std::sin(angle), z};
     };
     constexpr std::uint8_t kStrong = 255, kNormal = 150, kFaint = 60;
     // Outer lanes first.
@@ -2340,7 +2340,7 @@ void EditorView::draw_grid3d(UiCanvas& cv) const {
     // Past the end too: faint, the cells a brush can still reach.
     const long last = std::min(long(kMaxEditorRows) - 1, long(std::ceil(camera_row_ + 8.0)));
     for (long row = last; row >= first; --row) {
-        const float z0 = float(row) + kProductRoadCellDepthOffset, z1 = z0 + 1.0f;
+        const float z0 = float(row) + kRoadCellDepthOffset, z1 = z0 + 1.0f;
         const std::uint8_t front_v = row % 10 == 0 ? kStrong : kNormal;
         const std::uint8_t back_v = (row + 1) % 10 == 0 ? kStrong : kNormal;
         for (const std::size_t lane : lanes) {
@@ -2380,7 +2380,7 @@ void EditorView::draw_grid3d(UiCanvas& cv) const {
                 // turned to the lens.
                 hide({{x0, h, z0}, {x1, h, z0}, {x1, h, z1}, {x0, h, z1}});
                 if (structure_is_open(f.structure_type())) {
-                    const float a = kProductTunnelOpeningHalfWidth, b = kProductTunnelOpeningHeight;
+                    const float a = kTunnelOpeningHalfWidth, b = kTunnelOpeningHeight;
                     hide({{x0, 0, z0}, {xc - a, 0, z0}, {xc - a, h, z0}, {x0, h, z0}});
                     hide({{xc + a, 0, z0}, {x1, 0, z0}, {x1, h, z0}, {xc + a, h, z0}});
                     for (int k = 0; k < kArc; ++k) {
@@ -2418,13 +2418,13 @@ void EditorView::draw_overlay3d(UiCanvas& cv, double t) const {
         };
         for (std::size_t lane = l0; lane < l1; ++lane) {
             const float x0 = float(lane) - float(kRoadLanes) * 0.5f, x1 = x0 + 1.0f;
-            const float zf = float(r0) + kProductRoadCellDepthOffset;
-            const float zb = float(r1) + kProductRoadCellDepthOffset;
+            const float zf = float(r0) + kRoadCellDepthOffset;
+            const float zb = float(r1) + kRoadCellDepthOffset;
             edge(x0, cell_top3d(r0, lane), zf, x1, cell_top3d(r0, lane), zf);                        // front
             edge(x0, cell_top3d(r1 - 1, lane), zb, x1, cell_top3d(r1 - 1, lane), zb);                // back
         }
         for (std::size_t row = r0; row < r1; ++row) {
-            const float z0 = float(row) + kProductRoadCellDepthOffset, z1 = z0 + 1.0f;
+            const float z0 = float(row) + kRoadCellDepthOffset, z1 = z0 + 1.0f;
             const float xl = float(l0) - float(kRoadLanes) * 0.5f, xr = float(l1) - float(kRoadLanes) * 0.5f;
             edge(xl, cell_top3d(row, l0), z0, xl, cell_top3d(row, l0), z1);                         // left
             edge(xr, cell_top3d(row, l1 - 1), z0, xr, cell_top3d(row, l1 - 1), z1);                 // right
@@ -2434,7 +2434,7 @@ void EditorView::draw_overlay3d(UiCanvas& cv, double t) const {
     {
         // The road's end, as the 2D grid marks it: a dashed line across the
         // lanes where the last row ends, and END at its left.
-        const float z = float(doc_.rows()) + kProductRoadCellDepthOffset;
+        const float z = float(doc_.rows()) + kRoadCellDepthOffset;
         const float left = -float(kRoadLanes) * 0.5f;
         constexpr int kDashes = 14;
         for (int k = 0; k < kDashes; k += 2) {
@@ -2457,7 +2457,7 @@ void EditorView::draw_overlay3d(UiCanvas& cv, double t) const {
         const CellPos start = start_cell();
         if (start.row < doc_.rows()) {
             const float xc = float(start.lane) - float(kRoadLanes) * 0.5f + 0.5f;
-            const float zc = float(start.row) + kProductRoadCellDepthOffset + 0.5f;
+            const float zc = float(start.row) + kRoadCellDepthOffset + 0.5f;
             const float y = cell_top3d(start.row, start.lane) + 0.01f;
             const auto half = [&](float dx, Rgba c, float grow) {
                 const float px[3] = {xc, xc + dx * (0.32f + grow), xc};

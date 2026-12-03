@@ -297,14 +297,14 @@ void save_run(const std::filesystem::path& file, const RunRecord& run) { write_f
 // ------------------------------------------------------------- stepping
 GameplayStepper::GameplayStepper(DecodedRoadLevel level, bool adjust_jumps, GameplaySoundGate sound)
     : level_(std::move(level)),
-      config_(product_gameplay_config(level_, adjust_jumps)),
+      config_(gameplay_config(level_, adjust_jumps)),
       session_(initialize_gameplay_session(config_)),
       sound_(sound) {}
 
 bool GameplayStepper::step(const InputActions& controls, std::uint16_t clock) {
     if (finished_) return false;
     session_.gameplay.clock = clock;
-    const auto road_word = [&](const RoadCellResult& cell) { return product_road_word(level_, cell); };
+    const auto road_word = [&](const RoadCellResult& cell) { return level_road_word(level_, cell); };
     const auto max_h = [](std::uint16_t s) { return kTargetTunnelProfile.maximum(s); };
     const auto min_h = [](std::uint16_t s) { return kTargetTunnelProfile.minimum(s); };
     const GameplayTickResult tick = gameplay_tick(

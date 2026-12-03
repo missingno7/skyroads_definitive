@@ -9,7 +9,7 @@
 #include <utility>
 #include <variant>
 
-#include "app_product.hpp"
+#include "road_driver.hpp"
 #include "asset_provider.hpp"
 #include "audio_output.hpp"
 #include "edition.hpp"
@@ -23,9 +23,9 @@
 #include "original_menus.hpp"
 #include "overlay_menus.hpp"
 #include "pack.hpp"
-#include "product_config.hpp"
-#include "product_input.hpp"
-#include "product_ui.hpp"
+#include "original_config.hpp"
+#include "semantic_input.hpp"
+#include "menu_surface.hpp"
 #include "replay.hpp"
 #include "road_stats.hpp"
 #include "run_library.hpp"
@@ -56,7 +56,7 @@ struct Launcher::MenuMusic {
         : sfx(std::move(s)), music(std::move(m)), intro(std::move(i)), output(sfx, music, intro) {}
 };
 
-Launcher::Launcher(ProductPlatform& platform,
+Launcher::Launcher(Platform& platform,
                    skyroads::Settings& settings,
                    skyroads::UserDataStore& store,
                    skyroads::GameLibrary& library)
@@ -85,7 +85,7 @@ int Launcher::run() {
             input = true;
             if (!dispatch(translate(event))) return 0;
         }
-        using A = skyroads::ProductAction;
+        using A = skyroads::AppAction;
         using K = skyroads::LauncherInput::Kind;
         while (auto choice = platform_.take_file_choice()) {
             input = true;
@@ -336,9 +336,9 @@ void Launcher::launch(const std::string& id, std::size_t road,
     }
     platform_.set_window_title("SkyRoads Definitive");
     for (std::size_t a = 0;
-         a < static_cast<std::size_t>(skyroads::ProductAction::Count); ++a) {
+         a < static_cast<std::size_t>(skyroads::AppAction::Count); ++a) {
         (void)platform_.input().consume_pressed(
-            static_cast<skyroads::ProductAction>(a));
+            static_cast<skyroads::AppAction>(a));
     }
     platform_.set_ui_capture(true);
     refresh_completion();
@@ -365,13 +365,13 @@ bool Launcher::edit_map(const std::string& id, std::size_t map) {
     return true;
 }
 
-skyroads::ProductResources* Launcher::resources_for(const skyroads::LibraryEntry& entry) {
+skyroads::GameResources* Launcher::resources_for(const skyroads::LibraryEntry& entry) {
     if (!entry.provider || !entry.report.playable()) return nullptr;
     const std::string key = entry.pack ? entry.base_entry_id : entry.id;
     auto& resources = resources_[key];
     if (!resources) {
-        resources = std::make_unique<skyroads::ProductResources>(
-            skyroads::ProductResources::load(*entry.provider));
+        resources = std::make_unique<skyroads::GameResources>(
+            skyroads::GameResources::load(*entry.provider));
     }
     return resources.get();
 }
@@ -379,7 +379,7 @@ skyroads::ProductResources* Launcher::resources_for(const skyroads::LibraryEntry
 std::optional<Launcher::CurrentRoad> Launcher::current_road(const std::string& id, std::size_t road) {
     const skyroads::LibraryEntry* entry = library_.find(id);
     if (entry == nullptr || road == 0) return std::nullopt;
-    skyroads::ProductResources* resources = resources_for(*entry);
+    skyroads::GameResources* resources = resources_for(*entry);
     if (resources == nullptr) return std::nullopt;
     if (entry->pack) {
         if (!entry->pack_data || road > entry->pack_data->maps.size()) return std::nullopt;
@@ -446,7 +446,7 @@ void Launcher::refresh_completion() {
 
 std::size_t Launcher::completion_for(const skyroads::LibraryEntry& entry) {
     try {
-        ProductPersistence persistence(store_.installation_dir(entry));
+        OriginalConfigStore persistence(store_.installation_dir(entry));
         return persistence.load_config(*entry.provider).completed_level_count();
     } catch (const std::exception&) {
         return 0;
@@ -459,8 +459,8 @@ std::vector<skyroads::LauncherRoad> Launcher::roads_for(const skyroads::LibraryE
         const skyroads::AssetProvider& reader = *entry.provider;
         const auto archive = skyroads::RoadsArchive::parse(reader.read_required("ROADS.LZS"));
         const std::filesystem::path dir = store_.installation_dir(entry);
-        ProductPersistence persistence(dir);
-        const skyroads::ProductConfig config = persistence.load_config(reader);
+        OriginalConfigStore persistence(dir);
+        const skyroads::OriginalConfig config = persistence.load_config(reader);
         const skyroads::RoadStats stats(dir / "stats.json");
         if (!stats.load_problem().empty()) SDL_Log("%s", stats.load_problem().c_str());
         const std::set<std::string> runs = slots_with_runs(entry);
@@ -503,9 +503,9 @@ const std::vector<std::uint8_t>& Launcher::thumbnail_for(const skyroads::Library
             // INTRO/ANIM/MAINMENU data exactly as its main menu shows it.
             const skyroads::AssetProvider& reader = *entry.provider;
             const auto* profile = entry.report.profile;
-            ProductContent content = ProductContent::load(
+            GameContent content = GameContent::load(
                 reader, profile != nullptr && profile->prerelease_demo);
-            const skyroads::ProductUiSurface surface =
+            const skyroads::MenuSurface surface =
                 make_main_menu_surface(content.ui(), content.animation(), 0);
             rgba = skyroads::indexed_to_rgba(surface.pixels, surface.palette);
             // Its episode backgrounds, for the road grid's thumbnails.
@@ -517,8 +517,8 @@ const std::vector<std::uint8_t>& Launcher::thumbnail_for(const skyroads::Library
             }
             // And its road-select background (world names).
             if (!content.ui().level_select.empty()) {
-                skyroads::ProductUiSurface roads;
-                skyroads::product_ui_draw_archive(
+                skyroads::MenuSurface roads;
+                skyroads::menu_draw_archive(
                     roads, content.ui().level_select[0], 0, false);
                 road_select_art_[entry.id] =
                     skyroads::indexed_to_rgba(roads.pixels, roads.palette);
@@ -553,9 +553,9 @@ void Launcher::start_menu_music(const std::string& id) {
     try {
         const skyroads::AssetProvider& reader = *entry->provider;
         menu_music_ = std::make_unique<MenuMusic>(
-            ProductContent::load_sfx(reader),
+            GameContent::load_sfx(reader),
             skyroads::MusicArchive::parse(reader.read_required("MUZAX.LZS")),
-            ProductContent::load_intro_sample(reader));
+            GameContent::load_intro_sample(reader));
         menu_music_->output.apply_settings(settings_);
         menu_music_->output.start();
         menu_music_->output.start_song(
@@ -629,7 +629,7 @@ bool Launcher::update_road_preview(std::size_t road, double t) {
     try {
         const skyroads::LibraryEntry* entry = library_.find(card->id);
         if (entry == nullptr) return false;
-        skyroads::ProductResources* resources = resources_for(*entry);
+        skyroads::GameResources* resources = resources_for(*entry);
         if (resources == nullptr) return false;
         if (entry->pack) {
             if (!entry->pack_data || road < 1 || road > entry->pack_data->maps.size()) return false;

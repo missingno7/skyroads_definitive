@@ -1,4 +1,4 @@
-#include "product_scene_mesh.hpp"
+#include "scene_mesh.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -51,9 +51,9 @@ uint8_t resolved_face_selector(uint8_t selector, bool backward) {
 
 } // namespace
 
-class ProductSceneMeshBuilder {
+class SceneMeshBuilder {
 public:
-    explicit ProductSceneMeshBuilder(
+    explicit SceneMeshBuilder(
         std::shared_ptr<const DecodedLevelGeometry> geometry)
         : geometry_(std::move(geometry)) {
         if (!geometry_) {
@@ -65,7 +65,7 @@ public:
         ranges_.reserve(geometry_->cells().size());
     }
 
-    std::shared_ptr<const ProductSceneMesh> build() {
+    std::shared_ptr<const SceneMesh> build() {
         // Geometry/material policy revision. Keep cached mesh identities from
         // surviving a renderer update with different recovered selector
         // semantics.
@@ -92,8 +92,8 @@ public:
             throw std::invalid_argument(
                 "product mesh contains no visible geometry");
         }
-        return std::shared_ptr<const ProductSceneMesh>(
-            new ProductSceneMesh(
+        return std::shared_ptr<const SceneMesh>(
+            new SceneMesh(
                 geometry_,
                 hash_,
                 std::move(vertices_),
@@ -198,24 +198,24 @@ private:
                 static_cast<uint8_t>(
                     cell.material.deck + 30),
                 true),
-            {x0, -kProductDeckThickness, z0},
+            {x0, -kDeckThickness, z0},
             {x0, 0.0f, z0},
             {x0, 0.0f, z1},
-            {x0, -kProductDeckThickness, z1});
+            {x0, -kDeckThickness, z1});
         append_quad_with_material(
             cell, RoadFaceRole::ExposedSide,
             resolved_face_selector(
                 static_cast<uint8_t>(
                     cell.material.deck + 30),
                 false),
-            {x1, -kProductDeckThickness, z1},
+            {x1, -kDeckThickness, z1},
             {x1, 0.0f, z1},
             {x1, 0.0f, z0},
-            {x1, -kProductDeckThickness, z0});
+            {x1, -kDeckThickness, z0});
         append_quad(
             cell, RoadFaceRole::ExposedFront,
-            {x0, -kProductDeckThickness, z0},
-            {x1, -kProductDeckThickness, z0},
+            {x0, -kDeckThickness, z0},
+            {x1, -kDeckThickness, z0},
             {x1, 0.0f, z0},
             {x0, 0.0f, z0});
     }
@@ -250,21 +250,21 @@ private:
         bool entrance) {
         constexpr int segments = 12;
         const float center = (x0 + x1) * 0.5f;
-        const float front_z = z0 + kProductRoadCellDepthOffset;
-        const float far_z = z1 + kProductRoadCellDepthOffset;
+        const float front_z = z0 + kRoadCellDepthOffset;
+        const float far_z = z1 + kRoadCellDepthOffset;
         for (int segment = 0; segment < segments; ++segment) {
             const auto outer_a = arch_point(
                 center, 0.0f, 0.5f,
-                kProductTubeOuterHeight, segment, segments);
+                kTubeOuterHeight, segment, segments);
             const auto outer_b = arch_point(
                 center, 0.0f, 0.5f,
-                kProductTubeOuterHeight, segment + 1, segments);
+                kTubeOuterHeight, segment + 1, segments);
             const auto inner_a = arch_point(
-                center, 0.0f, kProductTubeInnerHalfWidth,
-                kProductTubeInnerHeight, segment, segments);
+                center, 0.0f, kTubeInnerHalfWidth,
+                kTubeInnerHeight, segment, segments);
             const auto inner_b = arch_point(
-                center, 0.0f, kProductTubeInnerHalfWidth,
-                kProductTubeInnerHeight, segment + 1, segments);
+                center, 0.0f, kTubeInnerHalfWidth,
+                kTubeInnerHeight, segment + 1, segments);
             bool facet_backward = cell.lane > 3;
             uint8_t shade = 0;
             if (cell.lane == 3) {
@@ -326,13 +326,13 @@ private:
         // row + offset while ending it at raw row + 1 made that first cube
         // 0.9 cells deep and created a visible gap at every tunnel join.
         const float front_z =
-            z0 + kProductRoadCellDepthOffset;
+            z0 + kRoadCellDepthOffset;
         const float back_z =
-            z1 + kProductRoadCellDepthOffset;
+            z1 + kRoadCellDepthOffset;
         const float left =
-            center - kProductTunnelOpeningHalfWidth;
+            center - kTunnelOpeningHalfWidth;
         const float right =
-            center + kProductTunnelOpeningHalfWidth;
+            center + kTunnelOpeningHalfWidth;
 
         append_quad(
             cell, RoadFaceRole::RaisedRoof,
@@ -351,11 +351,11 @@ private:
         for (int tier = 1; tier <= tiers; ++tier) {
             const float y0 =
                 static_cast<float>(tier - 1) *
-                kProductHalfStructureHeight;
+                kHalfStructureHeight;
             const float y1 = std::min(
                 height,
                 static_cast<float>(tier) *
-                    kProductHalfStructureHeight);
+                    kHalfStructureHeight);
             if (left_tiers < tier) {
                 append_quad_with_material(
                     cell, RoadFaceRole::RaisedSide,
@@ -390,7 +390,7 @@ private:
         const int next_tunnel_tiers = tunnel_tiers_at(
             static_cast<int>(cell.row) + 1);
         const auto append_height_step = [&](float z, bool reverse) {
-            const float lower = kProductHalfStructureHeight;
+            const float lower = kHalfStructureHeight;
             if (reverse) {
                 append_quad_with_material(
                     cell, RoadFaceRole::RaisedFront,
@@ -414,7 +414,7 @@ private:
 
         const auto append_end = [&](float z, bool reverse) {
             const float lower_top =
-                std::min(height, kProductHalfStructureHeight);
+                std::min(height, kHalfStructureHeight);
             const auto quad = [&](std::array<float, 3> a,
                                   std::array<float, 3> b,
                                   std::array<float, 3> c,
@@ -441,13 +441,13 @@ private:
                  segment < segments; ++segment) {
                 const auto a = arch_point(
                     center, 0.0f,
-                    kProductTunnelOpeningHalfWidth,
-                    kProductTunnelOpeningHeight,
+                    kTunnelOpeningHalfWidth,
+                    kTunnelOpeningHeight,
                     segment, segments);
                 const auto b = arch_point(
                     center, 0.0f,
-                    kProductTunnelOpeningHalfWidth,
-                    kProductTunnelOpeningHeight,
+                    kTunnelOpeningHalfWidth,
+                    kTunnelOpeningHeight,
                     segment + 1, segments);
                 quad(
                     {a[0], a[1], z}, {b[0], b[1], z},
@@ -471,13 +471,13 @@ private:
             for (int segment = 0; segment < segments; ++segment) {
                 const auto a = arch_point(
                     center, 0.0f,
-                    kProductTunnelOpeningHalfWidth,
-                    kProductTunnelOpeningHeight,
+                    kTunnelOpeningHalfWidth,
+                    kTunnelOpeningHeight,
                     segment, segments);
                 const auto b = arch_point(
                     center, 0.0f,
-                    kProductTunnelOpeningHalfWidth,
-                    kProductTunnelOpeningHeight,
+                    kTunnelOpeningHalfWidth,
+                    kTunnelOpeningHeight,
                     segment + 1, segments);
                 append_quad_with_material(
                     cell, RoadFaceRole::Interior,
@@ -547,7 +547,7 @@ private:
             cell.row, static_cast<int>(cell.lane) + 1);
         const float height =
             static_cast<float>(tiers) *
-            kProductHalfStructureHeight;
+            kHalfStructureHeight;
         append_quad(
             cell, RoadFaceRole::RaisedRoof,
             {x0, height, z0}, {x1, height, z0},
@@ -555,10 +555,10 @@ private:
         for (int tier = 1; tier <= tiers; ++tier) {
             const float y0 =
                 static_cast<float>(tier - 1) *
-                kProductHalfStructureHeight;
+                kHalfStructureHeight;
             const float y1 =
                 static_cast<float>(tier) *
-                kProductHalfStructureHeight;
+                kHalfStructureHeight;
             if (previous_tiers < tier) {
                 append_quad_with_material(
                     cell, RoadFaceRole::RaisedFront,
@@ -591,9 +591,9 @@ private:
         const float raw_z0 = static_cast<float>(cell.row);
         const float raw_z1 = raw_z0 + 1.0f;
         const float deck_z0 =
-            raw_z0 + kProductRoadCellDepthOffset;
+            raw_z0 + kRoadCellDepthOffset;
         const float deck_z1 =
-            raw_z1 + kProductRoadCellDepthOffset;
+            raw_z1 + kRoadCellDepthOffset;
         const bool entrance = !same_tunnel_family(cell, -1);
         const bool exit = !same_tunnel_family(cell, 1);
         append_deck(cell, x0, x1, deck_z0, deck_z1);
@@ -607,40 +607,40 @@ private:
         case RoadStructure::HalfBlock:
             append_raised_shell(
                 cell, x0, x1,
-                raw_z0 + kProductRoadCellDepthOffset,
-                raw_z1 + kProductRoadCellDepthOffset);
+                raw_z0 + kRoadCellDepthOffset,
+                raw_z1 + kRoadCellDepthOffset);
             break;
         case RoadStructure::HalfTunnel:
             append_carved_tunnel(
                 cell, x0, x1, raw_z0, raw_z1,
-                kProductHalfStructureHeight, entrance, exit);
+                kHalfStructureHeight, entrance, exit);
             break;
         case RoadStructure::FullBlock:
             append_raised_shell(
                 cell, x0, x1,
-                raw_z0 + kProductRoadCellDepthOffset,
-                raw_z1 + kProductRoadCellDepthOffset);
+                raw_z0 + kRoadCellDepthOffset,
+                raw_z1 + kRoadCellDepthOffset);
             break;
         case RoadStructure::FullTunnel:
             append_carved_tunnel(
                 cell, x0, x1, raw_z0, raw_z1,
-                kProductFullStructureHeight, entrance, exit);
+                kFullStructureHeight, entrance, exit);
             break;
         }
     }
 
     std::shared_ptr<const DecodedLevelGeometry> geometry_;
     uint64_t hash_ = UINT64_C(14695981039346656037);
-    std::vector<ProductMeshVertex> vertices_;
+    std::vector<MeshVertex> vertices_;
     std::vector<uint32_t> indices_;
-    std::vector<ProductMeshCellRange> ranges_;
+    std::vector<MeshCellRange> ranges_;
     std::array<std::size_t, 6> structure_cells_{};
     std::array<std::size_t, 7> role_faces_{};
 };
 
-std::shared_ptr<const ProductSceneMesh> build_product_scene_mesh(
+std::shared_ptr<const SceneMesh> build_scene_mesh(
     std::shared_ptr<const DecodedLevelGeometry> geometry) {
-    return ProductSceneMeshBuilder(std::move(geometry)).build();
+    return SceneMeshBuilder(std::move(geometry)).build();
 }
 
 } // namespace skyroads

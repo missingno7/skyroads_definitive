@@ -107,7 +107,7 @@
         },
         {
           "kind": "source",
-          "path": "src/runtime/product_flow.hpp"
+          "path": "src/runtime/menu_flow.hpp"
         }
       ],
       "notes": "The oracle machine shows exactly one tick per frame with IRQ0 +5 per tick; the native trace including the Time (clock) field matches tick for tick."
@@ -430,7 +430,7 @@
           "name": "verification_frames_demo_test"
         }
       ],
-      "notes": "The oracle demo trace compares state up to the road-end call; the 72 road-end frames that follow are compared by pixels (verification_frames_demo_test). Fades are not compared. The completion text is deliberately not drawn (presentation.completion-text); its descriptor and the delay are pinned by gameplay_game_test. verification_driven_road01_test pins one road as the game runs it (ProductRoadDriver over RoadRun)."
+      "notes": "The oracle demo trace compares state up to the road-end call; the 72 road-end frames that follow are compared by pixels (verification_frames_demo_test). Fades are not compared. The completion text is deliberately not drawn (presentation.completion-text); its descriptor and the delay are pinned by gameplay_game_test. verification_driven_road01_test pins one road as the game runs it (RoadDriver over RoadRun)."
     },
     {
       "id": "input.sampling",
@@ -644,7 +644,7 @@
       "evidence": [
         {
           "kind": "test",
-          "name": "product_presentation_test"
+          "name": "presentation_test"
         },
         {
           "kind": "test",
@@ -677,11 +677,11 @@
         },
         {
           "kind": "test",
-          "name": "product_music_mixer_test"
+          "name": "music_mixer_test"
         },
         {
           "kind": "test",
-          "name": "product_audio_mixer_test"
+          "name": "audio_mixer_test"
         },
         {
           "kind": "test",
@@ -714,7 +714,7 @@
         },
         {
           "kind": "test",
-          "name": "product_flow_test"
+          "name": "menu_flow_test"
         },
         {
           "kind": "test",
@@ -746,7 +746,7 @@
         },
         {
           "kind": "test",
-          "name": "product_audio_mixer_test"
+          "name": "audio_mixer_test"
         },
         {
           "kind": "doc",
@@ -763,7 +763,7 @@
     {
       "id": "flow.road-music-rng",
       "subsystem": "product flow",
-      "behaviour": "Road music is picked as sky2.c does, first + rnd() % count, but rnd()'s byte comes from a host generator (ProductTimerNoise), not from the PIT counter readings the original mixes. The original's order is timing noise, so the song at a given moment can differ.",
+      "behaviour": "Road music is picked as sky2.c does, first + rnd() % count, but rnd()'s byte comes from a host generator (TimerNoise), not from the PIT counter readings the original mixes. The original's order is timing noise, so the song at a given moment can differ.",
       "status": "known-discrepancy",
       "editions": [
         "all"
@@ -771,11 +771,11 @@
       "evidence": [
         {
           "kind": "source",
-          "path": "src/runtime/product_flow.hpp"
+          "path": "src/runtime/menu_flow.hpp"
         },
         {
           "kind": "test",
-          "name": "product_flow_test"
+          "name": "menu_flow_test"
         },
         {
           "kind": "doc",
@@ -783,7 +783,7 @@
           "section": "4.1"
         }
       ],
-      "repro": "Compare the song order of successive roads with DOS: both vary from play to play; the native value comes from ProductTimerNoise (target_road_music_index in src/runtime/product_flow.hpp)."
+      "repro": "Compare the song order of successive roads with DOS: both vary from play to play; the native value comes from TimerNoise (target_road_music_index in src/runtime/menu_flow.hpp)."
     },
     {
       "id": "presentation.completion-text",
@@ -826,11 +826,11 @@
       "evidence": [
         {
           "kind": "test",
-          "name": "product_flow_test"
+          "name": "menu_flow_test"
         },
         {
           "kind": "test",
-          "name": "product_platform_test"
+          "name": "platform_test"
         }
       ],
       "notes": "Not compared with the original by pixels. The earlier project's cold-replay comparison is listed under historical_claims."
@@ -838,7 +838,7 @@
     {
       "id": "gameplay.roadrun",
       "subsystem": "gameplay/session",
-      "behaviour": "RoadRun, the caller-driven state machine the game runs a road on, and its driver ProductRoadDriver reproduce the session (run_product_level under the reference host) exactly: displayed frames, control reads, SFX, exit and final state.",
+      "behaviour": "RoadRun, the caller-driven state machine the game runs a road on, and its driver RoadDriver reproduce the session (run_product_level under the reference host) exactly: displayed frames, control reads, SFX, exit and final state.",
       "status": "semantic-equivalent",
       "editions": [
         "skyroads-english",
