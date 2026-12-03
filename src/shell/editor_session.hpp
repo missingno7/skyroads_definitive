@@ -14,13 +14,12 @@ public:
     EditorSession(const ProductOptions& options,
                   ProductPlatform& platform,
                   skyroads::Settings& settings,
-                  SessionHooks& hooks,
                   skyroads::UserDataStore& store,
                   skyroads::GameLibrary& library,
                   const skyroads::LibraryEntry& entry,
                   std::size_t map_index)
         : options_(options), platform_(platform), settings_(settings),
-          hooks_(hooks), store_(store), library_(library) {
+          store_(store), library_(library) {
         if (!entry.own_pack()) throw std::runtime_error("only your own packs can be edited");
         if (!entry.provider) throw std::runtime_error("the pack's base game is missing");
         folder_ = entry.pack_folder;
@@ -333,9 +332,9 @@ private:
                                                 to_canvas(e.x), to_canvas(e.y), e.code);
             break;
         case UiEvent::Kind::Release:
-            // "cancel": a second finger landed, so the press began a scroll.
-            in = skyroads::EditorInput::pointer(e.text == "cancel" ? skyroads::EditorInput::Kind::PointerCancel
-                                                                   : skyroads::EditorInput::Kind::PointerUp,
+            // Cancelled: a second finger landed, so the press began a scroll.
+            in = skyroads::EditorInput::pointer(e.cancelled ? skyroads::EditorInput::Kind::PointerCancel
+                                                            : skyroads::EditorInput::Kind::PointerUp,
                                                 to_canvas(e.x), to_canvas(e.y), e.code);
             break;
         case UiEvent::Kind::Motion:
@@ -405,7 +404,7 @@ private:
                 menu.set_title("UNSAVED CHANGES");
                 menu.set_subtitle(pack_.details.name);
                 menu.set_actions({"Save", "Discard", "Cancel"});
-                const int choice = platform_.run_menu(menu, false);
+                const int choice = run_menu(platform_, settings_, menu, false);
                 platform_.set_ui_capture(true);
                 if (choice == 0) {
                     save_all();
@@ -463,7 +462,7 @@ private:
         options.capture_frame.clear();
         platform_.set_ui_capture(false);
         platform_.set_touch_pointer_mode(false);
-        run_game_session(options, platform_, settings_, hooks_, target);
+        run_game_session(options, platform_, settings_, target);
         platform_.set_touch_pointer_mode(true);
         platform_.set_ui_capture(true);
         platform_.set_window_title(pack_.details.name + " - " + pack_.maps[index_].name + " - SkyRoads Definitive");
@@ -553,7 +552,6 @@ private:
     const ProductOptions& options_;
     ProductPlatform& platform_;
     skyroads::Settings& settings_;
-    SessionHooks& hooks_;
     skyroads::UserDataStore& store_;
     skyroads::GameLibrary& library_;
     std::filesystem::path folder_;
@@ -579,41 +577,5 @@ private:
     std::uint64_t mesh_revision_ = ~std::uint64_t(0);
     RoadPreview preview_;
 };
-
-std::vector<std::filesystem::path> default_library_roots(
-    const ProductOptions& options,
-    const std::filesystem::path& user_root) {
-    std::vector<std::filesystem::path> roots;
-    auto add = [&](const std::filesystem::path& p) {
-        std::error_code ec;
-        const auto canonical = std::filesystem::weakly_canonical(p, ec);
-        const auto key = ec ? p : canonical;
-        for (const auto& r : roots) {
-            if (r == key) return;
-        }
-        roots.push_back(key);
-    };
-    for (const auto& dir : options.library_dirs) add(dir);
-    if (!options.library_dirs.empty()) return roots;
-    if (const char* base = SDL_GetBasePath()) {
-        add(std::filesystem::path(base) / "games");
-    }
-    add(std::filesystem::current_path() / "games");
-#if defined(__ANDROID__)
-    // App-specific external storage is user-reachable over USB/file managers
-    // without extra permissions: Android/data/<app id>/files/games.
-    if (const char* external = SDL_GetAndroidExternalStoragePath()) {
-        std::error_code ec_android;
-        std::filesystem::create_directories(
-            std::filesystem::path(external) / "games", ec_android);
-        add(std::filesystem::path(external) / "games");
-    }
-#endif
-    const auto user_games = user_root / "games";
-    std::error_code ec;
-    std::filesystem::create_directories(user_games, ec);
-    add(user_games);
-    return roots;
-}
 
 } // namespace shell

@@ -1,7 +1,10 @@
 // Gameplay input, audio and video adapters for the road engine.
 #pragma once
 
-#include "platform.hpp"
+#include "product_content.hpp"
+
+#include "audio_output.hpp"
+#include "product_platform.hpp"
 
 namespace shell {
 

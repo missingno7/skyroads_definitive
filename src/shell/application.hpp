@@ -2,6 +2,7 @@
 #pragma once
 
 #include "gameplay_adapters.hpp"
+#include "overlay_menus.hpp"
 
 namespace shell {
 
@@ -388,13 +389,6 @@ skyroads::ProductGameResult product_game_result(
     return static_cast<skyroads::ProductGameResult>(value);
 }
 
-// Platform callbacks are routed to whichever game session is active, so the
-// window and GL context survive switching between library entries.
-struct SessionHooks {
-    std::function<void()> settings_changed;
-    std::function<void(bool)> suspension_changed;
-};
-
 class ProductApplication {
 public:
     ProductApplication(
@@ -404,14 +398,12 @@ public:
         skyroads::ProductConfig config,
         skyroads::MusicLayout music,
         skyroads::Settings& settings,
-        ProductPlatform& platform,
-        SessionHooks& hooks)
+        ProductPlatform& platform)
         : options_(options),
           persistence_(&persistence),
           content_(std::move(content)),
           settings_(settings),
           platform_(platform),
-          hooks_(&hooks),
           input_(
               platform_, content_.demo(), bridge_),
           video_(platform_, bridge_),
@@ -425,18 +417,18 @@ public:
               config, content_.ui().help.size(),
               content_.music().song_count(), music) {
         audio_.apply_settings(settings_);
-        hooks_->settings_changed = [this]() { settings_changed(); };
-        hooks_->suspension_changed = [this](bool suspended) {
-            audio_.set_suspended(suspended);
-        };
+        // While this session runs it hears the platform: changed settings
+        // reach its sound output, which is suspended with the app.
+        platform_.set_session_listener(
+            [this]() { settings_changed(); },
+            [this](bool suspended) { audio_.set_suspended(suspended); });
         // The callback receives this as userdata, so install it only after
         // the complete application member graph has been constructed.
         audio_.start();
     }
 
     ~ProductApplication() {
-        hooks_->settings_changed = nullptr;
-        hooks_->suspension_changed = nullptr;
+        platform_.clear_session_listener();
     }
 
     ProductApplication(const ProductApplication&) = delete;
@@ -587,7 +579,7 @@ public:
             platform_.pump_events();
             if (platform_.input().consume_pressed(
                     ProductAction::Overlay)) {
-                platform_.open_settings(&surface);
+                open_settings(platform_, settings_, &surface);
             }
             const skyroads::ProductTickInput command =
                 platform_.input().consume_flow_input();
@@ -625,7 +617,7 @@ public:
                         skyroads::ProductFlowScreen::Settings &&
                     settings_.muted != flow_.config().muted()) {
                     settings_.muted = flow_.config().muted();
-                    platform_.notify_settings_changed();
+                    platform_.settings_changed();
                 }
                 has_last_screen = flow_.screen() == screen;
                 if (has_last_screen) {
@@ -758,7 +750,7 @@ private:
             platform_.pump_events();
             if (platform_.input().consume_pressed(
                     ProductAction::Overlay)) {
-                platform_.open_settings(&surface);
+                open_settings(platform_, settings_, &surface);
                 continue;
             }
             if (platform_.input().consume_flow_input().pressed) {
@@ -1103,14 +1095,14 @@ private:
         bool stopped = false;
         while (!platform_.quitting()) {
             update_hud();
-            if (platform_.input().consume_pressed(ProductAction::Overlay)) platform_.open_settings();
+            if (platform_.input().consume_pressed(ProductAction::Overlay)) open_settings(platform_, settings_);
             if (platform_.input().consume_pressed(ProductAction::Back)) {
                 skyroads::MenuView menu;
                 menu.set_title("PAUSED");
                 menu.set_subtitle(source.title);
                 menu.set_actions({"Resume", source.pack() ? "Restart map" : "Restart road", "Settings",
                                   source.pack() ? "Quit to the pack" : "Quit to roads"});
-                const int choice = platform_.run_menu(menu, true, 2);
+                const int choice = run_menu(platform_, settings_, menu, true, 2);
                 if (choice == 1 || choice == 3) {
                     end = choice == 1 ? RoadEnd::Restart : RoadEnd::Quit;
                     stopped = true;
@@ -1363,7 +1355,7 @@ private:
             if (pressed(ProductAction::Up)) playback.faster();
             if (pressed(ProductAction::Down)) playback.slower();
             if (pressed(ProductAction::Overlay)) {
-                platform_.open_settings();
+                open_settings(platform_, settings_);
                 platform_.set_ui_capture(true);
                 last = SDL_GetTicksNS();
             }
@@ -1508,7 +1500,7 @@ private:
                 }
             }
             menu.set_actions(std::move(labels));
-            const int choice = platform_.run_menu(menu, false);
+            const int choice = run_menu(platform_, settings_, menu, false);
             if (choice < 0 || platform_.quitting()) return ResultsChoice::Back;
             switch (items[std::size_t(choice)]) {
             case Item::Retry: return ResultsChoice::Retry;
@@ -1566,7 +1558,7 @@ private:
                                            gameplay_audio_);
         driver.open();
         for (;;) {
-            if (platform_.input().consume_pressed(ProductAction::Overlay)) platform_.open_settings();
+            if (platform_.input().consume_pressed(ProductAction::Overlay)) open_settings(platform_, settings_);
             const std::uint64_t shown = driver.run().displayed_frames();
             const bool escape = shown >= maximum_frames || input_.escape_requested(shown);
             if (!driver.frame(escape)) break;
@@ -1618,7 +1610,6 @@ private:
     ProductContent content_;
     skyroads::Settings& settings_;
     ProductPlatform& platform_;
-    SessionHooks* hooks_;
     skyroads::DemoGating demo_;
     std::vector<uint8_t> order_screen_bytes_;
     std::string content_id_;

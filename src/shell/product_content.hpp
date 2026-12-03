@@ -185,14 +185,4 @@ private:
     std::filesystem::path directory_;
 };
 
-std::filesystem::path user_data_root() {
-    char* path = SDL_GetPrefPath("SkyRoadsDefinitive", "SkyRoads");
-    if (path == nullptr) {
-        fail_sdl("SDL_GetPrefPath");
-    }
-    std::filesystem::path root = path;
-    SDL_free(path);
-    return root;
-}
-
 } // namespace shell

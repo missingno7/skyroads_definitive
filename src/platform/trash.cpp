@@ -1,8 +1,5 @@
-// Deleting a pack: to the Recycle Bin where the system has one.
-#pragma once
+#include "trash.hpp"
 
-#include <filesystem>
-#include <string>
 #include <system_error>
 
 #if defined(_WIN32)
@@ -18,17 +15,7 @@
 
 namespace shell {
 
-// Whether deleted files can be got back (the Recycle Bin).
-inline constexpr bool kDeletesToTrash =
-#if defined(_WIN32)
-    true;
-#else
-    false;
-#endif
-
-// Moves a file or folder to the Recycle Bin (Windows), or deletes it.
-// Returns an empty string, or what went wrong.
-inline std::string move_to_trash(const std::filesystem::path& path) {
+std::string move_to_trash(const std::filesystem::path& path) {
     std::error_code ec;
     if (!std::filesystem::exists(path, ec)) return "it is no longer there";
 #if defined(_WIN32)

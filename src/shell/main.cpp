@@ -2,7 +2,12 @@
 // src/shell/ (game session, launcher, editor) over src/platform/ (SDL).
 
 #include "launcher.hpp"
+
 #include "app_log.hpp"
+#include "build_info.hpp"
+#include "packaged_assets.hpp"
+#include "sdl_runtime.hpp"
+#include "user_folders.hpp"
 
 #include <SDL3/SDL_main.h>
 
@@ -30,7 +35,7 @@ int main(int argc, char** argv) {
         SdlLifetime sdl(!options.no_audio);
         skyroads::UserDataStore store(data_root);
         skyroads::GameLibrary library(
-            default_library_roots(options, store.root()));
+            default_library_roots(options.library_dirs, store.root()));
         library.set_user_packs_root(store.root() / "packs");
         register_packaged_distributions(library);
 
@@ -52,7 +57,6 @@ int main(int argc, char** argv) {
         if (options.force_enhanced) settings.presentation = skyroads::ProductPresentationMode::EnhancedGeometry;
         if (options.force_faithful) settings.presentation = skyroads::ProductPresentationMode::FaithfulIndexed;
         if (options.crt) settings.crt = 2;
-        SessionHooks hooks;
         ProductPlatform platform(
             options.capture_frame,
             settings,
@@ -62,10 +66,6 @@ int main(int argc, char** argv) {
                 } catch (const std::exception& error) {
                     std::cerr << "skyroads: settings not saved: " << error.what() << std::endl;
                 }
-                if (hooks.settings_changed) hooks.settings_changed();
-            },
-            [&](bool suspended) {
-                if (hooks.suspension_changed) hooks.suspension_changed(suspended);
             });
 
         platform.set_capture_after(options.capture_after);
@@ -122,15 +122,15 @@ int main(int argc, char** argv) {
             if (entry == nullptr || !entry->own_pack()) {
                 throw std::runtime_error("--edit takes one of your packs: " + options.edit_game);
             }
-            EditorSession editor(options, platform, settings, hooks, store, library, *entry,
+            EditorSession editor(options, platform, settings, store, library, *entry,
                                  options.start_road ? options.start_road - 1u : 0u);
             editor.run();
             return 0;
         }
         if (direct) {
-            return run_game_session(run_options, platform, settings, hooks, *direct);
+            return run_game_session(run_options, platform, settings, *direct);
         }
-        Launcher launcher(options, platform, settings, hooks, store, library);
+        Launcher launcher(options, platform, settings, store, library);
         return launcher.run();
     } catch (const std::exception& error) {
         std::cerr

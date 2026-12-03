@@ -2,6 +2,8 @@
 #pragma once
 
 #include "editor_session.hpp"
+
+#include "settings_menu.hpp"
 #include "trash.hpp"
 
 namespace shell {
@@ -11,11 +13,10 @@ public:
     Launcher(const ProductOptions& options,
              ProductPlatform& platform,
              skyroads::Settings& settings,
-             SessionHooks& hooks,
              skyroads::UserDataStore& store,
              skyroads::GameLibrary& library)
         : options_(options), platform_(platform), settings_(settings),
-          hooks_(hooks), store_(store), library_(library) {}
+          store_(store), library_(library) {}
 
     int run() {
         refresh();
@@ -177,7 +178,8 @@ private:
             }
             const skyroads::SettingsResult r = settings_view_.handle(in);
             if (r.changed >= 0) {
-                platform_.apply_setting(settings_view_.items()[std::size_t(r.changed)]);
+                skyroads::apply_setting_item(settings_view_.items()[std::size_t(r.changed)], settings_);
+                platform_.settings_changed();
                 settings_view_.set_items(skyroads::make_setting_items(settings_, platform_.display_refresh_hz()));
             }
             if (r.close) settings_open_ = false;
@@ -624,7 +626,7 @@ private:
         std::size_t shown = map - 1;
         try {
             stop_menu_music();
-            EditorSession editor(options_, platform_, settings_, hooks_, store_, library_, *entry, map - 1);
+            EditorSession editor(options_, platform_, settings_, store_, library_, *entry, map - 1);
             const bool keep_running = editor.run();
             shown = editor.current_map();
             if (!keep_running) return false;
@@ -905,7 +907,7 @@ private:
                 options.pack_pictures = looks_.pictures(*entry->pack_data);
                 if (options.start_road == 0 && options.replay == nullptr) options.start_road = 1;
             }
-            run_game_session(options, platform_, settings_, hooks_, target);
+            run_game_session(options, platform_, settings_, target);
             preview_key_.clear();
             view_.set_status({});
         } catch (const std::exception& error) {
@@ -1149,7 +1151,6 @@ private:
     const ProductOptions& options_;
     ProductPlatform& platform_;
     skyroads::Settings& settings_;
-    SessionHooks& hooks_;
     skyroads::UserDataStore& store_;
     skyroads::GameLibrary& library_;
     skyroads::LibraryView view_;

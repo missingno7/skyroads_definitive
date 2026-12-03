@@ -5,11 +5,6 @@
 
 namespace shell {
 
-[[noreturn]] void fail_sdl(const std::string& operation) {
-    throw std::runtime_error(
-        operation + " failed: " + SDL_GetError());
-}
-
 std::uint64_t parse_unsigned(
     const std::string& text, const char* option) {
     std::size_t consumed = 0;

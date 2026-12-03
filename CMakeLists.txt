@@ -174,6 +174,16 @@ if(SKYROADS_BUILD_APP)
     # src/shell: the program itself: launcher, game sessions, the editor.
     set(SKYROADS_APP_SOURCES
         src/shell/main.cpp
+        src/shell/overlay_menus.cpp
+        src/platform/app_log.cpp
+        src/platform/audio_output.cpp
+        src/platform/packaged_assets.cpp
+        src/platform/product_platform.cpp
+        src/platform/product_platform_input.cpp
+        src/platform/product_platform_present.cpp
+        src/platform/sdl_runtime.cpp
+        src/platform/trash.cpp
+        src/platform/user_folders.cpp
         src/render/gpu/sdl_gles3_api.cpp
     )
     if(ANDROID)
