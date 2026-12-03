@@ -40,6 +40,16 @@ void check_throws(Action action, const std::string& message) {
     ++failures;
 }
 
+template <typename Action>
+void check_nothrow(Action action, const std::string& message) {
+    try {
+        action();
+    } catch (const std::exception& error) {
+        std::cerr << "FAIL: " << message << " (" << error.what() << ")\n";
+        ++failures;
+    }
+}
+
 void write_text(const fs::path& p, const std::string& text) {
     std::ofstream(p, std::ios::binary | std::ios::trunc) << text;
 }
@@ -114,6 +124,31 @@ int main(int argc, char** argv) {
         pack.maps[3].look = custom;
         check_throws([&] { (void)pack.package_files(); }, "missing background refused");
         pack.files["SKY.PNG"] = {1, 2, 3};
+
+        // ---- own pictures shared by a map and its copy
+        {
+            Pack shared = pack;
+            const std::size_t copy = shared.duplicate_map(3);
+            check(shared.maps[copy].look.image == "SKY.PNG", "a copy shares its original's picture");
+            // Back to a world for the copy: the original keeps its picture.
+            shared.clear_map_picture(copy);
+            check(shared.files.count("SKY.PNG") && shared.maps[3].look.image == "SKY.PNG" &&
+                      shared.maps[copy].look.image.empty(),
+                  "a shared picture stays while another map uses it");
+            check_nothrow([&] { (void)shared.package_files(); }, "the pack still saves");
+            // A new picture for one of two sharing maps changes only that map.
+            const std::size_t copy2 = shared.duplicate_map(3);
+            const std::string original = shared.maps[3].id;
+            shared.set_map_picture(3, {9, 9});
+            check(shared.maps[3].look.image == original + "BG.PNG" && shared.maps[copy2].look.image == "SKY.PNG" &&
+                      shared.files.at("SKY.PNG") == std::vector<std::uint8_t>{1, 2, 3},
+                  "a new picture does not change the other map's");
+            // The last map using a picture takes it with it.
+            shared.remove_map(copy2);
+            check(!shared.files.count("SKY.PNG"), "an unused picture leaves the pack");
+            shared.clear_map_picture(3);
+            check(!shared.files.count(original + "BG.PNG"), "an own picture leaves with its map's");
+        }
 
         // ---- save, reload, save one map, ZIP
         const fs::path folder = unused_pack_folder(mine, pack.details.name);

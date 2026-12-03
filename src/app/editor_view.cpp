@@ -1139,9 +1139,140 @@ void EditorView::structure_button(UiCanvas& cv, UiRect r, std::size_t i, bool wi
     hit(r, Action::Structure, int(i));
 }
 
-void EditorView::draw_cell(UiCanvas& cv, UiRect r, std::size_t row, std::size_t lane) {
-    const std::uint16_t w = doc_.cell(row, lane);
-    if (w != 0) draw_cell_picture(cv, r, w, 255, show_structures);
+namespace {
+// How many steps a cell stands above the road: walls and arches one, the
+// double ones two (a deck, a tunnel or a gap none).
+int block_steps(std::uint16_t w) {
+    const RoadCellFields f = decode_cell(w);
+    if (f.structure == 0 || !f.structure_valid() || f.structure_type() == CellStructure::Tunnel) return 0;
+    return structure_height(f.structure_type());
+}
+} // namespace
+
+// A cell from above, in its palette colours. Decks show their exposed front
+// and side faces; a tunnel is a shaded tube. A wall or an arch is a raised
+// block: its top in the top colour, and below it its front in the block
+// colour, as tall as the block stands above the row in front of it (a step
+// for a wall or an arch, two for the double ones, whose top also has a light
+// rim). An arch's opening is cut into its front where that meets the road,
+// and a faint stripe along its top marks the passage.
+void EditorView::draw_cell(UiCanvas& cv, UiRect r, std::size_t row, std::size_t lane, std::uint16_t w,
+                           std::uint8_t alpha) {
+    const int s = s_;
+    if (w == 0) return;
+    const auto col = [&](std::uint8_t index) { return with_alpha(pal(index), alpha); };
+    const RoadCellFields f = decode_cell(w);
+    const int edge = std::max(1, std::min(r.h, r.w) / 7);
+    if (f.slab) {
+        cv.fill(r, col(f.slab));
+        // Exposed faces, as the game draws them (front faces the ship).
+        if (row == 0 || (doc_.cell(row - 1, lane) & 0xFu) == 0) {
+            cv.fill({r.x, r.y + r.h - edge, r.w, edge}, col(std::uint8_t(f.slab + kSlabFrontBase)));
+        }
+        const int side = std::max(1, edge / 2);
+        if (lane == 0 || (doc_.cell(row, lane - 1) & 0xFu) == 0) {
+            cv.fill({r.x, r.y, side, r.h}, col(std::uint8_t(f.slab + kSlabLeftBase)));
+        }
+        if (lane + 1 >= kRoadLanes || (doc_.cell(row, lane + 1) & 0xFu) == 0) {
+            cv.fill({r.x + r.w - side, r.y, side, r.h}, col(std::uint8_t(f.slab + kSlabRightBase)));
+        }
+    }
+    if (!f.structure_valid() || f.unused) {
+        // Words the engine rejects (T >= 6 or bits 12..15): flag them.
+        cv.fill(r, with_alpha(kBad, std::uint8_t(140 * alpha / 255)));
+        if (r.h >= 8 * s) cv.text(r.x + (r.w - 8 * s) / 2, r.y + (r.h - 8 * s) / 2, "?", kText, s);
+        return;
+    }
+    SurfaceEffect fx = deck_effect(w);
+    if (show_structures && f.structure) {
+        const CellPaletteRoles roles = cell_palette_roles(w);
+        const CellStructure st = f.structure_type();
+        const int m = std::max(1, std::min(r.w, r.h) / 10);
+        const UiRect in{r.x + m, r.y + m, r.w - 2 * m, r.h - 2 * m};
+        const std::uint16_t below = row ? doc_.cell(row - 1, lane) : 0;
+        if (st == CellStructure::Tunnel) {
+            const RoadCellFields bf = decode_cell(below);
+            const bool front_exposed = !(bf.structure_valid() && bf.structure_type() == CellStructure::Tunnel);
+            // A tube along the road: darker flanks, a highlight down the middle.
+            const int band = std::max(1, in.w / 5);
+            cv.fill(in, col(kTunnelColour));
+            cv.fill({in.x, in.y, band, in.h}, col(kTunnelSide3));
+            cv.fill({in.x + in.w - band, in.y, band, in.h}, col(kTunnelSide3));
+            cv.fill({in.x + band, in.y, std::max(1, band / 2), in.h}, col(kTunnelSide2));
+            cv.fill({in.x + in.w / 2 - std::max(1, band / 4), in.y, std::max(1, band / 2), in.h},
+                    with_alpha(mix(pal(kTunnelColour), rgb(0xffffff), 70), alpha));
+            if (front_exposed) {
+                const int ow = in.w / 2, oh = std::max(1, in.h / 3);
+                cv.fill({in.x + (in.w - ow) / 2, in.y + in.h - oh, ow, oh}, col(kTunnelInside));
+                cv.fill({in.x, in.y + in.h - std::max(1, edge / 2), in.w, std::max(1, edge / 2)}, col(kTunnelFront));
+            }
+            fx = SurfaceEffect::Normal;  // tunnel tops are plain (norm_road)
+        } else {
+            const int steps = structure_height(st);
+            // The front shows as far as the block stands over the row in front.
+            const int shown = std::max(0, steps - block_steps(below));
+            const int step_h = std::max(1, in.h / 4);
+            const int front_h = std::min(in.h - 1, shown * step_h);
+            const UiRect top{in.x, in.y, in.w, in.h - front_h};
+            cv.fill(top, col(roles.top));
+            if (structure_is_open(st)) {
+                const int cw = std::max(1, in.w / 3);
+                cv.fill({top.x + (top.w - cw) / 2, top.y, cw, top.h},
+                        with_alpha(pal(kWallInside), std::uint8_t(90 * alpha / 255)));
+            }
+            if (steps == 2) {
+                // The double block's rim: lighter, so its top reads as higher.
+                const int t = std::max(1, s);
+                cv.frame({top.x, top.y, top.w, top.h}, with_alpha(mix(pal(roles.top), rgb(0xffffff), 120), alpha), t);
+            }
+            if (front_h > 0) {
+                // The front is shaded darker than its palette colour (a lit
+                // block's vertical face), so the step reads whatever the
+                // road's block colours are.
+                const UiRect front{in.x, top.y + top.h, in.w, front_h};
+                cv.fill(front, with_alpha(mix(pal(kWallFront), rgb(0x000000), 85), alpha));
+                // The top's front edge, where the block steps down.
+                cv.fill({front.x, front.y, front.w, std::max(1, s / 2)},
+                        with_alpha(rgb(0x000000), std::uint8_t(110 * alpha / 255)));
+                if (structure_is_open(st) && block_steps(below) == 0) {
+                    // The opening (0.86 of the lane, 0.37 high: most of a
+                    // step), standing on the road.
+                    const float a = float(front.w) * kProductTunnelOpeningHalfWidth;
+                    const float b = float(step_h) * (kProductTunnelOpeningHeight / kProductHalfStructureHeight);
+                    const float cx = float(front.x) + float(front.w) * 0.5f;
+                    const int base = front.y + front.h;
+                    for (int y = base - int(std::ceil(b)); y < base; ++y) {
+                        const float dy = float(base - y) - 0.5f;
+                        if (dy >= b) continue;
+                        const float k = dy / b;
+                        const float half = a * std::sqrt(std::max(0.0f, 1.0f - k * k));
+                        const int x0 = std::max(front.x, int(std::lround(cx - half)));
+                        const int x1 = std::min(front.x + front.w, int(std::lround(cx + half)));
+                        if (x1 > x0) cv.fill({x0, y, x1 - x0, 1}, with_alpha(mix(pal(kWallInside), rgb(0x000000), 150), alpha));
+                    }
+                }
+            }
+            // Sides standing over a lower neighbour lane: a shaded edge.
+            const int side = std::max(1, m);
+            if (lane > 0 && block_steps(doc_.cell(row, lane - 1)) < steps) {
+                cv.fill({in.x, in.y, side, in.h}, col(kWallLeft));
+            }
+            if (lane + 1 < kRoadLanes && block_steps(doc_.cell(row, lane + 1)) < steps) {
+                cv.fill({in.x + in.w - side, in.y, side, in.h}, col(kWallRight));
+            }
+            fx = top_effect(w);
+        }
+    }
+    if (!show_specials || fx == SurfaceEffect::Normal || alpha < 255) return;
+    if (r.h >= 7 * s) {
+        const int sc = std::max(1, std::min((r.h - 2) / 8, 2 * s));
+        const char g = effect_glyph(fx);
+        const int gx = r.x + (r.w - 8 * sc) / 2, gy = r.y + (r.h - 8 * sc) / 2;
+        cv.text(gx + std::max(1, sc / 2), gy + std::max(1, sc / 2), std::string(1, g), rgb(0x000000, 160), sc);
+        cv.text(gx, gy, std::string(1, g), fx == SurfaceEffect::Burning ? rgb(0xffe080) : rgb(0xffffff), sc);
+    } else {
+        cv.fill({r.x + r.w / 2 - s, r.y + r.h / 2 - s / 2, 2 * s, std::max(1, s)}, rgb(0xffffff, 200));
+    }
 }
 
 // A cell as the game builds it, seen from the front and squeezed to the row's
@@ -1264,7 +1395,9 @@ void EditorView::draw_grid(UiCanvas& cv, double t) {
     for (std::size_t k = 0; k < vis; ++k) {
         const std::size_t row = scroll_row_ + k;
         if (row >= doc_.rows()) break;
-        for (std::size_t lane = 0; lane < kRoadLanes; ++lane) draw_cell(cv, cell_rect(row, lane), row, lane);
+        for (std::size_t lane = 0; lane < kRoadLanes; ++lane) {
+            draw_cell(cv, cell_rect(row, lane), row, lane, doc_.cell(row, lane));
+        }
     }
     if (show_grid) {
         for (std::size_t l = 1; l < kRoadLanes; ++l) {
@@ -1327,7 +1460,7 @@ void EditorView::draw_grid(UiCanvas& cv, double t) {
     if (painting_ghost()) {
         const UiRect r = cell_rect(hover_.row, hover_.lane);
         cv.fill(r, with_alpha(kGridBg, 190));
-        draw_cell_picture(cv, r, ghost_word(), 200, show_structures);
+        draw_cell(cv, r, hover_.row, hover_.lane, ghost_word(), 200);
     }
     // Hover and cursor.
     if (hover_valid_ && drag_ == Drag::None) cv.frame(cell_rect(hover_.row, hover_.lane), rgb(0xffffff, 120), 1);
@@ -1555,20 +1688,8 @@ void EditorView::draw_right(UiCanvas& cv, double t) {
                   true, nullptr);
             ++k;
         }
-        y += sh + 3 * s;
-        // The surface effects keep their colours: players know them by them
-        // (the same in every original road). Advanced can still change them.
-        cv.text(x0, y, "Effects (fixed)", kDim, s);
-        y += 9 * s;
-        k = 0;
-        for (std::uint8_t c = 1; c < 16; ++c) {
-            if (!is_special_colour(c)) continue;
-            const UiRect r{x0 + k * sw, y, sw - s, sh};
-            group(r, c, {std::uint8_t(c + kSlabFrontBase), std::uint8_t(c + kSlabRightBase),
-                         std::uint8_t(c + kSlabLeftBase)},
-                  false, nullptr);
-            ++k;
-        }
+        // (The surface effects keep their colours, the same in every original
+        // road so players know them: only Advanced changes them.)
         y += sh + 3 * s;
         const int half = (w - 2 * s) / 2;
         group({x0, y, half, sh}, kWallColour, {kWallFront, kWallRight, kWallLeft, kWallInside}, true, "WALL");
@@ -1932,6 +2053,31 @@ void EditorView::draw_overlay3d(UiCanvas& cv, double t) const {
             edge(xr, cell_top3d(row, l1 - 1), z0, xr, cell_top3d(row, l1 - 1), z1);                 // right
         }
     };
+    if (show_grid) {
+        // The grid (F2) on the cells' tops, as far as the lens shows: each
+        // cell's front and left edges (the last lane's right, the last row's
+        // back), every 10th row stronger.
+        const long first = std::max(0L, long(std::floor(camera_row_ - 2.5)));
+        const long last = std::min(long(doc_.rows()) - 1, long(std::ceil(camera_row_ + 8.0)));
+        for (long row = first; row <= last; ++row) {
+            const float z0 = float(row) + kProductRoadCellDepthOffset, z1 = z0 + 1.0f;
+            const Rgba front = rgb(0xffffff, row % 10 == 0 ? 90 : 45), along = rgb(0xffffff, 45);
+            for (std::size_t lane = 0; lane < kRoadLanes; ++lane) {
+                const float x0 = float(lane) - float(kRoadLanes) * 0.5f, x1 = x0 + 1.0f;
+                const float y = cell_top3d(std::size_t(row), lane);
+                float ax, ay, bx, by;
+                const auto edge = [&](float xa, float za, float xb, float zb, Rgba c) {
+                    if (to_screen3d(xa, y, za, ax, ay) && to_screen3d(xb, y, zb, bx, by)) {
+                        cv.line(int(ax) - ox, int(ay) - oy, int(bx) - ox, int(by) - oy, c, 1);
+                    }
+                };
+                edge(x0, z0, x1, z0, front);
+                edge(x0, z0, x0, z1, along);
+                if (lane + 1 == kRoadLanes) edge(x1, z0, x1, z1, along);
+                if (row == last) edge(x0, z1, x1, z1, along);
+            }
+        }
+    }
     if (painting_ghost()) draw_ghost3d(cv);
     if (has_selection_) {
         const double pulse = 0.5 + 0.5 * std::sin(t * 4.0);

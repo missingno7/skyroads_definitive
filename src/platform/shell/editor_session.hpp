@@ -151,9 +151,9 @@ private:
             return;
         }
         if (choice.kind != K::World) return;
+        pack_.clear_map_picture(index_);
+        pictures_.forget("own:" + pack_.details.id + ":" + pack_.maps[index_].id);
         skyroads::PackLook& look = pack_.maps[index_].look;
-        if (!look.image.empty()) pack_.files.erase(look.image);
-        look.image.clear();
         look.world = std::clamp(choice.world, 0, skyroads::kPackWorlds - 1);
         look.game = choice.edition == pack_.details.base_edition ? std::string() : choice.edition;
         store_background();
@@ -166,12 +166,10 @@ private:
             std::ifstream in(std::filesystem::u8path(choice.path), std::ios::binary);
             std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), {});
             (void)skyroads::world_from_image(skyroads::decode_png(bytes));  // must work as a background
-            for (auto& m : pack_.maps) {
-                if (m.id != map_id) continue;
-                const std::string name = m.id + "BG.PNG";
-                pack_.files[name] = std::move(bytes);
-                m.look.image = name;
-                pictures_.forget("own:" + pack_.details.id + ":" + m.id);
+            for (std::size_t k = 0; k < pack_.maps.size(); ++k) {
+                if (pack_.maps[k].id != map_id) continue;
+                pack_.set_map_picture(k, std::move(bytes));
+                pictures_.forget("own:" + pack_.details.id + ":" + map_id);
                 break;
             }
             store_background();
@@ -184,7 +182,14 @@ private:
     void store_background() {
         // Only the manifest and pictures change; the map files on disk keep
         // their saved roads (edits in the editor stay unsaved).
-        pack_.save(folder_);
+        try {
+            pack_.save(folder_);
+        } catch (const std::exception& error) {
+            // (Nothing on disk changed: the pack is checked before writing.)
+            SDL_Log("background: %s", error.what());
+            view_->set_status("The background couldn't be stored: " + std::string(error.what()), true);
+            return;
+        }
         view_->set_background_label(background_label());
         mesh_revision_ = ~std::uint64_t(0);
         view_->set_status("Background set");

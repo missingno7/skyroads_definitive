@@ -556,18 +556,15 @@ private:
         for (auto& m : maps_from(*source, command.roads)) {
             if (m.look.game == pack.details.base_edition) m.look.game.clear();
             // An own picture travels with the map.
+            const std::vector<std::uint8_t>* picture = nullptr;
             if (!m.look.image.empty() && source->pack_data) {
                 const auto pic = source->pack_data->files.find(m.look.image);
-                if (pic == source->pack_data->files.end()) {
-                    m.look.image.clear();
-                } else {
-                    const std::string name = pack.next_map_id() + "BG.PNG";
-                    pack.files[name] = pic->second;
-                    m.look.image = name;
-                }
+                if (pic != source->pack_data->files.end()) picture = &pic->second;
             }
+            m.look.image.clear();
             const std::size_t at = pack.add_map(std::move(m.road), m.name, m.look);
             pack.maps[at].definitive_only = m.definitive_only;
+            if (picture) pack.set_map_picture(at, *picture);
         }
         const std::size_t added = pack.maps.size() - first;
         if (added == 0) return;
@@ -665,8 +662,7 @@ private:
             break;
         case A::SetWorld:
             if (!has_map) return;
-            if (!pack.maps[i].look.image.empty()) pack.files.erase(pack.maps[i].look.image);
-            pack.maps[i].look.image.clear();
+            pack.clear_map_picture(i);
             pack.maps[i].look.world = std::clamp(command.value, 0, skyroads::kPackWorlds - 1);
             pack.maps[i].look.game = command.text == pack.details.base_edition ? std::string() : command.text;
             break;
@@ -745,9 +741,7 @@ private:
                     if (pack.maps[k].id == map_id) index = k;
                 }
                 if (index == pack.maps.size()) return;
-                const std::string name = map_id + "BG.PNG";
-                pack.files[name] = std::move(bytes);
-                pack.maps[index].look.image = name;
+                pack.set_map_picture(index, std::move(bytes));
                 pack.save(entry->pack_folder);
                 reopen(id, index + 1);
                 view_.set_status("Background set");

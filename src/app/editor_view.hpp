@@ -229,9 +229,12 @@ private:
     void draw_top_bar(UiCanvas& cv, double t);
     void draw_tools(UiCanvas& cv);
     void draw_grid(UiCanvas& cv, double t);
-    void draw_cell(UiCanvas& cv, UiRect r, std::size_t row, std::size_t lane);
-    // A cell word seen from the front (see the definition), `alpha` for a
-    // see-through brush ghost; `structures` false draws only the deck.
+    // A grid cell from above; `word` in place of the document's (the brush
+    // ghost) and `alpha` to see through it.
+    void draw_cell(UiCanvas& cv, UiRect r, std::size_t row, std::size_t lane, std::uint16_t word,
+                   std::uint8_t alpha = 255);
+    // A cell word seen from the front (the structure buttons); `structures`
+    // false draws only the deck.
     void draw_cell_picture(UiCanvas& cv, UiRect r, std::uint16_t word, std::uint8_t alpha, bool structures) const;
     void draw_minimap(UiCanvas& cv);
     void draw_right(UiCanvas& cv, double t);

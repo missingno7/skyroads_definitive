@@ -187,7 +187,9 @@ The format and the launcher flow are in [PACK_FORMAT.md](PACK_FORMAT.md) and
   side 3D preview, F6) / SAVE buttons.
 - **Tool panel:**
   - the tools (paint `b`, select `m`, fill `u`, pick `i`, erase `x`);
-  - the 6 structures, each drawn as the grid draws it, in the brush's colours;
+  - the 6 structures, each drawn from the front as the game builds it (the
+    deck a line, a block standing on it with its top colour on top, an
+    arch's opening cut out, a tunnel the tube's arc), in the brush's colours;
   - 16 deck colours and 16 top colours, with glyphs for the special
     surfaces, `D` for the default top and a dot for "no deck";
   - the special surfaces list;
@@ -198,16 +200,16 @@ The format and the launcher flow are in [PACK_FORMAT.md](PACK_FORMAT.md) and
   the brush on or off.
 - **Grid:**
   - Shows 7 lanes, with row 0 at the bottom, the way you drive.
-  - Each cell is drawn as the game builds it, seen from the front and
-    squeezed to the row's height (the scene mesh's proportions):
-    - the deck is a line along the bottom in its colour (drawn thicker than
-      its 0.15 lane widths, a fifth of the row, so the road reads);
-    - a wall is a half-height block (a 2×wall full height) in the block
-      colour, with its top colour as a line along its top;
-    - an arch is that block with the opening cut out (0.86 wide, 0.37 high),
-      the deck showing through;
-    - a tunnel is the tube's arc over the deck, with no flat top;
-    - rows thinner than 6 pixels show flat colours instead;
+  - Cells are drawn from above in their palette colours:
+    - decks show exposed front and side faces in their shaded colours;
+    - tunnels are drawn as shaded tubes;
+    - a wall or an arch is a raised block: its top in the top colour, and
+      below it its front, shaded darker than the block colour, as tall as
+      the block stands above the row in front (one step for a wall or an
+      arch, two for the double ones, whose top also has a light rim); sides
+      over a lower neighbour lane get a shaded edge;
+    - an arch's opening is cut into its front where that meets the road,
+      and a faint stripe along its top marks the passage;
     - words the engine rejects are flagged in red.
   - With the paint tool, the cell under the pointer shows a see-through
     ghost of what a click would make of it (the brush applied to that cell).
@@ -229,7 +231,7 @@ The format and the launcher flow are in [PACK_FORMAT.md](PACK_FORMAT.md) and
       `ray_trace`): the ten plain road colours, the wall (default block top,
       and every block's front, sides and arch inside) and the tunnel. Each
       swatch shows its colour over a strip of its shades. The five surface
-      effects are shown locked: the original roads keep them the same (two
+      effects are not there: the original roads keep them the same (two
       variants each over all 31 roads, where plain colours have 16 to 24),
       so players know the effects by them. RESET (palette as loaded) and
       DEFAULT.
@@ -254,7 +256,8 @@ same document: tools, brush, selection, clipboard and undo/redo are shared.
 - The mouse wheel drives along the road; arrow keys move the cursor and the
   view follows it.
 - The cursor (cyan), the selection (magenta) and the cell under the pointer
-  are outlined on their top surfaces.
+  are outlined on their top surfaces; the grid (F2) is drawn on the cells'
+  tops as far as the lens shows.
 - With the paint tool, the cell under the pointer shows the brush's ghost: a
   see-through solid of the cell a click would make, in the game's shapes
   (deck, block, an arch's opening, the tube), only the faces turned to the

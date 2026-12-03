@@ -89,7 +89,12 @@ public:
     // Map list editing. New maps get the next free id.
     std::size_t add_map(RoadDocument road, std::string name, PackLook look,
                         std::size_t at = std::size_t(-1));
-    bool remove_map(std::size_t index);
+    bool remove_map(std::size_t index);  // its own picture goes too, unless another map uses it
+    // A map's own background picture. Maps may share one (a duplicated map
+    // keeps its original's): a new picture is stored under a name no other
+    // map uses, and a picture is dropped only when no map uses it any more.
+    void set_map_picture(std::size_t index, std::vector<std::uint8_t> png);
+    void clear_map_picture(std::size_t index);  // back to a world
     bool move_map(std::size_t from, std::size_t to);
     std::size_t duplicate_map(std::size_t index);
     std::string next_map_id() const;

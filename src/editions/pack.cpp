@@ -194,10 +194,37 @@ std::size_t Pack::add_map(RoadDocument road, std::string name, PackLook look, st
     return at;
 }
 
+namespace {
+bool picture_used(const std::vector<PackMap>& maps, const std::string& name, std::size_t except) {
+    for (std::size_t k = 0; k < maps.size(); ++k) {
+        if (k != except && maps[k].look.image == name) return true;
+    }
+    return false;
+}
+} // namespace
+
 bool Pack::remove_map(std::size_t index) {
     if (index >= maps.size()) return false;
+    clear_map_picture(index);
     maps.erase(maps.begin() + std::ptrdiff_t(index));
     return true;
+}
+
+void Pack::set_map_picture(std::size_t index, std::vector<std::uint8_t> png) {
+    PackMap& m = maps.at(index);
+    std::string name = m.id + "BG.PNG";
+    for (int n = 2; picture_used(maps, name, index); ++n) name = m.id + "BG" + std::to_string(n) + ".PNG";
+    const std::string old = m.look.image;
+    files[name] = std::move(png);
+    m.look.image = name;
+    if (!old.empty() && old != name && !picture_used(maps, old, maps.size())) files.erase(old);
+}
+
+void Pack::clear_map_picture(std::size_t index) {
+    PackMap& m = maps.at(index);
+    const std::string old = m.look.image;
+    m.look.image.clear();
+    if (!old.empty() && !picture_used(maps, old, maps.size())) files.erase(old);
 }
 
 bool Pack::move_map(std::size_t from, std::size_t to) {
