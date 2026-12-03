@@ -50,12 +50,21 @@ public:
     void vertical_gradient(UiRect r, Rgba top, Rgba bottom);
 
     // Text in the 8x8 font; `scale` multiplies the glyph size. Returns the
-    // advance width. Bytes are drawn as code page 437 characters.
+    // advance width. The text is UTF-8 and each character is one glyph: its
+    // own in the font (code page 437), the plain letter for an accented one
+    // the font lacks, '?' for anything else. A byte that is not UTF-8 is the
+    // glyph of that number (the views' own symbols are written so).
     int text(int x, int y, const std::string& s, Rgba color, int scale = 1);
-    static int text_width(const std::string& s, int scale = 1) {
-        return int(s.size()) * 8 * scale;
-    }
-    // A text shortened to max_width, with an ellipsis.
+    static int text_width(const std::string& s, int scale = 1) { return int(length(s)) * 8 * scale; }
+    // Characters in a text, and the byte at which character `n` starts (the
+    // text's size when it has no more).
+    static std::size_t length(const std::string& s);
+    static std::size_t offset(const std::string& s, std::size_t n);
+    // Typed text as a name keeps it: the characters the font can show.
+    static std::string typed(const std::string& s);
+    // Removes the last character (Backspace).
+    static void erase_last(std::string& s);
+    // A text shortened to max_width: whole characters, then an ellipsis.
     static std::string clipped(const std::string& s, int scale, int max_width);
     // Draws text clipped (with an ellipsis) to max_width.
     void text_clipped(int x, int y, const std::string& s, Rgba color, int scale, int max_width);

@@ -12,7 +12,88 @@ namespace skyroads {
 
 namespace {
 std::uint8_t vga8(std::uint8_t six) { return std::uint8_t((six & 63u) * 255u / 63u); }
+
+// Letters beyond ASCII and the glyph that shows each: its own where the font
+// (code page 437) has one, else the letter without its accent.
+struct Letter {
+    char16_t code;
+    unsigned char glyph;
+};
+constexpr Letter kLetters[] = {
+    {0xC0, 'A'},  {0xC1, 'A'},  {0xC2, 'A'},  {0xC3, 'A'},  {0xC4, 0x8E}, {0xC5, 0x8F}, {0xC6, 0x92}, {0xC7, 0x80},
+    {0xC8, 'E'},  {0xC9, 0x90}, {0xCA, 'E'},  {0xCB, 'E'},  {0xCC, 'I'},  {0xCD, 'I'},  {0xCE, 'I'},  {0xCF, 'I'},
+    {0xD1, 0xA5}, {0xD2, 'O'},  {0xD3, 'O'},  {0xD4, 'O'},  {0xD5, 'O'},  {0xD6, 0x99}, {0xD8, 'O'},  {0xD9, 'U'},
+    {0xDA, 'U'},  {0xDB, 'U'},  {0xDC, 0x9A}, {0xDD, 'Y'},  {0xDF, 0xE1}, {0xE0, 0x85}, {0xE1, 0xA0}, {0xE2, 0x83},
+    {0xE3, 'a'},  {0xE4, 0x84}, {0xE5, 0x86}, {0xE6, 0x91}, {0xE7, 0x87}, {0xE8, 0x8A}, {0xE9, 0x82}, {0xEA, 0x88},
+    {0xEB, 0x89}, {0xEC, 0x8D}, {0xED, 0xA1}, {0xEE, 0x8C}, {0xEF, 0x8B}, {0xF1, 0xA4}, {0xF2, 0x95}, {0xF3, 0xA2},
+    {0xF4, 0x93}, {0xF5, 'o'},  {0xF6, 0x94}, {0xF8, 'o'},  {0xF9, 0x97}, {0xFA, 0xA3}, {0xFB, 0x96}, {0xFC, 0x81},
+    {0xFD, 'y'},  {0xFF, 0x98}, {0x104, 'A'}, {0x105, 'a'}, {0x106, 'C'}, {0x107, 'c'}, {0x10C, 'C'}, {0x10D, 'c'},
+    {0x10E, 'D'}, {0x10F, 'd'}, {0x118, 'E'}, {0x119, 'e'}, {0x11A, 'E'}, {0x11B, 'e'}, {0x139, 'L'}, {0x13A, 'l'},
+    {0x13D, 'L'}, {0x13E, 'l'}, {0x141, 'L'}, {0x142, 'l'}, {0x143, 'N'}, {0x144, 'n'}, {0x147, 'N'}, {0x148, 'n'},
+    {0x150, 'O'}, {0x151, 'o'}, {0x154, 'R'}, {0x155, 'r'}, {0x158, 'R'}, {0x159, 'r'}, {0x15A, 'S'}, {0x15B, 's'},
+    {0x160, 'S'}, {0x161, 's'}, {0x164, 'T'}, {0x165, 't'}, {0x16E, 'U'}, {0x16F, 'u'}, {0x170, 'U'}, {0x171, 'u'},
+    {0x179, 'Z'}, {0x17A, 'z'}, {0x17B, 'Z'}, {0x17C, 'z'}, {0x17D, 'Z'}, {0x17E, 'z'},
+};
+
+// The glyph of a character; 0 when the font cannot show it.
+unsigned char glyph_of(char32_t code) {
+    if (code >= 0x20 && code < 0x7F) return static_cast<unsigned char>(code);
+    for (const Letter& l : kLetters) {
+        if (l.code == code) return l.glyph;
+    }
+    return 0;
+}
+
+// The character at s[i]; i moves past it. `raw`: the byte there is not
+// UTF-8 and is returned as it is.
+char32_t next_code(const std::string& s, std::size_t& i, bool& raw) {
+    const unsigned char b = static_cast<unsigned char>(s[i++]);
+    raw = false;
+    if (b < 0x80) return b;
+    const int more = (b & 0xE0) == 0xC0 ? 1 : (b & 0xF0) == 0xE0 ? 2 : (b & 0xF8) == 0xF0 ? 3 : 0;
+    char32_t code = b & (0x3Fu >> more);
+    bool whole = more > 0 && i + std::size_t(more) <= s.size();
+    for (int k = 0; whole && k < more; ++k) {
+        const unsigned char c = static_cast<unsigned char>(s[i + std::size_t(k)]);
+        whole = (c & 0xC0) == 0x80;
+        code = (code << 6) | (c & 0x3Fu);
+    }
+    raw = !whole;
+    if (raw) return b;
+    i += std::size_t(more);
+    return code;
+}
 } // namespace
+
+std::size_t UiCanvas::length(const std::string& s) {
+    std::size_t n = 0;
+    bool raw = false;
+    for (std::size_t i = 0; i < s.size(); ++n) next_code(s, i, raw);
+    return n;
+}
+
+std::size_t UiCanvas::offset(const std::string& s, std::size_t n) {
+    std::size_t i = 0;
+    bool raw = false;
+    for (; n > 0 && i < s.size(); --n) next_code(s, i, raw);
+    return i;
+}
+
+std::string UiCanvas::typed(const std::string& s) {
+    std::string out;
+    bool raw = false;
+    for (std::size_t i = 0; i < s.size();) {
+        const std::size_t from = i;
+        const char32_t code = next_code(s, i, raw);
+        if (!raw && glyph_of(code)) out.append(s, from, i - from);
+    }
+    return out;
+}
+
+void UiCanvas::erase_last(std::string& s) {
+    const std::size_t n = length(s);
+    if (n > 0) s.erase(offset(s, n - 1));
+}
 
 void UiCanvas::resize(int width, int height) {
     touch();
@@ -126,8 +207,11 @@ int UiCanvas::text(int x, int y, const std::string& s, Rgba color, int scale) {
         text_problems_.push_back("off canvas: " + s);
     }
     int cx = x;
-    for (const char ch : s) {
-        const unsigned code = static_cast<unsigned char>(ch);
+    for (std::size_t i = 0; i < s.size();) {
+        bool raw = false;
+        const char32_t character = next_code(s, i, raw);
+        const unsigned code = raw || character < 0x80 ? unsigned(character)
+                              : glyph_of(character) ? glyph_of(character) : unsigned('?');
         for (int row = 0; row < 8; ++row) {
             const std::uint8_t bits = sky_vga_rom_font_8x8[code][row];
             if (!bits) continue;
@@ -155,15 +239,16 @@ std::vector<std::string> UiCanvas::wrap(const std::string& s, int scale, int max
         std::string word = s.substr(i, end - i);
         i = end;
         if (word.empty()) break;
-        if (!line.empty() && line.size() + 1 + word.size() <= max_chars) {
+        if (!line.empty() && length(line) + 1 + length(word) <= max_chars) {
             line += ' ' + word;
             continue;
         }
         if (!line.empty()) lines.push_back(std::move(line));
         line.clear();
-        while (word.size() > max_chars) {  // longer than a line: broken inside
-            lines.push_back(word.substr(0, max_chars));
-            word.erase(0, max_chars);
+        while (length(word) > max_chars) {  // longer than a line: broken inside
+            const std::size_t cut = offset(word, max_chars);
+            lines.push_back(word.substr(0, cut));
+            word.erase(0, cut);
         }
         line = std::move(word);
     }
@@ -192,9 +277,9 @@ int UiCanvas::text_wrapped(int x, int y, const std::string& s, Rgba color, int s
 std::string UiCanvas::clipped(const std::string& s, int scale, int max_width) {
     const int max_chars = max_width / (8 * std::max(1, scale));
     if (max_chars <= 0) return {};
-    if (int(s.size()) <= max_chars) return s;
-    if (max_chars > 3) return s.substr(0, std::size_t(max_chars - 3)) + "...";
-    return s.substr(0, std::size_t(max_chars));
+    if (int(length(s)) <= max_chars) return s;
+    if (max_chars > 3) return s.substr(0, offset(s, std::size_t(max_chars - 3))) + "...";
+    return s.substr(0, offset(s, std::size_t(max_chars)));
 }
 
 void UiCanvas::text_clipped(int x, int y, const std::string& s, Rgba color, int scale, int max_width) {

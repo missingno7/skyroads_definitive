@@ -325,12 +325,8 @@ LauncherCommand LibraryView::handle_modal(const LauncherInput& in) {
     Modal& m = modal_;
     if (m.kind == Modal::Kind::Text) {
         switch (in.kind) {
-        case K::Text: m.text += in.text; break;
-        case K::Backspace:
-            // Remove one UTF-8 character.
-            while (!m.text.empty() && (static_cast<unsigned char>(m.text.back()) & 0xC0) == 0x80) m.text.pop_back();
-            if (!m.text.empty()) m.text.pop_back();
-            break;
+        case K::Text: m.text += UiCanvas::typed(in.text); break;
+        case K::Backspace: UiCanvas::erase_last(m.text); break;
         case K::Confirm: {
             auto done = std::move(m.done);
             const std::string text = m.text;
@@ -741,12 +737,12 @@ LauncherCommand LibraryView::handle_grid(const LauncherInput& in) {
     };
     if (filter_editing_) {
         if (in.kind == K::Text) {
-            filter_ += in.text;
+            filter_ += UiCanvas::typed(in.text);
             rebuild_visible();
             return cmd;
         }
         if (in.kind == K::Backspace) {
-            if (!filter_.empty()) filter_.pop_back();
+            UiCanvas::erase_last(filter_);
             rebuild_visible();
             return cmd;
         }
@@ -1668,8 +1664,10 @@ void LibraryView::draw_modal(UiCanvas& cv, double t) {
         cv.fill(field, rgb(0x05061a));
         cv.frame(field, kAccent, std::max(1, s));
         const std::string shown = m.text + ((int(t * 2) % 2) ? "_" : " ");
-        const int max_chars = std::max(1, (field.w - 8 * s) / (8 * s));
-        const std::string tail = int(shown.size()) > max_chars ? shown.substr(shown.size() - std::size_t(max_chars)) : shown;
+        // The end of a long text: where it is being typed.
+        const std::size_t max_chars = std::size_t(std::max(1, (field.w - 8 * s) / (8 * s)));
+        const std::size_t chars = UiCanvas::length(shown);
+        const std::string tail = chars > max_chars ? shown.substr(UiCanvas::offset(shown, chars - max_chars)) : shown;
         cv.text(field.x + 4 * s, field.y + (field.h - 8 * s) / 2, tail, kText, s);
         text_field_ = field;
         const int bw = std::max(50 * s, touch_ ? 2 * row_h : 0);

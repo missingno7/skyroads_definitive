@@ -296,6 +296,14 @@ void library_screens(Gallery& g, const Window& win) {
         v.handle(LauncherInput(K::Confirm));
         shot(v, "launcher-background");
     }
+    {
+        // A prompt, with a name the font shows letter by letter.
+        LibraryView v = view_with();
+        v.handle(LauncherInput(K::End));
+        v.handle(LauncherInput(K::Confirm));
+        v.handle(LauncherInput(K::Text, 0, 0, "\xC5\xBDlu\xC5\xA5ou\xC4\x8Dk\xC3\xBD k\xC5\xAF\xC5\x88, gr\xC3\xB6\xC3\x9F" "er"));
+        shot(v, "launcher-prompt");
+    }
 }
 
 void settings_screens(Gallery& g, const Window& win) {

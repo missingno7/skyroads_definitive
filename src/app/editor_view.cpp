@@ -302,8 +302,9 @@ EditorCommand EditorView::handle(const EditorInput& in) {
     case K::Key: return on_key(in);
     case K::Text:
         if (field_ == Field::Name) {
-            field_text_ += in.text;
-            if (field_text_.size() > 40) field_text_.resize(40);
+            // Forty characters the font can show.
+            field_text_ += UiCanvas::typed(in.text);
+            field_text_.resize(UiCanvas::offset(field_text_, 40));
         } else if (field_ != Field::None) {
             for (const char c : in.text) {
                 if (c >= '0' && c <= '9' && field_text_.size() < 5) field_text_ += c;
@@ -356,7 +357,7 @@ EditorCommand EditorView::on_key(const EditorInput& in) {
         } else if (in.key == Key::Escape) {
             field_ = Field::None;
         } else if (in.key == Key::Backspace) {
-            if (!field_text_.empty()) field_text_.pop_back();
+            UiCanvas::erase_last(field_text_);
         }
         return cmd;
     }

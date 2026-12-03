@@ -161,6 +161,49 @@ int main() {
             press(view, canvas, K::Back);
             check(!view.modal_open(), "and closed");
         }
+
+        // Text is UTF-8 and drawn a glyph a character: a name with accents
+        // is as wide as its letters, is never cut inside one, and a prompt
+        // takes the characters the font can show.
+        {
+            // "Zlutoucky" with its Czech accents: 9 letters in 13 bytes.
+            const std::string name = "\xC5\xBDlu\xC5\xA5ou\xC4\x8Dk\xC3\xBD";
+            check(name.size() == 13 && UiCanvas::length(name) == 9 && UiCanvas::text_width(name, 1) == 9 * 8 &&
+                      UiCanvas::text_width(name, 2) == 9 * 16,
+                  "an accented name is measured by character");
+            const std::string longer = name + " k\xC5\xAF\xC5\x88 \xC3\xBAp\xC4\x9Bl";  // " kun upel" with accents
+            for (int width = 0; width <= int(UiCanvas::length(longer)) * 8 + 8; ++width) {
+                const std::string cut = UiCanvas::clipped(longer, 1, width);
+                check(UiCanvas::typed(cut) == cut && int(UiCanvas::length(cut)) * 8 <= width,
+                      "a clipped name holds whole characters and fits");
+                for (const std::string& line : UiCanvas::wrap(longer, 1, width)) {
+                    check(UiCanvas::typed(line) == line && !line.empty(), "wrapped lines hold whole characters");
+                }
+            }
+            check(UiCanvas::clipped(longer, 1, 8 * 8) == "\xC5\xBDlu\xC5\xA5o...", "five letters and an ellipsis");
+            // Typed: letters the font shows are kept (as UTF-8), the rest left out.
+            check(UiCanvas::typed("a\xC5\xBD\xE4\xB8\xAD" "b\xF0\x9F\x98\x80\t\xC3\xA9") == "a\xC5\xBD" "b\xC3\xA9",
+                  "only characters with a glyph are typed");
+            std::string text = "a\xC5\xBD";
+            UiCanvas::erase_last(text);
+            check(text == "a", "Backspace removes a whole character");
+            // A pack named in a prompt.
+            LibraryView view;
+            LauncherCard game;
+            game.id = "game";
+            game.title = "SkyRoads";
+            view.set_cards({game});
+            press(view, canvas, K::End);
+            press(view, canvas, K::Confirm);  // the New pack tile: its name
+            check(view.filter_editing(), "the New pack prompt takes text");
+            view.handle(LauncherInput{K::Text, 0, 0, name + "\xE4\xB8\xAD!"});
+            view.handle(LauncherInput{K::Text, 0, 0, "\xC5\xBD"});
+            press(view, canvas, K::Backspace);
+            const LauncherCommand made = press(view, canvas, K::Confirm);
+            check(made.kind == LauncherCommand::Kind::NewPack && made.text == name + "!",
+                  "a prompt keeps what the font can show, as UTF-8");
+        }
+
         std::cout << "PASS library-view\n";
         return 0;
     } catch (const std::exception& error) {
