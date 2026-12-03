@@ -94,6 +94,8 @@ struct LauncherInput {
         PackMenu,    // P
         Delete,      // Del
         Runs,        // the selected road's or map's replays (a touch footer button)
+        Drag,        // the pointer moves with the left button held (x, y)
+        Release,     // the left button is let go (x, y)
     } kind;
     float x = 0, y = 0;  // canvas pixels for pointer events; wheel delta in y
     std::string text;

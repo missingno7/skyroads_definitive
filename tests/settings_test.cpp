@@ -21,12 +21,17 @@ void check(bool ok, const char* what) {
 int main() {
     try {
         const Settings desktop = default_settings(false);
-        check(desktop.presentation == ProductPresentationMode::FaithfulIndexed && !desktop.widescreen &&
-                  desktop.interpolation && desktop.ghost && desktop.run_timer && !desktop.show_frame_rate,
-              "desktop defaults: the original picture");
+        check(desktop.presentation == ProductPresentationMode::EnhancedGeometry && desktop.widescreen &&
+                  desktop.wide_background == WideBackground::Fill && desktop.stereo && desktop.interpolation &&
+                  desktop.ghost && desktop.run_timer && !desktop.show_frame_rate && desktop.crt == 0 &&
+                  !desktop.fullscreen && desktop.frame_limit == FrameLimit::Display,
+              "defaults: the 3D view filling a wide screen, stereo effects");
         const Settings phone = default_settings(true);
-        check(phone.presentation == ProductPresentationMode::EnhancedGeometry && phone.widescreen,
-              "phone defaults: the 3D view filling the screen");
+        check(phone == desktop, "a phone starts the same");
+        const Settings original = original_presentation_settings();
+        check(original.presentation == ProductPresentationMode::FaithfulIndexed && !original.widescreen &&
+                  !original.stereo,
+              "smoke runs: the original picture");
 
         // Every field survives a round trip.
         Settings s;
@@ -109,6 +114,18 @@ int main() {
             // The cursor is on the row the click landed on.
             for (int k = 0; k < 20; ++k) view.handle(LauncherInput(K::Left));
             check(view.items()[std::size_t(music)].value == 0, "left stops at 0%, it does not wrap");
+
+            // Held on the bar: the level follows the pointer, also above or
+            // below the row, until the button is let go.
+            const int mid_y = row.y + row.h / 2;
+            view.handle(LauncherInput(K::Click, float(row.x + row.w - row.w / 8), float(mid_y)));
+            const int held = view.items()[std::size_t(music)].value;
+            view.handle(LauncherInput(K::Drag, float(row.x), float(mid_y + 200)));
+            check(held > 5 && view.items()[std::size_t(music)].value == 0,
+                  "dragging to the left end, off the row, is 0%");
+            view.handle(LauncherInput(K::Release, float(row.x), float(mid_y + 200)));
+            view.handle(LauncherInput(K::Drag, float(row.x + row.w), float(mid_y)));
+            check(view.items()[std::size_t(music)].value == 0, "after the release a drag changes nothing");
         }
 
         check(frame_limit_hz(FrameLimit::Display, 165.0) == 165.0 &&

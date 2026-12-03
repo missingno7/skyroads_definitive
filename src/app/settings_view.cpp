@@ -40,6 +40,22 @@ SettingsResult SettingsView::step(int index, int delta) {
     return r;
 }
 
+SettingsResult SettingsView::set_level(int index, float x) {
+    SettingsResult r;
+    if (index < 0 || std::size_t(index) >= items_.size() || std::size_t(index) >= bars_.size()) return r;
+    SettingItem& item = items_[std::size_t(index)];
+    const UiRect& bar = bars_[std::size_t(index)];
+    if (!item.slider || !item.enabled || bar.w <= 0 || item.choices.size() < 2) return r;
+    // The level under the pointer (the left end is the first).
+    const int steps = int(item.choices.size()) - 1;
+    const double at = double(x - float(bar.x)) / double(bar.w);
+    const int value = std::clamp(int(std::lround(at * steps)), 0, steps);
+    if (value == item.value) return r;
+    item.value = value;
+    r.changed = index;
+    return r;
+}
+
 int SettingsView::item_at(float x, float y) const {
     if (!list_.contains(int(x), int(y))) return -1;  // rows scrolled out of the list
     for (std::size_t i = 0; i < rows_.size(); ++i) {
@@ -82,6 +98,13 @@ SettingsResult SettingsView::handle(const LauncherInput& in) {
     case K::Confirm: return step(int(cursor_), 1);
     case K::Back: r.close = true; break;
     case K::Motion: hover_ = item_at(in.x, in.y); break;
+    case K::Drag:
+        // Held on a bar: the level follows the pointer along it, wherever
+        // it is up or down.
+        if (dragging_ >= 0) return set_level(dragging_, in.x);
+        hover_ = item_at(in.x, in.y);
+        break;
+    case K::Release: dragging_ = -1; break;
     case K::Wheel: scroll_by(-int(std::round(in.y)) * wheel_step_); break;
     case K::Scroll: scroll_by(-int(std::round(in.y))); break;
     case K::Click:
@@ -91,16 +114,12 @@ SettingsResult SettingsView::handle(const LauncherInput& in) {
         if (hit >= 0) {
             cursor_ = std::size_t(hit);
             const UiRect& bar = bars_[std::size_t(hit)];
-            SettingItem& item = items_[std::size_t(hit)];
+            const SettingItem& item = items_[std::size_t(hit)];
             if (item.slider && item.enabled && bar.w > 0 && bar.contains(int(in.x), int(in.y))) {
-                // The level under the pointer (the left end is the first).
-                const int steps = int(item.choices.size()) - 1;
-                const double at = double(in.x - float(bar.x)) / double(bar.w);
-                const int value = std::clamp(int(std::lround(at * steps)), 0, steps);
-                if (value == item.value) return r;
-                item.value = value;
-                r.changed = hit;
-                return r;
+                // A press on a bar: that level, and the bar is held until
+                // the button is let go (K::Drag).
+                dragging_ = hit;
+                return set_level(hit, in.x);
             }
             const UiRect& back = back_[std::size_t(hit)];
             return step(hit, back.contains(int(in.x), int(in.y)) ? -1 : 1);

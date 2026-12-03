@@ -1584,7 +1584,10 @@ private:
                 if (e.kind == UiEvent::Kind::Click) {
                     feed({e.code == SDL_BUTTON_RIGHT ? K::Editor : K::Click, x, y});
                 } else if (e.kind == UiEvent::Kind::Motion) {
-                    feed({K::Motion, x, y});
+                    // Left button held (not a finger): a volume bar follows.
+                    feed({e.code == 1 && !e.touch ? K::Drag : K::Motion, x, y});
+                } else if (e.kind == UiEvent::Kind::Release && e.code == SDL_BUTTON_LEFT) {
+                    feed({K::Release, x, y});
                 } else if (e.kind == UiEvent::Kind::Wheel) {
                     feed({K::Wheel, 0, e.y});
                 } else if (e.kind == UiEvent::Kind::Scroll) {

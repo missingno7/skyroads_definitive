@@ -84,6 +84,16 @@ private:
             break;
         case UiEvent::Kind::Release:
         case UiEvent::Kind::Motion:
+            // The settings page holds a volume bar while the left button is
+            // down (a finger drags the list instead).
+            if (settings_open_ && !e.touch) {
+                if (e.kind == UiEvent::Kind::Release && e.code == SDL_BUTTON_LEFT) {
+                    return {K::Release, e.x * density_ / d, e.y * density_ / d, {}};
+                }
+                if (e.kind == UiEvent::Kind::Motion && e.code == 1) {
+                    return {K::Drag, e.x * density_ / d, e.y * density_ / d, {}};
+                }
+            }
             return {K::Motion, e.x * density_ / d, e.y * density_ / d, {}};
         case UiEvent::Kind::Wheel:
             return {K::Wheel, 0, e.y, {}};

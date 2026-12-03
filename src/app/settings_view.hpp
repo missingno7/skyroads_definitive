@@ -58,6 +58,8 @@ public:
 private:
     int item_at(float x, float y) const;
     SettingsResult step(int index, int delta);
+    // A slider row set to the level under x on its bar.
+    SettingsResult set_level(int index, float x);
     void scroll_by(int pixels);
     void keep_cursor_visible();
 
@@ -77,6 +79,7 @@ private:
     bool touch_ = false;
     int touch_target_ = 0;
     int hover_ = -1;
+    int dragging_ = -1;  // the slider row a press on its bar holds
 };
 
 } // namespace skyroads

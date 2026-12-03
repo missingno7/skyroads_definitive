@@ -42,10 +42,10 @@ inline constexpr double frame_limit_hz(FrameLimit limit, double display_hz) {
 struct Settings {
     // Presentation.
     bool fullscreen = false;  // borderless, on the window's display
-    ProductPresentationMode presentation = ProductPresentationMode::FaithfulIndexed;
+    ProductPresentationMode presentation = ProductPresentationMode::EnhancedGeometry;
     ProductPixelAspect pixel_aspect = ProductPixelAspect::VgaCorrected4x3;
-    bool widescreen = false;
-    WideBackground wide_background = WideBackground::Mirror;
+    bool widescreen = true;
+    WideBackground wide_background = WideBackground::Fill;
     bool interpolation = true;  // smooth motion between 36 Hz ticks
     FrameLimit frame_limit = FrameLimit::Display;
     int crt = 0;  // 0 off, 1 light, 2 strong
@@ -54,7 +54,7 @@ struct Settings {
     bool ghost = true;      // race your best run (3D view)
     bool run_timer = true;  // time and gap to the ghost at the top
     // Audio.
-    bool stereo = false;
+    bool stereo = true;
     bool muted = false;
     // Where the effects play: the Sound Blaster samples (SFX.SND) or the PC
     // speaker's tones, as on a machine without a Sound Blaster.
@@ -74,14 +74,23 @@ struct Settings {
     }
 };
 
-// A fresh install: the original picture on a desktop, the 3D view filling
-// the screen on a phone.
+// A fresh install, on a desktop and a phone alike: the 3D view filling a
+// wide screen (the world picture zoomed to fill it), smooth motion, the
+// ghost and the run timer, stereo effects. The original picture is one
+// setting away (Display mode).
 inline Settings default_settings(bool phone) {
+    (void)phone;
+    return Settings{};
+}
+
+// The original's presentation (smoke runs, which must repeat exactly):
+// the faithful 320x200 picture, no widescreen, centred effects.
+inline Settings original_presentation_settings() {
     Settings s;
-    if (phone) {
-        s.presentation = ProductPresentationMode::EnhancedGeometry;
-        s.widescreen = true;
-    }
+    s.presentation = ProductPresentationMode::FaithfulIndexed;
+    s.widescreen = false;
+    s.wide_background = WideBackground::Mirror;
+    s.stereo = false;
     return s;
 }
 

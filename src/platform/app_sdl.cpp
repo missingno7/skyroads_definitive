@@ -44,7 +44,7 @@ int main(int argc, char** argv) {
         const bool smoke = options.smoke_frames != 0;
         const std::filesystem::path settings_file = store.settings_path();
         skyroads::Settings settings =
-            smoke ? skyroads::default_settings(kPhone) : skyroads::load_settings(settings_file, kPhone);
+            smoke ? skyroads::original_presentation_settings() : skyroads::load_settings(settings_file, kPhone);
         if (options.force_enhanced) settings.presentation = skyroads::ProductPresentationMode::EnhancedGeometry;
         if (options.force_faithful) settings.presentation = skyroads::ProductPresentationMode::FaithfulIndexed;
         if (options.crt) settings.crt = 2;
