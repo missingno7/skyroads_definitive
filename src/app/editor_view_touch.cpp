@@ -88,29 +88,28 @@ void EditorView::draw_top_bar_touch(UiCanvas& cv) {
         return std::max(bh, UiCanvas::text_width(label, s) + 12 * s);
     };
     int x = g;
-    x += button(cv, {x, g, width_of("BACK"), bh}, "BACK", false, Action::Command,
-                int(EditorCommand::Kind::Quit)) + g;
+    x += button(cv, {x, g, width_of("BACK"), bh}, "BACK", false, Action::Command, EditorCommand::Kind::Quit) + g;
     if (has_previous_map_ || has_next_map_) {
-        button(cv, {x, g, bh, bh}, "<", false, Action::Command, int(EditorCommand::Kind::PreviousMap),
+        button(cv, {x, g, bh, bh}, "<", false, Action::Command, EditorCommand::Kind::PreviousMap,
                has_previous_map_);
         x += bh + g;
-        button(cv, {x, g, bh, bh}, ">", false, Action::Command, int(EditorCommand::Kind::NextMap), has_next_map_);
+        button(cv, {x, g, bh, bh}, ">", false, Action::Command, EditorCommand::Kind::NextMap, has_next_map_);
         x += bh + g;
     }
 
     struct Item {
         std::string label;
         Action action;
-        int arg;
+        HitArg arg;
         bool enabled;
     };
     const Item items[] = {
-        {"UNDO", Action::Undo, 0, doc_.can_undo()},
-        {"REDO", Action::Redo, 0, doc_.can_redo()},
-        {view3d_ ? "2D VIEW" : "3D VIEW", Action::View3D, 0, true},
-        {"PLAY", Action::Command, int(EditorCommand::Kind::Playtest), true},
-        {"PLAY HERE", Action::PlayHere, 0, true},
-        {"SAVE", Action::Command, int(EditorCommand::Kind::Save), true},
+        {"UNDO", Action::Undo, {}, doc_.can_undo()},
+        {"REDO", Action::Redo, {}, doc_.can_redo()},
+        {view3d_ ? "2D VIEW" : "3D VIEW", Action::View3D, {}, true},
+        {"PLAY", Action::Command, EditorCommand::Kind::Playtest, true},
+        {"PLAY HERE", Action::PlayHere, {}, true},
+        {"SAVE", Action::Command, EditorCommand::Kind::Save, true},
     };
     int rx = top_.w - g;
     for (int i = int(sizeof(items) / sizeof(items[0])) - 1; i >= 0; --i) {
@@ -312,8 +311,8 @@ int EditorView::draw_level_page(UiCanvas& cv, int x0, int y, int w, double t) {
         const UiRect minus{x0, y, row, row};
         const UiRect plus{x0 + w - row, y, row, row};
         const UiRect val{minus.x + row + g, y, plus.x - g - (minus.x + row + g), row};
-        button(cv, minus, "-", false, Action::ConfigMinus, i);
-        button(cv, plus, "+", false, Action::ConfigPlus, i);
+        button(cv, minus, "-", false, Action::ConfigMinus, fields[i]);
+        button(cv, plus, "+", false, Action::ConfigPlus, fields[i]);
         const bool editing = field_ == fields[i];
         cv.fill(val, editing ? rgb(0x000000) : rgb(0x0a0c26));
         cv.frame(val, editing ? kAccent : kPanelEdge, 1);
@@ -321,7 +320,7 @@ int EditorView::draw_level_page(UiCanvas& cv, int x0, int y, int w, double t) {
         const bool out_of_range = values[i] < lo[i] || values[i] > hi[i];
         cv.text(val.x + (val.w - UiCanvas::text_width(text, s)) / 2, val.y + (val.h - 7 * s) / 2, text,
                 out_of_range && !editing ? kWarn : kText, s);
-        hit(val, Action::ConfigEdit, i);  // a tap types a value
+        hit(val, Action::ConfigEdit, fields[i]);  // a tap types a value
         y += row + g;
     }
     y += g;
@@ -330,7 +329,7 @@ int EditorView::draw_level_page(UiCanvas& cv, int x0, int y, int w, double t) {
         // The background is its own button: a tap chooses another.
         label("BACKGROUND", kAccent);
         button(cv, {x0, y, w, row}, UiCanvas::clipped(sentence(background_label_), s, w - 2 * s), false,
-               Action::Command, int(EditorCommand::Kind::Background));
+               Action::Command, EditorCommand::Kind::Background);
         y += row + g;
     }
 
@@ -340,10 +339,10 @@ int EditorView::draw_level_page(UiCanvas& cv, int x0, int y, int w, double t) {
     const bool wide = UiCanvas::text_width("ROW NUMBERS", s) + 4 * s <= half;
     const char* const names[4] = {"BLOCKS", "GRID", "EFFECTS", wide ? "ROW NUMBERS" : "ROWS"};
     const bool on[4] = {show_structures, show_grid, show_specials, show_row_numbers};
-    const int args[4] = {3, 0, 2, 1};  // Action::Overlay's numbers
+    const Overlay which[4] = {Overlay::Structures, Overlay::Grid, Overlay::Specials, Overlay::RowNumbers};
     for (int i = 0; i < 4; ++i) {
         button(cv, {x0 + (i % 2) * (half + g), y + (i / 2) * (row + g), half, row}, names[i], on[i],
-               Action::Overlay, args[i]);
+               Action::Overlay, which[i]);
     }
     y += 2 * (row + g);
     return y;
@@ -459,7 +458,7 @@ void EditorView::draw_field_banner(UiCanvas& cv, double t) {
                     field_rect_.w - 6 * s);
     // A tap commits the field first; one on the field opens it again.
     if (field_ == Field::Name) hit(field_rect_, Action::NameEdit);
-    else hit(field_rect_, Action::ConfigEdit, int(field_) - int(Field::Gravity));
+    else hit(field_rect_, Action::ConfigEdit, field_);
     button(cv, done, "DONE", true, Action::FieldDone);
 }
 

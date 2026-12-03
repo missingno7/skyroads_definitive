@@ -2,6 +2,14 @@
 
 namespace skyroads {
 
+namespace {
+// The first level's tiles, in order: the base game's worlds, the map's own
+// picture, and (with another game installed) the way to its worlds.
+constexpr int kWorldTiles = 10;
+constexpr int kPictureTile = kWorldTiles;
+constexpr int kOtherGamesTile = kPictureTile + 1;
+} // namespace
+
 void BackgroundChooser::open(const std::string& map_name, const std::string& base_edition,
                              std::vector<BackgroundGame> others, int current_world,
                              const std::string& current_edition, bool own_picture, const PictureKey& own_key) {
@@ -18,7 +26,7 @@ void BackgroundChooser::open(const std::string& map_name, const std::string& bas
 void BackgroundChooser::show_base() {
     level_ = Level::Base;
     std::vector<PictureTile> tiles;
-    for (int w = 0; w < 10; ++w) {
+    for (int w = 0; w < kWorldTiles; ++w) {
         tiles.push_back({"World " + std::to_string(w + 1), PictureKey::of_world(base_, w),
                          !own_ && edition_.empty() && w == world_});
     }
@@ -47,7 +55,7 @@ void BackgroundChooser::show_worlds(std::size_t game) {
     game_ = game;
     const BackgroundGame& g = others_[game];
     std::vector<PictureTile> tiles;
-    for (int w = 0; w < 10; ++w) {
+    for (int w = 0; w < kWorldTiles; ++w) {
         tiles.push_back({"World " + std::to_string(w + 1), PictureKey::of_world(g.edition, w),
                          !own_ && g.edition == edition_ && w == world_});
     }
@@ -66,7 +74,7 @@ BackgroundChoice BackgroundChooser::handle(const GridInput& input) {
             grid_.set_cursor(game_);
         } else if (level_ == Level::Games) {
             show_base();
-            grid_.set_cursor(11);
+            grid_.set_cursor(kOtherGamesTile);
         } else {
             close();
             choice.kind = BackgroundChoice::Kind::Closed;
@@ -77,10 +85,10 @@ BackgroundChoice BackgroundChooser::handle(const GridInput& input) {
     const int i = r.chosen;
     switch (level_) {
     case Level::Base:
-        if (i < 10) {
+        if (i < kWorldTiles) {
             choice = {BackgroundChoice::Kind::World, i, {}};
             close();
-        } else if (i == 10) {
+        } else if (i == kPictureTile) {
             choice.kind = BackgroundChoice::Kind::OwnPicture;
             close();
         } else {

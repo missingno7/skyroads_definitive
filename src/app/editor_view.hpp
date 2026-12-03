@@ -199,16 +199,31 @@ private:
         FieldDone,
         PaletteTab, PaletteDefault,
     };
+    enum class Field { None, Gravity, Fuel, Oxygen, Rows, Name };
+    // What the grid shows or hides (the SHOW buttons).
+    enum class Overlay { Grid, RowNumbers, Specials, Structures };
+    // What a hit carries besides its action: the command, map setting or
+    // overlay its button stands for, or a number (a colour, a palette entry
+    // or channel, the position of a tool, structure, tab or issue).
+    struct HitArg {
+        int number = 0;
+        EditorCommand::Kind command = EditorCommand::Kind::None;  // Action::Command
+        Field field = Field::None;                                // ConfigMinus, ConfigPlus, ConfigEdit
+        Overlay overlay = Overlay::Grid;                          // Action::Overlay
+        HitArg(int n = 0) : number(n) {}
+        HitArg(EditorCommand::Kind k) : command(k) {}
+        HitArg(Field f) : field(f) {}
+        HitArg(Overlay o) : overlay(o) {}
+    };
     struct Hit {
         UiRect rect;
         Action action;
-        int arg;
+        HitArg arg;
     };
-    enum class Field { None, Gravity, Fuel, Oxygen, Rows, Name };
     enum class Drag { None, Paint, Select, Fill, Pan, Minimap, Channel };
 
     void reset_view_state();
-    void hit(UiRect r, Action a, int arg = 0) { hits_.push_back({r, a, arg}); }
+    void hit(UiRect r, Action a, HitArg arg = {}) { hits_.push_back({r, a, arg}); }
     EditorCommand on_key(const EditorInput& in);
     EditorCommand on_pointer_down(const EditorInput& in);
     void on_pointer_motion(const EditorInput& in);
@@ -221,7 +236,7 @@ private:
     void ensure_cursor_visible();
     void apply_at_cursor(const CellBrush& b, const std::string& label);
     CellRect target_rect() const;  // selection or cursor cell
-    void nudge_config(int field, int delta);
+    void nudge_config(Field field, int delta);  // gravity, fuel or oxygen
     void nudge_channel(std::uint8_t entry, int channel, int delta);
     void commit_field();
     void pick(CellPos p);
@@ -256,7 +271,7 @@ private:
     void draw_status(UiCanvas& cv, double t);
     // The map check (left) and the status or cursor position (right).
     void draw_status_line(UiCanvas& cv, UiRect r, int y, UiRect issue_hit, double t);
-    int button(UiCanvas& cv, UiRect r, const std::string& label, bool active, Action a, int arg = 0,
+    int button(UiCanvas& cv, UiRect r, const std::string& label, bool active, Action a, HitArg arg = {},
                bool enabled = true);
 
     // ---- touch layout (see set_touch)

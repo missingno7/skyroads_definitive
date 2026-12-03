@@ -233,12 +233,12 @@ void EditorView::move_cursor(long drow, long dlane, bool extend) {
     ensure_cursor_visible();
 }
 
-void EditorView::nudge_config(int field, int delta) {
+void EditorView::nudge_config(Field field, int delta) {
     LevelConfig c = doc_.road().config;
     auto step = [&](std::uint16_t& v, int lo, int hi) { v = std::uint16_t(std::clamp(int(v) + delta, lo, hi)); };
-    if (field == 0) step(c.gravity, kEditorGravityMin, kEditorGravityMax);
-    if (field == 1) step(c.fuel_distance, kEditorFuelMin, kEditorFuelMax);
-    if (field == 2) step(c.oxygen_time, kEditorOxygenMin, kEditorOxygenMax);
+    if (field == Field::Gravity) step(c.gravity, kEditorGravityMin, kEditorGravityMax);
+    if (field == Field::Fuel) step(c.fuel_distance, kEditorFuelMin, kEditorFuelMax);
+    if (field == Field::Oxygen) step(c.oxygen_time, kEditorOxygenMin, kEditorOxygenMax);
     doc_.set_config(c);
 }
 
@@ -465,9 +465,9 @@ EditorCommand EditorView::on_key(const EditorInput& in) {
     if (in.shift) {
         // Keys arrive unshifted: '=' is '+', '[' is '{', ']' is '}', '8' is '*'.
         switch (c) {
-        case '=': nudge_config(0, 1); return cmd;
-        case '[': nudge_config(2, -1); return cmd;
-        case ']': nudge_config(2, 1); return cmd;
+        case '=': nudge_config(Field::Gravity, 1); return cmd;
+        case '[': nudge_config(Field::Oxygen, -1); return cmd;
+        case ']': nudge_config(Field::Oxygen, 1); return cmd;
         case '8': default_colours(); return cmd;
         case 'z': set_zoom(zoom_ - 1); return cmd;
         default: break;
@@ -484,12 +484,12 @@ EditorCommand EditorView::on_key(const EditorInput& in) {
     }
     switch (c) {
     case '+':
-    case '=': nudge_config(0, 1); return cmd;
-    case '-': nudge_config(0, -1); return cmd;
-    case '[': nudge_config(1, -1); return cmd;
-    case ']': nudge_config(1, 1); return cmd;
-    case '{': nudge_config(2, -1); return cmd;
-    case '}': nudge_config(2, 1); return cmd;
+    case '=': nudge_config(Field::Gravity, 1); return cmd;
+    case '-': nudge_config(Field::Gravity, -1); return cmd;
+    case '[': nudge_config(Field::Fuel, -1); return cmd;
+    case ']': nudge_config(Field::Fuel, 1); return cmd;
+    case '{': nudge_config(Field::Oxygen, -1); return cmd;
+    case '}': nudge_config(Field::Oxygen, 1); return cmd;
     case '*': default_colours(); return cmd;
     case '/': revert_colours(); return cmd;
     case 'b': tool_ = Tool::Paint; return cmd;
@@ -521,11 +521,11 @@ EditorCommand EditorView::activate(const Hit& h, const EditorInput& in) {
         if (tool_ == Tool::Erase || tool_ == Tool::Pick) tool_ = Tool::Paint;
     };
     switch (h.action) {
-    case Action::Tool: tool_ = Tool(h.arg); break;
+    case Action::Tool: tool_ = Tool(h.arg.number); break;
     case Action::Structure:
         brush_.erase = false;
         brush_.set_structure = true;
-        brush_.structure = CellStructure(h.arg);
+        brush_.structure = CellStructure(h.arg.number);
         paint_tool();
         break;
     case Action::BrushStructureToggle: brush_.set_structure = !brush_.set_structure; break;
@@ -533,28 +533,30 @@ EditorCommand EditorView::activate(const Hit& h, const EditorInput& in) {
     case Action::Special:
         brush_.erase = false;
         brush_.set_slab = true;
-        brush_.slab = std::uint8_t(h.arg);
+        brush_.slab = std::uint8_t(h.arg.number);
         paint_tool();
-        if (!is_special_colour(std::uint8_t(h.arg)) && h.arg != 0) palette_index_ = std::uint8_t(h.arg);
+        if (!is_special_colour(std::uint8_t(h.arg.number)) && h.arg.number != 0) {
+            palette_index_ = std::uint8_t(h.arg.number);
+        }
         break;
     case Action::BrushDeckToggle: brush_.set_slab = !brush_.set_slab; break;
     case Action::TopColour:
         brush_.erase = false;
         brush_.set_roof = true;
-        brush_.roof = std::uint8_t(h.arg);
+        brush_.roof = std::uint8_t(h.arg.number);
         paint_tool();
         break;
     case Action::BrushTopToggle: brush_.set_roof = !brush_.set_roof; break;
-    case Action::PaletteEntry: palette_index_ = std::uint8_t(h.arg); break;
-    case Action::ChannelMinus: nudge_channel(palette_index_, h.arg, in.shift ? -8 : -1); break;
-    case Action::ChannelPlus: nudge_channel(palette_index_, h.arg, in.shift ? 8 : 1); break;
+    case Action::PaletteEntry: palette_index_ = std::uint8_t(h.arg.number); break;
+    case Action::ChannelMinus: nudge_channel(palette_index_, h.arg.number, in.shift ? -8 : -1); break;
+    case Action::ChannelPlus: nudge_channel(palette_index_, h.arg.number, in.shift ? 8 : 1); break;
     case Action::ChannelBar: {
         const int v = std::clamp((int(in.x) - h.rect.x) * 64 / std::max(1, h.rect.w), 0, 63);
         VgaColor c = doc_.road().palette[palette_index_];
-        (h.arg == 0 ? c.red : h.arg == 1 ? c.green : c.blue) = std::uint8_t(v);
+        (h.arg.number == 0 ? c.red : h.arg.number == 1 ? c.green : c.blue) = std::uint8_t(v);
         doc_.set_palette_entry(palette_index_, c, derive_now());
         drag_ = Drag::Channel;
-        drag_channel_ = h.arg;
+        drag_channel_ = h.arg.number;
         break;
     }
     case Action::DeriveToggle:
@@ -567,22 +569,25 @@ EditorCommand EditorView::activate(const Hit& h, const EditorInput& in) {
         break;
     case Action::PaletteRestore: revert_colours(); break;
     case Action::PaletteDefault: default_colours(); break;
-    case Action::PaletteTab: palette_advanced_ = h.arg != 0; break;
+    case Action::PaletteTab: palette_advanced_ = h.arg.number != 0; break;
     case Action::ConfigMinus:
-        if (h.arg == 3) request_rows(doc_.rows() > std::size_t(in.shift ? 10 : 1) ? doc_.rows() - (in.shift ? 10 : 1) : 1);
-        else nudge_config(h.arg, in.shift ? -10 : -1);
+        if (h.arg.field == Field::Rows) {
+            request_rows(doc_.rows() > std::size_t(in.shift ? 10 : 1) ? doc_.rows() - (in.shift ? 10 : 1) : 1);
+        } else {
+            nudge_config(h.arg.field, in.shift ? -10 : -1);
+        }
         break;
     case Action::ConfigPlus:
-        if (h.arg == 3) request_rows(doc_.rows() + (in.shift ? 10 : 1));
-        else nudge_config(h.arg, in.shift ? 10 : 1);
+        if (h.arg.field == Field::Rows) request_rows(doc_.rows() + (in.shift ? 10 : 1));
+        else nudge_config(h.arg.field, in.shift ? 10 : 1);
         break;
     case Action::ConfigEdit: {
-        field_ = h.arg == 0 ? Field::Gravity : h.arg == 1 ? Field::Fuel : h.arg == 2 ? Field::Oxygen : Field::Rows;
+        field_ = h.arg.field;
         const LevelConfig& c = doc_.road().config;
-        field_text_ = std::to_string(h.arg == 0   ? c.gravity
-                                     : h.arg == 1 ? c.fuel_distance
-                                     : h.arg == 2 ? c.oxygen_time
-                                                  : doc_.rows());
+        field_text_ = std::to_string(field_ == Field::Gravity  ? c.gravity
+                                     : field_ == Field::Fuel   ? c.fuel_distance
+                                     : field_ == Field::Oxygen ? c.oxygen_time
+                                                               : doc_.rows());
         break;
     }
     case Action::RowsApply:
@@ -595,14 +600,16 @@ EditorCommand EditorView::activate(const Hit& h, const EditorInput& in) {
         field_text_ = doc_.road().name;
         break;
     case Action::Overlay:
-        if (h.arg == 0) show_grid = !show_grid;
-        if (h.arg == 1) show_row_numbers = !show_row_numbers;
-        if (h.arg == 2) show_specials = !show_specials;
-        if (h.arg == 3) show_structures = !show_structures;
+        switch (h.arg.overlay) {
+        case Overlay::Grid: show_grid = !show_grid; break;
+        case Overlay::RowNumbers: show_row_numbers = !show_row_numbers; break;
+        case Overlay::Specials: show_specials = !show_specials; break;
+        case Overlay::Structures: show_structures = !show_structures; break;
+        }
         break;
     case Action::View3D: set_view3d(!view3d_); break;
     case Action::Command:
-        cmd.kind = EditorCommand::Kind(h.arg);
+        cmd.kind = h.arg.command;
         cmd.row = cmd.kind == EditorCommand::Kind::Playtest && in.shift ? cursor_.row : 0;
         break;
     case Action::Undo:
@@ -613,7 +620,7 @@ EditorCommand EditorView::activate(const Hit& h, const EditorInput& in) {
         break;
     case Action::Issue:
         if (!issues_.empty()) {
-            issue_cursor_ = std::size_t(h.arg) % issues_.size();
+            issue_cursor_ = std::size_t(h.arg.number) % issues_.size();
             set_cursor({issues_[issue_cursor_].row, issues_[issue_cursor_].lane});
         }
         break;
@@ -623,7 +630,7 @@ EditorCommand EditorView::activate(const Hit& h, const EditorInput& in) {
         cmd.kind = EditorCommand::Kind::Playtest;
         cmd.row = cursor_.row;
         break;
-    case Action::PanelTab: set_panel(Panel(h.arg)); break;
+    case Action::PanelTab: set_panel(Panel(h.arg.number)); break;
     case Action::SelectAll:
     case Action::Deselect:
     case Action::Copy:
@@ -817,7 +824,7 @@ void EditorView::on_pointer_motion(const EditorInput& in) {
     }
     case Drag::Channel:
         for (const auto& h : hits_) {
-            if (h.action == Action::ChannelBar && h.arg == drag_channel_) {
+            if (h.action == Action::ChannelBar && h.arg.number == drag_channel_) {
                 const int v = std::clamp((int(in.x) - h.rect.x) * 64 / std::max(1, h.rect.w), 0, 63);
                 VgaColor c = doc_.road().palette[palette_index_];
                 (drag_channel_ == 0 ? c.red : drag_channel_ == 1 ? c.green : c.blue) = std::uint8_t(v);
@@ -916,7 +923,7 @@ Rgba EditorView::pal(std::uint8_t index) const {
     return {c.r, c.g, c.b, 255};
 }
 
-int EditorView::button(UiCanvas& cv, UiRect r, const std::string& label, bool active, Action a, int arg,
+int EditorView::button(UiCanvas& cv, UiRect r, const std::string& label, bool active, Action a, HitArg arg,
                        bool enabled) {
     const bool hot = enabled && r.contains(int(pointer_x_), int(pointer_y_));
     cv.fill(r, active ? mix(kButtonHot, kAccent, 70) : hot ? kButtonHot : kButton);
@@ -1035,7 +1042,7 @@ void EditorView::draw_top_bar(UiCanvas& cv, double) {
     for (int i = int(sizeof(btns) / sizeof(btns[0])) - 1; i >= 0; --i) {
         const int w = UiCanvas::text_width(btns[i].label, s) + 10 * s;
         bx -= w;
-        button(cv, {bx, 3 * s, w, 12 * s}, btns[i].label, false, Action::Command, int(btns[i].kind));
+        button(cv, {bx, 3 * s, w, 12 * s}, btns[i].label, false, Action::Command, btns[i].kind);
         bx -= 3 * s;
     }
     {
@@ -1169,10 +1176,10 @@ void EditorView::draw_tools(UiCanvas& cv) {
         header("SHOW  F1-F4", Action::None, false);
         const char* const names[4] = {"BLOCKS", "GRID", "EFFECTS", "ROWS"};
         const bool on[4] = {show_structures, show_grid, show_specials, show_row_numbers};
-        const int args[4] = {3, 0, 2, 1};  // Action::Overlay's numbers
+        const Overlay which[4] = {Overlay::Structures, Overlay::Grid, Overlay::Specials, Overlay::RowNumbers};
         for (int i = 0; i < 4; ++i) {
             button(cv, {x0 + (i % 2) * (half + 2 * s), y + (i / 2) * 13 * s, half, 11 * s}, names[i], on[i],
-                   Action::Overlay, args[i]);
+                   Action::Overlay, which[i]);
         }
     }
 }
@@ -1776,8 +1783,8 @@ void EditorView::draw_right(UiCanvas& cv, double t) {
             const UiRect minus{x0 + w - 62 * s, y, 11 * s, 11 * s};
             const UiRect val{minus.x + 13 * s, y, 34 * s, 11 * s};
             const UiRect plus{val.x + val.w + 2 * s, y, 11 * s, 11 * s};
-            button(cv, minus, "-", false, Action::ConfigMinus, i);
-            button(cv, plus, "+", false, Action::ConfigPlus, i);
+            button(cv, minus, "-", false, Action::ConfigMinus, fields[i]);
+            button(cv, plus, "+", false, Action::ConfigPlus, fields[i]);
             const bool editing = field_ == fields[i];
             if (editing) field_rect_ = val;
             cv.fill(val, editing ? rgb(0x000000) : rgb(0x0a0c26));
@@ -1787,7 +1794,7 @@ void EditorView::draw_right(UiCanvas& cv, double t) {
             const bool out_of_range = values[i] < lo[i] || values[i] > hi[i];
             cv.text(val.x + val.w - UiCanvas::text_width(text, s) - 3 * s, y + 2 * s, text,
                     out_of_range && !editing ? kWarn : kText, s);
-            hit(val, Action::ConfigEdit, i);
+            hit(val, Action::ConfigEdit, fields[i]);
             y += 13 * s;
         }
         if (!background_label_.empty()) {
@@ -1796,7 +1803,7 @@ void EditorView::draw_right(UiCanvas& cv, double t) {
             cv.text(x0, y + 2 * s, "Background", kDim, s);
             button(cv, {x0 + lw, y, w - lw, 11 * s},
                    UiCanvas::clipped(sentence(background_label_), s, w - lw - 2 * s), false, Action::Command,
-                   int(EditorCommand::Kind::Background));
+                   EditorCommand::Kind::Background);
             y += 13 * s;
         }
     }
