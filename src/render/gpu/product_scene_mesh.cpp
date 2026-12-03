@@ -70,7 +70,7 @@ public:
         // surviving a renderer update with different recovered selector
         // semantics.
         hash_u64(UINT64_C(0x534B59524D455348));
-        hash_u64(11);
+        hash_u64(12);
         hash_u64(static_cast<uint64_t>(geometry_->playable_level()));
         hash_u64(static_cast<uint64_t>(geometry_->archive_index()));
         hash_u64(static_cast<uint64_t>(geometry_->rows()));
@@ -229,6 +229,13 @@ private:
             {x0, 0.0f, z0});
     }
 
+    // TREKDAT's Inside shapes are empty for the centre lane (half-column 3,
+    // in every row and phase): the original shows no inside in a tube or
+    // an arch the camera looks straight into.
+    static bool centre_lane(const RoadCellGeometry& cell) {
+        return cell.lane == kRoadLanes / 2;
+    }
+
     static std::array<float, 2> arch_point(
         float center,
         float spring,
@@ -290,7 +297,7 @@ private:
                 {outer_b[0], outer_b[1], front_z},
                 {outer_b[0], outer_b[1], far_z},
                 {outer_a[0], outer_a[1], far_z});
-            if (entrance) {
+            if (entrance && !centre_lane(cell)) {
                 // makeroad.c's Inside element (patched to selector 67 by
                 // the type-1 handler) is the longitudinal small-ellipse
                 // surface from the entrance cross-section to the far one.
@@ -302,6 +309,8 @@ private:
                     {inner_a[0], inner_a[1], far_z},
                     {inner_b[0], inner_b[1], far_z},
                     {inner_b[0], inner_b[1], front_z});
+            }
+            if (entrance) {
                 // TunnelFrontLeft/Right are the two halves of one selector-66
                 // annulus at the entrance plane.
                 append_quad_with_material(
@@ -463,7 +472,7 @@ private:
         if (entrance) append_end(front_z, false);
         if (exit) append_end(back_z, true);
 
-        if (entrance) {
+        if (entrance && !centre_lane(cell)) {
             // The original's Inside element in colour 65 (faithful arch()
             // and double_arch()): the opening's arch carried through the
             // entrance cell, as the tube's Inside is. Only that first cell:

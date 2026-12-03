@@ -286,13 +286,13 @@ skyroads_test(product_presentation_test LABEL assets
     REQUIRED_FILES ROADS.LZS
     EXPECT_PREFIX "PASS product-presentation "
     # Slab tunnels have the road maker's arch, the Inside element (colour 65)
-    # in their entrance cell and sides only over a lower lane, as the
-    # original draws them: roles are deck, exposed side/front, raised
+    # in their entrance cell (none in the centre lane, for tubes too) and
+    # sides only over a lower lane, as the original draws them: roles are deck, exposed side/front, raised
     # roof/side/front, interior.
-    EXPECT_CONTAINS "meshes=30" "vertices=331128" "indices=496692"
+    EXPECT_CONTAINS "meshes=30" "vertices=325992" "indices=488988"
         "structures=10336,961,1892,267,984,189"
-        "roles=11946,23892,11946,14864,4840,9954,5340"
-        "mesh_digest=2bd1d20fc871bc91" "mesh_uploads=2" "contexts=2"
+        "roles=11946,23892,11946,14864,4840,9954,4056"
+        "mesh_digest=1ab5a7f2899a2edb" "mesh_uploads=2" "contexts=2"
         "viewport=1920x1080+central1440" "tween=continuous/discrete"
         "faithful_indexed=yes" "negative_cases=5" "detached=yes")
 
