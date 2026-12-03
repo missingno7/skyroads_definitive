@@ -476,6 +476,7 @@ private:
             runs = slots_with_runs(e);
         }
         c.edition = pack.details.base_edition;
+        std::size_t index = 0;
         for (const auto& m : pack.maps) {
             skyroads::LauncherMap lm;
             lm.id = m.id;
@@ -490,7 +491,8 @@ private:
                 lm.look_label = "World " + std::to_string(m.look.world + 1);
                 if (!lm.game.empty()) lm.look_label += " of " + game_title(lm.game);
             }
-            const skyroads::RoadRecord& r = stats.road(m.id);
+            // As the map is now: a record of an earlier version does not count.
+            const skyroads::RoadRecord& r = stats.road(m.id, skyroads::road_digest(decoded(m.road, index++)));
             lm.stats.attempts = r.attempts;
             lm.stats.completions = r.completions;
             lm.stats.best_ticks = r.best_ticks;

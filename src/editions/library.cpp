@@ -1,5 +1,7 @@
 #include "library.hpp"
 
+#include "file_format.hpp"
+
 #include <algorithm>
 #include <fstream>
 #include <sstream>
@@ -294,6 +296,8 @@ std::filesystem::path UserDataStore::installation_dir(const LibraryEntry& entry)
     std::filesystem::create_directories(dir);
     const auto info = dir / "info.json";
     Json j = Json::object();
+    j["format"] = "skyroads-installation-info/1";
+    j["written_by"] = written_by();
     j["id"] = entry.id;
     j["title"] = entry.title;
     j["subtitle"] = entry.subtitle;

@@ -55,7 +55,7 @@ bool same(const RunRecord& a, const RunRecord& b) {
            a.checkpoints == b.checkpoints && a.exit == b.exit && a.crash == b.crash &&
            a.finish_ticks == b.finish_ticks && a.fuel == b.fuel && a.oxygen == b.oxygen &&
            a.final_hash == b.final_hash && a.sound_device == b.sound_device &&
-           a.sound_silent == b.sound_silent;
+           a.sound_silent == b.sound_silent && a.rules_version == b.rules_version && a.pack == b.pack;
 }
 
 // A plain road that can be driven to its end at full throttle.
@@ -131,18 +131,27 @@ int main(int argc, char** argv) {
         }
         check(refused(std::vector<std::uint8_t>(file.begin(), file.end() - 9)), "truncated file refused");
 
-        // A chunk from a later version is skipped.
+        // Chunks from a later version: an optional one (lower-case id) is
+        // skipped, one that changes the run (upper-case id) refuses the file.
         {
-            const std::size_t crc_at = file.size() - 12;
-            std::vector<std::uint8_t> later(file.begin(), file.begin() + std::ptrdiff_t(crc_at));
-            const std::uint8_t extra[] = {'S', 'N', 'A', 'P', 2, 0, 0, 0, 0xAA, 0xBB};
-            later.insert(later.end(), extra, extra + sizeof extra);
-            const std::uint32_t crc = crc32(later);
-            const std::uint8_t tail[] = {'C', 'R', 'C', ' ', 4, 0, 0, 0, std::uint8_t(crc),
-                                         std::uint8_t(crc >> 8), std::uint8_t(crc >> 16),
-                                         std::uint8_t(crc >> 24)};
-            later.insert(later.end(), tail, tail + sizeof tail);
-            check(same(decode_run(later), run), "unknown chunk skipped");
+            const auto with_chunk = [&](const char* id) {
+                const std::size_t crc_at = file.size() - 12;
+                std::vector<std::uint8_t> later(file.begin(), file.begin() + std::ptrdiff_t(crc_at));
+                const std::uint8_t extra[] = {std::uint8_t(id[0]), std::uint8_t(id[1]), std::uint8_t(id[2]),
+                                              std::uint8_t(id[3]), 2, 0, 0, 0, 0xAA, 0xBB};
+                later.insert(later.end(), extra, extra + sizeof extra);
+                const std::uint32_t crc = crc32(later);
+                const std::uint8_t tail[] = {'C', 'R', 'C', ' ', 4, 0, 0, 0, std::uint8_t(crc),
+                                             std::uint8_t(crc >> 8), std::uint8_t(crc >> 16),
+                                             std::uint8_t(crc >> 24)};
+                later.insert(later.end(), tail, tail + sizeof tail);
+                return later;
+            };
+            check(same(decode_run(with_chunk("snap")), run), "an optional chunk is skipped");
+            check(refused(with_chunk("SNAP")), "a chunk that changes the run is refused");
+            std::vector<std::uint8_t> newer = file;
+            newer[8] = 2;  // format version 2
+            check(refused(newer), "a newer format version is refused");
         }
 
         // Library.

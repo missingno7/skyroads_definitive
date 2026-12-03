@@ -1,0 +1,16 @@
+{
+  "format": "skyroads-pack/1",
+  "written_by": "SkyRoads Definitive 0.1.0",
+  "requires": ["definitive-limits"],
+  "id": "0123456789abcdef",
+  "name": "Sample Pack",
+  "author": "tests",
+  "description": "A synthetic pack.",
+  "version": "1.0",
+  "base_edition": "classic-en",
+  "homepage": "a key from a later version",
+  "maps": [
+    {"id": "M0001", "name": "First", "section": "Easy", "file": "M0001.RO",
+     "look": {"world": 2, "music": 4}, "definitive_only": true, "par_ticks": 1234}
+  ]
+}

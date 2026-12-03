@@ -9,21 +9,27 @@
 // ghost reproduces the recorded run exactly (skyroads-verify ghost-check
 // compares it with run_product_level).
 //
-// File format (.srrun), little-endian, chunked and versioned:
+// File format (.srrun), little-endian, chunked and versioned
+// (docs/FORMATS.md):
 //
-//   magic "SRRUN" 1A 0D 0A, u32 format version
+//   magic "SRRUN" 1A 0D 0A, u32 format version (1)
 //   chunks: 4-byte id, u32 payload length, payload
-//     HEAD  road, road digest, options, recording time, engine, edition
-//           content id, player, state-hash version, pack map id
+//     HEAD  road, road digest, options, recording time, state-hash version,
+//           engine, edition content id, player, pack map id, sound device
+//           and sound-off, gameplay rules version, pack id. Fields are only
+//           ever appended; a reader takes those it knows.
 //     INPT  per-tick controls (5 bits) and game-clock delta, run-length
 //           encoded
 //     CHKP  state hash every kRunCheckpointInterval ticks (desync check)
 //     RSLT  exit, crash, ticks, finish ticks, fuel, oxygen, final hash
 //     CRC   CRC-32 of every byte before this chunk; always last
 //
-// Unknown chunks are skipped, so later versions can add chunks (for
-// example seek snapshots) without breaking older readers. Seeking does not
-// need snapshots today: re-simulating a whole road takes milliseconds.
+// Chunks a reader does not know: one whose id starts with a lower-case
+// letter is optional and skipped (seek snapshots, say); one starting with
+// an upper-case letter changes how the run plays or reads (a practice
+// start row, say), so a reader that does not know it refuses the file as
+// made by a newer version. Seeking needs no snapshots today: re-simulating
+// a whole road takes milliseconds.
 #pragma once
 
 #include <cstdint>
@@ -39,6 +45,11 @@
 namespace skyroads {
 
 inline constexpr std::uint32_t kRunFormatVersion = 1;
+// The gameplay rules a run plays by. Raise it with any change to gameplay
+// that would make a recorded run play differently (a physics fix, another
+// edition's rules); a run of other rules is then replayed by those rules or
+// reported, never shown desynchronised.
+inline constexpr std::uint16_t kGameplayRulesVersion = 1;
 inline constexpr std::uint32_t kRunCheckpointInterval = 36;  // about one second
 
 struct RunTick {
@@ -74,6 +85,8 @@ struct RunRecord {
     std::string content_id;            // edition content id; empty if unknown
     std::string player;
     std::uint16_t state_hash_version = 0;
+    std::uint16_t rules_version = kGameplayRulesVersion;  // runs from before the field: 1
+    std::string pack;                  // the pack's id for a pack map; empty for a game road
     // INPT
     std::vector<RunTick> ticks;
     // CHKP: hash after ticks kRunCheckpointInterval, 2x, ...
@@ -138,7 +151,8 @@ RunCheck check_run(const RunRecord& run, const DecodedRoadLevel& level);
 class RunRecorder final : public ProductTickObserver {
 public:
     RunRecorder(std::uint32_t road, const DecodedRoadLevel& level, bool adjust_jumps,
-                std::string content_id, std::string map = {}, GameplaySoundGate sound = {});
+                std::string content_id, std::string map = {}, GameplaySoundGate sound = {},
+                std::string pack = {});
 
     void on_tick(const InputActions& controls, std::uint16_t clock,
                  const GameplayTickResult& result) override;

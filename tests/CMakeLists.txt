@@ -167,6 +167,11 @@ skyroads_test(ghost_test
 skyroads_test(settings_test
     EXPECT_PREFIX "PASS settings")
 
+# The file formats against kept samples (docs/FORMATS.md).
+skyroads_test(formats_test
+    ARGS "${CMAKE_CURRENT_SOURCE_DIR}/data/formats" "{OUT}"
+    EXPECT_PREFIX "PASS formats")
+
 # Every screen of the interface at common window sizes (1280x720 to 4K and
 # ultrawide): no text shortened or off the screen. The assets variant adds
 # the track editor on a real road.

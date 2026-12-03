@@ -5,6 +5,7 @@
 #include <fstream>
 #include <stdexcept>
 
+#include "file_format.hpp"
 #include "hash.hpp"
 #include "state_hash.hpp"
 #include "tunnel_profile.hpp"
@@ -146,6 +147,8 @@ std::vector<std::uint8_t> encode_run(const RunRecord& r) {
     head.str(r.map);
     head.u8(std::uint8_t((r.sound_device == GameplaySoundDevice::PcSpeaker ? 1u : 0u) |
                          (r.sound_silent ? 2u : 0u)));
+    head.u16(r.rules_version);
+    head.str(r.pack);
     out.chunk("HEAD", head);
 
     // Runs of ticks sharing the same controls and the same clock delta.
@@ -201,6 +204,7 @@ RunRecord decode_run(const std::vector<std::uint8_t>& b) {
     Reader in(b.data(), b.size());
     in.take(8);
     const std::uint32_t version = in.u32();
+    if (version > kRunFormatVersion) throw std::runtime_error(newer_version_message("this run file"));
     if (version != kRunFormatVersion) throw std::runtime_error("run file: unsupported version");
     RunRecord r;
     bool head = false, input = false, result = false, crc = false;
@@ -224,6 +228,11 @@ RunRecord decode_run(const std::vector<std::uint8_t>& b) {
                 if (sound > 3) throw std::runtime_error("run file: unknown sound device");
                 r.sound_device = (sound & 1u) ? GameplaySoundDevice::PcSpeaker : GameplaySoundDevice::SoundBlaster;
                 r.sound_silent = (sound & 2u) != 0;
+            }
+            if (c.left() > 0) r.rules_version = c.u16();
+            if (c.left() > 0) r.pack = c.str();
+            if (r.rules_version > kGameplayRulesVersion) {
+                throw std::runtime_error(newer_version_message("this run (its gameplay rules)"));
             }
             head = true;
         } else if (std::memcmp(id, "INPT", 4) == 0) {
@@ -267,7 +276,12 @@ RunRecord decode_run(const std::vector<std::uint8_t>& b) {
             if (in.left() != 0) throw std::runtime_error("run file: data after CRC");
             crc = true;
         }
-        // Other chunks: from a later version; skipped.
+        else if (id[0] >= 'A' && id[0] <= 'Z') {
+            // A chunk that changes the run, from a later version.
+            throw std::runtime_error(newer_version_message("this run file (section " +
+                                                           std::string(reinterpret_cast<const char*>(id), 4) + ")"));
+        }
+        // Other unknown chunks are optional: skipped.
     }
     if (!head || !input || !result || !crc) throw std::runtime_error("run file: missing chunk");
     return r;
@@ -332,6 +346,10 @@ RunCheck check_run(const RunRecord& run, const DecodedRoadLevel& level) {
         check.problem = "recorded by an incompatible engine";
         return check;
     }
+    if (run.rules_version != kGameplayRulesVersion) {
+        check.problem = "recorded under other gameplay rules";
+        return check;
+    }
     if (run.checkpoints.size() != run.ticks.size() / kRunCheckpointInterval) {
         check.problem = "checkpoint count does not match the run";
         return check;
@@ -368,7 +386,10 @@ RunCheck check_run(const RunRecord& run, const DecodedRoadLevel& level) {
 
 // ------------------------------------------------------------ recording
 RunRecorder::RunRecorder(std::uint32_t road, const DecodedRoadLevel& level, bool adjust_jumps,
-                         std::string content_id, std::string map, GameplaySoundGate sound) {
+                         std::string content_id, std::string map, GameplaySoundGate sound,
+                         std::string pack) {
+    record_.pack = std::move(pack);
+    record_.rules_version = kGameplayRulesVersion;
     record_.sound_device = sound.device();
     record_.sound_silent = sound.silent();
     record_.road = road;
@@ -376,7 +397,7 @@ RunRecorder::RunRecorder(std::uint32_t road, const DecodedRoadLevel& level, bool
     record_.road_digest = road_digest(level);
     record_.adjust_jumps = adjust_jumps;
     record_.recorded_at = std::int64_t(std::time(nullptr));
-    record_.engine = std::string("SkyRoads Definitive ") + SKYROADS_VERSION;
+    record_.engine = written_by();
     record_.content_id = std::move(content_id);
     record_.state_hash_version = kStateHashVersion;
 }

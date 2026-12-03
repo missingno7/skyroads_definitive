@@ -15,6 +15,7 @@
 #include <string>
 
 #include "gameplay_sound.hpp"
+#include "file_format.hpp"
 #include "json.hpp"
 #include "product_presentation.hpp"
 
@@ -63,6 +64,12 @@ struct Settings {
     int music_volume = 100;
     int sound_volume = 100;
 
+    // Not settings: keys this version does not know (written back as they
+    // were), and whether the file came from a newer format version (then it
+    // is never written over).
+    Json unknown;
+    bool newer_format = false;
+
     bool operator==(const Settings& o) const {
         return fullscreen == o.fullscreen && presentation == o.presentation &&
                pixel_aspect == o.pixel_aspect && widescreen == o.widescreen &&
@@ -101,6 +108,11 @@ inline float crt_strength(int level) {
 namespace settings_detail {
 
 inline constexpr const char* kWide[] = {"mirror", "fill", "stretch", "black"};
+// Every key this version reads or writes (the rest are kept as they were).
+inline constexpr const char* kSettingsKeys[] = {
+    "format", "written_by", "fullscreen", "display", "pixel_shape", "widescreen", "wide_background",
+    "smooth_motion", "frame_limit", "crt", "show_frame_rate", "ghost", "run_timer", "stereo", "mute",
+    "sound_effects", "music_volume", "sound_volume"};
 
 template <std::size_t N>
 int index_of(const std::string& value, const char* const (&names)[N], int otherwise) {
@@ -124,6 +136,13 @@ inline Settings settings_from_json(const std::string& text, bool phone) {
         return s;
     }
     if (!j.is_object()) return s;
+    s.newer_format = format_version(j["format"].as_string(""), "skyroads-definitive-settings") > 1;
+    s.unknown = Json::object();
+    for (const auto& [key, value] : j.members()) {
+        bool known = false;
+        for (const char* k : kSettingsKeys) known = known || key == k;
+        if (!known) s.unknown[key] = value;
+    }
     s.fullscreen = j["fullscreen"].as_bool(s.fullscreen);
     const std::string display = j["display"].as_string("");
     if (display == "faithful") s.presentation = ProductPresentationMode::FaithfulIndexed;
@@ -155,6 +174,7 @@ inline std::string settings_to_json(const Settings& s) {
     using namespace settings_detail;
     Json j = Json::object();
     j["format"] = "skyroads-definitive-settings/1";
+    j["written_by"] = written_by();
     j["fullscreen"] = s.fullscreen;
     j["display"] = s.presentation == ProductPresentationMode::EnhancedGeometry ? "3d" : "faithful";
     j["pixel_shape"] = s.pixel_aspect == ProductPixelAspect::Square ? "square" : "vga";
@@ -171,6 +191,11 @@ inline std::string settings_to_json(const Settings& s) {
     j["sound_effects"] = s.sound_device == GameplaySoundDevice::PcSpeaker ? "pc-speaker" : "sound-blaster";
     j["music_volume"] = s.music_volume;
     j["sound_volume"] = s.sound_volume;
+    if (s.unknown.is_object()) {
+        for (const auto& [key, value] : s.unknown.members()) {
+            if (!j.contains(key)) j[key] = value;
+        }
+    }
     return j.dump() + '\n';
 }
 
@@ -182,7 +207,9 @@ inline Settings load_settings(const std::filesystem::path& file, bool phone) {
     return settings_from_json(text.str(), phone);
 }
 
+// A file from a newer format version is left as it is.
 inline void save_settings(const std::filesystem::path& file, const Settings& s) {
+    if (s.newer_format) return;
     std::ofstream(file, std::ios::binary | std::ios::trunc) << settings_to_json(s);
 }
 

@@ -1076,7 +1076,7 @@ private:
         if (!show_level_only) {
             const skyroads::DecodedRoadLevel level = level_of(source);
             recorder.emplace(source.number, level, request.adjust_jumps, content_id_, source.map,
-                             request.sound);
+                             request.sound, options_.pack ? options_.pack->details.id : std::string());
             observers.add(&*recorder);
             ghost = ghost_for(source, level);
             if (ghost) observers.add(&*ghost);
@@ -1442,8 +1442,9 @@ private:
         const std::filesystem::path dir = persistence_->directory();
         try {
             skyroads::RoadStats stats(dir / "stats.json");
-            out.previous_best = stats.road(source.stats_key()).best_ticks;
-            out.new_best = stats.record(source.stats_key(), completed, result.game.session.physics_ticks);
+            const std::uint64_t digest = skyroads::road_digest(level_of(source));
+            out.previous_best = stats.road(source.stats_key(), digest).best_ticks;
+            out.new_best = stats.record(source.stats_key(), completed, result.game.session.physics_ticks, digest);
             stats.save();
         } catch (const std::exception& error) {
             SDL_Log("road stats not saved: %s", error.what());

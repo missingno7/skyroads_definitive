@@ -31,6 +31,12 @@ namespace skyroads {
 
 inline constexpr const char* kPackManifestName = "PACK.JSON";
 inline constexpr const char* kPackFormat = "skyroads-pack/1";
+inline constexpr const char* kPackFormatName = "skyroads-pack";
+inline constexpr int kPackFormatVersion = 1;
+// Features a pack may require ("requires" in PACK.JSON): a reader refuses a
+// pack that requires one it does not know, rather than play it wrongly.
+//   definitive-limits  maps beyond the original game's limits
+inline constexpr const char* kPackFeatures[] = {"definitive-limits"};
 inline constexpr const char* kPackTitleImage = "TITLE.PNG";
 inline constexpr const char* kLegacyCampaignManifestName = "CAMPAIGN.JSON";
 inline constexpr int kPackWorlds = 10;
@@ -54,8 +60,12 @@ struct PackMap {
     PackLook look;
     bool definitive_only = false;  // may exceed the original game's limits
     RoadDocument road;
+    // The road's file; empty = "<id>.RO". Only the .RO format is known today:
+    // another road format would be a later version's (a reader refuses it).
+    std::string road_file;
+    Json raw;  // the map's entry as loaded, so unknown keys survive a save
 
-    std::string file() const { return id + ".RO"; }
+    std::string file() const { return road_file.empty() ? id + ".RO" : road_file; }
 };
 
 struct PackDetails {

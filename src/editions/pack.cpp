@@ -1,5 +1,7 @@
 #include "pack.hpp"
 
+#include "file_format.hpp"
+
 #include <algorithm>
 #include <cstdio>
 #include <random>
@@ -126,7 +128,15 @@ Pack Pack::read(const AssetProvider& provider) {
     const Json j = Json::parse(text_of(provider.read_required(kPackManifestName)));
     if (!j.is_object()) throw std::runtime_error("PACK.JSON is not a JSON object");
     const std::string format = j["format"].as_string("");
-    if (format != kPackFormat) throw std::runtime_error("unsupported pack format: " + format);
+    const int version = format_version(format, kPackFormatName);
+    if (version == 0) throw std::runtime_error("unsupported pack format: " + format);
+    if (version > kPackFormatVersion) throw std::runtime_error(newer_version_message("this pack"));
+    for (const Json& feature : j["requires"].items()) {
+        const std::string name = feature.as_string("");
+        bool known = false;
+        for (const char* f : kPackFeatures) known = known || name == f;
+        if (!known) throw std::runtime_error(newer_version_message("this pack (it needs " + name + ")"));
+    }
     Pack p;
     p.raw = j;
     p.details.id = j["id"].as_string("");
@@ -145,7 +155,16 @@ Pack Pack::read(const AssetProvider& provider) {
         if (map.id.empty() || map.id.size() > 8 || !ids.insert(map.id).second) {
             throw std::runtime_error("bad map id: " + map.id);
         }
+        map.raw = m;
         map.name = m["name"].as_string(map.id);
+        map.road_file = upper(m["file"].as_string(""));
+        if (!map.road_file.empty()) {
+            const std::size_t dot = map.road_file.rfind('.');
+            if (dot == std::string::npos || map.road_file.substr(dot) != ".RO") {
+                throw std::runtime_error(newer_version_message("this pack (road file " + map.road_file + ")"));
+            }
+            if (map.road_file == map.id + ".RO") map.road_file.clear();
+        }
         map.section = m["section"].as_string("");
         map.definitive_only = m["definitive_only"].as_bool(false);
         const Json& look = m["look"];
@@ -277,6 +296,14 @@ std::vector<RoadIssue> Pack::validate() const {
 std::string Pack::manifest_json() const {
     Json j = Json::object();
     j["format"] = kPackFormat;
+    j["written_by"] = written_by();
+    bool beyond_limits = false;
+    for (const auto& m : maps) beyond_limits = beyond_limits || m.definitive_only;
+    if (beyond_limits) {
+        Json features = Json::array();
+        features.push_back("definitive-limits");
+        j["requires"] = features;
+    }
     j["id"] = details.id;
     j["name"] = details.name;
     j["author"] = details.author;
@@ -294,13 +321,29 @@ std::string Pack::manifest_json() const {
         look["world"] = m.look.world;
         if (!m.look.game.empty()) look["game"] = m.look.game;
         if (!m.look.image.empty()) look["image"] = m.look.image;
+        const Json& raw_look = m.raw["look"];
+        if (raw_look.is_object()) {
+            for (const auto& [key, value] : raw_look.members()) {
+                if (key != "game" && key != "image" && !look.contains(key)) look[key] = value;
+            }
+        }
         e["look"] = look;
         if (m.definitive_only) e["definitive_only"] = true;
+        if (!m.road_file.empty()) e["file"] = m.road_file;
+        if (m.raw.is_object()) {
+            for (const auto& [key, value] : m.raw.members()) {
+                // Keys this version writes itself (or drops) are not copied.
+                if (key == "definitive_only" || key == "file" || key == "section") continue;
+                if (!e.contains(key)) e[key] = value;
+            }
+        }
         list.push_back(e);
     }
     j["maps"] = list;
     if (raw.is_object()) {
         for (const auto& [key, value] : raw.members()) {
+            // "requires" is worked out from the maps above, every time.
+            if (key == "requires" || key == "base_content_id") continue;
             if (!j.contains(key)) j[key] = value;
         }
     }

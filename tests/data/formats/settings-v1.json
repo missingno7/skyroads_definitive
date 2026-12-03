@@ -1,0 +1,20 @@
+{
+  "format": "skyroads-definitive-settings/1",
+  "written_by": "SkyRoads Definitive 0.1.0",
+  "fullscreen": false,
+  "display": "faithful",
+  "pixel_shape": "vga",
+  "widescreen": true,
+  "wide_background": "fill",
+  "smooth_motion": true,
+  "frame_limit": "display",
+  "crt": 1,
+  "show_frame_rate": false,
+  "ghost": true,
+  "run_timer": true,
+  "stereo": true,
+  "mute": false,
+  "sound_effects": "sound-blaster",
+  "music_volume": 70,
+  "sound_volume": 100
+,"future_option":{"level":3}}

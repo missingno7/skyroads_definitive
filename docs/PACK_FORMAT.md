@@ -21,6 +21,8 @@ loop.
 ```json
 {
   "format": "skyroads-pack/1",
+  "written_by": "SkyRoads Definitive 0.1.0",
+  "requires": ["definitive-limits"],
   "id": "3f6c1e0a9b2d4c57",
   "name": "Neon Nights",
   "author": "someone",
@@ -36,13 +38,16 @@ loop.
 
 | field | required | meaning |
 |---|---|---|
-| `format` | yes | `skyroads-pack/1` |
+| `format` | yes | `skyroads-pack/1`; a newer version is refused as made by a newer version (docs/FORMATS.md) |
+| `written_by` | no | the build that wrote the file |
+| `requires` | no | features the pack needs; a version that does not know one refuses the pack instead of playing it wrongly. Written from the maps: `definitive-limits` when a map is `definitive_only` |
 | `id` | yes | stable identity (16 hex digits); keys the pack's stats and runs |
 | `name` | yes | shown in the library |
 | `author`, `description`, `version` | no | details |
 | `base_edition` | no (default `classic-en`) | the edition profile whose art and sounds the pack uses |
 | `base_content_id` | no | an exact base data set, preferred when present |
-| `maps[].id` | yes | up to 8 characters, unique; the road is `<id>.RO` |
+| `maps[].id` | yes | up to 8 characters, unique; the road is `<id>.RO` unless `file` names another |
+| `maps[].file` | no (default `<id>.RO`) | the map's road file. Only the `.RO` format is known today; another extension is a later version's road format and is refused |
 | `maps[].name` | no | shown in the map list |
 | `maps[].section` | no | a heading shown before this map |
 | `maps[].look.world` | no (default 0) | 0..9: the original world whose background the map uses (and the world slot its own picture takes) |
@@ -50,7 +55,8 @@ loop.
 | `maps[].look.image` | no | a PNG in the pack used as the map's background instead of a world |
 | `maps[].definitive_only` | no | the map may exceed the original game's limits |
 
-Unknown keys are kept when the pack is saved.
+Unknown keys are kept when the pack is saved: at the top level, in a map's
+entry and in its `look`.
 
 ## Backgrounds
 
