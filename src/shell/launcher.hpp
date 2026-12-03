@@ -115,8 +115,8 @@ private:
     // The roads of a game or the maps of a pack, ready to go into a pack.
     std::vector<skyroads::PackMap> maps_from(const skyroads::LibraryEntry& source,
                                              const std::vector<std::size_t>& roads);
-    void copy_maps(const skyroads::LauncherCommand& command);
-    void pack_action(const skyroads::LauncherCommand& command);
+    void copy_maps(const skyroads::CopyMaps& command);
+    void pack_action(const skyroads::PackEdit& command);
     // Whether a pack's own folder or ZIP holds only it, so deleting that
     // deletes the pack and nothing else: one of your packs, or a pack added
     // to the library as its own folder or ZIP (not one inside a game's
@@ -135,7 +135,7 @@ private:
     // The replay browser of a road or map; `cursor` reselects a row.
     void show_runs(const std::string& id, std::size_t road, std::size_t cursor = 0);
     // Watch, keep, rename or delete one stored run, then back to the list.
-    void run_action(const skyroads::LauncherCommand& command);
+    void run_action(const skyroads::ReplayOp& command);
 
     ProductPlatform& platform_;
     skyroads::Settings& settings_;

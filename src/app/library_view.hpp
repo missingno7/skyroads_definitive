@@ -11,6 +11,7 @@
 #include <functional>
 #include <set>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include "background_chooser.hpp"
@@ -108,39 +109,73 @@ struct LauncherInput {
         : kind(k), x(px), y(py), text(std::move(t)) {}
 };
 
-// Changes to a pack, carried out by the shell.
+// Changes to a pack, carried out by the shell (PackEdit).
 enum class PackAction {
-    NewMap, RenameMap, DuplicateMap, MoveUp, MoveDown, RemoveMap, SetSection,
-    SetWorld,       // value: world 0..9; text: edition of the game it comes from ("" = base)
+    // A map's:
+    NewMap,         // a new map after this one (without one: at the end)
+    RenameMap, SetSection,  // `text`
+    DuplicateMap, MoveUp, MoveDown, RemoveMap,
+    SetWorld,       // `world` of `edition`
     ChoosePicture,  // the map's own background picture
-    SetName, SetAuthor, SetDescription, ChooseTitleImage, ClearTitleImage,
+    // The pack's:
+    SetName, SetAuthor, SetDescription,  // `text`
+    ChooseTitleImage, ClearTitleImage,
     ExportZip, ExportDos, EditCopy, DeletePack,
 };
 
-struct LauncherCommand {
-    enum class Kind {
-        None, Launch, Edit, Quit, Refresh, Import, Settings, Watch,
-        NewPack,    // text: the name
-        CopyMaps,   // id: source card; roads: 1-based roads/maps; path: target pack id ("" = new pack named `text`)
-        Pack,       // id: pack; road: 1-based map (0 = the pack); action; text; value
-        Runs,       // id, road: list the road's or map's replays (show_runs)
-        Run,        // id, road, path: one replay; run_action; text (Rename)
-    } kind = Kind::None;
-    std::string id;    // entry id
-    std::string path;  // Import: file; CopyMaps: target pack
-    // Launch: 0 = original intro flow, else road 1..30 or pack map 1..N;
-    // Watch, Edit: the road or map.
-    std::size_t road = 0;
-    std::vector<std::size_t> roads;
-    PackAction action = PackAction::NewMap;
-    RunAction run_action = RunAction::Watch;
-    std::string text;
-    int value = 0;
-
-    LauncherCommand() = default;
-    LauncherCommand(Kind k, std::string entry = {}, std::string file = {}, std::size_t road_index = 0)
-        : kind(k), id(std::move(entry)), path(std::move(file)), road(road_index) {}
+// What the library asks the shell to do: one of these, or nothing
+// (std::monostate). `id` is a card's id; a road is 1..30 of a game or the
+// map 1..N of a pack.
+struct QuitLauncher {};
+struct RefreshLibrary {};
+struct OpenSettings {};
+struct ImportFile {
+    std::string file;  // a folder or ZIP dropped on the window
 };
+struct LaunchRoad {
+    std::string id;
+    std::size_t road = 0;  // 0: the original game, from its intro
+};
+struct WatchBest {  // the road's or map's best replay
+    std::string id;
+    std::size_t road = 0;
+};
+struct ShowReplays {  // list the road's or map's replays (LibraryView::show_runs)
+    std::string id;
+    std::size_t road = 0;
+};
+struct ReplayOp {  // one replay of that list
+    std::string id;
+    std::size_t road = 0;
+    RunAction action = RunAction::Watch;
+    std::string file;
+    std::string name = {};  // Rename: the new name
+};
+struct EditMap {
+    std::string id;
+    std::size_t map = 0;
+};
+struct CreatePack {
+    std::string name;
+};
+struct CopyMaps {
+    std::string source;              // the card they come from
+    std::vector<std::size_t> roads;  // its roads or maps
+    std::string target_pack;         // one of your packs; empty: a new one, named
+    std::string new_pack_name = {};  // this
+};
+struct PackEdit {
+    std::string pack;
+    std::size_t map = 0;  // 0: the pack itself
+    PackAction action = PackAction::NewMap;
+    std::string text = {};     // a name, a heading, an author, a description
+    int world = 0;             // SetWorld: 0..9
+    std::string edition = {};  // SetWorld: the game the world comes from ("" = the pack's base)
+};
+
+using LauncherCommand = std::variant<std::monostate, QuitLauncher, RefreshLibrary, OpenSettings, ImportFile,
+                                     LaunchRoad, WatchBest, ShowReplays, ReplayOp, EditMap, CreatePack, CopyMaps,
+                                     PackEdit>;
 
 class LibraryView {
 public:

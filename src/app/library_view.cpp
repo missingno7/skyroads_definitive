@@ -261,11 +261,8 @@ void LibraryView::open_menu(std::string title, std::vector<Modal::Option> option
 
 void LibraryView::show_runs(const std::string& id, std::size_t road, std::string title,
                             std::vector<LauncherRun> runs, std::size_t cursor) {
-    auto command = [id, road](RunAction a, const std::string& path, std::string text = {}) {
-        LauncherCommand cmd(LauncherCommand::Kind::Run, id, path, road);
-        cmd.run_action = a;
-        cmd.text = std::move(text);
-        return cmd;
+    auto command = [id, road](RunAction a, const std::string& file, std::string name = {}) {
+        return ReplayOp{id, road, a, file, std::move(name)};
     };
     std::vector<Modal::Option> o;
     for (std::size_t at = 0; at < runs.size(); ++at) {
@@ -418,18 +415,11 @@ void LibraryView::open_copy_menu(const LauncherCard& source, std::vector<std::si
     for (const auto& c : cards_) {
         if (!c.own_pack || c.id == id) continue;
         const std::string target = c.id;
-        options.push_back({c.title, [id, roads, target] {
-                               LauncherCommand cmd(LauncherCommand::Kind::CopyMaps, id, target);
-                               cmd.roads = roads;
-                               return cmd;
-                           }});
+        options.push_back({c.title, [id, roads, target] { return CopyMaps{id, roads, target}; }});
     }
     options.push_back({"New pack...", [this, id, roads] {
                            open_prompt("Pack name", "", [id, roads](const std::string& name) {
-                               LauncherCommand cmd(LauncherCommand::Kind::CopyMaps, id, {});
-                               cmd.roads = roads;
-                               cmd.text = name;
-                               return cmd;
+                               return CopyMaps{id, roads, {}, name};
                            });
                            return LauncherCommand{};
                        }});
@@ -442,19 +432,15 @@ void LibraryView::open_map_menu() {
     const std::string id = c->id;
     const std::size_t road = std::size_t(road_cursor_);
     const LauncherMap& map = c->maps[road - 1];
-    auto action = [id, road](PackAction a, std::string text = {}, int value = 0) {
-        LauncherCommand cmd(LauncherCommand::Kind::Pack, id, {}, road);
-        cmd.action = a;
-        cmd.text = std::move(text);
-        cmd.value = value;
-        return cmd;
+    auto action = [id, road](PackAction a, std::string text = {}) {
+        return PackEdit{id, road, a, std::move(text)};
     };
     std::vector<Modal::Option> o;
-    o.push_back({"Play", [id, road] { return LauncherCommand(LauncherCommand::Kind::Launch, id, {}, road); }});
+    o.push_back({"Play", [id, road] { return LaunchRoad{id, road}; }});
     if (map.stats.ghost) {
-        o.push_back({"Watch best replay", [id, road] { return LauncherCommand(LauncherCommand::Kind::Watch, id, {}, road); }});
+        o.push_back({"Watch best replay", [id, road] { return WatchBest{id, road}; }});
     }
-    o.push_back({"Replays...", [id, road] { return LauncherCommand(LauncherCommand::Kind::Runs, id, {}, road); }});
+    o.push_back({"Replays...", [id, road] { return ShowReplays{id, road}; }});
     if (!c->own_pack) {
         o.push_back({"Copy to a pack...", [this, road] {
                          if (const LauncherCard* s = selected()) open_copy_menu(*s, {road});
@@ -463,7 +449,7 @@ void LibraryView::open_map_menu() {
         open_menu(map.name, std::move(o));
         return;
     }
-    o.push_back({"Edit", [id, road] { return LauncherCommand(LauncherCommand::Kind::Edit, id, {}, road); }});
+    o.push_back({"Edit", [id, road] { return EditMap{id, road}; }});
     o.push_back({"Rename...", [this, action, name = map.name] {
                      open_prompt("Map name", name, [action](const std::string& t) {
                          return action(PackAction::RenameMap, t);
@@ -501,12 +487,7 @@ void LibraryView::open_pack_menu() {
     const LauncherCard* c = selected();
     if (c == nullptr || !c->pack) return;
     const std::string id = c->id;
-    auto action = [id](PackAction a, std::string text = {}) {
-        LauncherCommand cmd(LauncherCommand::Kind::Pack, id, {}, 0);
-        cmd.action = a;
-        cmd.text = std::move(text);
-        return cmd;
-    };
+    auto action = [id](PackAction a, std::string text = {}) { return PackEdit{id, 0, a, std::move(text)}; };
     std::vector<Modal::Option> o;
     if (c->own_pack) {
         auto text_field = [this, action](const char* title, std::string value, PackAction a) {
@@ -576,11 +557,11 @@ void LibraryView::open_road_menu() {
     const std::string id = c->id;
     const std::size_t road = std::size_t(road_cursor_);
     std::vector<Modal::Option> o;
-    o.push_back({"Play", [id, road] { return LauncherCommand(LauncherCommand::Kind::Launch, id, {}, road); }});
+    o.push_back({"Play", [id, road] { return LaunchRoad{id, road}; }});
     if (r.ghost) {
-        o.push_back({"Watch best replay", [id, road] { return LauncherCommand(LauncherCommand::Kind::Watch, id, {}, road); }});
+        o.push_back({"Watch best replay", [id, road] { return WatchBest{id, road}; }});
     }
-    o.push_back({"Replays...", [id, road] { return LauncherCommand(LauncherCommand::Kind::Runs, id, {}, road); }});
+    o.push_back({"Replays...", [id, road] { return ShowReplays{id, road}; }});
     o.push_back({"Copy to a pack...", [this, road] {
                      if (const LauncherCard* s = selected()) {
                          auto list = marked_or_cursor();
@@ -611,7 +592,7 @@ void LibraryView::open_card_menu() {
         }
         if (c->playable && !c->maps.empty()) {
             modal_.options.insert(modal_.options.begin() + 1,
-                                  {"Play", [id = c->id] { return LauncherCommand(LauncherCommand::Kind::Launch, id, {}, 1); }});
+                                  {"Play", [id = c->id] { return LaunchRoad{id, 1}; }});
         }
         return;
     }
@@ -620,9 +601,7 @@ void LibraryView::open_card_menu() {
                               open_page(0);
                               return LauncherCommand{};
                           }},
-                         {"Play the original game", [id = c->id] {
-                              return LauncherCommand(LauncherCommand::Kind::Launch, id, {}, 0);
-                          }}},
+                         {"Play the original game", [id = c->id] { return LaunchRoad{id, 0}; }}},
               c->subtitle);
 }
 
@@ -687,14 +666,13 @@ LauncherCommand LibraryView::handle(const LauncherInput& in) {
         default: return {};
         }
         const BackgroundChoice choice = chooser_.handle(g);
-        LauncherCommand cmd;
-        if (choice.kind == BackgroundChoice::Kind::World || choice.kind == BackgroundChoice::Kind::OwnPicture) {
-            cmd = {LauncherCommand::Kind::Pack, chooser_pack_, {}, chooser_map_};
-            cmd.action = choice.kind == BackgroundChoice::Kind::World ? PackAction::SetWorld : PackAction::ChoosePicture;
-            cmd.value = choice.world;
-            cmd.text = choice.edition;
+        if (choice.kind == BackgroundChoice::Kind::World) {
+            return PackEdit{chooser_pack_, chooser_map_, PackAction::SetWorld, {}, choice.world, choice.edition};
         }
-        return cmd;
+        if (choice.kind == BackgroundChoice::Kind::OwnPicture) {
+            return PackEdit{chooser_pack_, chooser_map_, PackAction::ChoosePicture};
+        }
+        return {};
     }
     if (modal_.kind != Modal::Kind::None) return handle_modal(in);
     // A click on a footer (or the grid's header) button acts like its key.
@@ -732,11 +710,7 @@ LauncherCommand LibraryView::handle_grid(const LauncherInput& in) {
         if (const auto* c = selected()) {
             if (c->playable || (c->pack && c->own_pack)) open_page(1);
         } else if (new_pack_tile() && selection_ == visible_.size()) {
-            open_prompt("Pack name", "", [](const std::string& name) {
-                LauncherCommand c(LauncherCommand::Kind::NewPack);
-                c.text = name;
-                return c;
-            });
+            open_prompt("Pack name", "", [](const std::string& name) { return CreatePack{name}; });
         }
     };
     if (filter_editing_) {
@@ -765,7 +739,7 @@ LauncherCommand LibraryView::handle_grid(const LauncherInput& in) {
     case K::Home: move(-int(n)); break;
     case K::End: move(int(n)); break;
     case K::Confirm: open(); break;
-    case K::Settings: cmd.kind = LauncherCommand::Kind::Settings; break;
+    case K::Settings: cmd = OpenSettings{}; break;
     case K::Back:
         if (!copy_target_.empty()) {
             // Cancel copying: back to the pack it was for.
@@ -778,10 +752,10 @@ LauncherCommand LibraryView::handle_grid(const LauncherInput& in) {
             filter_.clear();
             rebuild_visible();
         } else {
-            cmd.kind = LauncherCommand::Kind::Quit;
+            cmd = QuitLauncher{};
         }
         break;
-    case K::Refresh: cmd.kind = LauncherCommand::Kind::Refresh; break;
+    case K::Refresh: cmd = RefreshLibrary{}; break;
     case K::CycleSort:
         sort_ = Sort((int(sort_) + 1) % 4);
         {
@@ -827,7 +801,7 @@ LauncherCommand LibraryView::handle_grid(const LauncherInput& in) {
     case K::Scroll:
         scroll_grid_by(-int(std::round(in.y)));
         break;
-    case K::Drop: cmd = {LauncherCommand::Kind::Import, {}, in.text}; break;
+    case K::Drop: cmd = ImportFile{in.text}; break;
     default: break;
     }
     return cmd;
@@ -851,8 +825,7 @@ LauncherCommand LibraryView::handle_game_page(const LauncherInput& in) {
         list.erase(std::remove_if(list.begin(), list.end(), [&](std::size_t r) { return !road_ok(int(r)) || r == 0; }),
                    list.end());
         if (list.empty()) return;
-        cmd = {LauncherCommand::Kind::CopyMaps, c->id, copy_target_};
-        cmd.roads = list;
+        cmd = CopyMaps{c->id, list, copy_target_};
         copy_target_.clear();
         marks_.clear();
     };
@@ -860,7 +833,7 @@ LauncherCommand LibraryView::handle_game_page(const LauncherInput& in) {
         if (copying()) {
             copy_now();
         } else if (road_ok(r)) {
-            cmd = {LauncherCommand::Kind::Launch, c->id, {}, std::size_t(r)};
+            cmd = LaunchRoad{c->id, std::size_t(r)};
         }
     };
     // Item 0 is "play from the intro"; roads form 10 rows (worlds) x 3.
@@ -903,10 +876,10 @@ LauncherCommand LibraryView::handle_game_page(const LauncherInput& in) {
             open_copy_menu(*c, std::move(list));
         }
         break;
-    case K::Settings: cmd.kind = LauncherCommand::Kind::Settings; break;
+    case K::Settings: cmd = OpenSettings{}; break;
     case K::Watch:
         if (road_cursor_ > 0 && road_ok(road_cursor_) && c->road_list[std::size_t(road_cursor_ - 1)].ghost) {
-            cmd = {LauncherCommand::Kind::Watch, c->id, {}, std::size_t(road_cursor_)};
+            cmd = WatchBest{c->id, std::size_t(road_cursor_)};
         }
         break;
     case K::Motion: hover_road_ = road_hit(in.x, in.y); break;
@@ -923,7 +896,7 @@ LauncherCommand LibraryView::handle_game_page(const LauncherInput& in) {
     }
     case K::Runs:
         if (road_cursor_ > 0 && road_ok(road_cursor_)) {
-            cmd = {LauncherCommand::Kind::Runs, c->id, {}, std::size_t(road_cursor_)};
+            cmd = ShowReplays{c->id, std::size_t(road_cursor_)};
         }
         break;
     case K::Context:
@@ -961,15 +934,11 @@ LauncherCommand LibraryView::handle_pack_page(const LauncherInput& in) {
     const int n = int(c->maps.size());
     const bool copying = !copy_target_.empty();
     auto valid = [&](int r) { return r >= 1 && r <= n; };
-    auto action = [&](PackAction a) {
-        cmd = {LauncherCommand::Kind::Pack, c->id, {}, std::size_t(std::max(0, road_cursor_))};
-        cmd.action = a;
-    };
+    auto action = [&](PackAction a) { cmd = PackEdit{c->id, std::size_t(std::max(0, road_cursor_)), a}; };
     auto copy_now = [&]() {
         auto list = marked_or_cursor();
         if (list.empty()) return;
-        cmd = {LauncherCommand::Kind::CopyMaps, c->id, copy_target_};
-        cmd.roads = list;
+        cmd = CopyMaps{c->id, list, copy_target_};
         copy_target_.clear();
         marks_.clear();
     };
@@ -992,7 +961,7 @@ LauncherCommand LibraryView::handle_pack_page(const LauncherInput& in) {
     case K::End: road_cursor_ = n; break;
     case K::Confirm:
         if (copying) copy_now();
-        else if (valid(road_cursor_)) cmd = {LauncherCommand::Kind::Launch, c->id, {}, std::size_t(road_cursor_)};
+        else if (valid(road_cursor_)) cmd = LaunchRoad{c->id, std::size_t(road_cursor_)};
         break;
     case K::Mark:
         if (valid(road_cursor_)) {
@@ -1005,14 +974,10 @@ LauncherCommand LibraryView::handle_pack_page(const LauncherInput& in) {
             copy_now();
         } else if (valid(road_cursor_)) {
             if (c->own_pack) {
-                cmd = {LauncherCommand::Kind::Edit, c->id, {}, std::size_t(road_cursor_)};
+                cmd = EditMap{c->id, std::size_t(road_cursor_)};
             } else {
                 open_menu("Not your pack",
-                          {{"Edit a copy", [id = c->id] {
-                                LauncherCommand k(LauncherCommand::Kind::Pack, id);
-                                k.action = PackAction::EditCopy;
-                                return k;
-                            }},
+                          {{"Edit a copy", [id = c->id] { return PackEdit{id, 0, PackAction::EditCopy}; }},
                            {"Copy to a pack...", [this, r = std::size_t(road_cursor_)] {
                                 if (const LauncherCard* s = selected()) open_copy_menu(*s, {r});
                                 return LauncherCommand{};
@@ -1045,15 +1010,15 @@ LauncherCommand LibraryView::handle_pack_page(const LauncherInput& in) {
             modal_.cursor = modal_.options.size() - 1;  // Delete map...
         }
         break;
-    case K::Settings: cmd.kind = LauncherCommand::Kind::Settings; break;
+    case K::Settings: cmd = OpenSettings{}; break;
     case K::Watch:
         if (valid(road_cursor_) && !copying && c->maps[std::size_t(road_cursor_ - 1)].stats.ghost) {
-            cmd = {LauncherCommand::Kind::Watch, c->id, {}, std::size_t(road_cursor_)};
+            cmd = WatchBest{c->id, std::size_t(road_cursor_)};
         }
         break;
     case K::Runs:
         if (valid(road_cursor_) && !copying) {
-            cmd = {LauncherCommand::Kind::Runs, c->id, {}, std::size_t(road_cursor_)};
+            cmd = ShowReplays{c->id, std::size_t(road_cursor_)};
         }
         break;
     case K::Scroll: {
@@ -1081,7 +1046,7 @@ LauncherCommand LibraryView::handle_pack_page(const LauncherInput& in) {
         if (in.kind == K::Context && !copying) open_map_menu();
         else if (in.kind == K::DoubleClick) {
             if (copying) copy_now();
-            else cmd = {LauncherCommand::Kind::Launch, c->id, {}, std::size_t(hit)};
+            else cmd = LaunchRoad{c->id, std::size_t(hit)};
         }
         break;
     }

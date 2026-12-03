@@ -88,11 +88,11 @@ void Launcher::show_runs(const std::string& id, std::size_t road, std::size_t cu
     view_.show_runs(id, road, "Replays: " + current->title, std::move(list), cursor);
 }
 
-void Launcher::run_action(const skyroads::LauncherCommand& command) {
+void Launcher::run_action(const skyroads::ReplayOp& command) {
     const skyroads::LibraryEntry* entry = library_.find(command.id);
     if (entry == nullptr) return;
     skyroads::RunLibrary runs(store_.installation_dir(*entry));
-    const std::filesystem::path file = skyroads::path_from_utf8(command.path);
+    const std::filesystem::path file = skyroads::path_from_utf8(command.file);
     // Where the run sits in the list now, to come back to it.
     std::size_t at = 0;
     if (const auto current = current_road(command.id, command.road)) {
@@ -102,7 +102,7 @@ void Launcher::run_action(const skyroads::LauncherCommand& command) {
         }
     }
     try {
-        switch (command.run_action) {
+        switch (command.action) {
         case skyroads::RunAction::Watch:
             if (auto run = skyroads::load_run(file)) {
                 launch(command.id, 0, std::make_shared<const skyroads::RunRecord>(std::move(*run)));
@@ -125,7 +125,7 @@ void Launcher::run_action(const skyroads::LauncherCommand& command) {
             }
             break;
         case skyroads::RunAction::Rename:
-            runs.rename(file, command.text);
+            runs.rename(file, command.name);
             view_.set_status("Replay renamed");
             break;
         case skyroads::RunAction::Delete:

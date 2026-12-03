@@ -7,6 +7,7 @@
 #include <exception>
 #include <filesystem>
 #include <utility>
+#include <variant>
 
 #include "app_product.hpp"
 #include "asset_provider.hpp"
@@ -33,6 +34,18 @@
 #include "window_ui.hpp"
 
 namespace shell {
+
+namespace {
+
+// For std::visit: one callable out of a lambda per alternative.
+template <class... Fs>
+struct Overloaded : Fs... {
+    using Fs::operator()...;
+};
+template <class... Fs>
+Overloaded(Fs...) -> Overloaded<Fs...>;
+
+} // namespace
 
 struct Launcher::MenuMusic {
     skyroads::SfxArchive sfx;
@@ -207,77 +220,87 @@ bool Launcher::dispatch(const skyroads::LauncherInput& input) {
     if (was_editing != view_.filter_editing()) {
         platform_.set_text_input(view_.filter_editing());
     }
-    using C = skyroads::LauncherCommand::Kind;
-    switch (command.kind) {
-    case C::None: return true;
-    case C::Quit: return false;
-    case C::Refresh:
-        refresh();
-        view_.set_status("Library updated");
-        return true;
-    case C::Import:
-        try {
-            const auto dest = library_.import(skyroads::path_from_utf8(command.path));
-            refresh();
-            view_.set_status("Added " + skyroads::path_utf8(dest.filename()));
-        } catch (const std::exception& error) {
-            SDL_Log("import of %s failed: %s", command.path.c_str(), error.what());
-            view_.set_status("That file couldn't be added");
-        }
-        return true;
-    case C::Edit:
-        return edit_map(command.id, command.road);
-    case C::NewPack:
-        try {
-            const std::string id = create_pack(command.text, nullptr);
-            reopen(id, 0);
-            view_.set_status("Your pack is ready");
-        } catch (const std::exception& error) {
-            SDL_Log("new pack failed: %s", error.what());
-            view_.set_status("The pack couldn't be made");
-        }
-        platform_.set_text_input(false);
-        return true;
-    case C::CopyMaps:
-        try {
-            copy_maps(command);
-        } catch (const std::exception& error) {
-            SDL_Log("copy failed: %s", error.what());
-            view_.set_status("Those maps couldn't be copied");
-        }
-        platform_.set_text_input(false);
-        return !platform_.quitting();
-    case C::Pack:
-        try {
-            pack_action(command);
-        } catch (const std::exception& error) {
-            SDL_Log("pack change failed: %s", error.what());
-            view_.set_status(error.what());
-        }
-        platform_.set_text_input(false);
-        return !platform_.quitting();
-    case C::Launch:
-        launch(command.id, command.road);
-        return !platform_.quitting();
-    case C::Watch:
-        if (auto run = run_to_watch(command.id, command.road)) {
-            launch(command.id, 0, std::make_shared<const skyroads::RunRecord>(std::move(*run)));
-        } else {
-            view_.set_status("No replay to watch yet");
-        }
-        return !platform_.quitting();
-    case C::Runs:
-        show_runs(command.id, command.road);
-        return true;
-    case C::Run:
-        run_action(command);
-        return !platform_.quitting();
-    case C::Settings:
-        settings_open_ = true;
-        show_setting_items(platform_, settings_, settings_view_);
-        return true;
-    }
-    return true;
+    // What the page asked for; false when the launcher should exit.
+    return std::visit(
+        Overloaded{
+            [](const std::monostate&) { return true; },
+            [](const skyroads::QuitLauncher&) { return false; },
+            [&](const skyroads::RefreshLibrary&) {
+                refresh();
+                view_.set_status("Library updated");
+                return true;
+            },
+            [&](const skyroads::ImportFile& c) {
+                try {
+                    const auto dest = library_.import(skyroads::path_from_utf8(c.file));
+                    refresh();
+                    view_.set_status("Added " + skyroads::path_utf8(dest.filename()));
+                } catch (const std::exception& error) {
+                    SDL_Log("import of %s failed: %s", c.file.c_str(), error.what());
+                    view_.set_status("That file couldn't be added");
+                }
+                return true;
+            },
+            [&](const skyroads::EditMap& c) { return edit_map(c.id, c.map); },
+            [&](const skyroads::CreatePack& c) {
+                try {
+                    const std::string id = create_pack(c.name, nullptr);
+                    reopen(id, 0);
+                    view_.set_status("Your pack is ready");
+                } catch (const std::exception& error) {
+                    SDL_Log("new pack failed: %s", error.what());
+                    view_.set_status("The pack couldn't be made");
+                }
+                platform_.set_text_input(false);
+                return true;
+            },
+            [&](const skyroads::CopyMaps& c) {
+                try {
+                    copy_maps(c);
+                } catch (const std::exception& error) {
+                    SDL_Log("copy failed: %s", error.what());
+                    view_.set_status("Those maps couldn't be copied");
+                }
+                platform_.set_text_input(false);
+                return !platform_.quitting();
+            },
+            [&](const skyroads::PackEdit& c) {
+                try {
+                    pack_action(c);
+                } catch (const std::exception& error) {
+                    SDL_Log("pack change failed: %s", error.what());
+                    view_.set_status(error.what());
+                }
+                platform_.set_text_input(false);
+                return !platform_.quitting();
+            },
+            [&](const skyroads::LaunchRoad& c) {
+                launch(c.id, c.road);
+                return !platform_.quitting();
+            },
+            [&](const skyroads::WatchBest& c) {
+                if (auto run = run_to_watch(c.id, c.road)) {
+                    launch(c.id, 0, std::make_shared<const skyroads::RunRecord>(std::move(*run)));
+                } else {
+                    view_.set_status("No replay to watch yet");
+                }
+                return !platform_.quitting();
+            },
+            [&](const skyroads::ShowReplays& c) {
+                show_runs(c.id, c.road);
+                return true;
+            },
+            [&](const skyroads::ReplayOp& c) {
+                run_action(c);
+                return !platform_.quitting();
+            },
+            [&](const skyroads::OpenSettings&) {
+                settings_open_ = true;
+                show_setting_items(platform_, settings_, settings_view_);
+                return true;
+            },
+        },
+        command);
 }
 
 void Launcher::launch(const std::string& id, std::size_t road,

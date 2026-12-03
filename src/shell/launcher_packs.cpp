@@ -154,11 +154,13 @@ std::vector<skyroads::PackMap> Launcher::maps_from(const skyroads::LibraryEntry&
     return out;
 }
 
-void Launcher::copy_maps(const skyroads::LauncherCommand& command) {
-    const skyroads::LibraryEntry* source = library_.find(command.id);
+void Launcher::copy_maps(const skyroads::CopyMaps& command) {
+    const skyroads::LibraryEntry* source = library_.find(command.source);
     if (source == nullptr || (!source->pack && !source->provider)) return;
-    std::string target = command.path;
-    if (target.empty()) target = create_pack(command.text, source->pack ? library_.find(source->base_entry_id) : source);
+    std::string target = command.target_pack;
+    if (target.empty()) {
+        target = create_pack(command.new_pack_name, source->pack ? library_.find(source->base_entry_id) : source);
+    }
     refresh();
     const skyroads::LibraryEntry* dest = own_pack(target);
     if (dest == nullptr) throw std::runtime_error("Not your pack");
@@ -187,9 +189,9 @@ void Launcher::copy_maps(const skyroads::LauncherCommand& command) {
     if (added == 1 && !source->pack) edit_map(target, first + 1);
 }
 
-void Launcher::pack_action(const skyroads::LauncherCommand& command) {
+void Launcher::pack_action(const skyroads::PackEdit& command) {
     using A = skyroads::PackAction;
-    const skyroads::LibraryEntry* entry = library_.find(command.id);
+    const skyroads::LibraryEntry* entry = library_.find(command.pack);
     if (entry == nullptr || !entry->pack_data) return;
     if (command.action == A::ExportZip) {
         file_requests_[platform_.ask_save_file("ZIP archive", "zip", entry->title + ".zip")] =
@@ -221,9 +223,9 @@ void Launcher::pack_action(const skyroads::LauncherCommand& command) {
     if (!entry->own_pack()) return;
     const std::filesystem::path folder = entry->pack_folder;
     skyroads::Pack pack = skyroads::Pack::load(folder);
-    const std::size_t i = command.road ? command.road - 1 : 0;
-    const bool has_map = command.road >= 1 && command.road <= pack.maps.size();
-    std::size_t show = command.road;
+    const std::size_t i = command.map ? command.map - 1 : 0;
+    const bool has_map = command.map >= 1 && command.map <= pack.maps.size();
+    std::size_t show = command.map;
     switch (command.action) {
     case A::NewMap: {
         skyroads::PackLook look;
@@ -233,7 +235,7 @@ void Launcher::pack_action(const skyroads::LauncherCommand& command) {
                                             has_map ? i + 1 : pack.maps.size());
         pack.save(folder);
         reopen(entry->id, at + 1);
-        edit_map(command.id, at + 1);
+        edit_map(command.pack, at + 1);
         return;
     }
     case A::RenameMap:
@@ -258,7 +260,7 @@ void Launcher::pack_action(const skyroads::LauncherCommand& command) {
     case A::RemoveMap:
         if (!has_map) return;
         pack.remove_map(i);
-        show = std::min(command.road, pack.maps.size());
+        show = std::min(command.map, pack.maps.size());
         break;
     case A::SetSection:
         if (!has_map) return;
@@ -267,8 +269,8 @@ void Launcher::pack_action(const skyroads::LauncherCommand& command) {
     case A::SetWorld:
         if (!has_map) return;
         pack.clear_map_picture(i);
-        pack.maps[i].look.world = std::clamp(command.value, 0, skyroads::kPackWorlds - 1);
-        pack.maps[i].look.game = command.text == pack.details.base_edition ? std::string() : command.text;
+        pack.maps[i].look.world = std::clamp(command.world, 0, skyroads::kPackWorlds - 1);
+        pack.maps[i].look.game = command.edition == pack.details.base_edition ? std::string() : command.edition;
         break;
     case A::ChoosePicture:
         if (!has_map) return;

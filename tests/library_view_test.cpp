@@ -3,6 +3,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include "library_view.hpp"
@@ -28,6 +29,17 @@ std::vector<LauncherRun> sample_runs(std::size_t n) {
     return runs;
 }
 
+// The replay a command is about; fails with `what` when it is another kind.
+const ReplayOp& replay(const LauncherCommand& command, const char* what) {
+    const ReplayOp* op = std::get_if<ReplayOp>(&command);
+    check(op != nullptr, what);
+    return *op;
+}
+
+bool nothing(const LauncherCommand& command) {
+    return std::holds_alternative<std::monostate>(command);
+}
+
 LauncherCommand press(LibraryView& view, UiCanvas& canvas, K kind, float y = 0) {
     view.draw(canvas, 0.0);  // lays the modal out (rows that fit)
     return view.handle(LauncherInput{kind, 0, y});
@@ -47,19 +59,20 @@ int main() {
             check(view.modal_open(), "the list opens");
             press(view, canvas, K::Down);
             const LauncherCommand none = press(view, canvas, K::Confirm);  // run menu
-            check(none.kind == LauncherCommand::Kind::None && view.modal_open(), "a run opens its menu");
-            const LauncherCommand watch = press(view, canvas, K::Confirm);
-            check(watch.kind == LauncherCommand::Kind::Run && watch.run_action == RunAction::Watch &&
-                      watch.id == "game" && watch.road == 3 && watch.path == "replays/recent/ROAD03-1.srrun",
+            check(nothing(none) && view.modal_open(), "a run opens its menu");
+            const LauncherCommand chosen = press(view, canvas, K::Confirm);
+            const ReplayOp& watch = replay(chosen, "Watch is about a replay");
+            check(watch.action == RunAction::Watch && watch.id == "game" && watch.road == 3 &&
+                      watch.file == "replays/recent/ROAD03-1.srrun",
                   "Watch names the run");
             check(!view.modal_open(), "the list closes to watch");
 
             view.show_runs("game", 3, "Replays: Road 3", sample_runs(3));
             press(view, canvas, K::Confirm);
             press(view, canvas, K::Down);              // Race against it
-            const LauncherCommand race = press(view, canvas, K::Confirm);
-            check(race.kind == LauncherCommand::Kind::Run && race.run_action == RunAction::Race &&
-                      race.path == "replays/recent/ROAD03-0.srrun",
+            const LauncherCommand second = press(view, canvas, K::Confirm);
+            const ReplayOp& race = replay(second, "Race against it is about a replay");
+            check(race.action == RunAction::Race && race.file == "replays/recent/ROAD03-0.srrun",
                   "Race against it names the run");
         }
 
@@ -76,10 +89,9 @@ int main() {
             press(view, canvas, K::Confirm);           // Rename... opens the prompt
             check(view.filter_editing(), "rename prompt takes text");
             view.handle(LauncherInput{K::Text, 0, 0, "!"});
-            const LauncherCommand rename = press(view, canvas, K::Confirm);
-            check(rename.kind == LauncherCommand::Kind::Run && rename.run_action == RunAction::Rename &&
-                      rename.text == "Mine!",
-                  "Rename carries the new name");
+            const LauncherCommand typed = press(view, canvas, K::Confirm);
+            const ReplayOp& rename = replay(typed, "Rename is about a replay");
+            check(rename.action == RunAction::Rename && rename.name == "Mine!", "Rename carries the new name");
 
             view.show_runs("game", 3, "Replays", runs);
             press(view, canvas, K::Confirm);
@@ -88,7 +100,7 @@ int main() {
             press(view, canvas, K::Down);
             press(view, canvas, K::Confirm);           // Delete... asks first
             const LauncherCommand keep = press(view, canvas, K::Back);
-            check(keep.kind == LauncherCommand::Kind::None && !view.modal_open(), "Back deletes nothing");
+            check(nothing(keep) && !view.modal_open(), "Back deletes nothing");
 
             view.show_runs("game", 3, "Replays", runs);
             press(view, canvas, K::Confirm);
@@ -96,10 +108,9 @@ int main() {
             press(view, canvas, K::Down);
             press(view, canvas, K::Down);
             press(view, canvas, K::Confirm);
-            const LauncherCommand del = press(view, canvas, K::Confirm);
-            check(del.kind == LauncherCommand::Kind::Run && del.run_action == RunAction::Delete &&
-                      del.path == runs[0].path,
-                  "Delete after confirming");
+            const LauncherCommand confirmed = press(view, canvas, K::Confirm);
+            const ReplayOp& del = replay(confirmed, "Delete is about a replay");
+            check(del.action == RunAction::Delete && del.file == runs[0].path, "Delete after confirming");
         }
 
         // A run of an older road version cannot be watched; it can be kept.
@@ -110,7 +121,7 @@ int main() {
             view.show_runs("game", 3, "Replays", runs);
             press(view, canvas, K::Confirm);
             const LauncherCommand keep = press(view, canvas, K::Confirm);
-            check(keep.kind == LauncherCommand::Kind::Run && keep.run_action == RunAction::Keep,
+            check(replay(keep, "an old run can be kept").action == RunAction::Keep,
                   "first choice of an old run is Save replay");
         }
 
@@ -123,14 +134,15 @@ int main() {
             press(view, canvas, K::End);
             press(view, canvas, K::Confirm);
             const LauncherCommand last = press(view, canvas, K::Confirm);
-            check(last.path == runs[59].path, "End selects the last run");
+            check(replay(last, "the last run").file == runs[59].path, "End selects the last run");
 
             view.show_runs("game", 3, "Replays", runs);
             press(view, canvas, K::Wheel, -1);
             press(view, canvas, K::Wheel, -1);
             press(view, canvas, K::Confirm);
             const LauncherCommand scrolled = press(view, canvas, K::Confirm);
-            check(scrolled.path == runs[6].path, "the wheel scrolls and keeps the cursor visible");
+            check(replay(scrolled, "a run after the wheel").file == runs[6].path,
+                  "the wheel scrolls and keeps the cursor visible");
 
             view.show_runs("game", 3, "Replays", runs, 25);
             press(view, canvas, K::Confirm);
@@ -142,15 +154,14 @@ int main() {
             check(view.modal_open(), "back in the list");
             press(view, canvas, K::Confirm);
             const LauncherCommand again = press(view, canvas, K::Confirm);
-            check(again.path == runs[25].path, "the list reopens on its row");
+            check(replay(again, "the run of that row").file == runs[25].path, "the list reopens on its row");
 
             view.show_runs("game", 3, "Replays", runs, 25);
             press(view, canvas, K::PageDown);
             press(view, canvas, K::Confirm);
             const LauncherCommand paged = press(view, canvas, K::Confirm);
-            check(paged.kind == LauncherCommand::Kind::Run && paged.path != runs[25].path &&
-                      paged.path != runs[26].path,
-                  "Page Down moves by a screen");
+            const std::string& file = replay(paged, "a run a screen down").file;
+            check(file != runs[25].path && file != runs[26].path, "Page Down moves by a screen");
         }
 
         // No runs yet: the list says so and closes.
@@ -200,8 +211,8 @@ int main() {
             view.handle(LauncherInput{K::Text, 0, 0, "\xC5\xBD"});
             press(view, canvas, K::Backspace);
             const LauncherCommand made = press(view, canvas, K::Confirm);
-            check(made.kind == LauncherCommand::Kind::NewPack && made.text == name + "!",
-                  "a prompt keeps what the font can show, as UTF-8");
+            const CreatePack* pack = std::get_if<CreatePack>(&made);
+            check(pack != nullptr && pack->name == name + "!", "a prompt keeps what the font can show, as UTF-8");
         }
 
         std::cout << "PASS library-view\n";
