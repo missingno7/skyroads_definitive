@@ -45,8 +45,11 @@ jobs:
             zstd
       - name: Unpack the pinned SDL3 and ANGLE packages
         run: tools/bootstrap_deps.sh
+      # MSYS2 installs its newest GCC, which is not the one releases are
+      # built with (tools/bootstrap_deps.sh, README). Its new warnings are
+      # shown, not fatal: the Linux job and local builds keep -Werror.
       - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSKYROADS_WERROR=OFF
       - name: Build
         run: cmake --build build
       - name: Self-contained tests
