@@ -100,7 +100,7 @@ int Launcher::run() {
                 kind != K::Confirm && kind != K::Back) {
                 return true;
             }
-            return dispatch({kind, -1, -1});
+            return dispatch(skyroads::LauncherInput::keyed(kind));
         };
         for (const auto& [action, kind] : kCommonActions) {
             if (!press(action, kind)) return 0;
@@ -114,7 +114,7 @@ int Launcher::run() {
         // Start (gamepad) / F1 opens the settings, as S does.
         if (platform_.input().consume_pressed(A::Overlay) && !view_.filter_editing()) {
             input = true;
-            if (!dispatch({K::Settings, -1, -1})) return 0;
+            if (!dispatch(skyroads::LauncherInput::keyed(K::Settings))) return 0;
         }
         update_menu_music();
         // The page is drawn in software: at full rate only while a 3D
@@ -166,7 +166,7 @@ skyroads::LauncherInput Launcher::translate(const UiEvent& e) const {
         return {K::Drop, 0, 0, e.text};
     case UiEvent::Kind::Key:
         switch (e.code) {
-        case SDL_SCANCODE_APPLICATION: return {K::Context, -1, -1, {}};  // the Menu key
+        case SDL_SCANCODE_APPLICATION: return skyroads::LauncherInput::keyed(K::Context);  // the Menu key
         case SDL_SCANCODE_F5: return {K::Refresh};
         case SDL_SCANCODE_TAB: return {K::CycleSort};
         case SDL_SCANCODE_SLASH:
@@ -177,11 +177,11 @@ skyroads::LauncherInput Launcher::translate(const UiEvent& e) const {
         case SDL_SCANCODE_HOME: return {K::Home};
         case SDL_SCANCODE_END: return {K::End};
         case SDL_SCANCODE_E:
-            return view_.filter_editing() ? skyroads::LauncherInput{K::Motion, -1, -1, {}}
+            return view_.filter_editing() ? skyroads::LauncherInput::pointer_away()
                                           : skyroads::LauncherInput{K::Editor};
         case SDL_SCANCODE_S:
         case SDL_SCANCODE_F1:
-            return view_.filter_editing() ? skyroads::LauncherInput{K::Motion, -1, -1, {}}
+            return view_.filter_editing() ? skyroads::LauncherInput::pointer_away()
                                           : skyroads::LauncherInput{K::Settings};
         case SDL_SCANCODE_R:
         case SDL_SCANCODE_N:
@@ -189,7 +189,7 @@ skyroads::LauncherInput Launcher::translate(const UiEvent& e) const {
         case SDL_SCANCODE_M:
         case SDL_SCANCODE_P:
         case SDL_SCANCODE_DELETE: {
-            if (view_.filter_editing()) return {K::Motion, -1, -1, {}};
+            if (view_.filter_editing()) return skyroads::LauncherInput::pointer_away();
             switch (e.code) {
             case SDL_SCANCODE_R: return {K::Watch};
             case SDL_SCANCODE_N: return {K::NewMap};
@@ -203,7 +203,7 @@ skyroads::LauncherInput Launcher::translate(const UiEvent& e) const {
         }
         break;
     }
-    return {K::Motion, -1, -1, {}};
+    return skyroads::LauncherInput::pointer_away();
 }
 
 bool Launcher::dispatch(const skyroads::LauncherInput& input) {

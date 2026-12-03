@@ -186,7 +186,7 @@ void library_screens(Gallery& g, const Window& win) {
         LibraryView v = view_with();
         v.set_status("Imported SkyRoads Xmas Special (German, 1993).");
         shot(v, "launcher-grid");
-        v.handle(LauncherInput(K::Context, -1, -1));
+        v.handle(LauncherInput::keyed(K::Context));
         shot(v, "launcher-card-menu");
     }
     {
@@ -194,7 +194,7 @@ void library_screens(Gallery& g, const Window& win) {
         v.select_id("classic-en");
         v.open_page(7);
         shot(v, "launcher-game-page");
-        v.handle(LauncherInput(K::Context, -1, -1));
+        v.handle(LauncherInput::keyed(K::Context));
         shot(v, "launcher-road-menu");
     }
     {
@@ -233,7 +233,7 @@ void library_screens(Gallery& g, const Window& win) {
         v.handle(LauncherInput(K::Mark));
         v.handle(LauncherInput(K::Right));
         v.handle(LauncherInput(K::Mark));
-        v.handle(LauncherInput(K::Context, -1, -1));
+        v.handle(LauncherInput::keyed(K::Context));
         shot(v, "launcher-marked-menu");
         v.handle(LauncherInput(K::Back));
         v.handle(LauncherInput(K::Editor));

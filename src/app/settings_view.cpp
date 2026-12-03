@@ -119,7 +119,7 @@ SettingsResult SettingsView::handle(const LauncherInput& in) {
         }
         break;
     }
-    case K::Editor: {  // right click cycles backwards
+    case K::StepBack: {
         const int hit = item_at(in.x, in.y);
         if (hit >= 0) {
             cursor_ = std::size_t(hit);

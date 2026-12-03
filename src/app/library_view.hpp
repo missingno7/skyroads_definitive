@@ -100,6 +100,7 @@ struct LauncherInput {
         Runs,        // the selected road's or map's replays (a touch footer button)
         Drag,        // the pointer moves with the left button held (x, y)
         Release,     // the left button is let go (x, y)
+        StepBack,    // a settings row's value one back: a right click at (x, y) in the settings panel
     } kind;
     float x = 0, y = 0;  // canvas pixels for pointer events; wheel delta in y
     std::string text;
@@ -107,6 +108,14 @@ struct LauncherInput {
 
     LauncherInput(Kind k, float px = 0, float py = 0, std::string t = {})
         : kind(k), x(px), y(py), text(std::move(t)) {}
+
+    // From a key, a gamepad or a footer button: it has no pointer position
+    // (Context is then for the selected item).
+    static LauncherInput keyed(Kind k) { return {k, -1, -1}; }
+    // A key that is no input of its own: the pointer over nothing. (A page
+    // drops its hover highlight for it, so the highlight goes while the
+    // keyboard is used.)
+    static LauncherInput pointer_away() { return {Kind::Motion, -1, -1}; }
 };
 
 // Changes to a pack, carried out by the shell (PackEdit).

@@ -63,7 +63,7 @@ void run_settings_panel(ProductPlatform& platform, skyroads::Settings& settings,
             std::optional<skyroads::LauncherInput> in = pointer_input(e, place);
             if (!in) continue;
             // Here a right click steps a value back.
-            if (in->kind == K::Context) in->kind = K::Editor;
+            if (in->kind == K::Context) in->kind = K::StepBack;
             feed(*in);
         }
         view.set_touch(platform.touch_input(), int(platform.touch_target_points() * density));

@@ -679,12 +679,12 @@ LauncherCommand LibraryView::handle(const LauncherInput& in) {
     if (in.kind == K::Click) {
         for (const auto& b : footer_) {
             if (b.rect.w > 0 && b.rect.contains(int(in.x), int(in.y))) {
-                return handle(LauncherInput{b.kind, -1, -1});
+                return handle(LauncherInput::keyed(b.kind));
             }
         }
         for (const auto& b : header_buttons_) {
             if (page_ == Page::Grid && b.rect.w > 0 && b.rect.contains(int(in.x), int(in.y))) {
-                return handle(LauncherInput{b.kind, -1, -1});
+                return handle(LauncherInput::keyed(b.kind));
             }
         }
     }
