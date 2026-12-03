@@ -1,4 +1,4 @@
-// Map packs: a user's own collection of maps (docs/design/PACKS.md).
+// Map packs: a user's own collection of maps (docs/PACK_FORMAT.md).
 //
 // A pack has details (name, author, description, title image) and an
 // ordered list of maps of any length. Each map has a name, a road and a

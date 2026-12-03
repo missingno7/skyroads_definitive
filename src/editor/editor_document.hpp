@@ -81,7 +81,7 @@ public:
     std::uint16_t cell(std::size_t row, std::size_t lane) const;  // 0 outside
     RoadCellFields fields(std::size_t row, std::size_t lane) const { return decode_cell(cell(row, lane)); }
     const DocumentSource& source() const { return source_; }
-    // Where Save writes (empty: needs Save As).
+    // Where save() writes (empty: save_ro(path) has to name a file).
     const std::filesystem::path& save_path() const { return save_path_; }
     // Monotonic counter bumped by every change (also undo/redo), for caches.
     std::uint64_t revision() const { return revision_; }

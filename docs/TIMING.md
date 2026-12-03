@@ -1,7 +1,9 @@
 # Timing
 
-Sources: `original/miscasm.asm`, `original/game.c` (historical tree),
-`docs/audit/vanilla.md` §3.
+How the original times the game, and how SkyRoads Definitive does. Sources:
+`miscasm.asm` and `game.c` of the historical source (not in the repository;
+line numbers are that tree's), summarised in
+[history/vanilla-audit.md](history/vanilla-audit.md) §3.
 
 ## Hardware timer
 
@@ -19,9 +21,9 @@ The interrupt handler (`miscasm.asm:72-105`):
 
 ## Gameplay loop
 
-`game.c:1342-1365` (mirrored by `run_gameplay_session` in
-`src/game/gameplay_session.hpp` and by the native `RoadRun` in
-`src/game/road_run.hpp`):
+`game.c:1342-1365` (transliterated as `run_gameplay_session` in
+`src/game/gameplay_session.hpp`; the game itself runs the same loop as the
+state machine `RoadRun` in `src/runtime/road_run.hpp`):
 
 1. draw one frame (road, ship, dashboard);
 2. busy-wait while `Time == frame_time`, i.e. until the next tick edge;
@@ -62,8 +64,11 @@ intervals every five seconds.
 
 ## Verification
 
-* `skyroads --smoke-frames N` checks that the attract road advances one tick
-  per displayed frame.
-* `skyroads-verify` traces record every tick; the oracle fixtures in
-  `tests/expected/oracle/` compare them with the original executable tick by
-  tick (`docs/accuracy/oracle.md`).
+* `skyroads-verify` traces record every tick with the frame that released
+  it. The oracle fixtures in `tests/expected/oracle/` compare them, the game
+  clock included, with the original executable tick by tick
+  ([accuracy/oracle.md](accuracy/oracle.md)); `timing.one-tick-per-frame` in
+  the accuracy report lists the tests.
+* `verification_roadrun_test` requires `RoadRun` to show the same frames and
+  read the controls at the same points as the session loop.
+* The pacing of real frames is not tested; `SKYROADS_FRAME_STATS=1` shows it.

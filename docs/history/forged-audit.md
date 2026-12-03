@@ -1,5 +1,10 @@
 # Audit: `skyroads_forged` native port as baseline for SkyRoads Definitive
 
+> **Archived (2026-12-01).** An audit of another code base: the `skyroads_forged` repository, whose
+> detached native product was the starting point of this one. Its paths, tests, counts and build
+> steps are that repository's at that date; nothing below describes SkyRoads Definitive. Kept as the
+> source of the historical claims listed in `docs/accuracy/accuracy-report.json`.
+
 Source: `D:\Games\DOS\dos_recosystem\skyroads_forged` @ `c492e7e` (HEAD, clean apart from 3 untracked
 `artifacts/` replay JSONs). Audited 2026-12-01. Read-only; all builds/tests were run into a scratch dir.
 "PF" = PortForge (`port_forge/` submodule @ `7d3e373`). "EXE" = original `assets/SKYROADS.EXE`

@@ -217,7 +217,7 @@ void GameLibrary::add_candidate(std::shared_ptr<const AssetProvider> provider,
 }
 
 // A pack plays on its base game: that game's art, sounds and rules, with
-// the pack's own maps. Every release runs the same game (docs/audit/
+// the pack's own maps. Every release runs the same game (docs/accuracy/
 // editions.md section 4.1), so when the edition a pack was made with is not
 // in the library, another one plays it: a full release first, ideally of
 // the same kind and language, then a demo, then the beta.

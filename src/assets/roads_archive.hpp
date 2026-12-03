@@ -80,7 +80,7 @@ struct DecodedRoadLevel {
 
 struct RoadsArchiveEntry {
     // Demo and shareware archives keep the 31-entry directory but mark
-    // roads they do not ship with offset 0 (docs/audit/editions.md 3.1).
+    // roads they do not ship with offset 0 (docs/accuracy/editions.md 3.1).
     bool present = true;
     uint16_t offset = 0;
     uint16_t decoded_bytes = 0;

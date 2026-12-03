@@ -499,7 +499,7 @@ int run_editions(const fs::path& french_dir, const fs::path& french_zip,
               "game dir mixed-case lookup");
     }
 
-    // The songs each edition's executable plays (docs/audit/editions.md 4.1).
+    // The songs each edition's executable plays (docs/accuracy/editions.md 4.1).
     {
         auto layout = [](const char* id) {
             return skyroads::edition_music_layout(skyroads::find_edition_profile(id), 14);

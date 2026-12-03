@@ -30,7 +30,13 @@ Controls
   Alt+Enter or F11  window / fullscreen
   A gamepad works too.
 
-In the library: E opens the track editor, R the replays of a road.
+In the library, on a road or a map:
+  Enter             play it
+  R                 watch its best run
+  M or right-click  its options: all its replays, copy to a pack, ...
+  E                 edit the map (in one of your packs), or copy the road
+                    into a pack (in a game)
+The keys that work on a page are listed along its bottom edge.
 
 
 Where your things are kept

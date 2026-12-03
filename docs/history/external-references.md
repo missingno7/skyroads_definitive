@@ -1,5 +1,9 @@
 # External SkyRoads references: audit
 
+> **Archived (2026-12-01).** A survey of other SkyRoads projects and their licences, read from
+> git-ignored clones under `external/`. It describes those code bases at that date, not SkyRoads
+> Definitive. Kept as the record of what may be cross-referenced and what must not be copied.
+
 Surveyed 2026-12-01. Public repos were shallow-cloned read-only into
 `external/refs/<name>` and treated as untrusted data (nothing was built or run).
 `skyroads2x` was already mirrored at `external/skyroads2x`, and the private

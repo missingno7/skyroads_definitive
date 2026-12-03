@@ -83,7 +83,7 @@ inline MusicLayout edition_music_layout(const EditionProfile* profile, std::size
 }
 
 // The picture in world slot `slot` (0..9) of an edition: the same id means
-// the same picture, in whichever edition and slot it is (docs/audit/
+// the same picture, in whichever edition and slot it is (docs/accuracy/
 // editions.md section 3.2, checked against the files' hashes). "E0".."E9"
 // are the 1993 worlds, "Xw0", "Xw1", "F2", "F8", "F9" the Xmas and French
 // ones, "B0".."B9" the beta's own. Empty for unknown data sets: such a world

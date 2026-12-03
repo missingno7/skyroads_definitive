@@ -1,18 +1,25 @@
-# SkyRoads edition audit
+# SkyRoads editions
 
-Read-only fingerprint and decode comparison of every SkyRoads distribution available locally.
-The machine-readable companion is `reference/fingerprints/editions.json`, which holds the per-file size,
-SHA-256 and CRC-32 for every distribution, EXE header facts, structural summaries, and the
-`detection_rules` block. The scan scripts live outside the repo, in the session scratchpad
-(`editions/srfmt.py`, `scan.py`, `rules.py`, `report.py`). Run `scan.py` first and then `rules.py`.
-`srfmt.py` is a Python port of `skyroads_forged/native/lzs_decoder.hpp`, plus walkers for
-ROADS, CMAP/PICT/ANIM and MUZAX.
+A fingerprint and decode comparison of every SkyRoads distribution that was
+available, and how SkyRoads Definitive identifies them (§6).
+
+The machine-readable companion is `reference/fingerprints/editions.json`: per-file size, SHA-256 and
+CRC-32 for every distribution of §1 except the beta, EXE header facts and structural summaries. It is
+the committed record behind the fingerprints in `src/editions/edition.cpp` and the pins in
+`tests/CMakeLists.txt`. The scripts that scanned the distributions and wrote it are not in the
+repository, so it cannot be regenerated from a clone; its `detection_rules` block is the scheme that
+was proposed at the time, not the one implemented (§6).
+
+The distributions themselves are not committed either. They were read from git-ignored trees: `games/`
+(installs), `external/skyroads2x` (the historical development tree and its release folders) and
+`external/skyroads-vanilla`. The edition labels of this document (`en_full`, `de_demo`, ...) are its own
+shorthand; the profile ids the code uses are in §6.
 
 ## 1. Distributions and edition labels
 
 | id | path (abbrev.) | edition | notes |
 |---|---|---|---|
-| FGD `forged_en` | dos_recosystem/skyroads_forged/assets | **en_cd1993** | EXE pinned in game.json; DIET-packed (see §4) |
+| FGD `forged_en` | skyroads_forged/assets (the earlier project's copy; = `games/skyroads-english`) | **en_cd1993** | DIET-packed EXE (see §4) |
 | VAN `vanilla_data` | skyroads-vanilla/data | en_full (data only) | byte-identical to the dev-tree root data |
 | DEV `dev_root` | skyroads2x/skyroads (top level) | en_full (data only) | working tree. The root has no EXE, and public.h selects DEMO+XMAS |
 | FRi / FRd | skyroads-french, skyroads/fr | fr_full | identical sets |
@@ -104,8 +111,8 @@ the same background in slot 6.
 
 * The container is always a 31-entry directory (`u16 offset, u16 decoded_len`, first offset `0x7C`).
   Each entry holds `gravity, fuel, oxygen` (3 × u16), a 72-colour VGA palette (216 B), 3 LZS widths, and an
-  LZS payload that decodes to 14-byte rows (7 lanes × u16). **Absent roads have offset 0 and length 0.**
-  forged's `roads_archive.hpp` rejects such entries, so a demo-aware port must accept them.
+  LZS payload that decodes to 14-byte rows (7 lanes × u16). **Absent roads have offset 0 and length 0**;
+  `src/assets/roads_archive.hpp` reads such an entry as a road that is not there.
   Every present entry in every edition decodes with no slack bytes before the next record.
 * Entry 0 is the attract/demo road. In standard sets it is a byte copy of entry 22. In Xmas sets it is a
   copy of entry 1.
@@ -213,12 +220,12 @@ Every copy is 66 bytes, 33 u16: `crc, control_device, silence, completed[30]`. T
 of `control ^ i` for i = 1..32 (see `make_crc`), and every sample passes. The format is identical in every
 edition, including demos, which still keep 30 slots. The contents are **user progress, not an edition
 marker**. The completion counters index roads, and those mean different things per edition (Xmas vs
-standard), so a port should keep the save state per edition. Coin uses `skyroads.hi` (4 B) and
+standard), so SkyRoads Definitive keeps one `SKYROADS.CFG` per installation (`docs/FORMATS.md`). Coin uses `skyroads.hi` (4 B) and
 `skyroads.set` (18 B) instead.
 
 ### 3.8 Road identity across editions, the dev tree and the Cosmonaut 2 beta
 
-Surveyed 2026-12-02. Every ROADS.LZS entry was exported with `skyroads-tool roads-export` and compared
+Every ROADS.LZS entry was exported with `skyroads-tool roads-export` and compared
 per road on the layout (rows of cells), the physics (gravity, fuel, oxygen) and the palette. The dev-tree
 `.ro` sources were compared after the `norm_road()` normalisation from `convroad.c`, which clears
 editor-only bits. Roads are named by their standard slot (`std#n`) or Xmas slot (`xmas#n`).
@@ -274,17 +281,19 @@ using the `trek.asm` and `game.c` constants:
 
 So the beta's camera sits 20 pixels higher. The road is drawn from line 12, and its taller TREKDAT
 still ends on VgaBuf's last line, 137. The ship is raised by the same 20 pixels because the ground
-is higher. This is the "shifted view" seen in DOSBox. In the port, `faithful_video_line0()` derives
-LINE0 from each TREKDAT (32 for every release, 12 for the beta), and the faithful renderer raises
-the ship by the difference. Gameplay keeps the release ground: `game.c` uses heights only relative
-to GROUND, except the `z > 0x7fff` clamp after falling into a hole, so the beta's ship would fall
-20 pixels further out of view there.
+is higher. This is the "shifted view" seen in DOSBox. `faithful_video_line0()`
+(`src/render/faithful/faithful_video.hpp`) derives LINE0 from each TREKDAT (32 for every release, 12
+for the beta), and the faithful renderer raises the ship by the difference. Gameplay keeps the release
+ground: `game.c` uses heights only relative to GROUND, except the `z > 0x7fff` clamp after falling into
+a hole, so the beta's ship would fall 20 pixels further out of view there.
 
-**Playing it.** The library recognises the beta as profile `beta-cosmonaut2` (ROADS + MUZAX
-fingerprints). Missing SFX.SND and INTRO.SND play as silence, the 8-song archive uses the ten-track
-menu song with roads drawing from songs 1–7 (an inference), and its 5477-record DEMO.REC is read
-with `DemoRecording::parse_prerelease`. That DEMO.REC replays the beta's attract road to its end.
-Its executable plays menu song 1 and road songs 2 + rnd() % 6 (§4.1).
+**Playing it.** The library recognises the beta as profile `beta-cosmonaut2` by its ROADS.LZS
+(sha256 `acd5a779b903ab353f37c9034627ad1aeca9a74c04f878093188523b4036b5fd`) and MUZAX.LZS
+(sha256 `dd864e38c67fe4db196ed42dc8505d039070e98b1a6e0792dea5f77d7661073b`). It has no SFX.SND and no
+INTRO.SND: the effects play on the PC speaker with the release code's tones, and the intro sample is
+silent. Its music follows its executable (§4.1): menu song 1 and road songs 2 + rnd() % 6, songs 2–7
+of its eight (`kMusicLayoutBeta`). Its 5477-record DEMO.REC is read with
+`DemoRecording::parse_prerelease` and replays the beta's attract road to its end.
 
 **Road select.** Episode names exist only as pixels in GOMENU.LZS; no EXE or data file holds them
 as text. Every release ships GOMENU as one finished 320×200 picture plus the completion marker.
@@ -321,15 +330,13 @@ None of the EXEs carries `LZ91`/`LZ09` at 0x1C. All the 1994-era builds are **un
 | REG.EXE (coin) | 2126 | 893d9c180b4b | — | en | sets the BIOS serial in SKY_COIN.EXE |
 
 No EXE contains a title, version string or year. Language comes only from the error messages ("Not enough
-memory" / "Nicht genug Speicher!" / "Pas assez de memoire"). **Discrepancy:** `skyroads_forged/game.json`
-says `"packer": "lzexe"`. The file has no LZEXE marker and carries the DIET `dlz` signature; this does not
-affect the pinned hash, but the label should be checked. Because the FGD EXE is packed, its demo/full status
-cannot be read from strings. The data has 31 full roads and no ORDER files, and the 3-page help comes from
-the shared EN data, which points to a full 1993 build. Treat this as an inference.
+memory" / "Nicht genug Speicher!" / "Pas assez de memoire"). The FGD EXE is DIET-packed (the `dlz`
+signature; it has no LZEXE marker), so its strings cannot be read from the file; §4.1 compares its
+unpacked code. Its data has 31 full roads and no ORDER files: a full 1993 build.
 
 ### 4.1 Program code compared
 
-Surveyed 2026-12-02 with `tools/edition_code_diff.py`. Each executable is loaded as DOS loads it, with
+Compared with `tools/edition_code_diff.py`. Each executable is loaded as DOS loads it, with
 its relocations applied. The DIET-packed 1993 release and the beta are unpacked by running their own
 stub in an 8086 emulator (unicorn) until it jumps down to the C startup. The code segment, up to DGROUP
 (taken from the startup's `mov di,DGROUP`), is disassembled with capstone. Each instruction is then
@@ -373,12 +380,12 @@ details:
   So the German builds play songs 1–9 of their fourteen-song archive. An unpacked English
   `SKYROADS.EXE` of unknown origin, found in a local DOS install (sha256 `c3a55223e359…`, 30472 B,
   layout as the Xmas builds), suggests that the English 1994 data, which has no executable on record,
-  used the second layout. The port keeps each layout in the edition profile
+  used the second layout. Each layout is part of the edition profile
   (`src/assets/music_layout.hpp`). Data with no known executable takes the layout of the builds that
   shipped an archive of its size.
 * **EGA pacing.** Every build except the German ones waits for vertical retrace after `switch_pages()`
-  when it runs on EGA (`if (!Vga) wait_retrace();` in `game_body`). VGA play, the only mode the port
-  reproduces, is unaffected.
+  when it runs on EGA (`if (!Vga) wait_retrace();` in `game_body`). VGA play, the only mode SkyRoads
+  Definitive reproduces, is unaffected.
 * **1993 only.** There is no `show_level_only` preview mode (German-demo teasers) and no reset of
   `show_level_timer` or `sound_fx_time` at road start. `redraw_all_screen` is not passed to `video()`
   (it is set only by the mouse-tracking toggle message). There is one extra interrupt-safe routine,
@@ -397,10 +404,8 @@ details:
   always. There is no `show_level_only` mode;
 * `gen_sound_fx`: PC-speaker tones, without the releases' `sound_fx_time` busy gate.
 
-Characterising each of these exactly is the work of a beta gameplay variant.
-
-The port plays the beta's roads with the release game code. Reproducing the beta's own physics needs a
-beta gameplay variant, and an oracle trace of the beta's executable to verify it.
+SkyRoads Definitive plays the beta's roads with the release game code, by decision. The beta's own
+physics is not reproduced, and no oracle trace of the beta's executable exists.
 
 ## 5. Edition chronology (inferred)
 
@@ -408,79 +413,61 @@ beta gameplay variant, and an oracle trace of the beta's executable to verify it
    the standard set, with 2 roads that were later dropped and an early std#22 (§3.8).
 1. **en_cd1993** (FGD): Creative Dimensions era. 10-song music, older road 16, older credits, "all 10
    levels $30" order page. Ships `LOGO.PCX` and `skyroads.doc` ("Creative Dimensions and Blue Moon
-   Software"). No unpacked EXE references LOGO.PCX, so a port should not require it.
+   Software"). No unpacked EXE references LOGO.PCX; it is not a required file.
 2. **Later English/German data** (DEV/VAN en_full, de_full, Sony, German demo): 14-song music, corrected
    road 16. DEV's help page 3 already prices the Xmas version, so this data is contemporary with Xmas, not
    older than it.
 3. **Xmas**: new road set, 5 new backgrounds, new GOMENU, title and DEMO.REC. **fr_full** borrows the Xmas
    backgrounds and 3 Xmas roads (per `roads/frlist`), so it is the latest build.
 
-## 6. Proposed detection rules
+## 6. How editions are identified
 
-Inputs are the files in a directory, matched case-insensitively. Evaluate in order and stop at the first
-rule that yields high confidence. Every hash below is the full SHA-256 in `editions.json`
-(`detection_rules`).
+`identify_installation` (`src/editions/edition.cpp`) takes a folder or one directory of a ZIP and
+identifies it from its **data files**. An executable never decides the edition, so a data-only copy is
+recognised like a complete one; the executable's name is only recorded in the report.
 
-**R0 — normalise.** Upper-case the names and ignore `*.CFG`, `*.HI`, `*.SET`, `*.TXT`, `*.BAT`, `*.DOC`,
-`*.PCX` and `*.BK` for identity, because those are user state or documentation.
+1. **Hash.** SHA-256 of every `.LZS`, `.SND`, `.DAT` and `.REC` file and every `.EXE`. Names are matched
+   case-insensitively.
+2. **Required files.** ROADS, TREKDAT, CARS, DASHBRD, INTRO, MAINMENU, SETMENU, HELPMENU, GOMENU, MUZAX,
+   ANIM and WORLD0 (`.LZS`), DEMO.REC, SPEED.DAT, OXY_DISP.DAT and FUL_DISP.DAT. One missing makes the
+   installation *incomplete* (listed, not playable). SFX.SND and INTRO.SND are optional.
+3. **Content id.** SHA-256 over the names and hashes of the data files (not the executable, not
+   SKYROADS.CFG). It keys the installation's progress, statistics and replays.
+4. **Structure.** ROADS.LZS is parsed and every present road decoded, and the remaining resources are
+   loaded with the game's own decoders. A failure makes the installation *incomplete*. Absent roads
+   (offset 0) are legal.
+5. **Profile.** The first profile whose fingerprint files all have the listed hashes:
 
-**R1 — EXE exact match** (`SKYROADS.EXE` / `SKYXMAS.EXE` / `SKY_COIN.EXE`). A sha256 in `R1_exe_sha256`
-identifies the edition. Then verify that the data agrees with R2. If the EXE and data disagree (for
-example, the German CD EXE on de_full data is expected), report `edition=<exe edition>,
-data=<R2 set>`. The port runs from data, so data wins for content, and the EXE gives only hints such as the
-demo gating and the cfg path.
+   | profile id | label in this document | fingerprint files (sha256 prefix) | playable roads; notes |
+   |---|---|---|---|
+   | `classic-en-1993` | en_cd1993 | ROADS 19551b52d5a9, MUZAX 917cb69a9274 | 30; the edition the oracle traces |
+   | `classic-en` | en_full | ROADS eae3754bcbf9, MAINMENU 45b0dbb2866f | 30 |
+   | `classic-de` | de_full | ROADS eae3754bcbf9, MAINMENU 2e62c10e2139 | 30 |
+   | `classic-fr` | fr_full | ROADS 055cfe37be0c, MAINMENU 040cd6df195c | 30 |
+   | `xmas-en` | en_xmas_full | ROADS 8f8c126c65b1, MAINMENU 146486d65ac0 | 30 |
+   | `xmas-de` | de_xmas_full | ROADS 8f8c126c65b1, MAINMENU 2e62c10e2139 | 30 |
+   | `demo-de` | de_demo | ROADS e7312acf4f49 | 3; roads 4–15 as previews, then ORDER_GE.LZS |
+   | `sony-en` | en_sony_demo | ROADS cfec380d201e, MAINMENU 45b0dbb2866f | 3; then ORDER.LZS |
+   | `sony-de` | de_sony_demo | ROADS cfec380d201e, MAINMENU 2e62c10e2139 | 3; then ORDER_GE.LZS |
+   | `beta-cosmonaut2` | cosmonaut2_beta | ROADS acd5a779b903, MUZAX dd864e38c67f | 30; pre-release DEMO.REC |
 
-**R2 — road set** (`ROADS.LZS` sha256): this is the most discriminating single data file.
+6. **Otherwise** the profile is `compatible` ("Unknown version"): data that passed steps 2 and 4 and
+   matches no fingerprint. It plays with the classic rules, and its songs follow its archive's size.
 
-| ROADS sha256 prefix | road set | then disambiguate with |
-|---|---|---|
-| 19551b52d5a9 | 1993 | MUZAX 917cb69a… (10 songs) → **en_cd1993** |
-| eae3754bcbf9 | standard | MAINMENU 45b0dbb2… → **en_full**; 2e62c10e… → **de_full**; ORDER_PL/QU present → en demo-ish data |
-| 055cfe37be0c | French | → **fr_full** (DASHBRD 69d45079…, MAINMENU 040cd6df…) |
-| 8f8c126c65b1 | Xmas | MAINMENU 146486d6… → **en_xmas_full**; 2e62c10e… → **de_xmas_full** |
-| e7312acf4f49 | German demo | → **de_demo** (ORDER_GE expected) |
-| cfec380d201e | Sony demo | MAINMENU 45b0dbb2… → **en_sony_demo**; 2e62c10e… → **de_sony_demo** |
+The report's compatibility is *verified* for `classic-en-1993`, *known* for the other fingerprinted
+profiles, *compatible* for step 6 and *incomplete* otherwise.
 
-**R3 — secondary per-file hashes.** The remaining shipped files must match the per-edition table in
-editions.json. Classify each mismatch:
+What a profile carries besides its name: the family (classic, Xmas Special, demo, pre-release), the
+language, the demo gating of §3.5, the song layout of §4.1 and the DEMO.REC shape. The world pictures an
+edition has in each slot (§3.2) are `world_picture()` in the same file.
 
-* (a) on the universal set (ANIM, CARS, SFX, INTRO.SND, *_DISP, SPEED, TREKDAT), raise a corruption warning;
-* (b) on a language file (MAINMENU, SETMENU, HELPMENU, INTRO, GOMENU, DASHBRD), report "modified/unknown
-  localisation";
-* (c) mixed sets, such as Xmas ROADS with a standard DEMO.REC, are the commonest user error. Flag them as
-  `inconsistent`, because the attract demo will desync.
+Not identified as editions of their own:
 
-**R4 — structural classification** (no hash matched). Parse the files with the decoders and compute traits:
+* the **German CD build**: an executable only, on de_full data (`classic-de`);
+* the **coin-op** overlay: no ROADS.LZS of its own and other game code (§4.1);
+* the **Xmas shareware**: its ROADS.LZS is in no available distribution;
+* **mixed sets**, such as Xmas roads with a standard DEMO.REC: identified by their fingerprint files
+  alone, and the attract demo then desyncs.
 
-* `roads_present` = number of non-zero directory entries (31 means full; fewer means a demo), plus the
-  number of 32-row stubs.
-* `music_family` = MUZAX song count (10 → 1993, 14 → 1994+).
-* `xmas_roads` = entry 0 equals entry 1, versus entry 0 equals entry 22 in the standard sets.
-* `language` = HELPMENU PICT count (3 en, 2 de, 1 fr), cross-checked against the EXE error strings when the
-  EXE is unpacked.
-* `demo` = `roads_present < 31` or any ORDER*.LZS present.
-* `cdrom` = the EXE contains `CDTMP` or `c:\jec\skyroads\`.
-* `coin` = SKY_COIN.EXE, COINHELP.LZS or SKYROADS.HI present.
-
-**R5 — "unknown but compatible" fallback.** Accept the directory when all of these hold:
-
-* every required file is present: TREKDAT, INTRO, ANIM, INTRO.SND, SETMENU, HELPMENU, MAINMENU, GOMENU,
-  OXY_DISP, FUL_DISP, SPEED, DEMO.REC, CARS, DASHBRD, SFX.SND, ROADS, MUZAX, and `WORLD<k>.LZS` for every
-  k = (i−1)/3 that has a present road i;
-* every LZS decodes with canonical zero padding;
-* the ROADS directory has 31 entries, its rows are multiples of 14, and its palette components are ≤ 63;
-* MUZAX has ≥ 2 songs;
-* DEMO.REC is 6398 B.
-
-Report the result as `unknown_compatible` together with the R4 traits. Refuse only on a decode failure or
-a missing required file. A demo with absent roads is compatible, and the port must gate menu selection on
-present entries.
-
-## 7. Port implications
-
-* Absent ROADS entries (offset 0), 32-row preview stubs, and MUZAX zero slots must all be legal.
-* An edition record should carry: road-set id, attract road index (entry 0 duplicates 22, or 1 for Xmas),
-  demo gating (EN 3, Xmas shareware 6, DE demo 15 plus preview mode, Sony 3), help page count, song count,
-  and the order-screen file names.
-* Key save data (CFG completion counters) by edition, because road N is a different road in Xmas and in
-  French slots 5, 9 and 12.
+The `detection_rules` block of `editions.json` (executable first, then road set, secondary per-file
+hashes and structural traits) is the scheme proposed when the scan was made. It was not implemented.

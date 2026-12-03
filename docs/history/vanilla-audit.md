@@ -1,5 +1,10 @@
 # Audit: `external/skyroads-vanilla` (historical source + Win64/SDL2 port)
 
+> **Archived (2026-12-01).** An audit of another code base: the `skyroads-vanilla` repository (the
+> historical Bluemoon source built natively) and the raw historical tree, both read from git-ignored
+> copies under `external/`. Nothing below describes SkyRoads Definitive's code. Kept as the reference
+> for the original's compile switches, timing and file formats.
+
 Audited 2026-12-01. Repo HEAD `ce03c90` ("Enforce exact product link graph", single squashed
 commit, origin `missingno7/skyroads-vanilla`). Compared with the raw historical tree
 `external/skyroads2x/skyroads` (untracked working tree, no git history) and its sibling release

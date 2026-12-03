@@ -76,12 +76,12 @@ constexpr const char* kMenuFr = "040cd6df195cad54196e37f75ba19fefd2e2e733ba0225b
 constexpr const char* kMusic1993 = "917cb69a9274a9cbed7c30235a61e1f5cf9141957e65edccaf160867ffeda794";
 
 // Fingerprints were measured from the distributions recorded in
-// reference/fingerprints/editions.json (see docs/audit/editions.md).
+// reference/fingerprints/editions.json (see docs/accuracy/editions.md).
 // Data files (not the EXE) identify a profile so that data-only copies are
 // recognized; the EXE hash is corroborating evidence only.
 std::vector<EditionProfile> make_profiles() {
     using F = EditionFamily;
-    // docs/audit/editions.md section 4.1: every release's game code is the
+    // docs/accuracy/editions.md section 4.1: every release's game code is the
     // 1993 build's, instruction for instruction; only 1993 is traced.
     const std::string not_compared =
         "game code identical to the oracle-verified 1993 build; this edition is not traced itself";
@@ -116,7 +116,7 @@ std::vector<EditionProfile> make_profiles() {
                         "SKYROADS.EXE", 3,
                         {{"ROADS.LZS", kRoadsSony}, {"MAINMENU.LZS", kMenuDe}}, {not_compared}));
     // archive.org "Skyroads_Beta_Cosmonaut2"; title screen "Cosmonaut 2",
-    // files dated December 1992. See docs/audit/editions.md section 3.8.
+    // files dated December 1992. See docs/accuracy/editions.md section 3.8.
     p.push_back(profile("beta-cosmonaut2", "SkyRoads", "Cosmonaut 2 beta", "en", 1992,
                         F::Prerelease, "SKYROADS.EXE", 30,
                         {{"ROADS.LZS", kRoadsBeta}, {"MUZAX.LZS", kMusicBeta}},

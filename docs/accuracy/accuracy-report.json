@@ -1,6 +1,6 @@
 {
   "schema": "skyroads-accuracy-report/1",
-  "updated": "2026-12-02",
+  "updated": "2026-12-03",
   "statuses": [
     "oracle-verified",
     "pixel-exact",
@@ -11,12 +11,16 @@
     "known-discrepancy"
   ],
   "editions": {
-    "skyroads-english": "English 1993 CD release (ROADS 19551b52; the PortForge oracle EXE ce1b1ec1 belongs to this data set)",
-    "skyroads-english-1994": "English 1994 (standard ROADS eae3754b)",
-    "skyroads-french": "French (ROADS 055cfe37; entries 5/9/12 are Xmas roads)",
-    "skyroads-german": "German full (standard ROADS eae3754b)",
-    "skyroads-engxmas": "English Xmas registered (ROADS 8f8c126c, own DEMO.REC a40472ac)",
-    "skyroads-germxmas": "German Xmas registered (same data as engxmas except SKYROADS.CFG)"
+    "skyroads-english": "classic-en-1993: English 1993 original release (ROADS 19551b52; the oracle executable ce1b1ec1 belongs to this data set)",
+    "skyroads-english-1994": "classic-en: English 1994 (standard ROADS eae3754b)",
+    "skyroads-french": "classic-fr: French (ROADS 055cfe37; entries 5/9/12 are Xmas roads)",
+    "skyroads-german": "classic-de: German full (standard ROADS eae3754b)",
+    "skyroads-engxmas": "xmas-en: English Xmas Special, registered (ROADS 8f8c126c, own DEMO.REC a40472ac)",
+    "skyroads-germxmas": "xmas-de: German Xmas Special, registered (the roads, worlds and DEMO.REC of engxmas; German menus)",
+    "skyroads-german-demo": "demo-de: German shareware demo (ROADS e7312acf: 3 full roads and 12 previews)",
+    "skyroads-sony-en": "sony-en: Sony bundle demo, English (ROADS cfec380d: 3 roads)",
+    "skyroads-sony-de": "sony-de: Sony bundle demo, German (ROADS cfec380d: 3 roads)",
+    "skyroads-cosmonaut2-beta": "beta-cosmonaut2: 1992 Cosmonaut 2 beta (ROADS acd5a779), played with the release game code"
   },
   "entries": [
     {
@@ -153,12 +157,12 @@
           "path": "src/tools/verify_engine.hpp"
         }
       ],
-      "notes": "Audio adapters answer sound_busy from gameplay state only (timer_sound_playing), as the SDL shell does."
+      "notes": "Audio adapters answer sound_busy from gameplay state and the tick's effects only (GameplaySoundGate), as the game does."
     },
     {
       "id": "product.host-mirror",
-      "subsystem": "product shell",
-      "behaviour": "The shipping ProductHost (run_product_level) and the verification TraceHost agree on every displayed frame, control read, SFX event and final session on all 30 roads.",
+      "subsystem": "verification",
+      "behaviour": "The verifier's two reference hosts of the session agree on every displayed frame, control read, SFX event and final session on all 30 roads: TraceHost, which reads the input script itself, and ProductHost (run_product_level), which takes it through the adapter interfaces.",
       "status": "semantic-equivalent",
       "editions": [
         "skyroads-english",
@@ -182,8 +186,13 @@
           "kind": "test",
           "name": "verification_golden_skyroads-engxmas_test",
           "optional": true
+        },
+        {
+          "kind": "source",
+          "path": "src/tools/reference_host.hpp"
         }
-      ]
+      ],
+      "notes": "Neither host ships; the game runs a road on RoadRun (gameplay.roadrun). The hosts share their clock, page and adapter-call code (SessionHostBase), so this checks that a script reaches the session the same way directly and through the input adapter."
     },
     {
       "id": "gameplay.regression-goldens",
@@ -275,7 +284,7 @@
       "behaviour": "Walls/explosions, tunnels, block tops, supply/brake/speed/fire/slippery slabs, bounce, oxygen running out and mid-air adjust_jumps corrections.",
       "status": "oracle-verified",
       "editions": [
-        "all"
+        "skyroads-english"
       ],
       "evidence": [
         {
@@ -389,11 +398,11 @@
         },
         {
           "kind": "doc",
-          "path": "docs/audit/forged.md",
+          "path": "docs/history/forged-audit.md",
           "section": "1.4-1.5"
         }
       ],
-      "notes": "Ten frame-indexed scenarios on roads 5, 11, 20, 21, 24, 27 and 30 (chosen by skyroads-verify coverage) match the original SKYROADS.EXE tick for tick, 12 fields. Not reached by any traced run: running out of fuel and the tunnel crash."
+      "notes": "Ten frame-indexed scenarios on roads 5, 11, 20, 21, 24, 27 and 30 (chosen by skyroads-verify coverage) match the original SKYROADS.EXE tick for tick, 12 fields. Not reached by any traced run: running out of fuel and the tunnel crash. Traced on the English 1993 release only. The other releases run the same game code, instruction for instruction (docs/accuracy/editions.md section 4.1), and are not traced themselves."
     },
     {
       "id": "gameplay.session-lifecycle",
@@ -421,7 +430,7 @@
           "name": "verification_frames_demo_test"
         }
       ],
-      "notes": "The oracle demo trace compares state up to the road-end call; the 72 road-end frames that follow are compared by pixels (verification_frames_demo_test). Fades and the completion text are not compared."
+      "notes": "The oracle demo trace compares state up to the road-end call; the 72 road-end frames that follow are compared by pixels (verification_frames_demo_test). Fades and the completion text are not compared. verification_driven_road01_test pins one road as the game runs it (ProductRoadDriver over RoadRun)."
     },
     {
       "id": "input.sampling",
@@ -442,7 +451,7 @@
         },
         {
           "kind": "doc",
-          "path": "docs/audit/vanilla.md",
+          "path": "docs/history/vanilla-audit.md",
           "section": "3.2"
         }
       ],
@@ -491,10 +500,10 @@
         },
         {
           "kind": "doc",
-          "path": "docs/audit/tests.md"
+          "path": "docs/TESTING.md"
         }
       ],
-      "notes": "Expected digests are transcribed Forged regression pins. Indirectly, road decoding of archive 0/1 and DEMO.REC decoding are confirmed by the oracle-matching traces."
+      "notes": "Expected digests are regression pins carried over from the earlier project's tests (docs/TESTING.md). Indirectly, road decoding of archive 0/1 and DEMO.REC decoding are confirmed by the oracle-matching traces."
     },
     {
       "id": "assets.editions",
@@ -515,7 +524,7 @@
         },
         {
           "kind": "doc",
-          "path": "docs/audit/editions.md"
+          "path": "docs/accuracy/editions.md"
         }
       ]
     },
@@ -622,7 +631,7 @@
           "name": "verification_frames_road30_wall_test"
         }
       ],
-      "notes": "Every displayed gameplay frame and the 72 road-end frames equal the original SKYROADS.EXE's mode 13h page under PortForge (64000 indices and the 768-byte DAC): road 1 cruise, slalom and jump, DEMO.REC on the attract road, and the ten feature scenarios on roads 5-30. Fades, menus and the intro are not yet compared."
+      "notes": "Every displayed gameplay frame and the 72 road-end frames equal the original SKYROADS.EXE's mode 13h page under PortForge (64000 indices and the 768-byte DAC): road 1 cruise, slalom and jump, DEMO.REC on the attract road, and the ten feature scenarios on roads 5-30. Fades, menus and the intro are not compared."
     },
     {
       "id": "render.enhanced-gpu",
@@ -679,7 +688,7 @@
           "name": "gameplay_audio_test"
         }
       ],
-      "notes": "The gameplay SFX event stream (51 events) is part of the oracle-matched demo run only as a count in the native trace; SFX timing was not read from the oracle."
+      "notes": "When each effect starts (sound_fx_time) is compared with the original on every tick of the attract demo, for the Sound Blaster and the PC speaker (audio.pc-speaker; docs/accuracy/oracle.md, Sound devices). The OPL register stream and the mixed output are not compared with the original."
     },
     {
       "id": "audio.music-song-choice",
@@ -692,7 +701,7 @@
       "evidence": [
         {
           "kind": "doc",
-          "path": "docs/audit/editions.md",
+          "path": "docs/accuracy/editions.md",
           "section": "4.1"
         },
         {
@@ -720,7 +729,7 @@
       "behaviour": "PC-speaker effects: the speaker \"still playing\" rule that decides which bounces make a sound (and the sound-off case), and the tones: each effect's PIT divisors + 2, one per 36 Hz tick, as a square wave.",
       "status": "oracle-verified",
       "editions": [
-        "all"
+        "skyroads-english"
       ],
       "evidence": [
         {
@@ -749,28 +758,32 @@
           "path": "src/game/gameplay_sound.hpp"
         }
       ],
-      "notes": "The rule is oracle-verified: the original without a Sound Blaster (sbport 0) matches the native speaker gate on every tick of the attract demo, sound_fx_time included. The tones are source-derived (game.c lists, miscasm.asm timer step); the speaker's sound itself (level, and silence above 20 kHz) is a presentation choice, not measured."
+      "notes": "The rule is oracle-verified: the original without a Sound Blaster (sbport 0) matches the native speaker gate on every tick of the attract demo, sound_fx_time included. The tones are source-derived (game.c lists, miscasm.asm timer step); the speaker's sound itself (level, and silence above 20 kHz) is a presentation choice, not measured. Traced on the English 1993 release only. The other releases run the same game code, instruction for instruction (docs/accuracy/editions.md section 4.1), and are not traced themselves."
     },
     {
       "id": "flow.road-music-rng",
       "subsystem": "product flow",
-      "behaviour": "Road music selection uses a host LCG, not sky2.c rnd() over PIT latches.",
+      "behaviour": "Road music is picked as sky2.c does, first + rnd() % count, but rnd()'s byte comes from a host generator (ProductTimerNoise), not from the PIT counter readings the original mixes. The original's order is timing noise, so the song at a given moment can differ.",
       "status": "known-discrepancy",
       "editions": [
         "all"
       ],
       "evidence": [
         {
-          "kind": "doc",
-          "path": "docs/audit/forged.md",
-          "section": "1.8"
+          "kind": "source",
+          "path": "src/runtime/product_flow.hpp"
         },
         {
           "kind": "test",
           "name": "product_flow_test"
+        },
+        {
+          "kind": "doc",
+          "path": "docs/accuracy/editions.md",
+          "section": "4.1"
         }
       ],
-      "repro": "Compare the song order of successive roads with DOS; the native order is LCG-driven (target_road_music_index in src/game/product_flow.hpp)."
+      "repro": "Compare the song order of successive roads with DOS: both vary from play to play; the native value comes from ProductTimerNoise (target_road_music_index in src/runtime/product_flow.hpp)."
     },
     {
       "id": "flow.menus-intro",
@@ -790,12 +803,12 @@
           "name": "product_platform_test"
         }
       ],
-      "notes": "Forged's cold-replay RGB comparison (4 tapes, 3,194 frames) is historical; the tapes are gone."
+      "notes": "Not compared with the original by pixels. The earlier project's cold-replay comparison is listed under historical_claims."
     },
     {
       "id": "gameplay.roadrun",
       "subsystem": "gameplay/session",
-      "behaviour": "RoadRun, the native caller-driven state machine, reproduces the session (run_product_level) exactly: displayed frames, control reads, SFX, exit and final state.",
+      "behaviour": "RoadRun, the caller-driven state machine the game runs a road on, and its driver ProductRoadDriver reproduce the session (run_product_level under the reference host) exactly: displayed frames, control reads, SFX, exit and final state.",
       "status": "semantic-equivalent",
       "editions": [
         "skyroads-english",
@@ -805,6 +818,14 @@
         {
           "kind": "test",
           "name": "verification_roadrun_test"
+        },
+        {
+          "kind": "test",
+          "name": "verification_driven_road01_test"
+        },
+        {
+          "kind": "source",
+          "path": "src/runtime/road_run.hpp"
         }
       ]
     },
@@ -821,6 +842,15 @@
         {
           "kind": "test",
           "name": "verification_ghost_test"
+        },
+        {
+          "kind": "source",
+          "path": "src/runtime/replay.hpp"
+        },
+        {
+          "kind": "doc",
+          "path": "docs/FORMATS.md",
+          "section": "Runs"
         }
       ]
     }
@@ -828,51 +858,51 @@
   "historical_claims": [
     {
       "claim": "28,023 accepted gameplay ticks, zero mismatches (gameplay replay corpus, 30 recordings)",
-      "source": "docs/audit/forged.md section 3",
+      "source": "docs/history/forged-audit.md section 3",
       "reproduced": false,
       "reason": "Fixtures rec_20260726_*.pfreplay.json and their verifier were deleted in Forged c95cf2d; MIGRATION.md invalidates v1 recordings. Replaced here by the oracle traces in tests/expected/oracle/."
     },
     {
       "claim": "Native snapshot import: 11,005 boundaries, 0 divergence",
-      "source": "docs/audit/forged.md section 1.19",
+      "source": "docs/history/forged-audit.md section 1.19",
       "reproduced": false,
       "reason": "SKYROADS_NATIVE_IMPORT_FIXTURE_V4 fixtures are not on disk; needs the PF snapshot bridge."
     },
     {
       "claim": "Cold replays: 4 tapes, 3,194 frames, 0 RGB mismatch",
-      "source": "docs/audit/forged.md section 1.14",
+      "source": "docs/history/forged-audit.md section 1.14",
       "reproduced": false,
       "reason": "Tapes not on disk; regenerated only through PF ArtifactV2, which Forged currently refuses to mint."
     },
     {
       "claim": "faithful_frame oracle: 34 cases, 2,176,000 px, 0 diff",
-      "source": "docs/audit/forged.md section 1.10",
+      "source": "docs/history/forged-audit.md section 1.10",
       "reproduced": false,
-      "reason": "PF oracle tools excluded from this repo (docs/audit/tests.md, Excluded)."
+      "reason": "PF oracle tools are not part of this repository."
     },
     {
       "claim": "music_product oracle: 40,960 ticks, 13,170 OPL writes",
-      "source": "docs/audit/forged.md section 1.15",
+      "source": "docs/history/forged-audit.md section 1.15",
       "reproduced": false,
-      "reason": "PF oracle excluded; native register trace is pinned by music_archive_test only."
+      "reason": "PF oracle tools are not part of this repository; native register trace is pinned by music_archive_test only."
     },
     {
       "claim": "jump_planning oracle: 8/9/9 adversarial cases, 35,579 target instructions",
-      "source": "docs/audit/forged.md section 1.5",
+      "source": "docs/history/forged-audit.md section 1.5",
       "reproduced": false,
-      "reason": "PF oracle excluded."
+      "reason": "PF oracle tools are not part of this repository."
     },
     {
       "claim": "gameplay_audio oracle: 11 cases, 25,790 PCM bytes",
-      "source": "docs/audit/forged.md section 1.15",
+      "source": "docs/history/forged-audit.md section 1.15",
       "reproduced": false,
-      "reason": "PF oracle excluded."
+      "reason": "PF oracle tools are not part of this repository."
     },
     {
       "claim": "gameplay_session oracle: natural 100 outer frames / 119 ticks plus directed cases",
-      "source": "docs/audit/forged.md section 1.6",
+      "source": "docs/history/forged-audit.md section 1.6",
       "reproduced": false,
-      "reason": "PF oracle excluded; superseded for the covered paths by verification_oracle_* tests."
+      "reason": "PF oracle tools are not part of this repository; superseded for the covered paths by verification_oracle_* tests."
     }
   ]
 }
