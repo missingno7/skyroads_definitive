@@ -137,7 +137,7 @@ inline HudSegmentArchive decode_hud_segment_archive(
                 "HUD segment " + std::to_string(index) +
                 " size disagrees with its dimensions");
         }
-        segment.mask.assign(
+        segment.mask = std::vector<uint8_t>(
             bytes.data + start + 4u,
             bytes.data + end);
         for (uint8_t value : segment.mask) {

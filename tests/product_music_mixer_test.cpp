@@ -26,6 +26,13 @@ std::atomic<uint64_t> allocations{0};
 
 } // namespace
 
+// These replace the global operators to count allocations. GCC, seeing one
+// inlined beside a library call to the other, reports malloc/free as a
+// mismatched pair; they are a matched one.
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic ignored "-Wmismatched-new-delete"
+#endif
+
 void* operator new(std::size_t size) {
     allocations.fetch_add(1, std::memory_order_relaxed);
     if (void* memory = std::malloc(size)) return memory;
