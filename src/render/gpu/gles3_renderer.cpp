@@ -164,20 +164,22 @@ void main() {
     v_face_role = a_face_role;
     float depth = a_position.z - u_camera_track;
     v_camera_depth = depth;
-    float denominator = max(depth + u_near_bias, 0.05);
-    float scale = u_lens_gain
-                * max(u_vanishing_depth - depth, 0.0)
-                / denominator;
-    float logical_x = 160.0 + a_position.x * scale;
-    float logical_y = u_horizon_y
-                    + (u_camera_height - a_position.y) * scale;
+    // The recovered lens: scale = gain * (vanishing - depth) / (depth +
+    // near_bias). Its divisor goes to the GPU as w, so clipping happens at
+    // the true depth along every edge. With w = 1 the far clip cut the last
+    // cell where a straight screen-space line reached the vanishing depth:
+    // the road's end then widened and narrowed once a row instead of
+    // meeting at the vanishing point. Each vertex lands where it did.
+    float w = depth + u_near_bias;
+    float k = u_lens_gain * (u_vanishing_depth - depth);  // scale * w
     float clip_z = 2.0 * (depth - u_near_clip)
                  / (u_vanishing_depth - u_near_clip) - 1.0;
     gl_Position = vec4(
-        (logical_x / 160.0 - 1.0) * u_central_x_scale,
-        1.0 - logical_y / 100.0,
-        clip_z,
-        1.0);
+        a_position.x * k / 160.0 * u_central_x_scale,
+        w * (1.0 - u_horizon_y / 100.0)
+            - (u_camera_height - a_position.y) * k / 100.0,
+        clip_z * w,
+        w);
 }
 )";
 
