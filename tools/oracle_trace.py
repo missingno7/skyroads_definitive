@@ -33,6 +33,7 @@ import hashlib
 import json
 import shutil
 import subprocess
+import os
 import sys
 from pathlib import Path
 
@@ -42,7 +43,6 @@ OUT = ROOT / "artifacts" / "oracle"
 HARNESS_SRC = ROOT / "tools" / "oracle" / "verify_oracle_harness.cpp"
 HARNESS_EXE = OUT / "harness" / "oracle_trace_harness.exe"
 WORK = OUT / "work"
-DEFAULT_FORGED = Path(r"D:\Games\DOS\dos_recosystem\skyroads_forged")
 
 # Scancodes (XT set 1): Enter 0x1C/0x9C, Up 0x48/0xC8.
 MENU_TO_ROAD1 = [
@@ -435,7 +435,10 @@ def main() -> int:
                     help="also write the compact fixture to tests/expected/oracle/")
     ap.add_argument("--fixture-only", action="store_true",
                     help="write the fixture from an existing trace without running")
-    ap.add_argument("--forged", type=Path, default=DEFAULT_FORGED)
+    ap.add_argument("--forged", type=Path, default=os.environ.get("SKYROADS_FORGED"),
+                    required="SKYROADS_FORGED" not in os.environ,
+                    help="the PortForge checkout that runs the original SKYROADS.EXE "
+                         "(or the SKYROADS_FORGED environment variable)")
     ap.add_argument("--rebuild", action="store_true")
     ap.add_argument("--frames", action="store_true",
                     help="also dump every displayed gameplay frame")
