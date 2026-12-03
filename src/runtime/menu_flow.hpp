@@ -1,0 +1,491 @@
+// Platform-neutral SkyRoads product/menu flow.
+//
+// This layer models target-observed routing and keeps rendering, key codes,
+// clocks, random samples, persistence, and gameplay execution behind semantic
+// boundaries.  A host applies the emitted effects in order.
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <stdexcept>
+#include <utility>
+#include <vector>
+
+#include "music_archive.hpp"
+#include "music_layout.hpp"
+#include "original_config.hpp"
+
+namespace skyroads {
+
+inline constexpr uint32_t kLogicalTicksPerSecond = 36;
+
+// Timing (docs/TIMING.md). miscasm.asm programs PIT channel 0 with divisor
+// 0x19E4: 1193182 / 6628 = 180.0215 Hz. The handler advances the game clock
+// `Time` on 2 of every 10 interrupts (36.0043 Hz). game.c draws a frame,
+// waits until Time changes, samples the player controls once, then runs one
+// fixed physics step per elapsed tick: on hardware that renders within one
+// tick, every displayed frame is exactly one tick. A frame therefore lasts
+// five PIT periods.
+inline constexpr uint64_t kPitInputHz = 1193182;
+inline constexpr uint64_t kPitDivisor = 6628;
+inline constexpr uint64_t kPitPeriodsPerTick = 5;
+
+// Every edition plays song 0 for the intro. The menu song and the road
+// songs are the edition's MusicLayout (music_layout.hpp); a road's song is
+// first + rnd() % count (see TimerNoise for rnd()).
+inline constexpr uint16_t kIntroMusicSong = 0;
+
+enum class FlowScreen : uint8_t {
+    Intro,
+    MainMenu,
+    Settings,
+    Help,
+    LevelSelect,
+    AttractGameplay,
+    PlayerGameplay,
+    Exit,
+};
+
+enum class FlowInput : uint8_t {
+    None,
+    Up,
+    Down,
+    Left,
+    Right,
+    Confirm,
+    Back,
+    Skip,
+};
+
+enum class GameResult : uint8_t {
+    NoCrash = 0,
+    WallCrash = 1,
+    Explosion = 2,
+    Hole = 3,
+    FuelOut = 4,
+    OxygenOut = 5,
+    TunnelMissed = 6,
+    Abort = 7,
+};
+
+enum class FlowEffectKind : uint8_t {
+    PlaySong,
+    EnterIntro,
+    DrawMainMenu,
+    DrawSettings,
+    DrawHelpPage,
+    DrawLevelSelect,
+    StartAttractLevel,
+    StartPlayerLevel,
+    RestartPlayerLevel,
+    SaveConfig,
+    Quit,
+};
+
+struct FlowEffect {
+    FlowEffectKind kind =
+        FlowEffectKind::EnterIntro;
+    uint16_t value = 0;
+};
+
+using FlowEffects = std::vector<FlowEffect>;
+
+struct FlowTickInput {
+    FlowInput command = FlowInput::None;
+    // A platform adapter provides edge events.  Held gameplay controls belong
+    // to the gameplay input adapter, not to this menu seam.
+    bool pressed = false;
+};
+
+// Exact timer-divider phase used by the original interrupt handler.  TimCnt
+// starts at zero in the zero-initialized data segment, Time increments when
+// TimCnt is 0 or 5, and the signed underflow reloads it to 9.  The target
+// renders 30 outer frames/s while this produces 36 gameplay ticks/s:
+// 2,1,1,1,1 ticks for each repeating group of five displayed frames.
+// sky2.c rnd() is not a seeded generator: it reads the low bytes of PIT
+// counters 0 and 1 twice and mixes them into one byte (0..255, AH cleared).
+// That is timing noise, so the DOS song order differs on every play and
+// cannot be reproduced. The port keeps its form: a fresh, unpredictable
+// value 0..255 per call, which also keeps the original's slight bias toward
+// the first songs (256 % 12 = 4). The host seeds it from its own entropy;
+// a fixed seed gives a fixed sequence for tests and smoke runs.
+class TimerNoise {
+public:
+    explicit TimerNoise(uint64_t seed)
+        : state_(seed ^ UINT64_C(0x9E3779B97F4A7C15)) {
+        if (state_ == 0) state_ = 1;
+    }
+
+    uint16_t next() {
+        // xorshift64*, top byte.
+        state_ ^= state_ >> 12;
+        state_ ^= state_ << 25;
+        state_ ^= state_ >> 27;
+        return static_cast<uint16_t>(
+            (state_ * UINT64_C(0x2545F4914F6CDD1D)) >> 56);
+    }
+
+private:
+    uint64_t state_;
+};
+
+inline uint16_t target_road_music_index(
+    uint16_t random_sample, int last_index,
+    std::size_t road_music_count) {
+    if (road_music_count == 0 ||
+        road_music_count > UINT16_MAX) {
+        throw std::out_of_range(
+            "road music count is outside the target domain");
+    }
+    uint16_t selected = static_cast<uint16_t>(
+        random_sample % road_music_count);
+    if (last_index >= 0 &&
+        selected == static_cast<uint16_t>(last_index)) {
+        selected = static_cast<uint16_t>(
+            (selected + 1u) % road_music_count);
+    }
+    return selected;
+}
+
+class MenuFlow {
+public:
+    // The songs come from the edition's executable (`layout`); without one,
+    // from the archive's size (music_layout_for_song_count).
+    explicit MenuFlow(
+        OriginalConfig config = {}, std::size_t help_pages = 3,
+        std::size_t music_song_count = kDemoMusicSongCount)
+        : MenuFlow(std::move(config), help_pages, music_song_count,
+                      music_layout_for_song_count(music_song_count)) {}
+
+    MenuFlow(OriginalConfig config, std::size_t help_pages,
+                std::size_t music_song_count, MusicLayout layout)
+        : config_(std::move(config)),
+          help_pages_(help_pages),
+          music_(layout) {
+        if (help_pages_ == 0) {
+            throw std::invalid_argument(
+                "product flow requires at least one help page");
+        }
+        if (music_song_count != kDemoMusicSongCount &&
+            music_song_count != kFullMusicSongCount &&
+            music_song_count != kBetaMusicSongCount) {
+            throw std::invalid_argument(
+                "product flow requires a supported music archive");
+        }
+        if (!music_.fits(music_song_count)) {
+            throw std::invalid_argument(
+                "the edition's songs are not all in its music archive");
+        }
+    }
+
+    FlowEffects start() {
+        require_screen(FlowScreen::Intro);
+        return {
+            {FlowEffectKind::PlaySong, kIntroMusicSong},
+            {FlowEffectKind::EnterIntro, 0},
+        };
+    }
+
+    FlowEffects restore_level_select(uint16_t selected_level) {
+        require_screen(FlowScreen::Intro);
+        if (selected_level >= kLevelCount) {
+            throw std::out_of_range(
+                "restored product level is out of range");
+        }
+        selected_level_ = selected_level;
+        screen_ = FlowScreen::LevelSelect;
+        current_song_ = music_.menu_song;
+        return {
+            {FlowEffectKind::PlaySong, music_.menu_song},
+            {FlowEffectKind::DrawLevelSelect, selected_level_},
+        };
+    }
+
+    FlowScreen screen() const { return screen_; }
+    uint16_t main_menu_cursor() const {
+        return main_menu_cursor_;
+    }
+    uint16_t settings_cursor() const {
+        return settings_cursor_;
+    }
+    uint16_t selected_level() const {
+        return selected_level_;
+    }
+    uint16_t help_page() const { return help_page_; }
+    uint16_t current_song() const { return current_song_; }
+    const OriginalConfig& config() const { return config_; }
+
+    FlowEffects finish_intro(bool skipped) {
+        require_screen(FlowScreen::Intro);
+        if (skipped) return enter_main_menu(false);
+        screen_ = FlowScreen::AttractGameplay;
+        current_song_ = kIntroMusicSong;
+        return {
+            {FlowEffectKind::StartAttractLevel, 0},
+        };
+    }
+
+    FlowEffects input(
+        const FlowTickInput& input_event,
+        uint16_t random_sample = 0) {
+        if (!input_event.pressed ||
+            input_event.command == FlowInput::None) {
+            return {};
+        }
+        switch (screen_) {
+        case FlowScreen::MainMenu:
+            return input_main_menu(input_event.command);
+        case FlowScreen::Settings:
+            return input_settings(input_event.command);
+        case FlowScreen::Help:
+            return input_help(input_event.command);
+        case FlowScreen::LevelSelect:
+            return input_level_select(
+                input_event.command, random_sample);
+        default:
+            return {};
+        }
+    }
+
+    FlowEffects finish_game(GameResult result) {
+        if (screen_ == FlowScreen::AttractGameplay) {
+            if (result == GameResult::Abort) {
+                return enter_main_menu(true);
+            }
+            screen_ = FlowScreen::Intro;
+            current_song_ = kIntroMusicSong;
+            return {
+                {FlowEffectKind::PlaySong, kIntroMusicSong},
+                {FlowEffectKind::EnterIntro, 0},
+            };
+        }
+        require_screen(FlowScreen::PlayerGameplay);
+
+        if (result == GameResult::NoCrash) {
+            config_.record_completion(selected_level_);
+            selected_level_ = static_cast<uint16_t>(
+                selected_level_ + 1u);
+            clamp_level();
+            screen_ = FlowScreen::LevelSelect;
+            current_song_ = music_.menu_song;
+            return {
+                {FlowEffectKind::SaveConfig, 0},
+                {FlowEffectKind::PlaySong, music_.menu_song},
+                {FlowEffectKind::DrawLevelSelect,
+                 selected_level_},
+            };
+        }
+        if (result == GameResult::Abort) {
+            screen_ = FlowScreen::LevelSelect;
+            current_song_ = music_.menu_song;
+            return {
+                {FlowEffectKind::PlaySong, music_.menu_song},
+                {FlowEffectKind::DrawLevelSelect,
+                 selected_level_},
+            };
+        }
+
+        // The target's inner game loop retries the same road after a crash
+        // without selecting another song or returning to the road menu.
+        return {
+            {FlowEffectKind::RestartPlayerLevel,
+             selected_level_},
+        };
+    }
+
+private:
+    void require_screen(FlowScreen expected) const {
+        if (screen_ != expected) {
+            throw std::logic_error(
+                "product flow operation is invalid for this screen");
+        }
+    }
+
+    void clamp_level() {
+        if (selected_level_ >= kLevelCount) {
+            selected_level_ = static_cast<uint16_t>(
+                kLevelCount - 1u);
+        }
+    }
+
+    FlowEffects enter_main_menu(bool draw) {
+        screen_ = FlowScreen::MainMenu;
+        current_song_ = music_.menu_song;
+        return {
+            {FlowEffectKind::PlaySong, music_.menu_song},
+            {FlowEffectKind::DrawMainMenu,
+             static_cast<uint16_t>(draw ? 1u : 0u)},
+        };
+    }
+
+    FlowEffects input_main_menu(
+        FlowInput command) {
+        switch (command) {
+        case FlowInput::Up:
+            if (main_menu_cursor_ != 0) --main_menu_cursor_;
+            break;
+        case FlowInput::Down:
+            if (main_menu_cursor_ < 2) ++main_menu_cursor_;
+            break;
+        case FlowInput::Back:
+            screen_ = FlowScreen::Exit;
+            return {{FlowEffectKind::Quit, 0}};
+        case FlowInput::Confirm:
+            if (main_menu_cursor_ == 0) {
+                screen_ = FlowScreen::LevelSelect;
+                return {
+                    {FlowEffectKind::DrawLevelSelect,
+                     selected_level_},
+                };
+            }
+            if (main_menu_cursor_ == 1) {
+                screen_ = FlowScreen::Settings;
+                return {
+                    {FlowEffectKind::DrawSettings,
+                     settings_cursor_},
+                };
+            }
+            screen_ = FlowScreen::Help;
+            help_page_ = 0;
+            return {
+                {FlowEffectKind::DrawHelpPage, help_page_},
+            };
+        default:
+            break;
+        }
+        return {
+            {FlowEffectKind::DrawMainMenu,
+             main_menu_cursor_},
+        };
+    }
+
+    FlowEffects input_settings(
+        FlowInput command) {
+        switch (command) {
+        case FlowInput::Left:
+            if (settings_cursor_ != 0) --settings_cursor_;
+            break;
+        case FlowInput::Right:
+            if (settings_cursor_ < 4) ++settings_cursor_;
+            break;
+        case FlowInput::Up:
+            if (settings_cursor_ == 3) settings_cursor_ = 0;
+            else if (settings_cursor_ == 4) settings_cursor_ = 1;
+            break;
+        case FlowInput::Down:
+            if (settings_cursor_ == 0) settings_cursor_ = 3;
+            else if (settings_cursor_ < 3) settings_cursor_ = 4;
+            break;
+        case FlowInput::Confirm:
+            if (settings_cursor_ <= 2) {
+                config_.control_device = settings_cursor_;
+            } else {
+                config_.silence = static_cast<uint16_t>(
+                    settings_cursor_ - 3u);
+            }
+            break;
+        case FlowInput::Back:
+            screen_ = FlowScreen::MainMenu;
+            return {
+                {FlowEffectKind::SaveConfig, 0},
+                {FlowEffectKind::DrawMainMenu,
+                 main_menu_cursor_},
+            };
+        default:
+            break;
+        }
+        return {
+            {FlowEffectKind::DrawSettings,
+             settings_cursor_},
+        };
+    }
+
+    FlowEffects input_help(FlowInput command) {
+        if (command == FlowInput::Back) {
+            screen_ = FlowScreen::MainMenu;
+            return {
+                {FlowEffectKind::DrawMainMenu,
+                 main_menu_cursor_},
+            };
+        }
+        if (command == FlowInput::Confirm ||
+            command == FlowInput::Skip) {
+            ++help_page_;
+            if (help_page_ >= help_pages_) {
+                help_page_ = 0;
+                screen_ = FlowScreen::MainMenu;
+                return {
+                    {FlowEffectKind::DrawMainMenu,
+                     main_menu_cursor_},
+                };
+            }
+            return {
+                {FlowEffectKind::DrawHelpPage, help_page_},
+            };
+        }
+        return {};
+    }
+
+    FlowEffects input_level_select(
+        FlowInput command, uint16_t random_sample) {
+        clamp_level();
+        switch (command) {
+        case FlowInput::Left:
+            if (selected_level_ >= 15) {
+                selected_level_ =
+                    static_cast<uint16_t>(selected_level_ - 15u);
+            } else {
+                selected_level_ = 0;
+            }
+            break;
+        case FlowInput::Right:
+            selected_level_ =
+                static_cast<uint16_t>(selected_level_ + 15u);
+            clamp_level();
+            break;
+        case FlowInput::Up:
+            if (selected_level_ != 0) --selected_level_;
+            break;
+        case FlowInput::Down:
+            ++selected_level_;
+            clamp_level();
+            break;
+        case FlowInput::Back:
+            return enter_main_menu(true);
+        case FlowInput::Confirm: {
+            const uint16_t music_index =
+                target_road_music_index(
+                random_sample, last_road_music_index_,
+                music_.road_songs);
+            last_road_music_index_ = music_index;
+            current_song_ = static_cast<uint16_t>(
+                music_.first_road_song + music_index);
+            screen_ = FlowScreen::PlayerGameplay;
+            return {
+                {FlowEffectKind::PlaySong, current_song_},
+                {FlowEffectKind::StartPlayerLevel,
+                 selected_level_},
+            };
+        }
+        default:
+            break;
+        }
+        return {
+            {FlowEffectKind::DrawLevelSelect,
+             selected_level_},
+        };
+    }
+
+    OriginalConfig config_;
+    std::size_t help_pages_ = 3;
+    MusicLayout music_;
+    FlowScreen screen_ = FlowScreen::Intro;
+    uint16_t main_menu_cursor_ = 0;
+    uint16_t settings_cursor_ = 0;
+    uint16_t selected_level_ = 0;
+    uint16_t help_page_ = 0;
+    int last_road_music_index_ = -1;
+    uint16_t current_song_ = kIntroMusicSong;
+};
+
+} // namespace skyroads

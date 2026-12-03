@@ -1,41 +1,13 @@
 #include "editor_document.hpp"
 
 #include <algorithm>
-#include <fstream>
-#include <limits>
 #include <stdexcept>
-#include <system_error>
+
+#include "file_io.hpp"
 
 namespace skyroads {
 
 namespace {
-
-constexpr std::uint64_t kNeverClean = std::numeric_limits<std::uint64_t>::max();
-
-std::string upper(std::string s) {
-    for (char& c : s) {
-        if (c >= 'a' && c <= 'z') c = char(c - 'a' + 'A');
-    }
-    return s;
-}
-
-std::filesystem::path canonical_or_absolute(const std::filesystem::path& p) {
-    std::error_code ec;
-    auto c = std::filesystem::weakly_canonical(p, ec);
-    if (ec) c = std::filesystem::absolute(p, ec);
-    return c.lexically_normal();
-}
-
-// Case-insensitive on Windows-style file systems; prefix match on path elements.
-bool path_within(const std::filesystem::path& child, const std::filesystem::path& parent) {
-    auto c = child.begin();
-    for (auto p = parent.begin(); p != parent.end(); ++p, ++c) {
-        if (p->empty()) continue;
-        if (c == child.end()) return false;
-        if (upper(c->string()) != upper(p->string())) return false;
-    }
-    return true;
-}
 
 // Original-feeling but independently chosen starter palette (VGA 6-bit).
 LevelPalette default_palette() {
@@ -61,50 +33,6 @@ bool palette_equal(const LevelPalette& a, const LevelPalette& b) {
     return true;
 }
 
-// ------------------------------------------------------------------ files
-
-std::vector<std::uint8_t> read_file_bytes(const std::filesystem::path& path) {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) throw std::runtime_error("cannot open " + path.string());
-    std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    if (in.bad()) throw std::runtime_error("cannot read " + path.string());
-    return bytes;
-}
-
-void write_file_atomic(const std::filesystem::path& path, const std::vector<std::uint8_t>& bytes) {
-    std::error_code ec;
-    if (path.has_parent_path()) std::filesystem::create_directories(path.parent_path(), ec);
-    std::filesystem::path tmp = path;
-    tmp += ".tmp~";
-    {
-        std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
-        if (!out) throw std::runtime_error("cannot write " + tmp.string());
-        out.write(reinterpret_cast<const char*>(bytes.data()), std::streamsize(bytes.size()));
-        if (!out) throw std::runtime_error("cannot write " + tmp.string());
-    }
-    std::filesystem::rename(tmp, path, ec);
-    if (ec) {
-        std::filesystem::remove(path, ec);
-        std::filesystem::rename(tmp, path, ec);
-        if (ec) {
-            std::filesystem::remove(tmp, ec);
-            throw std::runtime_error("cannot replace " + path.string());
-        }
-    }
-}
-
-bool looks_like_distribution(const std::filesystem::path& dir) {
-    std::error_code ec;
-    if (!std::filesystem::is_directory(dir, ec)) return false;
-    bool marker = false;
-    for (const auto& e : std::filesystem::directory_iterator(dir, ec)) {
-        const std::string n = upper(e.path().filename().string());
-        if (n == "PACK.JSON" || n == "CAMPAIGN.JSON") return false;  // a map pack
-        if (n == "ROADS.LZS" || n == "TREKDAT.LZS" || n == "SKYROADS.EXE" || n == "CONVROAD.EXE") marker = true;
-    }
-    return marker;
-}
-
 // --------------------------------------------------------------- geometry
 
 CellRect CellRect::span(CellPos a, CellPos b) {
@@ -118,18 +46,7 @@ CellRect CellRect::span(CellPos a, CellPos b) {
 EditorDocument::EditorDocument() : EditorDocument(blank_road()) {}
 
 EditorDocument::EditorDocument(RoadDocument road, DocumentSource source)
-    : road_(std::move(road)), source_(std::move(source)) {
-    if (source_.kind == DocumentSource::Kind::RoFile) save_path_ = source_.file;
-    if (source_.kind == DocumentSource::Kind::Archive && !source_.file.empty()) {
-        protect_path(source_.file);
-        if (source_.file.has_parent_path()) protect_path(source_.file.parent_path());
-    }
-    if (!source_.file.empty() && source_.file.has_parent_path() &&
-        looks_like_distribution(source_.file.parent_path())) {
-        protect_path(source_.file.parent_path());
-        if (source_.kind == DocumentSource::Kind::RoFile) save_path_.clear();
-    }
-}
+    : road_(std::move(road)), source_(std::move(source)) {}
 
 RoadDocument EditorDocument::blank_road(std::size_t rows) {
     RoadDocument r;
@@ -223,8 +140,8 @@ void EditorDocument::push_step(Step step) {
 }
 
 void EditorDocument::trim_history() {
-    if (undo_.size() <= history_limit_) return;
-    const auto drop = std::ptrdiff_t(undo_.size() - history_limit_);
+    if (undo_.size() <= kDefaultHistoryLimit) return;
+    const auto drop = std::ptrdiff_t(undo_.size() - kDefaultHistoryLimit);
     // The state after the last dropped step becomes the oldest reachable one.
     base_id_ = undo_[std::size_t(drop - 1)].id;
     undo_.erase(undo_.begin(), undo_.begin() + drop);
@@ -283,19 +200,6 @@ bool EditorDocument::redo() {
     s.coalesce.clear();  // never merge new edits into a redone step
     undo_.push_back(std::move(s));
     return true;
-}
-
-void EditorDocument::set_history_limit(std::size_t steps) {
-    history_limit_ = std::max<std::size_t>(1, steps);
-    trim_history();
-}
-
-void EditorDocument::clear_history() {
-    const bool was_dirty = dirty();
-    undo_.clear();
-    redo_.clear();
-    base_id_ = next_id_++;
-    saved_id_ = was_dirty ? kNeverClean : base_id_;
 }
 
 bool EditorDocument::dirty() const { return top_id() != saved_id_; }
@@ -395,7 +299,7 @@ bool EditorDocument::duplicate_rows(std::size_t first, std::size_t count) {
     if (road_.rows.size() + count > kMaxEditorRows) return false;
     std::vector<RoadRow> copy(road_.rows.begin() + std::ptrdiff_t(first),
                               road_.rows.begin() + std::ptrdiff_t(first + count));
-    return splice_rows(first + count, {}, std::move(copy), "duplicate rows");
+    return splice_rows(first + count, {}, std::move(copy), "repeat rows");
 }
 
 // ---- rows
@@ -439,12 +343,6 @@ std::size_t EditorDocument::stage_length() const {
     return 1;
 }
 
-bool EditorDocument::trim_trailing_empty_rows() {
-    const std::size_t len = std::min(stage_length(), road_.rows.size());
-    if (len >= road_.rows.size()) return false;
-    return delete_rows(len, road_.rows.size() - len);
-}
-
 // ---- palette / config
 
 bool EditorDocument::set_palette_entry(std::uint8_t index, VgaColor color, bool derive_shades) {
@@ -455,7 +353,7 @@ bool EditorDocument::set_palette_entry(std::uint8_t index, VgaColor color, bool 
     if (derive_shades) derive_shades_from(op.after, index);
     if (palette_equal(op.after, op.before)) return true;
     apply(op, true);
-    record(std::move(op), "palette " + std::to_string(index), "palette:" + std::to_string(index));
+    record(std::move(op), "colour " + std::to_string(index), "palette:" + std::to_string(index));
     return true;
 }
 
@@ -470,7 +368,7 @@ bool EditorDocument::set_palette(const LevelPalette& palette, const std::string&
 bool EditorDocument::rederive_all_shades() {
     LevelPalette p = road_.palette;
     ray_trace_palette(p);
-    return set_palette(p, "derive shades");
+    return set_palette(p, "shades");
 }
 
 bool EditorDocument::set_config(const LevelConfig& config) {
@@ -488,7 +386,7 @@ bool EditorDocument::set_config(const LevelConfig& config) {
     ConfigOp op{road_.config, config};
     apply(op, true);
     const std::string label = key == "config:gravity" ? "gravity" : key == "config:fuel" ? "fuel" :
-                              key == "config:oxygen" ? "oxygen" : "level settings";
+                              key == "config:oxygen" ? "oxygen" : "map settings";
     record(op, label, key);
     return true;
 }
@@ -538,18 +436,15 @@ std::vector<RoadIssue> EditorDocument::validate(std::size_t* packed_bytes) const
     using S = RoadIssue::Severity;
     std::vector<RoadIssue> issues = validate_road(road_);
     const LevelConfig& c = road_.config;
-    if (c.gravity < kEditorGravityMin || c.gravity > kEditorGravityMax) {
-        issues.push_back({S::Warning, "gravity " + std::to_string(c.gravity) +
-                                          " is outside the original editor range 4..20", 0, 0});
-    }
-    if (c.fuel_distance < kEditorFuelMin || c.fuel_distance > kEditorFuelMax) {
-        issues.push_back({S::Warning, "fuel " + std::to_string(c.fuel_distance) +
-                                          " is outside the original editor range 1..1000", 0, 0});
-    }
-    if (c.oxygen_time < kEditorOxygenMin || c.oxygen_time > kEditorOxygenMax) {
-        issues.push_back({S::Warning, "oxygen " + std::to_string(c.oxygen_time) +
-                                          " is outside the original editor range 1..800", 0, 0});
-    }
+    // A setting outside what the original's editor allowed.
+    const auto range = [&](const char* name, int value, int low, int high) {
+        if (value >= low && value <= high) return;
+        issues.push_back({S::Warning, std::string(name) + " " + std::to_string(value) + " - the original allowed " +
+                                          std::to_string(low) + " to " + std::to_string(high), 0, 0});
+    };
+    range("Gravity", c.gravity, kEditorGravityMin, kEditorGravityMax);
+    range("Fuel", c.fuel_distance, kEditorFuelMin, kEditorFuelMax);
+    range("Oxygen", c.oxygen_time, kEditorOxygenMin, kEditorOxygenMax);
     std::size_t tunnel_roofs = 0, first_r = 0, first_l = 0;
     for (std::size_t r = 0; r < road_.rows.size(); ++r) {
         for (std::size_t l = 0; l < kRoadLanes; ++l) {
@@ -563,19 +458,21 @@ std::vector<RoadIssue> EditorDocument::validate(std::size_t* packed_bytes) const
         }
     }
     if (tunnel_roofs) {
-        issues.push_back({S::Warning, std::to_string(tunnel_roofs) +
-                                          " tunnel cell(s) carry a top colour; ROADS.LZS packing clears it",
+        // Packing a road for the original game clears it.
+        issues.push_back({S::Warning, "Tunnels can't have a top colour (" + std::to_string(tunnel_roofs) +
+                                          (tunnel_roofs == 1 ? " cell)" : " cells)"),
                           first_r, first_l});
     }
     if (!road_.rows.empty() && stage_length() < road_.rows.size()) {
-        issues.push_back({S::Warning, std::to_string(road_.rows.size() - stage_length()) +
-                                          " trailing empty row(s): the original editor saves only up to the last "
-                                          "non-empty row",
+        // The original editor saves only up to the last row with something on it.
+        const std::size_t spare = road_.rows.size() - stage_length();
+        issues.push_back({S::Warning, std::to_string(spare) + (spare == 1 ? " empty row" : " empty rows") +
+                                          " at the end",
                           stage_length(), 0});
     }
     // The ship starts at row 3 (kGameplayStart = 3 << 16), mid-lane 3.
     if (road_.rows.size() > 3 && (road_.rows[3][3] & 0xFu) == 0 && (road_.rows[3][3] & 0xF00u) == 0) {
-        issues.push_back({S::Warning, "no deck under the start position (row 3, lane 4)", 3, 3});
+        issues.push_back({S::Warning, "Nothing under the start", 3, 3});
     }
     bool has_errors = false;
     for (const auto& i : issues) has_errors = has_errors || i.severity == S::Error;
@@ -583,8 +480,8 @@ std::vector<RoadIssue> EditorDocument::validate(std::size_t* packed_bytes) const
         const std::size_t packed = packed_size();
         if (packed_bytes) *packed_bytes = packed;
         if (packed + kRoadsDirectoryEntryBytes * 31 > kRoadsArchiveLimit) {
-            issues.push_back({S::Error, "packed road is " + std::to_string(packed) +
-                                            " bytes: it cannot fit a 64 KiB ROADS.LZS", 0, 0});
+            // Packed, it cannot fit a 64 KiB ROADS.LZS.
+            issues.push_back({S::Error, "Too big for the original game", 0, 0});
         }
     }
     return issues;
@@ -593,7 +490,7 @@ std::vector<RoadIssue> EditorDocument::validate(std::size_t* packed_bytes) const
 // ---- files
 
 EditorDocument EditorDocument::load_ro(const std::filesystem::path& path) {
-    RoadDocument road = parse_ro(read_file_bytes(path));
+    RoadDocument road = parse_ro(read_file(path));
     road.name = path.stem().string();
     DocumentSource src;
     src.kind = DocumentSource::Kind::RoFile;
@@ -615,60 +512,7 @@ EditorDocument EditorDocument::from_archive_bytes(const std::vector<std::uint8_t
 }
 
 EditorDocument EditorDocument::import_from_archive(const std::filesystem::path& archive, std::size_t index) {
-    return from_archive_bytes(read_file_bytes(archive), index, archive);
-}
-
-void EditorDocument::protect_path(const std::filesystem::path& path) {
-    if (path.empty()) return;
-    const auto p = canonical_or_absolute(path);
-    for (const auto& q : protected_) {
-        if (q == p) return;
-    }
-    protected_.push_back(p);
-}
-
-bool EditorDocument::is_protected(const std::filesystem::path& path) const {
-    const auto p = canonical_or_absolute(path);
-    for (const auto& q : protected_) {
-        if (path_within(p, q)) return true;
-    }
-    return p.has_parent_path() && looks_like_distribution(p.parent_path());
-}
-
-void EditorDocument::save_ro(const std::filesystem::path& path) {
-    if (path.empty()) throw std::runtime_error("no save path");
-    if (is_protected(path)) {
-        throw std::runtime_error("refusing to write original game data: " + path.string());
-    }
-    write_file_atomic(path, write_ro(road_));
-    save_path_ = path;
-    if (road_.name.empty() || road_.name == "untitled") road_.name = path.stem().string();
-    mark_clean();
-}
-
-void EditorDocument::save() {
-    if (save_path_.empty()) throw std::runtime_error("document has no save path; use Save As");
-    save_ro(save_path_);
-}
-
-std::vector<std::uint8_t> EditorDocument::archive_with(const std::vector<std::uint8_t>& base_archive,
-                                                       std::size_t index) const {
-    std::vector<RoadDocument> roads = decode_roads_archive(base_archive);
-    if (index > roads.size()) throw std::out_of_range("road index is past the end of the archive");
-    if (index == roads.size()) roads.push_back(road_);
-    else roads[index] = road_;
-    RoadDocument& placed = roads[index];
-    normalize_road_cells(placed);
-    std::vector<std::uint8_t> out = build_roads_archive(roads);  // throws past 64 KiB
-    return out;
-}
-
-void EditorDocument::export_to_archive(const std::filesystem::path& base_archive, std::size_t index,
-                                       const std::filesystem::path& out_archive) const {
-    if (is_protected(out_archive)) {
-        throw std::runtime_error("refusing to write original game data: " + out_archive.string());
-    }
-    write_file_atomic(out_archive, archive_with(read_file_bytes(base_archive), index));
+    return from_archive_bytes(read_file(archive), index, archive);
 }
 
 } // namespace skyroads

@@ -3,7 +3,7 @@
 // The choice is compiled into each executable, not stored in MUZAX.LZS:
 // main_menu() and gomenu() call play_song(menu), and sky2.c picks a road's
 // song as play_song(first + rnd() % count). Read from every executable
-// (tools/edition_code_diff.py; docs/audit/editions.md section 4.1):
+// (tools/edition_code_diff.py; docs/accuracy/editions.md section 4.1):
 //
 //   menu 2, roads 1 + rnd() % 9   1993 English, German full, German CD,
 //                                  German demo, coin-op
@@ -29,7 +29,6 @@ struct MusicLayout {
         return menu_song == o.menu_song && first_road_song == o.first_road_song &&
                road_songs == o.road_songs;
     }
-    bool operator!=(const MusicLayout& o) const { return !(*this == o); }
 
     // Every song it names is in an archive of `song_count` songs.
     bool fits(std::size_t song_count) const {

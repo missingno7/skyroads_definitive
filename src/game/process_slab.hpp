@@ -52,11 +52,6 @@ inline constexpr bool operator==(const ProcessSlabState& lhs,
            lhs.oxy == rhs.oxy;
 }
 
-inline constexpr bool operator!=(const ProcessSlabState& lhs,
-                                 const ProcessSlabState& rhs) {
-    return !(lhs == rhs);
-}
-
 // The state snapshot makes ordering part of the result.  In particular, the
 // 1BA5 Supplies event sees the old fuel/oxy values, while the 1B7A Explosion
 // event sees the crash_type/burning_time writes that precede it.  Both

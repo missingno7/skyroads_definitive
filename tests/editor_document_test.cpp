@@ -8,14 +8,14 @@
 #include <cctype>
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
 #include <iostream>
 #include <random>
-#include <stdexcept>
 #include <string>
 #include <vector>
 
+#include "edition.hpp"
 #include "editor_document.hpp"
+#include "file_io.hpp"
 #include "gameplay_scene.hpp"
 #include "road_cell_semantics.hpp"
 
@@ -105,7 +105,7 @@ void test_semantics() {
         if (c) check(roof_colour_for_key(roof_colour_key(c)) == c, "roof key inverse");
     }
     check(structure_catalog().size() == 6 && structure_catalog()[5].key == '6' &&
-              std::string(structure_catalog()[4].name) == "2*wall",
+              std::string(structure_catalog()[4].name) == "tall wall",
           "structure catalog");
     check(special_surface_catalog()[0].colour == 9 && special_surface_catalog()[0].key == 'q', "surface catalog");
 
@@ -136,7 +136,9 @@ void test_semantics() {
           "tunnel shades");
     check(!derive_shades_from(p, 16) && derive_shades_from(p, 61) && is_base_palette_entry(68), "base entries");
     check(palette_entry_role(24).find("front") != std::string::npos, "palette role");
-    check(describe_cell(0x0290).find("supplies") != std::string::npos, "describe");
+    check(describe_cell(0x0290) == "wall, top 9 (supplies)" && describe_cell(0x05CA) == "deck 10 (speed +), tall arch, top 12 (burning)" &&
+              describe_cell(0) == "empty" && describe_cell(0x0105) == "deck 5, tunnel",
+          "describe");
 
     CellBrush b;
     b.set_structure = true;
@@ -228,10 +230,9 @@ void test_rows_and_clipboard() {
 
     // Trailing empty rows.
     d.insert_rows(d.rows(), 3);
-    check(d.stage_length() == 10 && d.trim_trailing_empty_rows() && d.rows() == 10, "trim");
+    check(d.stage_length() == 10 && d.rows() == 13, "stage length ends at the last non-empty row");
     d.undo();
-    d.undo();
-    check(d.road() == base, "undo trim");
+    check(d.road() == base, "undo trailing rows");
 }
 
 void test_history_and_settings() {
@@ -282,12 +283,12 @@ void test_history_and_settings() {
 
     // Bounded history.
     EditorDocument h(numbered_road(3));
-    h.set_history_limit(5);
-    for (int i = 0; i < 10; ++i) h.set_cell(0, 0, std::uint16_t(i + 1));
-    check(h.undo_depth() == 5, "history bounded");
+    const int limit = int(EditorDocument::kDefaultHistoryLimit);
+    for (int i = 0; i < limit + 5; ++i) h.set_cell(0, 0, std::uint16_t(i + 1));
+    check(h.undo_depth() == EditorDocument::kDefaultHistoryLimit, "history bounded");
     int undone = 0;
     while (h.undo()) ++undone;
-    check(undone == 5 && h.cell(0, 0) == 5, "bounded undo stops at the limit");
+    check(undone == limit && h.cell(0, 0) == 5, "bounded undo stops at the limit");
     check(h.dirty(), "trimmed history stays dirty");
     h.set_name("renamed");
     check(h.road().name == "renamed" && h.undo() && h.road().name != "renamed", "rename undo");
@@ -315,14 +316,14 @@ void test_validation() {
     EditorDocument w(r);
     const auto issues = w.validate();
     check(has(issues, S::Warning, "500 rows"), "500-row warning");
-    check(has(issues, S::Warning, "gravity 30"), "gravity range warning");
-    check(has(issues, S::Warning, "tunnel"), "tunnel roof warning");
-    check(has(issues, S::Warning, "trailing empty"), "trailing rows warning");
-    check(has(issues, S::Warning, "start position"), "start deck warning");
+    check(has(issues, S::Warning, "Gravity 30 - the original allowed 4 to 20"), "gravity range warning");
+    check(has(issues, S::Warning, "Tunnels can't have a top colour (1 cell)"), "tunnel roof warning");
+    check(has(issues, S::Warning, "1 empty row at the end"), "trailing rows warning");
+    check(has(issues, S::Warning, "Nothing under the start"), "start deck warning");
 
     RoadDocument bad = EditorDocument::blank_road(5);
     bad.rows[1][1] = 0x0700;
-    check(has(EditorDocument(bad).validate(), S::Error, "invalid road word"), "invalid word error");
+    check(has(EditorDocument(bad).validate(), S::Error, "A cell is not valid"), "invalid word error");
 
     // A road that cannot fit in a 64 KiB archive.
     RoadDocument huge = EditorDocument::blank_road(kMaxEditorRows);
@@ -331,10 +332,10 @@ void test_validation() {
         for (auto& c : row) c = std::uint16_t((rng() % 6) << 8 | (rng() % 16) << 4 | (rng() % 16));
     }
     EditorDocument hd(huge);
-    check(has(hd.validate(), S::Error, "64 KiB"), "archive size error");
-    std::vector<RoadDocument> small{EditorDocument::blank_road(4), EditorDocument::blank_road(4)};
-    const auto archive = build_roads_archive(small);
-    check_throws([&] { (void)hd.archive_with(archive, 1); }, "oversized archive throws");
+    check(has(hd.validate(), S::Error, "Too big for the original game"), "archive size error");
+    std::vector<RoadDocument> two{EditorDocument::blank_road(4), huge};
+    normalize_road_cells(two[1]);
+    check_throws([&] { (void)build_roads_archive(two); }, "oversized archive throws");
     check(!hd.insert_rows(0) && !hd.paste(kMaxEditorRows, 0, CellBlock{1, 1, {1}}), "row limit");
 }
 
@@ -343,51 +344,29 @@ void test_files(const std::filesystem::path& out) {
     EditorDocument d(numbered_road(12));
     d.set_cell(5, 5, 0x0493);
     const auto path = out / "test_road.ro";
-    d.save_ro(path);
-    check(!d.dirty() && d.save_path() == path, "save marks clean");
+    write_file_atomic(path, write_ro(d.road()));
     EditorDocument back = EditorDocument::load_ro(path);
-    check(back.road() == d.road() && back.save_path() == path && back.road().name == "test_road", "load .RO");
-    check(read_file_bytes(path) == write_ro(d.road()), "saved bytes");
+    check(back.road() == d.road() && back.source().file == path && back.road().name == "test_road" && !back.dirty(),
+          "load .RO");
 
-    // Archive import/export by index.
+    // Archive import by index.
     std::vector<RoadDocument> roads{EditorDocument::blank_road(8), numbered_road(9), EditorDocument::blank_road(7)};
     const auto archive_path = out / "base" / "ROADS.LZS";
     write_file_atomic(archive_path, build_roads_archive(roads));
     EditorDocument imported = EditorDocument::import_from_archive(archive_path, 1);
-    check(imported.road() == roads[1] && imported.save_path().empty(), "import by index");
-    check(imported.is_protected(archive_path) && imported.is_protected(out / "base" / "OTHER.RO"),
-          "archive source protected");
-    check_throws([&] { imported.save(); }, "save without path throws");
-    check_throws([&] { imported.save_ro(out / "base" / "ROAD1.RO"); }, "save into the source dir refused");
-    check_throws([&] { imported.export_to_archive(archive_path, 1, archive_path); }, "overwrite archive refused");
-    imported.set_cell(0, 0, 0x0175);  // normalized on export
-    const auto exported = out / "export" / "ROADS.LZS";
-    imported.export_to_archive(archive_path, 1, exported);
-    const auto decoded = decode_roads_archive(read_file_bytes(exported));
-    RoadDocument expect = imported.road();
-    normalize_road_cells(expect);
-    check(decoded.size() == 3 && decoded[1] == expect && decoded[0] == roads[0] && decoded[2] == roads[2],
-          "export replaces one road");
-    check(decoded[1].rows[0][0] == 0x0105, "export normalizes tunnel roof");
-    const auto appended = imported.archive_with(read_file_bytes(archive_path), 3);
-    check(decode_roads_archive(appended).size() == 4, "archive append");
-    check_throws([&] { (void)imported.archive_with(read_file_bytes(archive_path), 5); }, "index past end");
+    check(imported.road() == roads[1] && imported.source().archive_index == 1, "import by index");
     check_throws([&] { (void)EditorDocument::import_from_archive(archive_path, 3); }, "import past end");
 
     // Distribution detection.
     const auto dist = out / "dist";
     std::filesystem::create_directories(dist);
     write_file_atomic(dist / "TREKDAT.LZS", {1, 2, 3});
-    EditorDocument any;
-    check(any.is_protected(dist / "MY.RO"), "distribution dirs protected");
-    check_throws([&] { any.save_ro(dist / "MY.RO"); }, "save into distribution refused");
+    check(looks_like_distribution(dist), "a folder with original game data is a game's");
     const auto camp = out / "camp";
     std::filesystem::create_directories(camp);
     write_file_atomic(camp / "ROADS.LZS", {1});
-    write_file_atomic(camp / "CAMPAIGN.JSON", {'{', '}'});
-    check(!any.is_protected(camp / "ROAD01.RO"), "campaign dirs writable");
-    any.protect_path(out / "locked");
-    check(any.is_protected(out / "locked" / "x.ro") && !any.is_protected(out / "unlocked.ro"), "explicit protect");
+    write_file_atomic(camp / "PACK.JSON", std::vector<std::uint8_t>{'{', '}'});
+    check(!looks_like_distribution(camp), "a pack's folder is not, whatever else it holds");
 }
 
 int run_unit(const std::filesystem::path& out) {
@@ -443,7 +422,7 @@ int edit_session(EditorDocument& d, std::mt19937& rng) {
 }
 
 int run_archive(const std::string& path) {
-    const auto bytes = read_file_bytes(path);
+    const auto bytes = read_file(path);
     // Demo archives keep 31 directory entries but omit roads (present()).
     const RoadsArchive archive = RoadsArchive::parse(bytes);
     std::vector<RoadDocument> roads(archive.level_count());
@@ -495,7 +474,6 @@ int run_archive(const std::string& path) {
         // Edit, undo everything, compare; redo everything, compare.
         EditorDocument d = EditorDocument::from_archive_bytes(bytes, i, path);
         check(d.road() == original && !d.dirty(), "import road " + std::to_string(i));
-        d.set_history_limit(100000);
         edit_session(d, rng);
         const RoadDocument edited = d.road();
         std::size_t undone = 0;
@@ -508,12 +486,12 @@ int run_archive(const std::string& path) {
         while (d.undo()) {
         }
         check(d.road() == original, "second undo all, road " + std::to_string(i));
-        // Re-pack the untouched road into the archive.
-        if (complete) {
-            const auto rebuilt = decode_roads_archive(d.archive_with(bytes, i));
-            check(rebuilt.size() == roads.size() && rebuilt[i] == original, "repack road " + std::to_string(i));
-        }
         check(undone > 0, "edits were recorded for road " + std::to_string(i));
+    }
+    // Re-packing the decoded roads gives the same roads.
+    if (complete) {
+        const auto rebuilt = decode_roads_archive(build_roads_archive(decode_roads_archive(bytes)));
+        check(rebuilt == roads, "repack the archive");
     }
     if (failures) return 1;
     std::cout << "PASS editor-document archive roads=" << roads.size() << " cells=" << cells
@@ -543,12 +521,9 @@ int run_ro(const std::filesystem::path& dir, const std::filesystem::path& out) {
     }
     std::sort(paths.begin(), paths.end());
     for (const auto& p : paths) {
-        const auto bytes = read_file_bytes(p);
+        const auto bytes = read_file(p);
         EditorDocument d = EditorDocument::load_ro(p);
         check(write_ro(d.road()) == bytes, "byte round trip " + p.filename().string());
-        // The historical directory ships CONVROAD.EXE: it is protected.
-        check(d.save_path().empty() && d.is_protected(p), "historical file protected " + p.filename().string());
-        check_throws([&] { d.save_ro(p); }, "refuse overwriting " + p.filename().string());
         // Edits and undo keep the bytes.
         d.insert_rows(0, 2);
         d.set_cell(0, 3, 0x0209);
@@ -557,8 +532,8 @@ int run_ro(const std::filesystem::path& dir, const std::filesystem::path& out) {
         }
         check(write_ro(d.road()) == bytes, "undo keeps bytes " + p.filename().string());
         const auto copy = out / p.filename();
-        d.save_ro(copy);
-        check(read_file_bytes(copy) == bytes, "save copy " + p.filename().string());
+        write_file_atomic(copy, write_ro(d.road()));
+        check(read_file(copy) == bytes, "written copy " + p.filename().string());
         rows += d.rows();
         ++files;
     }

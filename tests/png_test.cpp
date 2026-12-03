@@ -3,12 +3,14 @@
 // backgrounds: a picture becomes an original-style 320x138 world.
 //
 //   png_test DATA_DIR   (fixtures from tests/data/make_png_fixtures.py)
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
 
+#include "hash.hpp"
 #include "png.hpp"
 #include "world_picture.hpp"
 
@@ -67,6 +69,40 @@ int main(int argc, char** argv) {
         bytes[bytes.size() / 2] ^= 0x40;
         check(refused(bytes), "damaged refused");
         check(refused({1, 2, 3, 4, 5, 6, 7, 8, 9}), "not a PNG refused");
+        // The picture data's own checksum (the last four bytes of the IDAT
+        // chunk, before its CRC) is checked: one bit changed there, with
+        // the chunk CRC put right again, is still refused.
+        {
+            auto sound = read(dir / "png_grey16.png");
+            const std::uint8_t idat[4] = {'I', 'D', 'A', 'T'};
+            const auto at_idat = std::search(sound.begin(), sound.end(), idat, idat + 4);
+            const std::size_t type = std::size_t(at_idat - sound.begin());
+            const std::size_t length = (std::size_t(sound[type - 4]) << 24) | (std::size_t(sound[type - 3]) << 16) |
+                                       (std::size_t(sound[type - 2]) << 8) | sound[type - 1];
+            sound[type + 4 + length - 1] ^= 0x01;
+            const std::uint32_t crc = skyroads::crc32(sound.data() + type, 4 + length);
+            for (int i = 0; i < 4; ++i) sound[type + 4 + length + std::size_t(i)] = std::uint8_t(crc >> (24 - 8 * i));
+            check(refused(sound), "picture data with a wrong checksum refused");
+        }
+        // A header claiming a picture too large to be one, with next to no
+        // data, is refused by its size alone.
+        {
+            auto header = read(dir / "png_grey16.png");
+            const std::uint8_t wide[4] = {0x00, 0x00, 0x20, 0x00};  // 8192
+            std::copy(wide, wide + 4, header.begin() + 16);
+            std::copy(wide, wide + 4, header.begin() + 20);
+            const std::uint32_t crc = skyroads::crc32(header.data() + 12, 17);
+            for (int i = 0; i < 4; ++i) header[29 + std::size_t(i)] = std::uint8_t(crc >> (24 - 8 * i));
+            std::string why;
+            try {
+                (void)decode_png(header);
+            } catch (const std::exception& error) {
+                why = error.what();
+            }
+            check(why.find("too large") != std::string::npos, ("an 8192x8192 picture is too large: " + why).c_str());
+        }
+        check(resize_cover(rgba, -3, 5).pixels.empty() && resize_cover(rgba, 4, 0).pixels.empty(),
+              "no size, no picture");
 
         // Cover: a 4x5 picture into 8x4 keeps proportions (crops height).
         const RgbaImage cover = resize_cover(rgba, 8, 4);

@@ -49,7 +49,6 @@ inline constexpr std::size_t kFaithfulMaskBytes =
 
 inline constexpr int kFaithfulMinX = 110;
 inline constexpr int kFaithfulMaxX = 429;
-inline constexpr int kFaithfulGroundZ = 80;
 inline constexpr int kFaithfulMinZ = 20;
 inline constexpr int kFaithfulMaxZ = 157;
 inline constexpr int kFaithfulShadowZDifference = 8;

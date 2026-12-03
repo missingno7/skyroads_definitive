@@ -1,18 +1,18 @@
 # Track editor
 
-SkyRoads Definitive includes an integrated, modern track editor. Its behaviour
-is based on the stage editor the original authors built into the game itself
-(`external/skyroads-vanilla/original/editor.c`, compiled with
-`STAGE_EDITOR=1`). Every road it produces stays loadable by the original DOS
-game, as long as the compatibility warnings below are respected.
+SkyRoads Definitive includes a track editor. Its behaviour is based on the
+stage editor the original authors built into the game itself (`editor.c`,
+compiled with `STAGE_EDITOR=1`; the historical source is not in the
+repository). Every road it produces stays loadable by the original DOS game,
+as long as the compatibility warnings below are respected.
 
 | Layer | Files | Depends on |
 |---|---|---|
-| Cell semantics | `src/editor/road_cell_semantics.{hpp,cpp}` | `road_format` |
-| Document model | `src/editor/editor_document.{hpp,cpp}` | semantics, `road_format` |
+| Cell semantics | `src/editor/road_cell_semantics.{hpp,cpp}` | `assets/road_format` |
+| Document model | `src/editor/editor_document.{hpp,cpp}` | semantics, `assets/road_format` |
 | Map packs | `src/editions/pack.{hpp,cpp}` | road formats, `editions/library`, `assets/asset_provider` |
 | View (UI) | `src/app/editor_view.{hpp,cpp}` | document, `app/ui_canvas` |
-| Snapshot tool | `src/app/editor_snapshot.cpp` → `skyroads-editor-snapshot` | view |
+| Snapshot tool | `src/tools/editor_snapshot.cpp` → `skyroads-editor-snapshot` | view |
 
 None of these layers uses SDL. The shell sends `EditorInput` events, draws the
 `UiCanvas`, and carries out the `EditorCommand` results.
@@ -71,7 +71,7 @@ factors, as `editor.c ray_trace()` does:
 | tunnel 68 | 66, 67, 69, 70, 71 | 83 %, 60 %, 96 %, 82 %, 60 % |
 
 `ray_trace_palette()` reproduces this byte for byte; the test checks it
-against `jaan_1.ro`. When "AUTO" shades are on, editing a base entry
+against the palette of a shipped road (`jaan_1.ro`). When "AUTO" shades are on, editing a base entry
 re-derives that entry's shades. "SHADE" re-derives the whole palette, as the
 original did on every palette key.
 
@@ -97,12 +97,11 @@ original did on every palette key.
   - `delete_rows` is the original Del.
   - `resize_rows` changes the row count.
   - `stage_length` matches the original `stage_len()`.
-  - `trim_trailing_empty_rows` drops empty rows at the end.
 - **Settings:** `set_palette_entry`, `set_palette` and `rederive_all_shades`
   edit the palette. `set_gravity`, `set_fuel_distance`, `set_oxygen_time` and
   `set_name` edit the level settings and the road name.
 - **History:**
-  - Undo and redo keep up to 1000 steps by default (`set_history_limit`).
+  - Undo and redo keep up to 1000 steps.
   - `begin_group`/`end_group` merge everything in between into one step. The
     view uses this for drag strokes, fills, cuts and pastes.
   - Repeated nudges of the same setting or palette entry also merge into one
@@ -127,50 +126,36 @@ msvcrt's memcpy happens to handle overlap. Definitive implements the
 intended result, as a memmove would: rows from Y onwards move forward by one,
 and row Y becomes blank.
 
-## Files and safety
+## Files
+
+The document reads roads; it does not write files. The app edits pack maps
+only and saves them through the pack (below), which never writes into a
+folder that holds original game data.
 
 | Operation | API |
 |---|---|
-| Load / save a `.RO` | `EditorDocument::load_ro(path)`, `save_ro(path)`, `save()` |
+| Load a `.RO` | `EditorDocument::load_ro(path)` |
 | Import road *n* from a `ROADS.LZS` | `import_from_archive(path, n)`, `from_archive_bytes(bytes, n)` |
-| Export road *n* into a `ROADS.LZS` | `archive_with(base_bytes, n)`, `export_to_archive(base, n, out)` |
+| Write a `.RO`, pack a `ROADS.LZS` | `write_ro`, `build_roads_archive` (`src/assets/road_format.hpp`) |
 
-The `.RO` format is: u16 gravity, u16 fuel, u16 oxygen, then 72 × RGB
-(6-bit), then rows × 7 × u16. Writes are atomic: the editor writes a
-temporary file and renames it over the target.
-
-Exporting to an archive normalizes the road the way convroad `norm_road`
-does, replaces road *n* (if *n* equals the road count, the road is appended),
-and refuses any result larger than 64 KiB.
-
-**Original data is never overwritten:**
-
-- An imported archive and the directory it is in are protected.
-- Any directory that contains `ROADS.LZS`, `TREKDAT.LZS`, `SKYROADS.EXE` or
-  `CONVROAD.EXE` is protected, unless it also contains `PACK.JSON` (a map
-  pack) or an older `CAMPAIGN.JSON`.
-- A `.RO` opened from a protected place gets no save path, so Save needs
-  Save As.
-- The shell can add more protected roots with `protect_path()`, for example
-  every library distribution.
-- `save_ro` and `export_to_archive` throw an exception when the target is
-  protected.
+The `.RO` format is: u16 gravity, u16 fuel, u16 oxygen, then 72 x RGB
+(6-bit), then rows x 7 x u16. Packing an archive normalizes each road the way
+convroad `norm_road` does and refuses a result larger than 64 KiB.
 
 ## Map packs (`Pack`)
 
 A pack is the user's own list of maps: details (name, author, description,
 title image) and maps of any number, each with a name, an optional section
 heading, its road and a look (the background of one of the original worlds).
-The format and the launcher flow are in [PACK_FORMAT.md](PACK_FORMAT.md) and
-[design/PACKS.md](design/PACKS.md).
+The format is specified in [PACK_FORMAT.md](PACK_FORMAT.md).
 
 - `Pack::create(name)` makes a pack with a fresh id; `Pack::load(path)` reads a
-  folder or a ZIP; `Pack::read(provider)` also reads older
-  `skyroads-campaign/1` packages, keeping the worlds of their road positions.
+  folder or a ZIP; `Pack::read(provider)` reads a mounted package.
 - `add_map`, `remove_map`, `move_map` and `duplicate_map` edit the list. Map
   ids (`M0001`...) are never reused while a higher one exists, so stats and
   runs keyed by them survive reordering.
-- `save(folder)` writes everything and removes maps that left the pack;
+- `save(folder)` writes everything, the manifest last, and removes the roads
+  and pictures that left the pack;
   `save_map(folder, i)` writes one map and the manifest (the editor's Save);
   `export_zip(file)` writes a ZIP to share. Writes into a game distribution
   are refused.
@@ -287,7 +272,7 @@ brush, selection, clipboard and undo/redo are shared.
   its near part, where cells are large.
 
 `EditorView` does the projection and picking (`to_screen3d`, `cell_at3d`,
-`draw_overlay3d`) with the recovered projection in `product_presentation`;
+`draw_overlay3d`) with the recovered projection in `presentation`;
 the shell renders the road into `view3d_rect()` and draws the overlay over it.
 
 ### Controls
@@ -304,6 +289,7 @@ the shell renders the road into `view3d_rect()` and draws the overlay over it.
 | `*`, `/` | Default palette; restore the palette as loaded | same |
 | Ins / Del | Insert blank rows / delete rows (the selection's rows, or 1) | Ins / Del |
 | Backspace | Clear the target cells | — |
+| Gamepad d-pad, A, B | The arrow keys, Enter and Esc: move, try the map, leave. Editing needs a keyboard or a pointer. | — |
 | Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z | Undo, redo | — |
 | Ctrl+C, X, V (Shift+V transparent), D | Copy, cut, paste at the cursor, duplicate rows | — |
 | Ctrl+A, Ctrl+F | Select every row; fill the target with the brush | — |
@@ -352,7 +338,6 @@ from LEVEL is a list a finger taps and scrolls.
 
 ```cpp
 EditorView view(EditorDocument::load_ro(path));   // or import_from_archive(...), or EditorDocument()
-view.document().protect_path(distribution_dir);   // for each library distribution
 view.layout(w, h);                                 // once, before the first input
 // each frame:
 EditorCommand cmd = view.handle(input);            // for each event
@@ -367,12 +352,12 @@ How to handle each command:
 | `Playtest` | Play the document's road from `cmd.row` as a one-map pack |
 | `Preview3D` | Turn the preview on or off with `view.set_preview_active(...)` |
 | `Save` | Put `document().road()` into the pack and call `Pack::save_map`, then `document().mark_clean()` |
+| `Background` | Open the background chooser for the map (CHANGE in the level settings) and store the choice in the map's look |
 | `Quit` | With unsaved changes, ask Save / Discard / Cancel |
 | `PreviousMap`, `NextMap` | Open the pack's map before / after this one (touch arrows) |
 
-The SDL shell's `EditorSession` edits one map of one of your packs at a time;
-original games are never edited (their roads are copied into a pack first, see
-[design/PACKS.md](design/PACKS.md)).
+The shell edits one map of one of the player's own packs at a time. Original
+games are never edited: their roads are copied into a pack first.
 
 Report results with `view.set_status(message, error)`.
 
@@ -408,9 +393,9 @@ road.
 |---|---|---|
 | `editor_document_test` | unit | All 65536 words round-trip; editor.c key masks; surface and height tables against `process_slab` and `roof_for_type`; `ray_trace` against `jaan_1.ro`; insert, delete, copy, cut, paste, duplicate, fill; stroke merging; history limit; dirty tracking; validation; file I/O and the write protections |
 | `editor_view_test` | unit | Drawing at 7 canvas sizes; drag paint is one step; original keys; selection; rows; clipboard; every command; fill, pick and erase tools; wheel and zoom; painting past the end |
-| `editor_ro_roundtrip_test` | unit, exit 77 when absent | Every `external/skyroads2x/skyroads/roads/*.ro` round-trips byte for byte, survives edits plus undo, and is protected from overwriting |
+| `editor_ro_roundtrip_test` | unit | Every historical road source (`*.ro`) round-trips byte for byte, survives edits plus undo, and is protected from overwriting. The sources are read from `external/skyroads2x/skyroads/roads`, a git-ignored reference copy; without it the test skips (exit 77) |
 | `editor_archive_roundtrip_test` | assets | Every road of `ROADS.LZS`: semantic round trip; palette roles match the GPU scene; a random 40-edit session, then undo all equals the original, redo all equals the edited road, and the road repacks |
-| `pack_test` | assets | Packs made from edited roads of a copied base game: the map list (ids, move, duplicate, remove), folder and ZIP round trips, saving one map, an old `CAMPAIGN.JSON` package read as a pack, and `GameLibrary::scan` binding your packs (editable), shared packs (read-only) and the old campaign to the base game; a pack whose base is missing is listed but not playable |
+| `pack_test` | assets | Packs made from edited roads of a copied base game: the map list (ids, move, duplicate, remove), folder and ZIP round trips, saving one map, a save that cannot finish, and `GameLibrary::scan` binding own packs (editable) and shared packs (read-only) to a base game: the edition they were made with, another installed game when that one is missing, and no game at all (listed, not playable) |
 
 ## What maps to editor.c
 
@@ -418,8 +403,8 @@ road.
 |---|---|
 | `Road_Dat[MAX_STAGE_LEN][7]` | `RoadDocument::rows` (grows as needed, up to 4681 rows) |
 | `stage_len()` | `EditorDocument::stage_length()` |
-| `save_stage()` (raw .RO, overwrites without a backup) | `save_ro()`: atomic, refuses protected targets |
-| commented-out ROADS.LZS repack | `archive_with()` / `export_to_archive()` (plus `norm_road`) |
+| `save_stage()` (raw .RO, overwrites without a backup) | `Pack::save_map()`: `write_ro`, written atomically, never into a game's folder |
+| commented-out ROADS.LZS repack | `build_roads_archive()` (with `norm_road`), behind Export for DOS |
 | `ray_trace()`, `shade()` | `ray_trace_palette()`, `derive_shades_from()` |
 | `fixed_colors` | `is_special_colour()` / `special_surface_catalog()` |
 | `col` under the cursor (68 / 61 / C) | `editable_palette_entry()` |

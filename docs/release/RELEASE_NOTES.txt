@@ -33,13 +33,20 @@ Around it
 
 Known issues
 ------------
-  - Not yet compared with the original game, frame by frame: running out of
-    fuel and crashing in a tunnel, and the fades and menus of every edition.
-    They are built from the original's source and checked by tests, but
-    these comparisons are still to be done.
+  - Not compared with the original game, frame by frame: running out of
+    fuel and crashing in a tunnel, and the fades, menus and intro. They are
+    built from the original's source and checked by tests. The comparison
+    was made with the 1993 English release; the other releases run the same
+    game code with other roads.
   - The music for a road is picked at random, as in the original, but not
     from the same timer readings, so a given moment can pick another song
     than the original would.
+  - The Cosmonaut 2 beta's roads play with the release game's physics; the
+    beta's own, slightly different physics is not reproduced.
+  - The coin-op version and the Xmas Special shareware are not recognised
+    as editions.
+  - In the 3D view an explosion right behind a tall block or a tunnel can
+    be hidden by it. The ghost is shown in the 3D view only.
   - The 3D view needs Direct3D 11 (through ANGLE). On a graphics card or
     driver without it the game stops with a message.
   - Windows 10 and computers other than the developer's are not tested yet,

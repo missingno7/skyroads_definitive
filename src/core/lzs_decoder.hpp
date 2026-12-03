@@ -10,7 +10,6 @@
 #include <limits>
 #include <stdexcept>
 #include <string>
-#include <utility>
 #include <vector>
 
 namespace skyroads {
@@ -190,12 +189,6 @@ inline LzsDecodedBlock decode_lzs_block(
 
     result.stats.consumed_bits = reader.position();
     return result;
-}
-
-inline LzsDecodedBlock decode_lzs_block(
-    const std::vector<uint8_t>& payload, LzsWidths widths,
-    std::size_t output_size) {
-    return decode_lzs_block(ByteView(payload), widths, output_size);
 }
 
 // A packed archive record is byte-aligned.  This predicate accepts only the

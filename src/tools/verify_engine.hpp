@@ -1,24 +1,26 @@
 // SkyRoads Definitive gameplay verification harness (skyroads-verify).
 //
-// Two independent drivers execute the same road with the same inputs:
+// A road is run through the session transliteration of game.c with one of
+// two reference hosts (reference_host.hpp), or through the shipping driver:
 //
-//  * ProductDriver calls skyroads::run_product_level (the reference
-//    ProductHost in app_product.cpp).  Adapters observe every displayed frame
-//    and every control read.
-//  * TraceDriver runs the same pure game()/game_body templates with a
-//    TraceHost that mirrors ProductHost and additionally observes the
-//    session after every physics tick and at every control read.  This is
-//    what produces the per-tick hash trace.
+//  * trace:   TraceHost reads the input script itself and observes the
+//    session after every physics tick and at every control read. This is
+//    what produces the per-tick hash trace (goldens, oracle comparison).
+//  * product: ProductHost, through the adapter interfaces the game uses
+//    (run_product_level). Adapters observe every displayed frame and every
+//    control read.
+//  * driven:  RoadDriver over RoadRun, as the game runs a road.
 //
-// A cross-check requires both drivers to agree on every displayed frame's
-// state hash, every control read, the final session and all accounting, so
-// a change to ProductHost that the trace mirror does not reproduce is
-// detected instead of silently diverging.
+// The two hosts share their clock, page and adapter-call code
+// (SessionHostBase), so the cross-check between them checks what differs:
+// that the script reaches the session the same way directly and through
+// the input adapter, tick-indexed scripts included. That RoadRun plays the
+// same game as the session is roadrun-check; that both play the original
+// game is oracle and frames.
 #pragma once
 
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -34,7 +36,7 @@
 #include <utility>
 #include <vector>
 
-#include "app_product.hpp"
+#include "road_driver.hpp"
 #include "asset_provider.hpp"
 #include "demo_controller.hpp"
 #include "edition.hpp"
@@ -42,9 +44,10 @@
 #include "gameplay_picture.hpp"
 #include "gameplay_sound.hpp"
 #include "gameplay_scene.hpp"
-#include "product_flow.hpp"
-#include "product_presentation.hpp"
-#include "product_scene_mesh.hpp"
+#include "menu_flow.hpp"
+#include "presentation.hpp"
+#include "scene_mesh.hpp"
+#include "reference_host.hpp"
 #include "state_hash.hpp"
 #include "road_run.hpp"
 
@@ -208,7 +211,7 @@ public:
         return h.value();
     }
 
-    // The patterns of app_headless.cpp (indexed by control-read ordinal).
+    // The input patterns (indexed by control-read ordinal).
     static InputScript pattern(const std::string& kind, std::size_t length) {
         InputScript s;
         s.name = kind;
@@ -286,7 +289,6 @@ struct RunSummary {
     uint64_t final_session_hash = 0;
     GameplaySessionResult session_result{};  // product runs
     uint64_t frame_digest = 0;  // over displayed-frame GameplayState hashes
-    uint64_t read_digest = 0;   // over control-read masks
     uint64_t trace_digest = 0;  // over every tick/read event (TraceDriver)
     uint64_t video_digest = 0;  // adapter-call digest (DigestVideo only)
     uint64_t sfx_digest = 0;
@@ -339,16 +341,12 @@ inline const char* exit_name(GameplaySessionExit exit) {
 // ------------------------------------------------------------- video adapters
 
 // Shared bookkeeping wrapper: every driver runs its presentation adapter
-// through this tap, which records displayed-frame hashes and publishes the
-// last displayed state (the SDL shell's GameplayBridgeState equivalent).
+// through this tap, which records displayed-frame hashes.
 class VideoTap final : public AppVideoAdapter {
 public:
     explicit VideoTap(AppVideoAdapter& inner) : inner_(inner) {}
 
     std::vector<uint64_t> frame_hashes;
-    GameplayState last_displayed{};
-    bool has_displayed = false;
-
 
     void begin_level(std::size_t a, std::size_t b, std::size_t c,
                      const DecodedRoadLevel& level, const TrekArchive& trek,
@@ -367,8 +365,6 @@ public:
     void palette_transition(GameplayPaletteTransition t, uint16_t ticks) override { inner_.palette_transition(t, ticks); }
     void draw_gameplay_frame(const GameplayState& state, bool sticky) override {
         frame_hashes.push_back(gameplay_state_hash(state));
-        last_displayed = state;
-        has_displayed = true;
         inner_.draw_gameplay_frame(state, sticky);
     }
     void draw_gameplay_controls(const GameplayState& state) override { inner_.draw_gameplay_controls(state); }
@@ -405,7 +401,7 @@ public:
     void delay_ticks(uint16_t) override {}
 };
 
-// Digests the complete adapter call stream (as app_headless.cpp does).
+// Digests the complete adapter call stream.
 class DigestVideo final : public AppVideoAdapter {
 public:
     uint64_t digest() const { return h_.value(); }
@@ -417,7 +413,7 @@ public:
         tag(1);
         h_.u64(playable); h_.u64(archive); h_.u64(world);
         h_.u64(level.rows.size());
-        hash_into(h_, product_gameplay_config(level, true));
+        hash_into(h_, gameplay_config(level, true));
         h_.u64(trek.phases().size());
         for (uint8_t p : bootstrap) h_.u8(p);
         for (const auto& c : palette) { h_.u8(c.red); h_.u8(c.green); h_.u8(c.blue); }
@@ -477,7 +473,6 @@ public:
     using Sink = std::function<void(const IndexedFrame&, const GameplayPalette&)>;
 
     uint64_t digest() const { return h_.value(); }
-    uint64_t frames() const { return frames_; }
     void set_sink(const Sink* sink) { sink_ = sink; }
 
     void begin_level(std::size_t playable_level, std::size_t, std::size_t world,
@@ -513,14 +508,12 @@ private:
         h_.tag(0x20);
         for (uint8_t p : result.pixels) h_.u8(p);
         for (const auto& c : result.palette) { h_.u8(c.red); h_.u8(c.green); h_.u8(c.blue); }
-        ++frames_;
         if (displayed && sink_ != nullptr && *sink_) (*sink_)(result.pixels, result.palette);
     }
 
     GameplayPicture picture_;
     const Sink* sink_ = nullptr;
     StateHasher h_;
-    uint64_t frames_ = 0;
 };
 
 struct ScenePresentationSettings {
@@ -547,12 +540,12 @@ public:
         if (found == cache_.end()) {
             Entry e;
             e.geometry = DecodedLevelGeometry::decode(level, playable);
-            e.mesh = build_product_scene_mesh(e.geometry);
+            e.mesh = build_scene_mesh(e.geometry);
             found = cache_.emplace(key, std::move(e)).first;
         }
         entry_ = &found->second;
         builder_ = std::make_unique<GameplaySceneBuilder>(
-            entry_->geometry, palette, product_gameplay_config(level, true));
+            entry_->geometry, palette, gameplay_config(level, true));
         previous_.reset();
         current_.reset();
         tick_ = 0;
@@ -583,15 +576,15 @@ public:
     void draw_gameplay_controls(const GameplayState&) override {
         // The SDL shell presents inside the frame wait; mirror that here.
         if (!current_ || !previous_) return;
-        ProductViewportRequest request;
+        ViewportRequest request;
         request.drawable_width = settings_.width;
         request.drawable_height = settings_.height;
-        request.mode = ProductPresentationMode::EnhancedGeometry;
+        request.mode = PresentationMode::EnhancedGeometry;
         request.widescreen = settings_.widescreen;
         const int presents = settings_.interpolation ? 4 : 1;
         for (int i = 1; i <= presents; ++i) {
             const double alpha = static_cast<double>(i) / presents;
-            const ProductPresentationPacket packet = make_product_presentation_packet(
+            const PresentationPacket packet = make_presentation_packet(
                 entry_->mesh, *previous_, *current_, alpha, request);
             const InterpolatedGameplayScene lerp =
                 interpolate_gameplay_scene(*previous_, *current_, alpha);
@@ -617,7 +610,7 @@ private:
     }
     struct Entry {
         std::shared_ptr<const DecodedLevelGeometry> geometry;
-        std::shared_ptr<const ProductSceneMesh> mesh;
+        std::shared_ptr<const SceneMesh> mesh;
     };
     ScenePresentationSettings settings_;
     std::map<std::pair<std::size_t, std::size_t>, Entry> cache_;
@@ -639,12 +632,7 @@ public:
     uint64_t advanced = 0;       // total logical ticks scheduled
     uint64_t last_advance = 0;   // ticks scheduled by the latest call
 
-    bool sound_busy(const GameplayState& state, const GameplaySfxTape& tick) const override {
-        return gate_.busy(state, tick);
-    }
-    void set_gate(GameplaySoundGate gate) { gate_ = gate; }
     void emit_sfx(const GameplaySfxEmission& e) override {
-        gate_.emitted(e.event, e.clock);
         h_.tag(0x40);
         h_.u16(sfx_selector(e.event));
         h_.u16(e.clock);
@@ -662,7 +650,6 @@ public:
 
 private:
     StateHasher h_;
-    GameplaySoundGate gate_;
 };
 
 // ------------------------------------------------------------- run config
@@ -703,7 +690,7 @@ struct RunConfig {
     const DemoController* demo_controller = nullptr;
     VideoKind video = VideoKind::Digest;
     bool keep_events = true;
-    ProductTickObserver* observer = nullptr;  // product driver only
+    TickObserver* observer = nullptr;  // product driver only
     // Every faithful frame (VideoKind::Faithful or All).
     FaithfulVideo::Sink on_faithful_frame;
 };
@@ -753,87 +740,37 @@ inline void check_state_invariants(const GameplayState& s, uint64_t tick,
 
 // ------------------------------------------------------------- trace host
 
-// Mirror of ProductHost (src/game/app_product.cpp) plus tick observation.
-// Keep in sync: the cross-check (verify_cross_check_test) fails otherwise.
-class TraceHost {
+// The reference host that reads the input script (or DEMO.REC) itself and
+// records every physics tick and control read with the authoritative state
+// hash. No input adapter: pause and keys are never pressed, and the run
+// ends at the frame budget.
+class TraceHost : public SessionHostBase {
 public:
-    TraceHost(const RunConfig& config, AppVideoAdapter& video, TraceAudio& audio,
-              RunSummary& out)
-        : config_(config), video_(video), audio_(audio), out_(out) {}
+    TraceHost(const RunConfig& config, AppVideoAdapter& video, TraceAudio& audio, RunSummary& out)
+        : SessionHostBase(video, audio, GameplaySoundGate(config.sound_device, config.sound_silent)),
+          config_(config), out_(out) {}
 
     void attach(GameplaySession* session) {
         session_ = session;
         last_ct_ = session->computed_time;
     }
 
-    void begin_game_scratch() { video_.begin_game_scratch(); }
-    void install_game_input() {}
-    void reset_gameplay_dashboard(const GameplayDashboardReset& r) { video_.reset_dashboard(r); }
-    void reset_gameplay_video_page() { page_ = 0; video_.reset_page(); }
-    void restore_game_background(const GameplayBackgroundRestore& r) { video_.restore_background(r); }
-    void draw_gravity_indicator(const GameplayGravityIndicator& i) { video_.draw_gravity_indicator(i); }
-    uint16_t select_jump_pose(int16_t v, uint16_t h) { return video_.select_jump_pose(v, h); }
-    uint16_t select_turn_pose(uint16_t c) { return video_.select_turn_pose(c); }
-    void draw_opening_ship(const GameplayOpeningShip& o) { video_.draw_opening_ship(o); }
-    void fade_game_palette(GameplayPaletteTransition t, uint16_t k) { video_.palette_transition(t, k); }
-    uint16_t current_gameplay_video_page() const { return page_; }
-    void set_gameplay_video_page(uint16_t page) { page_ = page; }
-    void switch_pages() {
-        page_ = static_cast<uint16_t>(page_ == 0 ? 1 : 0);
-        video_.switch_pages(page_);
-    }
-    void initialize_completion_screen() { video_.initialize_completion_screen(); }
-    void draw_completion_message(const GameplayCompletionDisplay& d) {
-        video_.draw_completion_message(d, gameplay_completion_text(d.message));
-    }
-    void delay_ticks(uint16_t ticks) {
-        now_ = static_cast<uint16_t>(now_ + ticks);
-        audio_.advance_by(ticks);
-        video_.delay_ticks(ticks);
-    }
-    void uninstall_game_input() {}
-
     uint16_t clock() {
         observe_tick(false);
-        if (road_end_reads_ >= 0) {
-            if (road_end_reads_ == 0) {
-                now_ = static_cast<uint16_t>(now_ + 1u);
-                audio_.advance_by(1);
-                road_end_reads_ = -1;
-            } else {
-                --road_end_reads_;
-            }
-        }
-        return now_;
+        return SessionHostBase::clock();
     }
 
     void set_clock(uint16_t value) {
-        if (value == 0 && frames_ != 0) {
-            // run_gameplay_road_end: the RoadEnd tick returned without
-            // incrementing computed_time; record it now (z already zeroed).
-            if (!road_end_mode_) observe_tick(true);
-            road_end_mode_ = true;
-            video_.begin_road_end();
-        }
-        now_ = value;
+        // run_gameplay_road_end: the RoadEnd tick returned without
+        // incrementing computed_time; record it now (z already zeroed).
+        if (value == 0 && displayed_frames_ != 0 && !road_end_mode_) observe_tick(true);
+        SessionHostBase::set_clock(value);
     }
 
     void center_mouse(uint16_t, uint16_t) {}
     bool pause_key() { return false; }
     bool any_key() { return false; }
-    bool escape_key() { return frames_ >= config_.max_frames; }
-
-    void display_frame(const GameplayState& state, bool sticky) {
-        video_.draw_gameplay_frame(state, sticky);
-        ++frames_;
-        if (road_end_mode_) road_end_reads_ = 1;
-    }
-
-    void display_controls(const GameplayState& state) {
-        video_.draw_gameplay_controls(state);
-        now_ = static_cast<uint16_t>(now_ + 1u);
-        audio_.advance_by(1);
-    }
+    bool escape_key() { return displayed_frames_ >= config_.max_frames; }
 
     InputActions read_controls() {
         InputActions actions;
@@ -852,7 +789,7 @@ public:
         ReadEvent e;
         e.ordinal = reads_;
         e.ticks_done = ticks_;
-        e.frame = frames_ == 0 ? 0 : frames_ - 1;
+        e.frame = displayed_frames_ == 0 ? 0 : displayed_frames_ - 1;
         e.mask = mask;
         e.hash = authoritative_hash();
         record_read(e);
@@ -885,15 +822,10 @@ public:
         if (t.exit == GameplayTickExit::RoadEnd) f |= kFeatureRoadEnd;
     }
 
-    bool sound_busy(const GameplayState& state, const GameplaySfxTape& tick) {
-        return audio_.sound_busy(state, tick);
-    }
-    void emit_sfx(const GameplaySfxEmission& e) { audio_.emit_sfx(e); ++sfx_; }
-
-    uint64_t frames() const { return frames_; }
+    uint64_t frames() const { return displayed_frames_; }
     uint64_t reads() const { return reads_; }
     uint64_t ticks() const { return ticks_; }
-    uint64_t sfx() const { return sfx_; }
+    uint64_t sfx() const { return emitted_sfx_; }
     uint64_t trace_digest() const { return trace_.value(); }
 
 private:
@@ -917,7 +849,7 @@ private:
         last_ct_ = ct;
         TickEvent e;
         e.tick = ticks_;
-        e.frame = frames_ == 0 ? 0 : frames_ - 1;
+        e.frame = displayed_frames_ == 0 ? 0 : displayed_frames_ - 1;
         e.mask = current_mask_;
         e.road_end = road_end;
         e.hash = authoritative_hash();
@@ -940,18 +872,10 @@ private:
     }
 
     const RunConfig& config_;
-    AppVideoAdapter& video_;
-    TraceAudio& audio_;
     RunSummary& out_;
     GameplaySession* session_ = nullptr;
-    uint16_t now_ = 0;
-    uint16_t page_ = 0;
-    bool road_end_mode_ = false;
-    int road_end_reads_ = -1;
-    uint64_t frames_ = 0;
     uint64_t reads_ = 0;
     uint64_t ticks_ = 0;
-    uint64_t sfx_ = 0;
     uint16_t last_ct_ = 0;
     uint8_t current_mask_ = 0;
     StateHasher trace_;
@@ -961,10 +885,10 @@ private:
 
 class Engine {
 public:
-    explicit Engine(const ProductResources& resources, std::optional<DemoController> demo)
+    explicit Engine(const GameResources& resources, std::optional<DemoController> demo)
         : resources_(resources), demo_(std::move(demo)) {}
 
-    const ProductResources& resources() const { return resources_; }
+    const GameResources& resources() const { return resources_; }
     const DemoController* demo() const { return demo_ ? &*demo_ : nullptr; }
 
     bool road_present(std::size_t archive_index) const {
@@ -976,40 +900,25 @@ public:
         }
     }
 
-    // Per-tick trace through the TraceHost mirror.
+    // Per-tick trace through TraceHost.
     RunSummary trace(const RunConfig& config) {
         RunSummary out;
         with_video(config, out, [&](AppVideoAdapter& presentation) {
             TraceAudio audio;
-            audio.set_gate(GameplaySoundGate(config.sound_device, config.sound_silent));
-            TraceHostVideo tapped(presentation);
-            TraceHost host(config, tapped, audio, out);
-            tapped.host = &host;
-
-            const std::size_t archive = config.attract
-                ? 0u : road_archive_index_for_playable(config.playable_level);
-            const std::size_t world = config.attract ? 0u : product_world_for_level(config.playable_level);
-            const DecodedRoadLevel level = resources_.roads().decode(archive);
-            const GameplayConfig gconfig = product_gameplay_config(level, config.adjust_jumps);
-            tapped.begin_level(config.attract ? 0u : config.playable_level, archive, world, level,
-                               resources_.trek(), resources_.visuals(),
-                               resources_.visuals().base_frame(world),
-                               resources_.visuals().palette(level.palette, world));
-            GameplayGameRequest request;
-            request.final_road = !config.attract && config.playable_level + 1u == kPlayableLevelCount;
-            request.video_mode = GameplayVideoMode::VgaLinear;
-            request.control_device = config.demo ? GameplayControlDevice::Demo
-                                                 : GameplayControlDevice::Keyboard;
-            const auto road_word = [&](const RoadCellResult& cell) { return product_road_word(level, cell); };
-            const auto max_h = [](uint16_t s) { return kTargetTunnelProfile.maximum(s); };
-            const auto min_h = [](uint16_t s) { return kTargetTunnelProfile.minimum(s); };
+            VideoTap tap(presentation);
+            TraceHost host(config, tap, audio, out);
+            const ReferenceRoad road = open_reference_road(
+                resources_, config.attract, config.playable_level, config.adjust_jumps,
+                config.demo ? GameplayControlDevice::Demo : GameplayControlDevice::Keyboard, tap);
             const GameplayGameOutcome outcome = run_gameplay_game_parent(
-                request, gconfig, host, [&](GameplaySession& session) {
-                    session.show_level_only = request.show_level_only;
+                road.game, road.config, host, [&](GameplaySession& session) {
+                    session.show_level_only = road.game.show_level_only;
                     session.show_level_timer = 0;
                     host.attach(&session);
-                    return run_gameplay_session(session, gconfig, request.control_device, host,
-                                                road_word, max_h, min_h);
+                    return run_gameplay_session(
+                        session, road.config, road.game.control_device, host,
+                        [&](const RoadCellResult& cell) { return road.road_word(cell); },
+                        &ReferenceRoad::max_tunnel_height, &ReferenceRoad::min_tunnel_height);
                 });
             out.exit = exit_name(outcome.result.exit);
             out.crash = outcome.result.target_return_value();
@@ -1018,7 +927,7 @@ public:
             out.ticks = host.ticks();
             out.sfx = host.sfx();
             out.final_session_hash = session_state_hash(outcome.session);
-            out.frame_hashes = tapped.frame_hashes;
+            out.frame_hashes = tap.frame_hashes;
             out.trace_digest = host.trace_digest();
             out.sfx_digest = audio.digest();
         });
@@ -1028,13 +937,36 @@ public:
 
     // The reference ProductHost via run_product_level.
     RunSummary product(const RunConfig& config) {
+        return through_adapters(config, [&](const RunRequest& request, AppInputAdapter& input,
+                                            VideoTap& tap, TraceAudio& audio) {
+            return run_product_level(resources_, request, input, tap, audio);
+        });
+    }
+
+    // The game's own path: RoadDriver (RoadRun driven frame by
+    // frame) with the same adapters as product().
+    RunSummary driven(const RunConfig& config) {
+        return through_adapters(config, [&](const RunRequest& request, AppInputAdapter& input,
+                                            VideoTap& tap, TraceAudio& audio) {
+            RoadDriver driver(resources_, request, input, tap, audio);
+            driver.open();
+            while (driver.frame(driver.run().displayed_frames() >= config.max_frames)) {
+            }
+            driver.close();
+            return driver.result();
+        });
+    }
+
+private:
+    // One run through the adapter interfaces: `run` is the driver.
+    template <typename Run>
+    RunSummary through_adapters(const RunConfig& config, Run&& run) {
         RunSummary out;
         with_video(config, out, [&](AppVideoAdapter& presentation) {
             TraceAudio audio;
-            audio.set_gate(GameplaySoundGate(config.sound_device, config.sound_silent));
             VideoTap tap(presentation);
-            ProductInput input(config, tap, audio, out);
-            ProductRunRequest request;
+            ProductInput input(config, audio, out);
+            RunRequest request;
             request.attract = config.attract;
             request.playable_level = config.playable_level;
             request.maximum_displayed_frames = config.max_frames;
@@ -1043,7 +975,7 @@ public:
             request.control_device = config.demo ? GameplayControlDevice::Demo
                                                  : GameplayControlDevice::Keyboard;
             request.tick_observer = config.observer;
-            const ProductRunResult result = run_product_level(resources_, request, input, tap, audio);
+            const RunResult result = run(request, input, tap, audio);
             out.exit = exit_name(result.game.result.exit);
             out.crash = result.game.result.target_return_value();
             out.session_result = result.game.result;
@@ -1061,91 +993,10 @@ public:
         return out;
     }
 
-    // The shell path: ProductRoadDriver (RoadRun driven frame by frame)
-    // with the same adapters as product().
-    RunSummary driven(const RunConfig& config) {
-        RunSummary out;
-        with_video(config, out, [&](AppVideoAdapter& presentation) {
-            TraceAudio audio;
-            audio.set_gate(GameplaySoundGate(config.sound_device, config.sound_silent));
-            VideoTap tap(presentation);
-            ProductInput input(config, tap, audio, out);
-            ProductRunRequest request;
-            request.attract = config.attract;
-            request.playable_level = config.playable_level;
-            request.maximum_displayed_frames = config.max_frames;
-            request.adjust_jumps = config.adjust_jumps;
-            request.sound = GameplaySoundGate(config.sound_device, config.sound_silent);
-            request.control_device = config.demo ? GameplayControlDevice::Demo
-                                                 : GameplayControlDevice::Keyboard;
-            request.tick_observer = config.observer;
-            ProductRoadDriver driver(resources_, request, input, tap, audio);
-            driver.open();
-            while (driver.frame(driver.run().displayed_frames() >= config.max_frames)) {
-            }
-            driver.close();
-            const ProductRunResult result = driver.result();
-            out.exit = exit_name(result.game.result.exit);
-            out.crash = result.game.result.target_return_value();
-            out.frames = result.displayed_frames;
-            out.reads = result.simulation_ticks;
-            out.ticks = audio.advanced;
-            out.sfx = result.emitted_sfx;
-            out.final_session_hash = session_state_hash(result.game.session);
-            out.frame_hashes = tap.frame_hashes;
-            out.sfx_digest = audio.digest();
-        });
-        finish(out);
-        return out;
-    }
-
-private:
-    class TraceHostVideo final : public AppVideoAdapter {
-    public:
-        explicit TraceHostVideo(AppVideoAdapter& inner) : tap(inner) {}
-        TraceHost* host = nullptr;
-        VideoTap tap;
-        std::vector<uint64_t>& frame_hashes = tap.frame_hashes;
-        void begin_level(std::size_t a, std::size_t b, std::size_t c, const DecodedRoadLevel& l,
-                         const TrekArchive& t, const GameplayVisualAssets& v, const IndexedFrame& f,
-                         const GameplayPalette& p) override { tap.begin_level(a, b, c, l, t, v, f, p); }
-        void begin_game_scratch() override { tap.begin_game_scratch(); }
-        void reset_dashboard(const GameplayDashboardReset& r) override { tap.reset_dashboard(r); }
-        void reset_page() override { tap.reset_page(); }
-        void restore_background(const GameplayBackgroundRestore& r) override { tap.restore_background(r); }
-        void draw_gravity_indicator(const GameplayGravityIndicator& i) override { tap.draw_gravity_indicator(i); }
-        uint16_t select_jump_pose(int16_t v, uint16_t h) override { return tap.select_jump_pose(v, h); }
-        uint16_t select_turn_pose(uint16_t c) override { return tap.select_turn_pose(c); }
-        void draw_opening_ship(const GameplayOpeningShip& o) override { tap.draw_opening_ship(o); }
-        void palette_transition(GameplayPaletteTransition t, uint16_t k) override { tap.palette_transition(t, k); }
-        void draw_gameplay_frame(const GameplayState& s, bool st) override {
-            tap.draw_gameplay_frame(s, st);
-        }
-        void draw_gameplay_controls(const GameplayState& s) override { tap.draw_gameplay_controls(s); }
-        void begin_road_end() override { tap.begin_road_end(); }
-        void switch_pages(uint16_t p) override { tap.switch_pages(p); }
-        void initialize_completion_screen() override { tap.initialize_completion_screen(); }
-        void draw_completion_message(const GameplayCompletionDisplay& d, const char* t) override { tap.draw_completion_message(d, t); }
-        void delay_ticks(uint16_t k) override { tap.delay_ticks(k); }
-    };
-
     class ProductInput final : public AppInputAdapter {
     public:
-        ProductInput(const RunConfig& c, VideoTap& tap, TraceAudio& audio, RunSummary& out)
-            : c_(c), tap_(tap), audio_(audio), out_(out) {}
-        InputActions read_actions(std::uint64_t ordinal) override {
-            uint8_t mask = 0;
-            InputActions a;
-            if (c_.demo) {
-                throw std::logic_error("the demo is read through the live-state seam");
-            }
-            const uint64_t index = c_.script && c_.script->unit == ScriptUnit::Tick
-                ? audio_.advanced - audio_.last_advance : ordinal;
-            mask = c_.script ? c_.script->at(index) : 0;
-            a = actions_from_mask(mask);
-            out_.read_masks.push_back(mask);
-            return a;
-        }
+        ProductInput(const RunConfig& c, TraceAudio& audio, RunSummary& out)
+            : c_(c), audio_(audio), out_(out) {}
         InputActions read_actions(std::uint64_t ordinal, const GameplayState& live) override {
             if (c_.demo) {
                 // game.c indexes the demo by the live road position.
@@ -1153,11 +1004,17 @@ private:
                 out_.read_masks.push_back(mask_from_actions(a));
                 return a;
             }
-            return read_actions(ordinal);
+            uint8_t mask = 0;
+            InputActions a;
+            const uint64_t index = c_.script && c_.script->unit == ScriptUnit::Tick
+                ? audio_.advanced - audio_.last_advance : ordinal;
+            mask = c_.script ? c_.script->at(index) : 0;
+            a = actions_from_mask(mask);
+            out_.read_masks.push_back(mask);
+            return a;
         }
     private:
         const RunConfig& c_;
-        VideoTap& tap_;
         TraceAudio& audio_;
         RunSummary& out_;
     };
@@ -1202,13 +1059,9 @@ private:
         StateHasher f;
         for (uint64_t h : out.frame_hashes) f.u64(h);
         out.frame_digest = f.value();
-        StateHasher r;
-        for (uint8_t m : out.read_masks) r.u8(m);
-        r.u64(out.read_masks.size());
-        out.read_digest = r.value();
     }
 
-    const ProductResources& resources_;
+    const GameResources& resources_;
     std::optional<DemoController> demo_;
     std::array<std::unique_ptr<SceneVideo>, 3> scenes_{};
 };
@@ -1218,7 +1071,7 @@ private:
 struct LoadedEdition {
     std::string id;
     std::filesystem::path path;
-    std::unique_ptr<ProductResources> resources;
+    std::unique_ptr<GameResources> resources;
     std::optional<DemoController> demo;
 };
 
@@ -1227,10 +1080,9 @@ inline LoadedEdition load_edition(const std::filesystem::path& dir) {
     e.path = dir;
     e.id = dir.filename().string();
     auto provider = std::shared_ptr<const AssetProvider>(open_directory_provider(dir));
-    ProviderAssetReader reader(provider);
-    e.resources = std::make_unique<ProductResources>(ProductResources::load(reader));
+    e.resources = std::make_unique<GameResources>(GameResources::load(*provider));
     std::vector<uint8_t> demo_bytes;
-    if (reader.read_optional("DEMO.REC", demo_bytes)) {
+    if (provider->read("DEMO.REC", demo_bytes)) {
         const InstallationReport report = identify_installation(*provider);
         const bool prerelease = report.profile != nullptr && report.profile->prerelease_demo;
         e.demo.emplace(prerelease ? DemoRecording::parse_prerelease(std::move(demo_bytes))

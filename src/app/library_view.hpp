@@ -9,12 +9,13 @@
 #pragma once
 
 #include <functional>
-#include <optional>
 #include <set>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include "background_chooser.hpp"
+#include "edition.hpp"
 #include "picture_grid.hpp"
 #include "ui_canvas.hpp"
 
@@ -44,7 +45,7 @@ struct LauncherMap {
 // One stored run in the replay browser (the shell lists them).
 struct LauncherRun {
     std::string label;     // "Best time", a saved run's name, "1 Dec 22:10"
-    std::string detail;    // "0:42.31", "Crashed 0:12.40"
+    std::string detail;    // how it ended (replay_outcome): "Finished 0:42.31", "Crashed 0:12.40"
     std::string path;      // its file
     std::string name;      // a saved run's name (for Rename)
     bool watchable = true; // recorded on this version of the road
@@ -58,7 +59,7 @@ struct LauncherCard {
     std::string title;
     std::string subtitle;      // edition · language · year, or the pack's maps and author
     std::string source;
-    std::string compatibility; // verified/known/compatible/incomplete
+    Compatibility compatibility = Compatibility::Verified;  // a game: how its files were recognized
     std::string language;
     int year = 0;
     std::string edition;       // edition profile id (a game), or the base game's (a pack)
@@ -99,6 +100,7 @@ struct LauncherInput {
         Runs,        // the selected road's or map's replays (a touch footer button)
         Drag,        // the pointer moves with the left button held (x, y)
         Release,     // the left button is let go (x, y)
+        StepBack,    // a settings row's value one back: a right click at (x, y) in the settings panel
     } kind;
     float x = 0, y = 0;  // canvas pixels for pointer events; wheel delta in y
     std::string text;
@@ -106,41 +108,83 @@ struct LauncherInput {
 
     LauncherInput(Kind k, float px = 0, float py = 0, std::string t = {})
         : kind(k), x(px), y(py), text(std::move(t)) {}
+
+    // From a key, a gamepad or a footer button: it has no pointer position
+    // (Context is then for the selected item).
+    static LauncherInput keyed(Kind k) { return {k, -1, -1}; }
+    // A key that is no input of its own: the pointer over nothing. (A page
+    // drops its hover highlight for it, so the highlight goes while the
+    // keyboard is used.)
+    static LauncherInput pointer_away() { return {Kind::Motion, -1, -1}; }
 };
 
-// Changes to a pack, carried out by the shell.
+// Changes to a pack, carried out by the shell (PackEdit).
 enum class PackAction {
-    NewMap, RenameMap, DuplicateMap, MoveUp, MoveDown, RemoveMap, SetSection,
-    SetWorld,       // value: world 0..9; text: edition of the game it comes from ("" = base)
+    // A map's:
+    NewMap,         // a new map after this one (without one: at the end)
+    RenameMap, SetSection,  // `text`
+    DuplicateMap, MoveUp, MoveDown, RemoveMap,
+    SetWorld,       // `world` of `edition`
     ChoosePicture,  // the map's own background picture
-    SetName, SetAuthor, SetDescription, ChooseTitleImage, ClearTitleImage,
+    // The pack's:
+    SetName, SetAuthor, SetDescription,  // `text`
+    ChooseTitleImage, ClearTitleImage,
     ExportZip, ExportDos, EditCopy, DeletePack,
 };
 
-struct LauncherCommand {
-    enum class Kind {
-        None, Launch, Edit, Quit, Refresh, Import, Settings, Watch,
-        NewPack,    // text: the name
-        CopyMaps,   // id: source card; roads: 1-based roads/maps; path: target pack id ("" = new pack named `text`)
-        Pack,       // id: pack; road: 1-based map (0 = the pack); action; text; value
-        Runs,       // id, road: list the road's or map's replays (show_runs)
-        Run,        // id, road, path: one replay; run_action; text (Rename)
-    } kind = Kind::None;
-    std::string id;    // entry id
-    std::string path;  // Import: file; CopyMaps: target pack
-    // Launch: 0 = original intro flow, else road 1..30 or pack map 1..N;
-    // Watch, Edit: the road or map.
-    std::size_t road = 0;
-    std::vector<std::size_t> roads;
-    PackAction action = PackAction::NewMap;
-    RunAction run_action = RunAction::Watch;
-    std::string text;
-    int value = 0;
-
-    LauncherCommand() = default;
-    LauncherCommand(Kind k, std::string entry = {}, std::string file = {}, std::size_t road_index = 0)
-        : kind(k), id(std::move(entry)), path(std::move(file)), road(road_index) {}
+// What the library asks the shell to do: one of these, or nothing
+// (std::monostate). `id` is a card's id; a road is 1..30 of a game or the
+// map 1..N of a pack.
+struct QuitLauncher {};
+struct RefreshLibrary {};
+struct OpenSettings {};
+struct ImportFile {
+    std::string file;  // a folder or ZIP dropped on the window
 };
+struct LaunchRoad {
+    std::string id;
+    std::size_t road = 0;  // 0: the original game, from its intro
+};
+struct WatchBest {  // the road's or map's best replay
+    std::string id;
+    std::size_t road = 0;
+};
+struct ShowReplays {  // list the road's or map's replays (LibraryView::show_runs)
+    std::string id;
+    std::size_t road = 0;
+};
+struct ReplayOp {  // one replay of that list
+    std::string id;
+    std::size_t road = 0;
+    RunAction action = RunAction::Watch;
+    std::string file;
+    std::string name = {};  // Rename: the new name
+};
+struct EditMap {
+    std::string id;
+    std::size_t map = 0;
+};
+struct CreatePack {
+    std::string name;
+};
+struct CopyMaps {
+    std::string source;              // the card they come from
+    std::vector<std::size_t> roads;  // its roads or maps
+    std::string target_pack;         // one of your packs; empty: into a new pack
+    std::string new_pack_name = {};  // that new pack's name
+};
+struct PackEdit {
+    std::string pack;
+    std::size_t map = 0;  // 0: the pack itself
+    PackAction action = PackAction::NewMap;
+    std::string text = {};     // a name, a heading, an author, a description
+    int world = 0;             // SetWorld: 0..9
+    std::string edition = {};  // SetWorld: the game the world comes from ("" = the pack's base)
+};
+
+using LauncherCommand = std::variant<std::monostate, QuitLauncher, RefreshLibrary, OpenSettings, ImportFile,
+                                     LaunchRoad, WatchBest, ShowReplays, ReplayOp, EditMap, CreatePack, CopyMaps,
+                                     PackEdit>;
 
 class LibraryView {
 public:
@@ -172,16 +216,15 @@ public:
     // A game's road select or a pack's map list is open.
     bool on_game_page() const { return page_ == Page::Game; }
     bool on_pack_page() const { return page_ == Page::Pack; }
-    // Pictures for the background chooser (world and own-picture keys).
+    // Pictures for the background chooser.
     void set_picture_source(PictureSource source) { pictures_ = std::move(source); }
     // When a road or pack map is selected: its 1-based number and the
     // canvas rectangle the shell should fill with a live 3D preview.
     bool road_preview(std::size_t& road, UiRect& rect) const;
-    void open_game_page();
     // Opens the selected card's page (game or pack) on a road or map.
     void open_page(std::size_t road = 0);
     // The replay browser of one road or map: its stored runs, each with
-    // Watch, Keep a copy, Rename and Delete. `cursor` reselects a row.
+    // Watch, Save replay, Rename and Delete. `cursor` reselects a row.
     void show_runs(const std::string& id, std::size_t road, std::string title,
                    std::vector<LauncherRun> runs, std::size_t cursor = 0);
 
@@ -212,14 +255,15 @@ private:
 
     // Clickable footer hints: each acts like its key.
     struct FooterButton {
-        std::string label;
+        std::string key;    // "Enter", "M"; empty: none
+        std::string label;  // "Play", "Options"
         LauncherInput::Kind kind;
         UiRect rect{};
-        bool keyless = false;  // the label names no key (shown as it is with touch)
+        std::string brief{};  // the label in a row too narrow for all of them ("Watch"); empty: the same
     };
-    // A row of buttons whose bottom edge is at `bottom`. With touch, the
-    // buttons are at least a touch target tall, share the width, and show the
-    // action without its key ("Enter Play" -> "Play").
+    // A row of buttons whose bottom edge is at `bottom`: "Enter Play". With
+    // touch, the buttons are at least a touch target tall, share the width,
+    // and show the action alone ("Play").
     void draw_footer(UiCanvas& canvas, int x, int bottom, int width, std::vector<FooterButton> buttons,
                      Rgba colour);
     // The footer row's height (for the layout above it).
@@ -278,7 +322,19 @@ private:
     void layout(int width, int height);
     void ensure_visible();
     int hit_test(float x, float y) const;
-    bool new_pack_tile() const { return filter_.empty() && copy_target_.empty(); }
+    // The New pack tile: not while searching or copying, nor in an empty
+    // library (a pack needs a game, and the page says how to add one).
+    bool new_pack_tile() const { return filter_.empty() && copy_target_.empty() && !cards_.empty(); }
+    // The folder an empty library names for the player's games. The shell
+    // lists the user's own games folder last; on Android that one is the
+    // app's private storage, and the one before it can be reached over USB.
+    std::string games_folder() const {
+        if (roots_.empty()) return {};
+#if defined(__ANDROID__)
+        if (roots_.size() >= 2) return roots_[roots_.size() - 2];
+#endif
+        return roots_.back();
+    }
     std::size_t grid_items() const { return visible_.size() + (new_pack_tile() ? 1 : 0); }
 
     std::vector<LauncherCard> cards_;

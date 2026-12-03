@@ -11,7 +11,8 @@ somewhere new, before handing it out.
       window, shows the icon in the taskbar, and asks for games.
 - [ ] Windows 10, if available: the same.
 - [ ] Drop a game folder onto the window, then a game ZIP. Both appear.
-- [ ] Right-click `skyroads.exe` → Properties → Details: version 0.1.0.
+- [ ] Right-click `skyroads.exe` → Properties → Details: the version of the
+      release.
 - [ ] SmartScreen: note what it says on the first start (the program is not
       signed).
 

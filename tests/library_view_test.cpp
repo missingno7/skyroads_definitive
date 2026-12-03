@@ -3,6 +3,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include "library_view.hpp"
@@ -28,6 +29,17 @@ std::vector<LauncherRun> sample_runs(std::size_t n) {
     return runs;
 }
 
+// The replay a command is about; fails with `what` when it is another kind.
+const ReplayOp& replay(const LauncherCommand& command, const char* what) {
+    const ReplayOp* op = std::get_if<ReplayOp>(&command);
+    check(op != nullptr, what);
+    return *op;
+}
+
+bool nothing(const LauncherCommand& command) {
+    return std::holds_alternative<std::monostate>(command);
+}
+
 LauncherCommand press(LibraryView& view, UiCanvas& canvas, K kind, float y = 0) {
     view.draw(canvas, 0.0);  // lays the modal out (rows that fit)
     return view.handle(LauncherInput{kind, 0, y});
@@ -47,19 +59,20 @@ int main() {
             check(view.modal_open(), "the list opens");
             press(view, canvas, K::Down);
             const LauncherCommand none = press(view, canvas, K::Confirm);  // run menu
-            check(none.kind == LauncherCommand::Kind::None && view.modal_open(), "a run opens its menu");
-            const LauncherCommand watch = press(view, canvas, K::Confirm);
-            check(watch.kind == LauncherCommand::Kind::Run && watch.run_action == RunAction::Watch &&
-                      watch.id == "game" && watch.road == 3 && watch.path == "replays/recent/ROAD03-1.srrun",
+            check(nothing(none) && view.modal_open(), "a run opens its menu");
+            const LauncherCommand chosen = press(view, canvas, K::Confirm);
+            const ReplayOp& watch = replay(chosen, "Watch is about a replay");
+            check(watch.action == RunAction::Watch && watch.id == "game" && watch.road == 3 &&
+                      watch.file == "replays/recent/ROAD03-1.srrun",
                   "Watch names the run");
             check(!view.modal_open(), "the list closes to watch");
 
             view.show_runs("game", 3, "Replays: Road 3", sample_runs(3));
             press(view, canvas, K::Confirm);
             press(view, canvas, K::Down);              // Race against it
-            const LauncherCommand race = press(view, canvas, K::Confirm);
-            check(race.kind == LauncherCommand::Kind::Run && race.run_action == RunAction::Race &&
-                      race.path == "replays/recent/ROAD03-0.srrun",
+            const LauncherCommand second = press(view, canvas, K::Confirm);
+            const ReplayOp& race = replay(second, "Race against it is about a replay");
+            check(race.action == RunAction::Race && race.file == "replays/recent/ROAD03-0.srrun",
                   "Race against it names the run");
         }
 
@@ -76,10 +89,9 @@ int main() {
             press(view, canvas, K::Confirm);           // Rename... opens the prompt
             check(view.filter_editing(), "rename prompt takes text");
             view.handle(LauncherInput{K::Text, 0, 0, "!"});
-            const LauncherCommand rename = press(view, canvas, K::Confirm);
-            check(rename.kind == LauncherCommand::Kind::Run && rename.run_action == RunAction::Rename &&
-                      rename.text == "Mine!",
-                  "Rename carries the new name");
+            const LauncherCommand typed = press(view, canvas, K::Confirm);
+            const ReplayOp& rename = replay(typed, "Rename is about a replay");
+            check(rename.action == RunAction::Rename && rename.name == "Mine!", "Rename carries the new name");
 
             view.show_runs("game", 3, "Replays", runs);
             press(view, canvas, K::Confirm);
@@ -88,7 +100,7 @@ int main() {
             press(view, canvas, K::Down);
             press(view, canvas, K::Confirm);           // Delete... asks first
             const LauncherCommand keep = press(view, canvas, K::Back);
-            check(keep.kind == LauncherCommand::Kind::None && !view.modal_open(), "Back deletes nothing");
+            check(nothing(keep) && !view.modal_open(), "Back deletes nothing");
 
             view.show_runs("game", 3, "Replays", runs);
             press(view, canvas, K::Confirm);
@@ -96,10 +108,9 @@ int main() {
             press(view, canvas, K::Down);
             press(view, canvas, K::Down);
             press(view, canvas, K::Confirm);
-            const LauncherCommand del = press(view, canvas, K::Confirm);
-            check(del.kind == LauncherCommand::Kind::Run && del.run_action == RunAction::Delete &&
-                      del.path == runs[0].path,
-                  "Delete after confirming");
+            const LauncherCommand confirmed = press(view, canvas, K::Confirm);
+            const ReplayOp& del = replay(confirmed, "Delete is about a replay");
+            check(del.action == RunAction::Delete && del.file == runs[0].path, "Delete after confirming");
         }
 
         // A run of an older road version cannot be watched; it can be kept.
@@ -110,12 +121,12 @@ int main() {
             view.show_runs("game", 3, "Replays", runs);
             press(view, canvas, K::Confirm);
             const LauncherCommand keep = press(view, canvas, K::Confirm);
-            check(keep.kind == LauncherCommand::Kind::Run && keep.run_action == RunAction::Keep,
-                  "first choice of an old run is Keep a copy");
+            check(replay(keep, "an old run can be kept").action == RunAction::Keep,
+                  "first choice of an old run is Save replay");
         }
 
         // A long list scrolls: End reaches the last run, the wheel moves the
-        // view, "Back to the list" returns to the same row.
+        // view, "Back" returns to the same row.
         {
             LibraryView view;
             const auto runs = sample_runs(60);
@@ -123,14 +134,15 @@ int main() {
             press(view, canvas, K::End);
             press(view, canvas, K::Confirm);
             const LauncherCommand last = press(view, canvas, K::Confirm);
-            check(last.path == runs[59].path, "End selects the last run");
+            check(replay(last, "the last run").file == runs[59].path, "End selects the last run");
 
             view.show_runs("game", 3, "Replays", runs);
             press(view, canvas, K::Wheel, -1);
             press(view, canvas, K::Wheel, -1);
             press(view, canvas, K::Confirm);
             const LauncherCommand scrolled = press(view, canvas, K::Confirm);
-            check(scrolled.path == runs[6].path, "the wheel scrolls and keeps the cursor visible");
+            check(replay(scrolled, "a run after the wheel").file == runs[6].path,
+                  "the wheel scrolls and keeps the cursor visible");
 
             view.show_runs("game", 3, "Replays", runs, 25);
             press(view, canvas, K::Confirm);
@@ -142,15 +154,14 @@ int main() {
             check(view.modal_open(), "back in the list");
             press(view, canvas, K::Confirm);
             const LauncherCommand again = press(view, canvas, K::Confirm);
-            check(again.path == runs[25].path, "the list reopens on its row");
+            check(replay(again, "the run of that row").file == runs[25].path, "the list reopens on its row");
 
             view.show_runs("game", 3, "Replays", runs, 25);
             press(view, canvas, K::PageDown);
             press(view, canvas, K::Confirm);
             const LauncherCommand paged = press(view, canvas, K::Confirm);
-            check(paged.kind == LauncherCommand::Kind::Run && paged.path != runs[25].path &&
-                      paged.path != runs[26].path,
-                  "Page Down moves by a screen");
+            const std::string& file = replay(paged, "a run a screen down").file;
+            check(file != runs[25].path && file != runs[26].path, "Page Down moves by a screen");
         }
 
         // No runs yet: the list says so and closes.
@@ -161,6 +172,49 @@ int main() {
             press(view, canvas, K::Back);
             check(!view.modal_open(), "and closed");
         }
+
+        // Text is UTF-8 and drawn a glyph a character: a name with accents
+        // is as wide as its letters, is never cut inside one, and a prompt
+        // takes the characters the font can show.
+        {
+            // "Zlutoucky" with its Czech accents: 9 letters in 13 bytes.
+            const std::string name = "\xC5\xBDlu\xC5\xA5ou\xC4\x8Dk\xC3\xBD";
+            check(name.size() == 13 && UiCanvas::length(name) == 9 && UiCanvas::text_width(name, 1) == 9 * 8 &&
+                      UiCanvas::text_width(name, 2) == 9 * 16,
+                  "an accented name is measured by character");
+            const std::string longer = name + " k\xC5\xAF\xC5\x88 \xC3\xBAp\xC4\x9Bl";  // " kun upel" with accents
+            for (int width = 0; width <= int(UiCanvas::length(longer)) * 8 + 8; ++width) {
+                const std::string cut = UiCanvas::clipped(longer, 1, width);
+                check(UiCanvas::typed(cut) == cut && int(UiCanvas::length(cut)) * 8 <= width,
+                      "a clipped name holds whole characters and fits");
+                for (const std::string& line : UiCanvas::wrap(longer, 1, width)) {
+                    check(UiCanvas::typed(line) == line && !line.empty(), "wrapped lines hold whole characters");
+                }
+            }
+            check(UiCanvas::clipped(longer, 1, 8 * 8) == "\xC5\xBDlu\xC5\xA5o...", "five letters and an ellipsis");
+            // Typed: letters the font shows are kept (as UTF-8), the rest left out.
+            check(UiCanvas::typed("a\xC5\xBD\xE4\xB8\xAD" "b\xF0\x9F\x98\x80\t\xC3\xA9") == "a\xC5\xBD" "b\xC3\xA9",
+                  "only characters with a glyph are typed");
+            std::string text = "a\xC5\xBD";
+            UiCanvas::erase_last(text);
+            check(text == "a", "Backspace removes a whole character");
+            // A pack named in a prompt.
+            LibraryView view;
+            LauncherCard game;
+            game.id = "game";
+            game.title = "SkyRoads";
+            view.set_cards({game});
+            press(view, canvas, K::End);
+            press(view, canvas, K::Confirm);  // the New pack tile: its name
+            check(view.filter_editing(), "the New pack prompt takes text");
+            view.handle(LauncherInput{K::Text, 0, 0, name + "\xE4\xB8\xAD!"});
+            view.handle(LauncherInput{K::Text, 0, 0, "\xC5\xBD"});
+            press(view, canvas, K::Backspace);
+            const LauncherCommand made = press(view, canvas, K::Confirm);
+            const CreatePack* pack = std::get_if<CreatePack>(&made);
+            check(pack != nullptr && pack->name == name + "!", "a prompt keeps what the font can show, as UTF-8");
+        }
+
         std::cout << "PASS library-view\n";
         return 0;
     } catch (const std::exception& error) {

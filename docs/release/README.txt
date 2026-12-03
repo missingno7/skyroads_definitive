@@ -30,7 +30,13 @@ Controls
   Alt+Enter or F11  window / fullscreen
   A gamepad works too.
 
-In the library: E opens the track editor, R the replays of a road.
+In the library, on a road or a map:
+  Enter             play it
+  R                 watch its best replay
+  M or right-click  its options: all its replays, copy to a pack, ...
+  E                 edit the map (in one of your packs), or copy the road
+                    into a pack (in a game)
+The keys that work on a page are listed along its bottom edge.
 
 
 Where your things are kept
@@ -46,7 +52,7 @@ Settings worth knowing
   Display mode   the original 320x200 picture, or the 3D view (default)
   Widescreen     the 3D view fills a wide screen
   CRT effect     scanlines like an old monitor
-  Ghost          race a see-through copy of your best run
+  Ghost          race your best time, see-through, in the 3D view
   Music volume, Effects volume, Effects device (Sound Blaster or PC speaker)
 
 

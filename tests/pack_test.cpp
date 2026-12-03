@@ -1,15 +1,14 @@
-// Map packs: the model, saving and loading, old campaigns, and the library
-// binding packs to their base game.
+// Map packs: the model, saving and loading (also when a save cannot
+// finish), and the library binding packs to their base game.
 //
 //   pack_test GAME_DIR OUT_DIR
 //
 // Copies GAME_DIR into a temporary library root, makes packs from edited
-// roads of its ROADS.LZS (folder, ZIP, one of the user's own packs and an
-// old CAMPAIGN.JSON package), rescans the library and checks every pack.
+// roads of its ROADS.LZS (a folder among the user's own packs and a ZIP),
+// rescans the library and checks every pack.
 #include <filesystem>
 #include <fstream>
 #include <iostream>
-#include <stdexcept>
 #include <string>
 
 #include "editor_document.hpp"
@@ -52,6 +51,11 @@ void check_nothrow(Action action, const std::string& message) {
 
 void write_text(const fs::path& p, const std::string& text) {
     std::ofstream(p, std::ios::binary | std::ios::trunc) << text;
+}
+
+std::string read_text(const fs::path& p) {
+    std::ifstream in(p, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
 }
 
 const LibraryEntry* by_title(const GameLibrary& lib, const std::string& title) {
@@ -175,10 +179,45 @@ int main(int argc, char** argv) {
         loaded.maps[1].road.rows.resize(loaded.maps[1].road.rows.size() + 3);
         loaded.save_map(folder, 1);
         check(Pack::load(folder).maps[1].road.rows.size() == loaded.maps[1].road.rows.size(), "save one map");
+        // Files in the folder that are not the pack's stay through a save.
+        write_text(folder / "NOTES.TXT", "mine");
+        write_text(folder / "SKETCH.PNG", "mine");
+        write_text(folder / "DRAFT.RO", "mine");
+
+        // A save that cannot finish (here the manifest cannot be replaced)
+        // leaves the pack as it was saved before, with every file it names.
+        const std::string manifest_before = read_text(folder / "PACK.JSON");
+        const std::string removed_file = loaded.maps[2].file();
         loaded.remove_map(2);
+        fs::create_directories(folder / "PACK.JSON.tmp");
+        check_throws([&] { loaded.save(folder); }, "a save that cannot write the manifest fails");
+        check(read_text(folder / "PACK.JSON") == manifest_before && fs::exists(folder / removed_file),
+              "the saved pack is untouched by the failed save");
+        check_nothrow([&] { check(Pack::load(folder).maps.size() == 4, "and still loads whole"); },
+                      "the pack after a failed save");
+        fs::remove(folder / "PACK.JSON.tmp");
+
         loaded.save(folder);
-        check(!fs::exists(folder / (pack.maps[2].file())), "removed map's file goes");
+        check(!fs::exists(folder / removed_file), "removed map's file goes");
         check(Pack::load(folder).maps.size() == 3, "three maps left");
+        check(read_text(folder / "NOTES.TXT") == "mine" && read_text(folder / "SKETCH.PNG") == "mine" &&
+                  read_text(folder / "DRAFT.RO") == "mine",
+              "files the pack never named are left alone");
+        for (const auto& e : fs::directory_iterator(folder)) {
+            check(e.path().extension() != ".tmp", "no temporary files left in the pack");
+        }
+
+        // A folder holding a pack of a newer format is never written into.
+        {
+            const fs::path newer = out / "pack_newer";
+            fs::remove_all(newer);
+            fs::create_directories(newer);
+            const std::string manifest = "{\"format\":\"skyroads-pack/9\",\"id\":\"x\",\"name\":\"Later\",\"maps\":[]}";
+            write_text(newer / "PACK.JSON", manifest);
+            check_throws([&] { loaded.save(newer); }, "a newer pack's folder is refused");
+            check(read_text(newer / "PACK.JSON") == manifest && !fs::exists(newer / "M0001.RO"),
+                  "and nothing in it is touched");
+        }
 
         const fs::path zip = root / "shared-pack.zip";
         Pack shared = Pack::load(folder);
@@ -186,24 +225,11 @@ int main(int argc, char** argv) {
         shared.details.id = new_pack_id();
         shared.export_zip(zip);
         check(Pack::load(zip).maps.size() == 3 && Pack::load(zip).details.name == "Shared Pack", "zip round trip");
+        shared.details.name = "Shared Pack";
+        shared.export_zip(zip);
+        check(Pack::load(zip).details.name == "Shared Pack" && !fs::exists(root / "shared-pack.zip.tmp"),
+              "an exported ZIP is replaced in one step");
         check_throws([&] { pack.save(root / "base"); }, "game distribution refused");
-
-        // ---- an old campaign package
-        const fs::path legacy = root / "old-campaign";
-        fs::create_directories(legacy);
-        write_text(legacy / "CAMPAIGN.JSON",
-                   "{\"format\":\"skyroads-campaign/1\",\"name\":\"Old Campaign\",\"author\":\"someone\","
-                   "\"base_edition\":\"" + profile + "\",\"roads\":[\"ROAD01.RO\",\"ROAD02.RO\",\"ROAD03.RO\","
-                   "\"ROAD04.RO\"]}");
-        for (std::size_t i = 1; i <= 4; ++i) {
-            const auto ro = write_ro(originals[i]);
-            std::ofstream(legacy / ("ROAD0" + std::to_string(i) + ".RO"), std::ios::binary)
-                .write(reinterpret_cast<const char*>(ro.data()), std::streamsize(ro.size()));
-        }
-        const Pack old = Pack::load(legacy);
-        check(old.details.name == "Old Campaign" && old.maps.size() == 4, "old campaign read");
-        check(old.maps[3].look.world == 1 && old.maps[2].look.world == 0, "old worlds by position");
-        check(old.details.id == Pack::load(legacy).details.id, "old campaign id is stable");
 
         // ---- the library
         GameLibrary lib({root});
@@ -217,14 +243,12 @@ int main(int argc, char** argv) {
             check(e.base_entry_id == base.id, "bound to base: " + e.title);
             check(e.report.playable() && e.provider != nullptr, "playable: " + e.title);
         }
-        check(packs == 3, "three packs: yours, the shared ZIP and the old campaign");
+        check(packs == 2, "two packs: yours and the shared ZIP");
         const LibraryEntry* own = by_title(lib, "Test Pack");
         check(own && own->own_pack() && own->pack_folder == folder, "your pack is editable");
         check(own && own->id == pack.details.id, "pack keyed by its id");
         const LibraryEntry* shared_entry = by_title(lib, "Shared Pack");
         check(shared_entry && !shared_entry->own_pack(), "shared pack is read-only");
-        const LibraryEntry* old_entry = by_title(lib, "Old Campaign");
-        check(old_entry && old_entry->pack_data && old_entry->pack_data->maps.size() == 4, "old campaign listed");
         check(lib.entries().front().title == base.title, "games before packs");
         check(own && lib.find(own->id) == own, "find by id");
 
@@ -237,7 +261,7 @@ int main(int argc, char** argv) {
         lib.scan();
         const LibraryEntry* orphan_entry = by_title(lib, "Orphan");
         check(orphan_entry && orphan_entry->report.playable() && orphan_entry->base_entry_id == base.id &&
-                  orphan_entry->base_note.find("same game") != std::string::npos,
+                  orphan_entry->base_note.find("playing with your") != std::string::npos,
               "a pack of another edition plays with the installed one");
         own = by_title(lib, "Test Pack");
         check(own && own->base_note.empty(), "a pack of the installed edition needs no note");

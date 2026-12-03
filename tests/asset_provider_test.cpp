@@ -4,23 +4,24 @@
 //   asset_provider_test unit FIXTURE.zip SCRATCH-DIR
 //       Self-contained: directory provider case-insensitivity, ZIP provider
 //       over a CPython-written deflate fixture (tests/data/provider_deflate.zip)
-//       and over write_zip_stored output, prefixes, corruption, overlay and
-//       memory providers, the ProductAssetReader adapter.
+//       and over write_zip_stored output, prefixes, corruption.
 //   asset_provider_test editions FRENCH-DIR FRENCH.zip GAME-DIR
 //       Real distributions: the zipped French release (entries under
 //       "SKYROADS/") must be byte-identical to the extracted directory copy.
 //       GAME-DIR (SKYROADS_TEST_GAME_DIR) gets a case-insensitive lookup
 //       check. Exits 77 (skip) when the French distributions are absent.
 #include "asset_provider.hpp"
+#include "hash.hpp"
+#include "file_io.hpp"
 #include "edition.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <functional>
 #include <iostream>
-#include <memory>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -328,43 +329,92 @@ void test_zip_corrupt_deflate(const fs::path& fixture, const fs::path& scratch) 
         "corrupted deflate stream is rejected");
 }
 
-// ------------------------------------------------- overlay / memory / adapter
+// ------------------------------------------------ ZIP provider: hostile input
 
-void test_overlay_memory_adapter() {
-    auto base = std::make_shared<skyroads::MemoryAssetProvider>("base");
-    base->put("roads.lzs", bytes_of("base-roads"));
-    base->put("SFX.SND", bytes_of("base-sfx"));
-    auto overlay = std::make_shared<skyroads::MemoryAssetProvider>("overlay");
-    overlay->put("ROADS.LZS", bytes_of("overlay-roads"));
-    overlay->put("extra.dat", bytes_of("extra"));
-    check_throws<std::invalid_argument>(
-        [&] { base->put("a/b", {}); }, "memory provider rejects paths");
-
+// A one-entry archive written by hand, so that its fields can lie.
+Bytes hand_zip(const std::string& name, const Bytes& stored, std::uint16_t method, std::uint16_t flags,
+               std::uint32_t declared_size, std::uint32_t crc) {
     Bytes out;
-    check(base->read("ROADS.lzs", out) && out == bytes_of("base-roads"),
-          "memory provider case-insensitive");
-    const auto layered =
-        std::make_shared<skyroads::OverlayAssetProvider>(base, overlay);
-    check(names(*layered) ==
-              std::vector<std::string>{"EXTRA.DAT", "ROADS.LZS", "SFX.SND"},
-          "overlay list merges names");
-    check(layered->read("roads.lzs", out) && out == bytes_of("overlay-roads"),
-          "overlay shadows base");
-    check(layered->read("sfx.snd", out) && out == bytes_of("base-sfx"),
-          "overlay falls back to base");
-    check(!layered->read("NONE.DAT", out), "overlay missing name");
-    check(layered->describe() == "overlay over base", "overlay describe");
+    const auto put16 = [&](unsigned v) { out.push_back(std::uint8_t(v)); out.push_back(std::uint8_t(v >> 8)); };
+    const auto put32 = [&](std::uint32_t v) { for (int i = 0; i < 4; ++i) out.push_back(std::uint8_t(v >> (8 * i))); };
+    put32(0x04034b50u); put16(20); put16(flags); put16(method); put16(0); put16(0x1a21);
+    put32(crc); put32(std::uint32_t(stored.size())); put32(declared_size);
+    put16(unsigned(name.size())); put16(0);
+    out.insert(out.end(), name.begin(), name.end());
+    out.insert(out.end(), stored.begin(), stored.end());
+    const std::uint32_t directory = std::uint32_t(out.size());
+    put32(0x02014b50u); put16(20); put16(20); put16(flags); put16(method); put16(0); put16(0x1a21);
+    put32(crc); put32(std::uint32_t(stored.size())); put32(declared_size);
+    put16(unsigned(name.size())); put16(0); put16(0); put16(0); put16(0); put32(0); put32(0);
+    out.insert(out.end(), name.begin(), name.end());
+    const std::uint32_t directory_size = std::uint32_t(out.size()) - directory;
+    put32(0x06054b50u); put16(0); put16(0); put16(1); put16(1); put32(directory_size); put32(directory); put16(0);
+    return out;
+}
 
-    skyroads::ProviderAssetReader reader(layered);
-    check(reader.read_required("ROADS.LZS") == bytes_of("overlay-roads"),
-          "adapter read_required");
-    check(reader.read_optional("extra.dat", out) && out == bytes_of("extra"),
-          "adapter read_optional");
-    check(!reader.read_optional("NONE.DAT", out) && out.empty(),
-          "adapter read_optional missing");
+void write_bytes(const fs::path& file, const Bytes& bytes) {
+    std::ofstream(file, std::ios::binary | std::ios::trunc)
+        .write(reinterpret_cast<const char*>(bytes.data()), std::streamsize(bytes.size()));
+}
+
+void test_zip_hostile(const fs::path& scratch) {
+    Bytes out;
+    // A deflate stream (one stored block of 1000 bytes) in an entry that
+    // declares 10: refused when the eleventh byte comes, not unpacked first.
+    Bytes block(5 + 1000, 0x41);
+    const std::uint8_t stored_header[5] = {0x01, 0xE8, 0x03, 0x17, 0xFC};  // final block, 1000 bytes
+    std::copy(stored_header, stored_header + 5, block.begin());
+    const fs::path lying = scratch / "lying.zip";
+    write_bytes(lying, hand_zip("BIG.DAT", block, 8, 0, 10, 0));
+    check_throws<std::runtime_error>([&] { (void)skyroads::open_zip_provider(lying)->read("BIG.DAT", out); },
+                                     "an entry that unpacks to more than it declares is refused");
+    // An entry that declares more than any game file is refused unread.
+    const fs::path huge = scratch / "huge.zip";
+    write_bytes(huge, hand_zip("HUGE.DAT", block, 8, 0, skyroads::kZipMaxEntryBytes + 1, 0));
+    check_throws<std::runtime_error>([&] { (void)skyroads::open_zip_provider(huge)->read("HUGE.DAT", out); },
+                                     "an entry declaring too much is refused");
+    // An encrypted entry is there, and says why it cannot be read.
+    const fs::path locked = scratch / "locked.zip";
+    write_bytes(locked, hand_zip("LOCKED.DAT", bytes_of("secret"), 0, 1, 6, skyroads::crc32(bytes_of("secret"))));
+    const auto locked_zip = skyroads::open_zip_provider(locked);
+    check(locked_zip->exists("LOCKED.DAT"), "an encrypted entry is listed");
+    check_throws<std::runtime_error>([&] { (void)locked_zip->read("LOCKED.DAT", out); },
+                                     "an encrypted entry is refused, not reported missing");
+
+    // Every folder of an archive from one reading of it.
+    const fs::path many = scratch / "folders.zip";
+    skyroads::write_zip_stored(many, {{"ROOT.DAT", bytes_of("root")},
+                                      {"One/A.DAT", bytes_of("a")},
+                                      {"one/B.DAT", bytes_of("b")},
+                                      {"Two/Deep/C.DAT", bytes_of("c")}});
+    const auto folders = skyroads::open_zip_folders(many);
+    check(folders.size() == 3 && folders[0].prefix.empty() && folders[1].prefix == "One/" &&
+              folders[2].prefix == "Two/Deep/",
+          "folders of an archive, each once, as first spelled");
+    check(folders.size() == 3 && names(*folders[1].provider) == std::vector<std::string>{"A.DAT", "B.DAT"} &&
+              folders[2].provider->read("c.dat", out) && out == bytes_of("c"),
+          "a folder's files, whatever the case of its name");
+
+    // What the plain ZIP format cannot hold is refused when written.
     check_throws<std::runtime_error>(
-        [&] { (void)reader.read_required("NONE.DAT"); },
-        "adapter read_required missing");
+        [&] { skyroads::write_zip_stored(scratch / "twice.zip", {{"A.DAT", {}}, {"a.dat", {}}}); },
+        "the same name twice is not written");
+    check(!fs::exists(scratch / "twice.zip"), "and leaves no archive");
+
+#if defined(_WIN32)
+    // A file whose name is not Unicode text (half a surrogate pair) is
+    // skipped; the folder still mounts.
+    const fs::path odd = scratch / "odd-names";
+    fs::create_directories(odd);
+    write_bytes(odd / "GOOD.DAT", bytes_of("good"));
+    const std::wstring unpaired = {L'B', L'A', L'D', wchar_t(0xD800), L'.', L'D', L'A', L'T'};
+    write_bytes(odd / fs::path(unpaired), bytes_of("odd"));
+    check(skyroads::path_utf8(odd / fs::path(unpaired)).empty(), "such a name has no UTF-8 text");
+    const auto mounted = skyroads::open_directory_provider(odd);
+    check(names(*mounted) == std::vector<std::string>{"GOOD.DAT"}, "the folder mounts without it");
+    // Not left behind: many tools cannot delete a file of such a name.
+    fs::remove(odd / fs::path(unpaired));
+#endif
 }
 
 int run_unit(const fs::path& fixture, const fs::path& scratch) {
@@ -374,7 +424,7 @@ int run_unit(const fs::path& fixture, const fs::path& scratch) {
     test_zip_deflate_fixture(fixture);
     test_zip_corrupt_deflate(fixture, scratch);
     test_zip_stored_roundtrip(scratch);
-    test_overlay_memory_adapter();
+    test_zip_hostile(scratch);
     if (failures != 0) {
         std::cerr << failures << " of " << checks
                   << " asset provider check(s) failed\n";
@@ -450,7 +500,7 @@ int run_editions(const fs::path& french_dir, const fs::path& french_zip,
               "game dir mixed-case lookup");
     }
 
-    // The songs each edition's executable plays (docs/audit/editions.md 4.1).
+    // The songs each edition's executable plays (docs/accuracy/editions.md 4.1).
     {
         auto layout = [](const char* id) {
             return skyroads::edition_music_layout(skyroads::find_edition_profile(id), 14);

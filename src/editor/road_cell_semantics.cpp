@@ -1,7 +1,5 @@
 #include "road_cell_semantics.hpp"
 
-#include <cstring>
-
 namespace skyroads {
 
 namespace {
@@ -133,29 +131,30 @@ bool derive_shades_from(LevelPalette& p, std::uint8_t base) {
 }
 
 std::string palette_entry_role(std::uint8_t i) {
-    auto slab_name = [](unsigned c) {
-        std::string s = "slab " + std::to_string(c);
-        if (is_special_colour(std::uint8_t(c))) s += std::string(" (") + surface_effect_name(surface_effect(std::uint8_t(c))) + ")";
-        return s;
-    };
-    if (i == 0) return "unused (no deck)";
-    if (i <= 15) return slab_name(i);
-    if (i <= 30) return slab_name(i - 15u) + " front";
-    if (i <= 45) return slab_name(i - 30u) + " right side";
-    if (i <= 60) return slab_name(i - 45u) + " left side";
+    // A deck colour ("Deck 9 (supplies)" where it is an effect's) and its
+    // three shades. At most 21 characters: the editor's side panel.
+    if (i == 0) return "Not used";
+    if (i <= 15) {
+        const std::string effect =
+            is_special_colour(i) ? std::string(" (") + surface_effect_name(surface_effect(i)) + ")" : std::string();
+        return "Deck " + std::to_string(i) + effect;
+    }
+    if (i <= 30) return "Deck " + std::to_string(i - 15u) + " front";
+    if (i <= 45) return "Deck " + std::to_string(i - 30u) + " right side";
+    if (i <= 60) return "Deck " + std::to_string(i - 45u) + " left side";
     switch (i) {
-    case kWallColour: return "block top (default)";
-    case kWallFront: return "block front";
-    case kWallRight: return "block right side";
-    case kWallLeft: return "block left side";
-    case kWallInside: return "arch inside";
-    case kTunnelFront: return "tunnel front";
-    case kTunnelInside: return "tunnel inside";
-    case kTunnelColour: return "tunnel";
-    case kTunnelSide2: return "tunnel side 2";
-    case kTunnelSide3: return "tunnel side 3";
-    case kTunnelSide4: return "tunnel side 4";
-    default: return "unknown";
+    case kWallColour: return "Block top";
+    case kWallFront: return "Block front";
+    case kWallRight: return "Block right side";
+    case kWallLeft: return "Block left side";
+    case kWallInside: return "Arch inside";
+    case kTunnelFront: return "Tunnel front";
+    case kTunnelInside: return "Tunnel inside";
+    case kTunnelColour: return "Tunnel";
+    case kTunnelSide2: return "Tunnel side 2";
+    case kTunnelSide3: return "Tunnel side 3";
+    case kTunnelSide4: return "Tunnel side 4";
+    default: return "Not used";
     }
 }
 
@@ -201,25 +200,20 @@ std::uint16_t CellBrush::apply(std::uint16_t w) const {
     return editor_finish(w);
 }
 
-bool CellBrush::operator==(const CellBrush& o) const {
-    return set_slab == o.set_slab && slab == o.slab && set_roof == o.set_roof && roof == o.roof &&
-           set_structure == o.set_structure && structure == o.structure && erase == o.erase;
-}
-
 const std::array<StructureInfo, kCellStructureCount>& structure_catalog() {
     static const std::array<StructureInfo, kCellStructureCount> k{{
-        {CellStructure::Slab, "slab", "  slab", '1', "flat deck only"},
-        {CellStructure::Tunnel, "tunnel", "  tunnel", '2', "tube: drive through or on top"},
-        {CellStructure::Wall, "wall", "  wall", '3', "single-height solid block"},
-        {CellStructure::Arch, "arch", "  arch", '4', "single-height block with an opening"},
-        {CellStructure::DoubleWall, "2*wall", "  2*wall", '5', "double-height solid block"},
-        {CellStructure::DoubleArch, "2*arch", "  2*arch", '6', "double-height block with an opening"},
+        {CellStructure::Slab, "flat", "flat", '1', "flat deck only"},
+        {CellStructure::Tunnel, "tunnel", "tunnel", '2', "tube: drive through or on top"},
+        {CellStructure::Wall, "wall", "wall", '3', "single-height solid block"},
+        {CellStructure::Arch, "arch", "arch", '4', "single-height block with an opening"},
+        {CellStructure::DoubleWall, "tall wall", "t.wall", '5', "double-height solid block"},
+        {CellStructure::DoubleArch, "tall arch", "t.arch", '6', "double-height block with an opening"},
     }};
     return k;
 }
 
 const char* structure_name(std::uint8_t raw) {
-    return raw < kCellStructureCount ? structure_catalog()[raw].name : "invalid";
+    return raw < kCellStructureCount ? structure_catalog()[raw].name : "unknown";
 }
 
 const std::array<SurfaceInfo, 5>& special_surface_catalog() {
@@ -264,25 +258,24 @@ int roof_colour_for_key(char key) {
     return -1;
 }
 
+// "deck 5 (burning), tall wall, top 3": what is there, nothing about what
+// is not (no deck, the blocks' own top colour).
 std::string describe_cell(std::uint16_t w) {
-    if (w == 0) return "empty (hole)";
     const RoadCellFields f = decode_cell(w);
     std::string s;
-    if (f.slab) {
-        s = "slab " + std::to_string(f.slab);
-        if (is_special_colour(f.slab)) s += std::string(" ") + surface_effect_name(surface_effect(f.slab));
-    } else {
-        s = "no deck";
+    const auto add = [&](const std::string& part) { s += (s.empty() ? "" : ", ") + part; };
+    const auto colour = [](const char* what, std::uint8_t c) {
+        std::string part = std::string(what) + " " + std::to_string(c);
+        if (is_special_colour(c)) part += std::string(" (") + surface_effect_name(surface_effect(c)) + ")";
+        return part;
+    };
+    if (f.slab) add(colour("deck", f.slab));
+    if (f.structure && f.structure_valid()) {
+        add(structure_name(f.structure));
+        if (f.roof && f.structure_type() != CellStructure::Tunnel) add(colour("top", f.roof));
     }
-    if (f.structure) {
-        s += std::string(", ") + structure_name(f.structure);
-        if (f.structure_valid() && f.structure_type() != CellStructure::Tunnel) {
-            s += f.roof ? ", top " + std::to_string(f.roof) : std::string(", top default");
-            if (is_special_colour(f.roof)) s += std::string(" ") + surface_effect_name(surface_effect(f.roof));
-        }
-    }
-    if (!cell_word_valid(w)) s += " [invalid]";
-    return s;
+    if (!cell_word_valid(w)) add("not valid");
+    return s.empty() ? "empty" : s;
 }
 
 } // namespace skyroads

@@ -28,8 +28,6 @@ public:
             recording_.record_for_progress(forward_position));
     }
 
-    const DemoRecording& recording() const { return recording_; }
-
 private:
     DemoRecording recording_;
 };

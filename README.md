@@ -1,163 +1,172 @@
 # SkyRoads Definitive
 
-A native, accurate, modern source port of SkyRoads (Bluemoon Interactive,
-1993) and its editions, with a built-in game library, faithful 320×200 and
-enhanced GPU presentation, and a modern track editor. It combines the
-user's earlier SkyRoads projects (Forged, Vanilla, skyroads_port) into one
-engine; see [docs/BOOTSTRAP.md](docs/BOOTSTRAP.md).
+A native port of SkyRoads (Bluemoon Interactive, 1993) that plays the original
+game exactly: the same fixed-point physics at the same 36 Hz, checked tick by
+tick and frame by frame against the original program. Around it are the
+things a 1993 game did not have: a library for every edition you own, a 3D
+view at any size, replays and ghosts, map packs and a track editor.
 
-**Private project.** Redistribution rights for the historical source and the
-original game data are unresolved ([docs/PROVENANCE.md](docs/PROVENANCE.md)).
-No game data is included; supply your own.
+It contains no SkyRoads game data. You supply your own copy, which is only
+ever read.
 
-## Build (Windows, MinGW-w64)
+## Features
 
-Requirements: MSYS2 MinGW-w64 GCC (`C:\msys64\mingw64\bin`), CMake ≥ 3.20 and
-Ninja (the copies bundled with Visual Studio 2022 work), Git for Windows.
+- **The original game**, with its intro, menus and road select, for the
+  1993 and 1994 full releases (English, French, German), the Xmas Special,
+  the shareware and Sony demos and the 1992 Cosmonaut 2 beta. Unknown but
+  valid data plays as well.
+- **Two views of the same game**: the original 320x200 picture, pixel for
+  pixel, or a 3D view at any resolution and frame rate, widescreen included,
+  with an optional CRT effect. The view never changes how the game plays.
+- **The original sound**: OPL music, and effects as Sound Blaster samples or
+  PC-speaker tones.
+- **A library**: drop a game's folder or ZIP onto the window. Every road has
+  a live preview, your best time and your attempts.
+- **Replays and ghosts**: every run is recorded. Watch a replay with seek,
+  single steps and speed control, or race your best run as a see-through
+  ghost with a timer showing the gap.
+- **Map packs**: your own collections of maps, playable on any edition, to
+  share as a ZIP or to export for the original DOS game.
+- **A track editor**, in the game's own 3D view or from above, with undo,
+  copy and paste, validation against the original's limits, and a playtest
+  one key away.
+- **Keyboard, mouse, gamepad and touch.** Windows is the supported
+  platform; an Android build is experimental.
 
-```bash
-bash tools/bootstrap_deps.sh        # extract pinned SDL3/ANGLE packages
-source tools/env.sh                 # put CMake/Ninja/GCC on PATH (Git Bash)
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
-      -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++
-cmake --build build
-ctest --test-dir build              # tests use games/skyroads-english
-```
-
-Linux/macOS: install SDL3 and an OpenGL ES 3 / EGL implementation and use the
-same CMake commands. Android: see `android/README.md`.
+How accurate each part is, and how that is known, is in
+[docs/accuracy](docs/accuracy/README.md).
 
 ## Play
 
-Put one or more original distributions (folders or ZIP files, any edition)
-into `games/` next to the executable or in the working directory, or drop
-them onto the launcher window. Then run `build/skyroads.exe`.
+1. Build the game (below) or unpack a release, and start `skyroads`.
+2. Give it your SkyRoads: drop the game's folder or ZIP onto the window, or
+   copy it into a `games` folder beside the program.
+
+| Key | |
+|---|---|
+| Arrow keys, Space | steer, speed up, slow down, jump |
+| Esc | pause (on a road), back (elsewhere) |
+| F1 or S | settings |
+| Alt+Enter or F11 | window or fullscreen |
+| Enter, R, E, M or right-click | in the library: play, watch the best run, edit or copy, options |
+
+The keys of each page are listed along its bottom edge. Settings, progress,
+replays, your packs and a log (`skyroads.log`) are kept in the user data
+folder: `%APPDATA%\SkyRoadsDefinitive\SkyRoads` on Windows.
 
 ```text
-skyroads                         launcher (library browser)
-skyroads --list-games            print the library
-skyroads --game xmas-en          start an edition directly (id, id prefix, profile or path)
-skyroads --game classic-en --road 12
-skyroads --assets D:\SKYROADS    play one distribution without the library
-skyroads --enhanced | --faithful presentation mode (F1 in game opens settings)
+skyroads                          the library
+skyroads --library <dir|zip>      add a library location (repeatable)
+skyroads --list-games             print the library and exit
+skyroads --game <id|profile|path> start that game without the library
+skyroads --road N                 ... on road N (1..30)
+skyroads --assets <dir|zip>       play one game directly
+skyroads --replay FILE            watch a replay (.srrun); --replay-at SECONDS
+skyroads --edit <pack>            open one of your packs in the editor
+skyroads --enhanced | --faithful  the 3D view, or the original picture
+skyroads --crt                    the CRT effect
+skyroads --window-size WxH        the window's size
+skyroads --data <dir>             keep settings, packs and records in <dir>
+skyroads --help | --version
 ```
 
-Recognized editions: 1993 English original, 1994-era English, German and
-French full releases, English and German Xmas Special, German shareware demo,
-Sony bundle demos; anything else that passes structural validation plays as
-"compatible". Saves live in the user data directory per installation.
+## Build
 
-## Launcher, settings and stats
+Windows, with MSYS2's MinGW-w64 GCC in `C:\msys64`, and CMake 3.20 or later
+with Ninja (Visual Studio 2022's copies work). From Git Bash:
 
-Enter on a game opens its page: the title screen, totals, and a 10 x 3 road
-grid (one row per world). Enter on a road starts it directly; "Play from the
-intro" runs the original menus. Each road shows the original SKYROADS.CFG
-finish counter plus Definitive's own attempts and best time (36.0043 Hz
-physics ticks, stored as `stats.json` per installation; Esc-aborted runs count
-as attempts). Roads played from the original menus count and keep their
-replays the same way. A road's options (right-click, M or the Menu key)
-list all its replays under **Replays...**: watch, race against, keep, rename or
-delete them. In the 3D view you race a see-through ghost of your best run on the
-road, with a timer at the top showing how far ahead or behind it you are
-(Settings → Racing: Ghost, Run timer).
-Alt+Enter (or F11) switches between a window and borderless
-fullscreen anywhere; the choice is remembered (Settings → Window too).
-**S** (or F1) opens the settings page; F1 on a road or an original menu
-opens the same settings as a panel over the live picture, in whichever mode
-is active (on a road Esc → Settings does too). Settings never change
-gameplay. They are one record for every edition, `settings.json` in the user
-data folder; **Show frame rate** puts frames and game ticks per second in the
-top left corner while you drive.
+```bash
+tools/bootstrap_deps.sh          # unpack the pinned SDL3 and ANGLE packages
+source tools/env.sh              # CMake, Ninja and GCC on PATH
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+build/skyroads
+```
 
-On Windows the game opens no console window. Its messages go to
-`skyroads.log` in the user data folder: each start begins a new one and keeps
-the previous run's as `skyroads.old.log` (at most 1 MB a run). Started from a
-terminal it also prints there; a fatal error with no terminal to show it pops
-up a message naming the log. `--data <dir>` keeps settings, packs, records
-and the log in another folder.
+| Option | Default | |
+|---|---|---|
+| `SKYROADS_BUILD_APP` | `ON` | the game itself; `OFF` builds the engine, tools and tests with no SDL3 or OpenGL ES present |
+| `SKYROADS_BUILD_TOOLS` | `ON` | the command-line tools |
+| `SKYROADS_BUILD_TESTS` | `ON` | the tests (they need the tools, and CMake 3.29) |
+| `SKYROADS_WERROR` | `ON` | warnings are errors |
 
-On widescreen and ultrawide displays the enhanced view widens the cockpit:
-the original dashboard stays in the middle pixel for pixel (with its live
-gauges), and the sides are generated at run time from the installed game's own
-dashboard. They continue the planes met at its outer edges with their own
-vertical gradients, extend its seams as straight lines with their measured
-slopes, and further out fold the wall into panels along joints of the
-original's own diagonal slope, alternating light and dark with its own
-contrast, with one-pixel bevels; seams bend at each fold and the rim stays a
-clean line. Only the dashboard's own colours are used, in its 50% checkerboard
-dither. No instruments or decoration are added and no artwork is stored
-(`src/render/faithful/dashboard_extension.hpp`). `--window-size WxH` opens the
-window at a given size, for example `--window-size 3840x1080`.
+Built and tested: the game with MinGW-w64 GCC 12 on Windows; the engine,
+tools and tests also with GCC 15 on Linux and with MSVC 2022; the Android
+app with NDK r27 ([android/README.md](android/README.md)). The game has not
+been built on Linux or macOS: it needs SDL3 and an OpenGL ES 3 library there.
+`tools/package_release.sh` makes the Windows release ZIP.
 
-## Track editor
+The SDL3 and ANGLE packages a build uses are committed in
+`third_party/packages`, with their checksums, so that a build never depends
+on a mirror still carrying those exact versions.
 
-Maps live in **packs**: your own collections of maps, of any length, with a
-name, author, description and title image. Make one with the **New pack** tile
-in the library, then add blank maps (**N**) or copy roads in from a game or
-another pack (**C**, or **E** / Space-mark on a game's road grid). **E** on a
-pack map opens the editor: top-down tile editing with tools, structures,
-surfaces, palette and level settings, undo/redo, copy/paste, row insert/delete,
-a live GPU 3D preview, 3D editing through the game's own view (**F7**: the
-wheel drives along the road, click to edit), and **Enter** to playtest
-(Shift+Enter from the cursor row). **Save** writes the map back into its pack; Alt+PageUp/PageDown moves
-between the pack's maps. Original games are never edited. The pack menu (**P**)
-exports a ZIP to share. See [docs/editor.md](docs/editor.md) and
-[docs/PACK_FORMAT.md](docs/PACK_FORMAT.md).
+## Tests
 
-A map's background is chosen from pictures: the base game's ten worlds, the
-worlds of your other installed games, or a picture of your own. It can be
-changed from the map's menu in the launcher or with **CHANGE** in the editor's
-level panel.
+```bash
+ctest --test-dir build              # everything
+ctest --test-dir build -L unit      # what needs no game data
+```
 
-The launcher works with mouse, keyboard or gamepad alike. Right-click (or **M**,
-or the gamepad's top face button) opens the options of whatever is selected: a
-game or pack in the grid (for your packs: rename, author, description, title
-image, export, delete), a road on a game page (play, watch its best run, copy
-to a pack, mark) or a map in a pack (play, watch, edit, rename, background,
-heading, duplicate, move, copy, remove). The hints along the bottom are
-buttons; Start (gamepad) opens the settings.
-
-## Verification
-
-`ctest --test-dir build` runs 63 tests: decoders, gameplay units, per-edition
-golden traces, differential fuzzing, presentation independence, editor and
-library tests, and committed oracle traces of the original executable. The
-accuracy status of every subsystem is in
-[docs/accuracy/accuracy-report.json](docs/accuracy/accuracy-report.json)
-(`python -I tools/accuracy_report.py` prints it).
+Tests labelled `assets` compare with original game data: they read
+`games/skyroads-english` (and other editions under `games/` when present) and
+are skipped without it. A skipped test has checked nothing.
+[docs/TESTING.md](docs/TESTING.md) says what each group covers and which
+expected outputs come from the original program.
 
 ## Tools
 
 ```text
-skyroads-tool library <dir>...          scan and identify
-skyroads-tool identify <dir|zip>        hashes and edition for one distribution
-skyroads-tool roads-export <dist> <out> write every road as .RO
-skyroads-tool roads-pack out.lzs a.ro…  pack roads (first = attract road)
-skyroads-tool roads-roundtrip <dist>    semantic round-trip check of ROADS.LZS
-skyroads-headless --assets <dir> ...    deterministic gameplay record
-skyroads-verify trace|fuzz|golden|demo|oracle ...   verification harness
-skyroads-editor-snapshot ...            render the editor view headless
-skyroads-ui-gallery [--out DIR] [--game DIR] [--check]
-                                        every screen at 720p..4K; lists text that doesn't fit
+skyroads-tool library|identify ...          scan a library; identify one game
+skyroads-tool roads-export|roads-pack|roads-roundtrip ...
+                                            ROADS.LZS and .RO road files
+skyroads-verify <command> --game <dir> ...  gameplay verification: traces, comparison
+                                            with the original's traces and frames,
+                                            fuzzing, golden digests, replay checks
+skyroads-ui-gallery [--out DIR] [--check]   every screen at common window sizes
+skyroads-editor-snapshot ...                the editor's view of a road as a picture
 ```
 
-## Layout
+## Source
 
 ```text
-src/core      hashing, inflate, JSON, LZS
-src/assets    asset provider (dirs/ZIP) and original-format decoders
-src/editions  edition profiles, identification, game library
-src/game      authoritative gameplay engine (fixed 36 Hz)
-src/render    faithful indexed renderer and GLES3 enhanced renderer
-src/audio     OPL sequencer, Nuked OPL3, Sound Blaster PCM mixing
-src/editor    road formats, editor document
-src/app       launcher and editor UI (software canvas)
-src/platform  SDL3 shell: app_sdl.cpp (main) and shell/ (platform, game
-              session, gameplay adapters, launcher, editor session, previews)
-src/tools     headless and asset tools
-tests/        CTest suite        docs/   design, audits, accuracy
-reference/    fingerprints, reference-only code
+src/core             files, JSON, PNG, inflate, hashes, LZS
+src/assets           the original's formats, and reading games from folders and ZIPs
+src/game             the game's own logic: physics, collisions, the 36 Hz tick
+src/render/faithful  the original picture, pixel for pixel
+src/runtime          running a road: resources, menu flow, replays, ghosts, statistics
+src/editions         editions and their identification, the library, packs
+src/editor           the track editor's document
+src/render/gpu       the 3D view (OpenGL ES 3)
+src/audio            OPL music and PCM mixing
+src/app              the launcher, settings, menu and editor views (drawn in software)
+src/platform         the window, input, sound output and files, on SDL3
+src/shell            the program: launcher, game sessions, the editor session
+src/tools            the tools above
+tests/               the test suite and its expected outputs
+third_party/         Nuked OPL3, the VGA font, Khronos headers, pinned packages
 ```
 
-Docs: [timing](docs/TIMING.md) · [map packs](docs/PACK_FORMAT.md) ·
-[bootstrap audit](docs/BOOTSTRAP.md) · [provenance](docs/PROVENANCE.md).
+Each directory depends only on those above it;
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has the details.
+
+## Documentation
+
+| | |
+|---|---|
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | how the code is organised |
+| [docs/TESTING.md](docs/TESTING.md) | the tests |
+| [docs/accuracy](docs/accuracy/README.md) | what is verified against the original, and how |
+| [docs/TIMING.md](docs/TIMING.md) | the original's timing and how it is kept |
+| [docs/FORMATS.md](docs/FORMATS.md), [docs/PACK_FORMAT.md](docs/PACK_FORMAT.md) | SkyRoads Definitive's own files; map packs |
+| [docs/editor.md](docs/editor.md) | the track editor |
+| [docs/release](docs/release) | the release's README and notes, and the checks before one |
+| [docs/PROVENANCE.md](docs/PROVENANCE.md), [THIRD_PARTY.md](THIRD_PARTY.md) | where the code comes from; third-party software |
+| [docs/history](docs/history/README.md) | archived research; nothing in it describes the current code |
+
+## Status and licence
+
+This is a private project. The rights to redistribute the historical source
+it derives from and the original game data are unresolved
+([docs/PROVENANCE.md](docs/PROVENANCE.md)), so there is no licence to use or
+redistribute it yet. Third-party software is listed in
+[THIRD_PARTY.md](THIRD_PARTY.md).

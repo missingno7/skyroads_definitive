@@ -243,8 +243,8 @@ uint8_t expand_dac_component(uint8_t component) {
 
 } // namespace
 
-ProductViewportRect product_billboard_viewport(
-    const ProductViewportRect& logical_viewport,
+ViewportRect billboard_viewport(
+    const ViewportRect& logical_viewport,
     float logical_x, float logical_y,
     std::size_t logical_width, std::size_t logical_height) {
     if (logical_viewport.width <= 0 ||
@@ -276,8 +276,8 @@ ProductViewportRect product_billboard_viewport(
     };
 }
 
-ProductViewportRect product_billboard_viewport(
-    const ProductViewportRect& logical_viewport,
+ViewportRect billboard_viewport(
+    const ViewportRect& logical_viewport,
     float logical_x, float logical_y,
     float logical_width, float logical_height) {
     if (logical_viewport.width <= 0 || logical_viewport.height <= 0 ||
@@ -516,7 +516,7 @@ void Gles3Renderer::abandon_lost_context() {
 }
 
 bool Gles3Renderer::upload_scene_mesh(
-    Gles3Api& api, const ProductSceneMesh& mesh) {
+    Gles3Api& api, const SceneMesh& mesh) {
     if (!ready_) {
         throw std::logic_error(
             "GLES renderer has no current context resources");
@@ -534,7 +534,7 @@ bool Gles3Renderer::upload_scene_mesh(
     api.bind_buffer(gles3::kArrayBuffer, scene_vbo_);
     api.buffer_data(
         gles3::kArrayBuffer,
-        mesh.vertices().size() * sizeof(ProductMeshVertex),
+        mesh.vertices().size() * sizeof(MeshVertex),
         mesh.vertices().data(),
         gles3::kStaticDraw);
     api.bind_buffer(gles3::kElementArrayBuffer, scene_ibo_);
@@ -546,18 +546,18 @@ bool Gles3Renderer::upload_scene_mesh(
     api.enable_vertex_attrib_array(0);
     api.vertex_attrib_pointer(
         0, 3, gles3::kFloat, false,
-        sizeof(ProductMeshVertex),
-        offsetof(ProductMeshVertex, x));
+        sizeof(MeshVertex),
+        offsetof(MeshVertex, x));
     api.enable_vertex_attrib_array(1);
     api.vertex_attrib_i_pointer(
         1, 1, gles3::kUnsignedInt,
-        sizeof(ProductMeshVertex),
-        offsetof(ProductMeshVertex, material));
+        sizeof(MeshVertex),
+        offsetof(MeshVertex, material));
     api.enable_vertex_attrib_array(2);
     api.vertex_attrib_i_pointer(
         2, 1, gles3::kUnsignedInt,
-        sizeof(ProductMeshVertex),
-        offsetof(ProductMeshVertex, face_role));
+        sizeof(MeshVertex),
+        offsetof(MeshVertex, face_role));
     uploaded_mesh_identity_ = mesh.identity();
     uploaded_vertices_ = mesh.vertices().size();
     uploaded_indices_ = mesh.indices().size();
@@ -694,7 +694,7 @@ void Gles3Renderer::draw_faithful_indexed(
     Gles3Api& api,
     const IndexedFrame& indices,
     const GameplayPalette& palette,
-    const ProductViewportLayout& viewport_layout) {
+    const ViewportLayout& viewport_layout) {
     if (!ready_) {
         throw std::logic_error(
             "GLES renderer has no current context resources");
@@ -764,7 +764,7 @@ void Gles3Renderer::draw_indexed_layer(
     Gles3Api& api,
     const IndexedFrame& indices,
     const IndexedFrame* mask,
-    const ProductViewportRect& viewport_rect,
+    const ViewportRect& viewport_rect,
     float horizontal_scale,
     bool mirror_horizontal,
     float source_offset_x,
@@ -841,7 +841,7 @@ void Gles3Renderer::draw_indexed_layer(
 void Gles3Renderer::draw_wide_cockpit(
     Gles3Api& api,
     const WideCockpit& cockpit,
-    const ProductViewportRect& viewport_rect,
+    const ViewportRect& viewport_rect,
     float horizontal_scale) {
     if (cockpit.width <= 0 ||
         cockpit.indices.size() != static_cast<std::size_t>(cockpit.width) * kFaithfulHeight ||
@@ -872,11 +872,11 @@ void Gles3Renderer::draw_wide_cockpit(
 void Gles3Renderer::draw_ship_billboard(
     Gles3Api& api,
     const std::array<uint8_t, kFaithfulCarBytes>& indices,
-    const ProductViewportRect& logical_viewport,
+    const ViewportRect& logical_viewport,
     float logical_x, float logical_y,
     float clip_depth) {
-    const ProductViewportRect viewport =
-        product_billboard_viewport(
+    const ViewportRect viewport =
+        billboard_viewport(
             logical_viewport, logical_x, logical_y,
             kFaithfulCarWidth, kFaithfulCarHeight);
 
@@ -901,11 +901,11 @@ void Gles3Renderer::draw_ship_billboard(
 
 void Gles3Renderer::draw_ghost_billboard(
     Gles3Api& api,
-    const ProductEnhancedRasterLayers& layers,
-    const ProductViewportRect& logical_viewport,
+    const EnhancedRasterLayers& layers,
+    const ViewportRect& logical_viewport,
     float alpha, float clip_depth, float palette_gain) {
-    const ProductEnhancedRasterLayers::GhostBillboard ghost = layers.interpolated_ghost(alpha);
-    const ProductViewportRect viewport = product_billboard_viewport(
+    const EnhancedRasterLayers::GhostBillboard ghost = layers.interpolated_ghost(alpha);
+    const ViewportRect viewport = billboard_viewport(
         logical_viewport, ghost.x, ghost.y,
         static_cast<float>(kFaithfulCarWidth) * ghost.scale,
         static_cast<float>(kFaithfulCarHeight) * ghost.scale);
@@ -927,8 +927,8 @@ void Gles3Renderer::draw_ghost_billboard(
 
 void Gles3Renderer::draw_enhanced(
     Gles3Api& api,
-    const ProductPresentationPacket& packet,
-    const ProductEnhancedRasterLayers& layers) {
+    const PresentationPacket& packet,
+    const EnhancedRasterLayers& layers) {
     if (!ready_) {
         throw std::logic_error(
             "GLES renderer has no current context resources");
@@ -944,7 +944,7 @@ void Gles3Renderer::draw_enhanced(
             "enhanced GLES index count exceeds draw range");
     }
     upload_palette(api, packet.sample.palette);
-    const ProductViewportRect& viewport_rect = packet.viewport.content;
+    const ViewportRect& viewport_rect = packet.viewport.content;
     if (viewport_rect.width <= 0 ||
         viewport_rect.height <= 0) {
         throw std::invalid_argument(
@@ -982,7 +982,7 @@ void Gles3Renderer::draw_enhanced(
         // Cover: the world occupies rows 0..137 of the 320x200 layer and is
         // shown with the VGA 4:3 pixel aspect (x1.2 vertically).
         constexpr double world_rows = 138.0;
-        const ProductViewportRect& out = packet.viewport.output;
+        const ViewportRect& out = packet.viewport.output;
         double world_w = out.width;
         double world_h = world_w * world_rows * 1.2 / 320.0;
         if (world_h < out.height) {
@@ -990,7 +990,7 @@ void Gles3Renderer::draw_enhanced(
             world_w = world_h * 320.0 / (world_rows * 1.2);
         }
         const double full_h = world_h * 200.0 / world_rows;
-        ProductViewportRect fill{
+        ViewportRect fill{
             out.x + static_cast<int>((out.width - world_w) / 2.0),
             out.y + out.height - static_cast<int>(full_h),
             static_cast<int>(world_w),
@@ -1036,7 +1036,7 @@ void Gles3Renderer::draw_enhanced(
         location(api, 
             enhanced_program_, "u_shadow_enabled"),
         layers.shadow_visible ? 1 : 0);
-    const ProductRecoveredProjection& projection =
+    const RecoveredProjection& projection =
         packet.projection;
     const auto uniform = [&](const char* name, float value) {
         api.uniform_1f(
@@ -1051,12 +1051,12 @@ void Gles3Renderer::draw_enhanced(
     uniform("u_vanishing_depth", projection.vanishing_depth);
     uniform("u_near_clip", projection.near_clip);
     uniform("u_central_x_scale", projection.central_x_scale);
-    ProductViewportRect shadow_viewport{0, 0, 1, 1};
+    ViewportRect shadow_viewport{0, 0, 1, 1};
     if (layers.shadow_visible) {
         const auto [shadow_x, shadow_y] =
             layers.interpolated_shadow_position(
                 static_cast<float>(packet.sample.alpha));
-        shadow_viewport = product_billboard_viewport(
+        shadow_viewport = billboard_viewport(
             packet.viewport.central_logical,
             shadow_x, shadow_y,
             kFaithfulCarWidth, kFaithfulShadowHeight);
@@ -1095,7 +1095,7 @@ void Gles3Renderer::draw_enhanced(
         constexpr float kAheadOfNextRow = 0.02f;  // rows: far above depth precision
         const float next_row_front =
             static_cast<float>((packet.sample.discrete_ship.forward_fixed >> 16) + 1u) +
-            kProductRoadCellDepthOffset;
+            kRoadCellDepthOffset;
         const float ship_depth = std::min(
             0.0f, next_row_front - projection.camera_track - kAheadOfNextRow);
         draw_ship_billboard(
@@ -1133,8 +1133,8 @@ void Gles3Renderer::draw_enhanced(
 
 void Gles3Renderer::apply_crt(
     Gles3Api& api,
-    const ProductViewportRect& area,
-    const ProductViewportRect& picture,
+    const ViewportRect& area,
+    const ViewportRect& picture,
     float strength) {
     api.viewport(area.x, area.y, area.width, area.height);
     api.disable(gles3::kDepthTest);

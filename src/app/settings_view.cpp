@@ -20,13 +20,6 @@ void SettingsView::set_items(std::vector<SettingItem> items) {
     if (cursor_ >= items_.size()) cursor_ = 0;
 }
 
-SettingItem* SettingsView::find(const std::string& key) {
-    for (auto& item : items_) {
-        if (item.key == key) return &item;
-    }
-    return nullptr;
-}
-
 SettingsResult SettingsView::step(int index, int delta) {
     SettingsResult r;
     if (index < 0 || std::size_t(index) >= items_.size()) return r;
@@ -126,7 +119,7 @@ SettingsResult SettingsView::handle(const LauncherInput& in) {
         }
         break;
     }
-    case K::Editor: {  // right click cycles backwards
+    case K::StepBack: {
         const int hit = item_at(in.x, in.y);
         if (hit >= 0) {
             cursor_ = std::size_t(hit);
@@ -266,13 +259,13 @@ void SettingsView::draw(UiCanvas& cv, UiRect area, double t, bool compact) {
         const int bar_y = list_.y + (list_.h - bar_h) * scroll_ / std::max(1, content_h_ - list_.h);
         cv.fill({area.x + area.w - 3 * s, bar_y, 2 * s, bar_h}, rgb(0x3fd0ff, 160));
     }
-    if (cursor_ < items_.size() && !items_[cursor_].help.empty()) {
+    // The cursor row's help (a key hint means nothing to a finger), then
+    // the keys; with touch the rows' own < and > and the close square say it.
+    if (cursor_ < items_.size() && !items_[cursor_].help.empty() && !(touch_ && items_[cursor_].help_names_keys)) {
         cv.text_clipped(area.x + pad, area.y + area.h - (compact ? 22 : 28) * s,
                         items_[cursor_].help, kDim, s, area.w - 2 * pad);
     }
-    cv.text_clipped(area.x + pad, area.y + area.h - 12 * s,
-                    touch_ ? std::string("Tap a setting to change it, < to go back") : footer_, kAccent, s,
-                    area.w - 2 * pad);
+    if (!touch_) cv.text_clipped(area.x + pad, area.y + area.h - 12 * s, footer_, kAccent, s, area.w - 2 * pad);
 }
 
 } // namespace skyroads

@@ -1,8 +1,8 @@
 // Integrated track editor view: a top-down tile editor drawn into a
 // UiCanvas. Pure presentation/interaction model in the LibraryView mould:
 // the SDL shell feeds EditorInput events, draws the canvas each frame,
-// performs the returned EditorCommand (playtest, 3D preview, file dialogs)
-// and may paint a live 3D preview into preview_rect().
+// performs the returned EditorCommand (play, the 3D view in the side slot,
+// file dialogs) and may paint the live 3D view into preview_rect().
 #pragma once
 
 #include <cstdint>
@@ -66,8 +66,8 @@ struct EditorInput {
 struct EditorCommand {
     enum class Kind {
         None,
-        Playtest,         // play the current road starting at `row`
-        Preview3D,        // toggle the live 3D preview in preview_rect()
+        Playtest,         // play the map starting at `row`
+        Preview3D,        // F6: the live 3D view in preview_rect() on or off
         Save,             // save the map into its pack
         Background,       // choose the map's background
         Quit,             // leave the editor (shell checks for unsaved changes)
@@ -87,7 +87,6 @@ public:
     explicit EditorView(EditorDocument document);
 
     EditorDocument& document() { return doc_; }
-    const EditorDocument& document() const { return doc_; }
     void set_document(EditorDocument document);
 
     EditorCommand handle(const EditorInput& input);
@@ -96,7 +95,6 @@ public:
     // action on a button, no key names. `target` is the smallest comfortable
     // touch target in canvas pixels. Takes effect at the next layout.
     void set_touch(bool touch, int target);
-    bool touch() const { return touch_; }
     // Whether the pack has a map before / after this one (touch: arrows by
     // the name; keys: Alt+PgUp/PgDn in the shell).
     void set_map_neighbours(bool previous, bool next) {
@@ -109,7 +107,6 @@ public:
     // Touch: the side panel's page.
     enum class Panel { Brush, Level, Colours };
     void set_panel(Panel p) { panel_ = p; panel_scroll_ = 0; }
-    Panel panel() const { return panel_; }
     // Computes the layout for a canvas size; draw() calls it. Call it once
     // before the first handle() if input can arrive before the first frame.
     void layout(int width, int height);
@@ -118,9 +115,9 @@ public:
     UiRect preview_rect() const { return preview_; }
     void set_preview_active(bool active) { preview_active_ = active; }
     bool preview_active() const { return preview_active_; }
-    // The road's length (the Rows field, its - and +): longer at once,
+    // The map's length (the Rows field, its - and +): longer at once,
     // shorter at once down to the last row with something on it, and below
-    // that only after asking (a dialog: Enter or APPLY, Esc or CANCEL).
+    // that only after asking (a dialog: Enter or SHORTEN, Esc or CANCEL).
     void request_rows(std::size_t rows);
     std::size_t rows_question() const { return pending_rows_; }  // 0: not asking
 
@@ -152,19 +149,17 @@ public:
     bool cell_center3d(std::size_t row, std::size_t lane, float& x, float& y) const;
 
     void set_status(std::string message, bool error = false);
-    // Undo / redo one step and say which ("undo fill").
+    // Undo / redo one step and say which ("Undid fill").
     void undo_step();
     void redo_step();
-    void set_title(std::string title) { title_ = std::move(title); }
-    // While a text field (the road name, a level value) is being typed into,
-    // the shell turns on text input and sends EditorInput::Kind::Text.
+    // While a text field (the map's name, one of its settings) is being typed
+    // into, the shell turns on text input and sends EditorInput::Kind::Text.
     bool text_editing() const { return field_ != Field::None; }
-    // The map's background, shown in the level panel with a CHANGE button
-    // (empty: no row).
+    // The map's background ("World 3"), shown among the map's settings as a
+    // button that chooses another (empty: no row).
     void set_background_label(std::string label) { background_label_ = std::move(label); }
 
     // ---- state (also used by tests and the snapshot tool)
-    Tool tool() const { return tool_; }
     void set_tool(Tool t) { tool_ = t; }
     const CellBrush& brush() const { return brush_; }
     void set_brush(const CellBrush& b) { brush_ = b; }
@@ -178,7 +173,6 @@ public:
     std::size_t scroll_row() const { return scroll_row_; }
     int zoom() const { return zoom_; }
     void set_zoom(int z);
-    std::uint8_t palette_selection() const { return palette_index_; }
     void select_palette_entry(std::uint8_t index);
 
     bool show_grid = true;
@@ -188,7 +182,6 @@ public:
     bool derive_shades = true;    // palette edits re-run ray_trace for that entry (Advanced)
     // Colours: Basic shows one colour per group (road colours, wall, tunnel)
     // with its shades always derived; Advanced every palette entry.
-    bool palette_advanced() const { return palette_advanced_; }
     void set_palette_advanced(bool advanced) { palette_advanced_ = advanced; }
 
     // Grid cell under a canvas point, if any.
@@ -206,16 +199,31 @@ private:
         FieldDone,
         PaletteTab, PaletteDefault,
     };
+    enum class Field { None, Gravity, Fuel, Oxygen, Rows, Name };
+    // What the grid shows or hides (the SHOW buttons).
+    enum class Overlay { Grid, RowNumbers, Specials, Structures };
+    // What a hit carries besides its action: the command, map setting or
+    // overlay its button stands for, or a number (a colour, a palette entry
+    // or channel, the position of a tool, structure, tab or issue).
+    struct HitArg {
+        int number = 0;
+        EditorCommand::Kind command = EditorCommand::Kind::None;  // Action::Command
+        Field field = Field::None;                                // ConfigMinus, ConfigPlus, ConfigEdit
+        Overlay overlay = Overlay::Grid;                          // Action::Overlay
+        HitArg(int n = 0) : number(n) {}
+        HitArg(EditorCommand::Kind k) : command(k) {}
+        HitArg(Field f) : field(f) {}
+        HitArg(Overlay o) : overlay(o) {}
+    };
     struct Hit {
         UiRect rect;
         Action action;
-        int arg;
+        HitArg arg;
     };
-    enum class Field { None, Gravity, Fuel, Oxygen, Rows, Name };
     enum class Drag { None, Paint, Select, Fill, Pan, Minimap, Channel };
 
     void reset_view_state();
-    void hit(UiRect r, Action a, int arg = 0) { hits_.push_back({r, a, arg}); }
+    void hit(UiRect r, Action a, HitArg arg = {}) { hits_.push_back({r, a, arg}); }
     EditorCommand on_key(const EditorInput& in);
     EditorCommand on_pointer_down(const EditorInput& in);
     void on_pointer_motion(const EditorInput& in);
@@ -228,7 +236,7 @@ private:
     void ensure_cursor_visible();
     void apply_at_cursor(const CellBrush& b, const std::string& label);
     CellRect target_rect() const;  // selection or cursor cell
-    void nudge_config(int field, int delta);
+    void nudge_config(Field field, int delta);  // gravity, fuel or oxygen
     void nudge_channel(std::uint8_t entry, int channel, int delta);
     void commit_field();
     void pick(CellPos p);
@@ -251,14 +259,19 @@ private:
     static CellPos start_cell();
     void draw_start_marker(UiCanvas& cv) const;
     // The BRUSH sample: what the brush makes of an empty cell, drawn as the
-    // structure buttons draw theirs.
+    // structure buttons draw theirs; and the brush in words, a line or two
+    // ("Tall wall," and "deck 5, top 3").
     void draw_brush_sample(UiCanvas& cv, UiRect r) const;
+    std::vector<std::string> brush_summary() const;
+    // Back to the colours the map was opened with, or to the editor's own.
+    void revert_colours();
+    void default_colours();
     void draw_minimap(UiCanvas& cv);
     void draw_right(UiCanvas& cv, double t);
     void draw_status(UiCanvas& cv, double t);
-    // The road check (left) and the status or cursor position (right).
+    // The map check (left) and the status or cursor position (right).
     void draw_status_line(UiCanvas& cv, UiRect r, int y, UiRect issue_hit, double t);
-    int button(UiCanvas& cv, UiRect r, const std::string& label, bool active, Action a, int arg = 0,
+    int button(UiCanvas& cv, UiRect r, const std::string& label, bool active, Action a, HitArg arg = {},
                bool enabled = true);
 
     // ---- touch layout (see set_touch)
@@ -279,7 +292,6 @@ private:
 
     EditorDocument doc_;
     LevelPalette loaded_palette_{};
-    std::string title_ = "SKYROADS EDITOR";
 
     Tool tool_ = Tool::Paint;
     CellBrush brush_;
@@ -298,7 +310,6 @@ private:
     bool preview_active_ = false;
 
     Drag drag_ = Drag::None;
-    CellPos drag_start_{};
     CellPos drag_last_{};
     float pan_origin_y_ = 0;
     std::size_t pan_origin_row_ = 0;
@@ -342,7 +353,6 @@ private:
     std::uint64_t issues_revision_ = ~std::uint64_t(0);
     double issues_time_ = -1e9;
     std::size_t issue_cursor_ = 0;
-    std::size_t packed_bytes_ = 0;
 
     // touch
     bool touch_ = false;
@@ -363,7 +373,5 @@ private:
     int cell_w_ = 16, cell_h_ = 8;
     std::vector<Hit> hits_;
 };
-
-const char* editor_tool_name(EditorView::Tool t);
 
 } // namespace skyroads

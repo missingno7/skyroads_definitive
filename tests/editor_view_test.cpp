@@ -265,6 +265,28 @@ int main() {
             t.set_panel(panel);
             t.draw(tc, 0.5);
         }
+        // Every text field of the map page opens under a finger and draws
+        // its banner (name, gravity, fuel, oxygen, rows): taps down the
+        // page below its tabs, each one drawn.
+        t.set_panel(EditorView::Panel::Level);
+        t.draw(tc, 0.5);
+        int fields_opened = 0;
+        int open_width = 0;
+        const float x = float(sz[0] - sz[0] / 8);
+        for (int y = 2 * sz[2] + 4; y < sz[1] - sz[2]; y += std::max(4, sz[2] / 6)) {
+            t.handle(EditorInput::pointer(K::PointerDown, x, float(y)));
+            t.handle(EditorInput::pointer(K::PointerUp, x, float(y)));
+            t.draw(tc, 0.5);
+            // A field stays open while taps land on it; the next field's
+            // banner has another label, so another width.
+            const int width = t.text_field_rect().w;
+            if (width > 0 && width != open_width) ++fields_opened;
+            open_width = width;
+        }
+        // On the large screens the whole page shows: all five fields.
+        const int expected = sz[1] >= 1080 ? 5 : 1;
+        check(fields_opened >= expected, "the map page's text fields open by touch" + at + " (" +
+                                             std::to_string(fields_opened) + ")");
     }
     {
         const int target = 132;

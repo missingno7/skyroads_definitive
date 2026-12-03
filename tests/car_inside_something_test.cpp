@@ -2,7 +2,6 @@
 #include <initializer_list>
 #include <iostream>
 #include <map>
-#include <string>
 #include <vector>
 
 #include "car_inside_something.hpp"

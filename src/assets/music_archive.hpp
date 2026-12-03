@@ -20,8 +20,7 @@ namespace skyroads {
 
 inline constexpr std::size_t kMusicDirectoryEntryBytes = 6;
 inline constexpr std::size_t kMusicCodecHeaderBytes = 3;
-inline constexpr std::size_t kMusicInstrumentSlotBytes = 16;
-inline constexpr std::size_t kMusicInstrumentUsedBytes = 11;
+inline constexpr std::size_t kMusicInstrumentSlotBytes = 16;  // the player uses the first 11
 // The shipped demo stores songs 0..9.  The full original installation keeps
 // the same intro/menu tracks at 0/1 and adds road tracks through 13, followed
 // by zero directory padding.  Keep the historical name for demo regressions.
@@ -52,14 +51,6 @@ struct MusicCommand {
     uint8_t channel = 0;
     uint8_t argument = 0;
     std::size_t word_index = 0;
-
-    bool operator==(const MusicCommand& other) const {
-        return raw == other.raw &&
-            opcode == other.opcode &&
-            channel == other.channel &&
-            argument == other.argument &&
-            word_index == other.word_index;
-    }
 };
 
 struct MusicInstrument {

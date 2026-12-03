@@ -102,10 +102,6 @@ void PictureGrid::draw(UiCanvas& cv, UiRect area, double t, const PictureSource&
     cv.fill(close_, kTile);
     cv.text(close_.x + (close - 8 * s) / 2, close_.y + (close - 8 * s) / 2, "x", kText, s);
     y = std::max(y + 12 * s, close_.y + close_.h + s);
-    if (!message_.empty()) {
-        cv.text_clipped(frame_.x + pad, y, message_, kDim, s, frame_.w - 2 * pad);
-        y += 12 * s;
-    }
     y += 2 * s;
 
     // Tiles: pictures at the world area's shape (320x138 shown 1.2x tall).
@@ -136,13 +132,13 @@ void PictureGrid::draw(UiCanvas& cv, UiRect area, double t, const PictureSource&
         const bool sel = i == cursor_;
         cv.fill(r, sel || int(i) == hover_ ? rgb(0x2a2f74) : kTile);
         const UiRect pic{r.x + s, r.y + s, r.w - 2 * s, pic_h - 2 * s};
-        const PictureRef ref = tile.picture.empty() ? PictureRef{} : pictures(tile.picture);
+        const PictureRef ref = tile.picture ? pictures(*tile.picture) : PictureRef{};
         if (ref.rgba && !ref.rgba->empty()) {
             cv.blit_rgba(pic, *ref.rgba, ref.width, ref.height);
         } else {
             cv.vertical_gradient(pic, rgb(0x20245a), rgb(0x0a0c22));
-            if (tile.picture.empty()) {
-                // A plain tile (e.g. "Own picture..."): a plus sign.
+            if (!tile.picture) {
+                // A plain tile (e.g. "Picture..."): a plus sign.
                 const int plus = std::max(6 * s, pic.h / 3);
                 const int cx = pic.x + pic.w / 2, cy = pic.y + pic.h / 2;
                 cv.fill({cx - plus / 2, cy - s / 2 - 1, plus, std::max(2, s)}, kAccent);

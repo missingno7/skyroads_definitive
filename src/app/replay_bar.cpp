@@ -16,7 +16,7 @@ const Rgba kTrack = rgb(0x2a2f74);
 
 // Keys, with the code page 437 arrows \x1b\x1a (left, right) and \x18\x19 (up, down).
 const char* const kHints = "Space Play/Pause  \x1b\x1a Seek/Step  \x18\x19 Speed  Esc Back";
-const char* const kTouchHints = "Drag the bar to seek, < > step a tick";
+const char* const kTouchHints = "Drag the bar to seek, < > step";
 
 std::string clock_text(double seconds) {
     seconds = std::max(0.0, seconds);
@@ -92,9 +92,13 @@ void ReplayBar::draw(UiCanvas& cv, UiRect area, const ReplayBarState& st, int s)
     button(faster_, x, y, square, "+", false);
     x += faster_.w + 12 * s;
     if (st.ended && !st.outcome.empty()) {
+        // "Finished 0:42.31"; in a row too short for it, the word alone (the
+        // time is the clock's, now at the end).
         const int right = area.x + area.w - pad;
-        const int ow = UiCanvas::text_width(st.outcome, s);
-        cv.text_clipped(std::max(x, right - ow), y + 3 * s, st.outcome, kAccent, s, right - std::max(x, right - ow));
+        const bool whole = UiCanvas::text_width(st.outcome, s) <= right - x;
+        const std::string outcome = whole ? st.outcome : st.outcome.substr(0, st.outcome.find(' '));
+        const int ow = UiCanvas::text_width(outcome, s);
+        cv.text_clipped(std::max(x, right - ow), y + 3 * s, outcome, kAccent, s, right - std::max(x, right - ow));
     }
 
     // Seek bar.

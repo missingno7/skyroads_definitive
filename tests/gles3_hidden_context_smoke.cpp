@@ -1,6 +1,6 @@
 #include "gles3_renderer.hpp"
-#include "product_presentation.hpp"
-#include "product_scene_mesh.hpp"
+#include "presentation.hpp"
+#include "scene_mesh.hpp"
 #include "roads_archive.hpp"
 
 #include <EGL/egl.h>
@@ -387,10 +387,10 @@ int main(int argc, char** argv) {
         skyroads::IndexedFrame indices{};
         indices.fill(1);
         const auto faithful_viewport =
-            skyroads::make_product_viewport_layout(
+            skyroads::make_viewport_layout(
                 {64, 64,
-                 skyroads::ProductPresentationMode::FaithfulIndexed,
-                 skyroads::ProductPixelAspect::VgaCorrected4x3,
+                 skyroads::PresentationMode::FaithfulIndexed,
+                 skyroads::PixelAspect::VgaCorrected4x3,
                  false});
         glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -416,7 +416,7 @@ int main(int argc, char** argv) {
         const auto geometry =
             skyroads::DecodedLevelGeometry::decode(level, 0);
         const auto mesh =
-            skyroads::build_product_scene_mesh(geometry);
+            skyroads::build_scene_mesh(geometry);
         const skyroads::GameplayConfig config{
             static_cast<uint16_t>(level.rows.size()),
             level.config.gravity,
@@ -433,16 +433,16 @@ int main(int argc, char** argv) {
         state.position.x += UINT32_C(0x2000);
         const auto current = builder.build(state, persistent, 2);
         const auto packet =
-            skyroads::make_product_presentation_packet(
+            skyroads::make_presentation_packet(
                 mesh,
                 previous,
                 current,
                 0.5,
                 {64, 64,
-                 skyroads::ProductPresentationMode::EnhancedGeometry,
-                 skyroads::ProductPixelAspect::VgaCorrected4x3,
+                 skyroads::PresentationMode::EnhancedGeometry,
+                 skyroads::PixelAspect::VgaCorrected4x3,
                  true});
-        skyroads::ProductEnhancedRasterLayers raster_layers{};
+        skyroads::EnhancedRasterLayers raster_layers{};
         raster_layers.background.fill(1);
         for (std::size_t y = 138;
              y < skyroads::kFaithfulHeight; ++y) {

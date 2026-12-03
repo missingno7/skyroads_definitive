@@ -1,7 +1,6 @@
 // Output-file digest checker used by run_test.cmake.
 //
-// Replaces the hashlib post-checks of the Forged scripts/test_*.py
-// wrappers (whole-file and per-segment SHA-256 of decoded streams).
+// Checks whole-file and per-segment SHA-256 digests of decoded streams.
 //
 // usage: digest_check SPEC OUTPUT-DIRECTORY
 //

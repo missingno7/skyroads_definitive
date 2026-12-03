@@ -28,8 +28,6 @@ struct DemoByteView {
     constexpr DemoByteView() = default;
     constexpr DemoByteView(const uint8_t* bytes, std::size_t count)
         : data(bytes), size(count) {}
-    explicit DemoByteView(const std::vector<uint8_t>& bytes)
-        : data(bytes.data()), size(bytes.size()) {}
 };
 
 inline int16_t signed_demo_word(uint16_t word) {

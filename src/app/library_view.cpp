@@ -29,24 +29,34 @@ std::string lower(std::string s) {
     return s;
 }
 
+// A pack without a game to play it with: the one wording for it, and the
+// part of it a card's line has room for.
+const char* const kNeedsGame = "Needs a SkyRoads game in your library";
+const char* const kNeedsGameShort = "Needs a SkyRoads game";
+
 // Recognized editions need no badge; only unusual states are shown.
-// The last line of a card: how much of it is finished.
-std::string card_stats(const LauncherCard& c) {
+// The last line of a card: how much of it is finished. `brief`: for a card
+// narrower than the line ("12 of 30 finished").
+std::string card_stats(const LauncherCard& c, bool brief = false) {
     if (c.playable) {
-        const char* unit = c.pack ? (c.roads == 1 ? " map" : " maps") : (c.roads == 1 ? " road" : " roads");
+        const char* unit = brief ? "" : c.pack ? (c.roads == 1 ? " map" : " maps") : (c.roads == 1 ? " road" : " roads");
         return std::to_string(c.completed) + " of " + std::to_string(c.roads) + unit + " finished";
     }
-    return c.pack ? "Its base game is missing" : "";
+    return !c.pack ? "" : brief ? "Needs a game" : kNeedsGameShort;
 }
 
-const char* compat_badge(const std::string& c) {
-    if (c == "compatible") return "Unknown version";
-    if (c == "incomplete") return "Files missing";
+const char* compat_badge(Compatibility c) {
+    switch (c) {
+    case Compatibility::Compatible: return "Unknown version";
+    case Compatibility::Incomplete: return "Files missing";
+    case Compatibility::Verified:
+    case Compatibility::Known: break;
+    }
     return "";
 }
 
-Rgba compat_color(const std::string& c) {
-    return c == "compatible" ? kWarn : kBad;
+Rgba compat_color(Compatibility c) {
+    return c == Compatibility::Compatible ? kWarn : kBad;
 }
 
 const char* sort_name(LibraryView::Sort s) {
@@ -54,7 +64,7 @@ const char* sort_name(LibraryView::Sort s) {
     case LibraryView::Sort::Title: return "title";
     case LibraryView::Sort::Year: return "year";
     case LibraryView::Sort::Language: return "language";
-    case LibraryView::Sort::Completion: return "progress";
+    case LibraryView::Sort::Completion: return "finished";
     }
     return "";
 }
@@ -202,8 +212,6 @@ int LibraryView::hit_test(float x, float y) const {
     return -1;
 }
 
-void LibraryView::open_game_page() { open_page(0); }
-
 void LibraryView::open_page(std::size_t road) {
     const LauncherCard* c = selected();
     if (c == nullptr) return;
@@ -253,11 +261,8 @@ void LibraryView::open_menu(std::string title, std::vector<Modal::Option> option
 
 void LibraryView::show_runs(const std::string& id, std::size_t road, std::string title,
                             std::vector<LauncherRun> runs, std::size_t cursor) {
-    auto command = [id, road](RunAction a, const std::string& path, std::string text = {}) {
-        LauncherCommand cmd(LauncherCommand::Kind::Run, id, path, road);
-        cmd.run_action = a;
-        cmd.text = std::move(text);
-        return cmd;
+    auto command = [id, road](RunAction a, const std::string& file, std::string name = {}) {
+        return ReplayOp{id, road, a, file, std::move(name)};
     };
     std::vector<Modal::Option> o;
     for (std::size_t at = 0; at < runs.size(); ++at) {
@@ -271,10 +276,10 @@ void LibraryView::show_runs(const std::string& id, std::size_t road, std::string
                                               }});
                          }
                          if (!run.saved) {
-                             items.push_back({"Keep a copy", [command, run] { return command(RunAction::Keep, run.path); }});
+                             items.push_back({"Save replay", [command, run] { return command(RunAction::Keep, run.path); }});
                          } else {
                              items.push_back({"Rename...", [this, command, run] {
-                                                  open_prompt("Rename the replay", run.name,
+                                                  open_prompt("Replay name", run.name,
                                                               [command, run](const std::string& t) {
                                                                   return command(RunAction::Rename, run.path, t);
                                                               });
@@ -286,17 +291,17 @@ void LibraryView::show_runs(const std::string& id, std::size_t road, std::string
                                               confirm.push_back({"Delete", [command, run] {
                                                                      return command(RunAction::Delete, run.path);
                                                                  }});
-                                              confirm.push_back({"Keep it", [] { return LauncherCommand{}; }});
+                                              confirm.push_back({"Cancel", [] { return LauncherCommand{}; }});
                                               open_menu("Delete this replay?", std::move(confirm),
                                                         run.label + "  " + run.detail);
                                               return LauncherCommand{};
                                           }});
-                         items.push_back({"Back to the list", [this, id, road, title, runs, at] {
+                         items.push_back({"Back", [this, id, road, title, runs, at] {
                                               show_runs(id, road, title, runs, at);
                                               return LauncherCommand{};
                                           }});
                          open_menu(run.label, std::move(items),
-                                   run.watchable ? run.detail : "Recorded on an older version of this road");
+                                   run.watchable ? run.detail : "From an older version - can't be watched");
                          return LauncherCommand{};
                      }, run.detail});
     }
@@ -321,12 +326,8 @@ LauncherCommand LibraryView::handle_modal(const LauncherInput& in) {
     Modal& m = modal_;
     if (m.kind == Modal::Kind::Text) {
         switch (in.kind) {
-        case K::Text: m.text += in.text; break;
-        case K::Backspace:
-            // Remove one UTF-8 character.
-            while (!m.text.empty() && (static_cast<unsigned char>(m.text.back()) & 0xC0) == 0x80) m.text.pop_back();
-            if (!m.text.empty()) m.text.pop_back();
-            break;
+        case K::Text: m.text += UiCanvas::typed(in.text); break;
+        case K::Backspace: UiCanvas::erase_last(m.text); break;
         case K::Confirm: {
             auto done = std::move(m.done);
             const std::string text = m.text;
@@ -406,24 +407,19 @@ LauncherCommand LibraryView::handle_modal(const LauncherInput& in) {
 void LibraryView::open_copy_menu(const LauncherCard& source, std::vector<std::size_t> roads) {
     if (roads.empty()) return;
     const std::string id = source.id;
+    // A game's roads, a pack's maps.
     const std::string what = roads.size() == 1 ? (source.pack ? "this map" : "this road")
-                                               : plural(roads.size(), "map", "maps");
+                             : source.pack     ? plural(roads.size(), "map", "maps")
+                                               : plural(roads.size(), "road", "roads");
     std::vector<Modal::Option> options;
     for (const auto& c : cards_) {
         if (!c.own_pack || c.id == id) continue;
         const std::string target = c.id;
-        options.push_back({c.title, [id, roads, target] {
-                               LauncherCommand cmd(LauncherCommand::Kind::CopyMaps, id, target);
-                               cmd.roads = roads;
-                               return cmd;
-                           }});
+        options.push_back({c.title, [id, roads, target] { return CopyMaps{id, roads, target}; }});
     }
     options.push_back({"New pack...", [this, id, roads] {
-                           open_prompt("Name the new pack", "", [id, roads](const std::string& name) {
-                               LauncherCommand cmd(LauncherCommand::Kind::CopyMaps, id, {});
-                               cmd.roads = roads;
-                               cmd.text = name;
-                               return cmd;
+                           open_prompt("Pack name", "", [id, roads](const std::string& name) {
+                               return CopyMaps{id, roads, {}, name};
                            });
                            return LauncherCommand{};
                        }});
@@ -436,19 +432,15 @@ void LibraryView::open_map_menu() {
     const std::string id = c->id;
     const std::size_t road = std::size_t(road_cursor_);
     const LauncherMap& map = c->maps[road - 1];
-    auto action = [id, road](PackAction a, std::string text = {}, int value = 0) {
-        LauncherCommand cmd(LauncherCommand::Kind::Pack, id, {}, road);
-        cmd.action = a;
-        cmd.text = std::move(text);
-        cmd.value = value;
-        return cmd;
+    auto action = [id, road](PackAction a, std::string text = {}) {
+        return PackEdit{id, road, a, std::move(text)};
     };
     std::vector<Modal::Option> o;
-    o.push_back({"Play from here", [id, road] { return LauncherCommand(LauncherCommand::Kind::Launch, id, {}, road); }});
+    o.push_back({"Play", [id, road] { return LaunchRoad{id, road}; }});
     if (map.stats.ghost) {
-        o.push_back({"Watch the best run", [id, road] { return LauncherCommand(LauncherCommand::Kind::Watch, id, {}, road); }});
+        o.push_back({"Watch best replay", [id, road] { return WatchBest{id, road}; }});
     }
-    o.push_back({"Replays...", [id, road] { return LauncherCommand(LauncherCommand::Kind::Runs, id, {}, road); }});
+    o.push_back({"Replays...", [id, road] { return ShowReplays{id, road}; }});
     if (!c->own_pack) {
         o.push_back({"Copy to a pack...", [this, road] {
                          if (const LauncherCard* s = selected()) open_copy_menu(*s, {road});
@@ -457,9 +449,9 @@ void LibraryView::open_map_menu() {
         open_menu(map.name, std::move(o));
         return;
     }
-    o.push_back({"Edit", [id, road] { return LauncherCommand(LauncherCommand::Kind::Edit, id, {}, road); }});
+    o.push_back({"Edit", [id, road] { return EditMap{id, road}; }});
     o.push_back({"Rename...", [this, action, name = map.name] {
-                     open_prompt("Rename the map", name, [action](const std::string& t) {
+                     open_prompt("Map name", name, [action](const std::string& t) {
                          return action(PackAction::RenameMap, t);
                      });
                      return LauncherCommand{};
@@ -469,22 +461,22 @@ void LibraryView::open_map_menu() {
                      return LauncherCommand{};
                  }});
     o.push_back({"Section heading...", [this, action, section = map.section] {
-                     open_prompt("Heading before this map (empty for none)", section,
+                     open_prompt("Section heading", section,
                                  [action](const std::string& t) { return action(PackAction::SetSection, t); });
                      return LauncherCommand{};
                  }});
     o.push_back({"Duplicate", [action] { return action(PackAction::DuplicateMap); }});
     if (road > 1) o.push_back({"Move up", [action] { return action(PackAction::MoveUp); }});
     if (road < c->maps.size()) o.push_back({"Move down", [action] { return action(PackAction::MoveDown); }});
-    o.push_back({"Copy to another pack...", [this, road] {
+    o.push_back({"Copy to a pack...", [this, road] {
                      if (const LauncherCard* s = selected()) open_copy_menu(*s, {road});
                      return LauncherCommand{};
                  }});
-    o.push_back({"Remove...", [this, action, name = map.name] {
-                     open_menu("Remove " + name + "?",
-                               {{"Remove", [action] { return action(PackAction::RemoveMap); }},
-                                {"Keep", [] { return LauncherCommand{}; }}},
-                               "Its best runs and stats are kept.");
+    o.push_back({"Delete map...", [this, action, name = map.name] {
+                     open_menu("Delete " + name + "?",
+                               {{"Delete", [action] { return action(PackAction::RemoveMap); }},
+                                {"Cancel", [] { return LauncherCommand{}; }}},
+                               "Its times and replays are kept");
                      modal_.cursor = 1;
                      return LauncherCommand{};
                  }});
@@ -495,12 +487,7 @@ void LibraryView::open_pack_menu() {
     const LauncherCard* c = selected();
     if (c == nullptr || !c->pack) return;
     const std::string id = c->id;
-    auto action = [id](PackAction a, std::string text = {}) {
-        LauncherCommand cmd(LauncherCommand::Kind::Pack, id, {}, 0);
-        cmd.action = a;
-        cmd.text = std::move(text);
-        return cmd;
-    };
+    auto action = [id](PackAction a, std::string text = {}) { return PackEdit{id, 0, a, std::move(text)}; };
     std::vector<Modal::Option> o;
     if (c->own_pack) {
         auto text_field = [this, action](const char* title, std::string value, PackAction a) {
@@ -518,26 +505,26 @@ void LibraryView::open_pack_menu() {
         o.push_back({"Name...", text_field("Pack name", c->title, PackAction::SetName)});
         o.push_back({"Author...", text_field("Author", c->author, PackAction::SetAuthor)});
         o.push_back({"Description...", text_field("Description", c->description, PackAction::SetDescription)});
-        o.push_back({"Title image...", [action] { return action(PackAction::ChooseTitleImage); }});
-        o.push_back({"Remove title image", [action] { return action(PackAction::ClearTitleImage); }});
-        o.push_back({"Export as ZIP", [action] { return action(PackAction::ExportZip); }});
-        o.push_back({"Export for DOS", [action] { return action(PackAction::ExportDos); }});
+        o.push_back({"Title picture...", [action] { return action(PackAction::ChooseTitleImage); }});
+        o.push_back({"Remove title picture", [action] { return action(PackAction::ClearTitleImage); }});
+        o.push_back({"Export as ZIP...", [action] { return action(PackAction::ExportZip); }});
+        o.push_back({"Export for the original game...", [action] { return action(PackAction::ExportDos); }});
     } else {
         o.push_back({"Edit a copy", [action] { return action(PackAction::EditCopy); }});
-        o.push_back({"Export as ZIP", [action] { return action(PackAction::ExportZip); }});
+        o.push_back({"Export as ZIP...", [action] { return action(PackAction::ExportZip); }});
     }
     if (c->deletable) {
         // Yours or added to the library: its folder or ZIP goes (records and
         // replays stay, should it come back).
 #if defined(_WIN32)
-        const char* where = "It goes to the Recycle Bin.";
+        const char* where = "It goes to the Recycle Bin";
 #else
-        const char* where = "This can't be undone.";
+        const char* where = "This can't be undone";
 #endif
         o.push_back({"Delete pack...", [this, action, name = c->title, where] {
                          open_menu("Delete " + name + "?",
                                    {{"Delete", [action] { return action(PackAction::DeletePack); }},
-                                    {"Keep", [] { return LauncherCommand{}; }}},
+                                    {"Cancel", [] { return LauncherCommand{}; }}},
                                    where);
                          modal_.cursor = 1;
                          return LauncherCommand{};
@@ -559,7 +546,7 @@ void LibraryView::open_background_chooser() {
     chooser_pack_ = c->id;
     chooser_map_ = std::size_t(road_cursor_);
     chooser_.open(map.name, c->edition, std::move(others), map.world, map.game, map.own_picture,
-                  "own:" + c->id + ":" + map.id);
+                  PictureKey::of_map(c->id, map.id));
 }
 
 void LibraryView::open_road_menu() {
@@ -570,11 +557,11 @@ void LibraryView::open_road_menu() {
     const std::string id = c->id;
     const std::size_t road = std::size_t(road_cursor_);
     std::vector<Modal::Option> o;
-    o.push_back({"Play", [id, road] { return LauncherCommand(LauncherCommand::Kind::Launch, id, {}, road); }});
+    o.push_back({"Play", [id, road] { return LaunchRoad{id, road}; }});
     if (r.ghost) {
-        o.push_back({"Watch the best run", [id, road] { return LauncherCommand(LauncherCommand::Kind::Watch, id, {}, road); }});
+        o.push_back({"Watch best replay", [id, road] { return WatchBest{id, road}; }});
     }
-    o.push_back({"Replays...", [id, road] { return LauncherCommand(LauncherCommand::Kind::Runs, id, {}, road); }});
+    o.push_back({"Replays...", [id, road] { return ShowReplays{id, road}; }});
     o.push_back({"Copy to a pack...", [this, road] {
                      if (const LauncherCard* s = selected()) {
                          auto list = marked_or_cursor();
@@ -583,7 +570,7 @@ void LibraryView::open_road_menu() {
                      }
                      return LauncherCommand{};
                  }});
-    o.push_back({marks_.count(road) ? "Unmark" : "Mark for copying", [this, road] {
+    o.push_back({marks_.count(road) ? "Unmark" : "Mark", [this, road] {
                      if (!marks_.erase(road)) marks_.insert(road);
                      return LauncherCommand{};
                  }});
@@ -605,7 +592,7 @@ void LibraryView::open_card_menu() {
         }
         if (c->playable && !c->maps.empty()) {
             modal_.options.insert(modal_.options.begin() + 1,
-                                  {"Play", [id = c->id] { return LauncherCommand(LauncherCommand::Kind::Launch, id, {}, 1); }});
+                                  {"Play", [id = c->id] { return LaunchRoad{id, 1}; }});
         }
         return;
     }
@@ -614,9 +601,7 @@ void LibraryView::open_card_menu() {
                               open_page(0);
                               return LauncherCommand{};
                           }},
-                         {"Play the original game", [id = c->id] {
-                              return LauncherCommand(LauncherCommand::Kind::Launch, id, {}, 0);
-                          }}},
+                         {"Play the original game", [id = c->id] { return LaunchRoad{id, 0}; }}},
               c->subtitle);
 }
 
@@ -625,28 +610,34 @@ void LibraryView::draw_footer(UiCanvas& cv, int x, int bottom, int width, std::v
                               Rgba colour) {
     const int s = scale_;
     const int h = footer_row();
-    if (touch_) {
-        // The action alone: the key in front of it means nothing to a finger.
-        for (auto& b : buttons) {
-            const auto space = b.label.find(' ');
-            if (!b.keyless && space != std::string::npos) b.label = b.label.substr(space + 1);
-        }
-    }
-    int natural = 0;
-    for (const auto& b : buttons) natural += UiCanvas::text_width(b.label, s) + 8 * s + 4 * s;
+    // The key in front of the action means nothing to a finger. In a row
+    // too narrow for every button, the shorter names.
+    bool brief = false;
+    const auto text = [&](const FooterButton& b) {
+        const std::string& label = brief && !b.brief.empty() ? b.brief : b.label;
+        return touch_ || b.key.empty() ? label : b.key + " " + label;
+    };
+    const auto row_width = [&]() {
+        int w = 0;
+        for (const auto& b : buttons) w += UiCanvas::text_width(text(b), s) + 8 * s + 4 * s;
+        return w;
+    };
+    brief = row_width() - 4 * s > width;
+    const int natural = row_width();
     // With touch, the buttons share the row (wider targets).
     const int spare = touch_ && !buttons.empty() ? std::max(0, (width - natural) / int(buttons.size())) : 0;
     int bx = x;
     for (auto& b : buttons) {
-        const int w = UiCanvas::text_width(b.label, s) + 8 * s + spare;
+        const std::string shown = text(b);
+        const int w = UiCanvas::text_width(shown, s) + 8 * s + spare;
         if (bx + w > x + width) {
-            cv.note_text_problem("left out: " + b.label);
+            cv.note_text_problem("left out: " + shown);
             break;
         }
         b.rect = {bx, bottom - h, w, h};
         cv.fill(b.rect, rgb(0x1d2050, 200));
-        cv.text(bx + (w - UiCanvas::text_width(b.label, s)) / 2 * (touch_ ? 1 : 0) + (touch_ ? 0 : 4 * s),
-                bottom - h + (h - 7 * s) / 2, b.label, colour, s);
+        cv.text(bx + (w - UiCanvas::text_width(shown, s)) / 2 * (touch_ ? 1 : 0) + (touch_ ? 0 : 4 * s),
+                bottom - h + (h - 7 * s) / 2, shown, colour, s);
         bx += w + 4 * s;
     }
     footer_ = std::move(buttons);
@@ -675,26 +666,25 @@ LauncherCommand LibraryView::handle(const LauncherInput& in) {
         default: return {};
         }
         const BackgroundChoice choice = chooser_.handle(g);
-        LauncherCommand cmd;
-        if (choice.kind == BackgroundChoice::Kind::World || choice.kind == BackgroundChoice::Kind::OwnPicture) {
-            cmd = {LauncherCommand::Kind::Pack, chooser_pack_, {}, chooser_map_};
-            cmd.action = choice.kind == BackgroundChoice::Kind::World ? PackAction::SetWorld : PackAction::ChoosePicture;
-            cmd.value = choice.world;
-            cmd.text = choice.edition;
+        if (choice.kind == BackgroundChoice::Kind::World) {
+            return PackEdit{chooser_pack_, chooser_map_, PackAction::SetWorld, {}, choice.world, choice.edition};
         }
-        return cmd;
+        if (choice.kind == BackgroundChoice::Kind::OwnPicture) {
+            return PackEdit{chooser_pack_, chooser_map_, PackAction::ChoosePicture};
+        }
+        return {};
     }
     if (modal_.kind != Modal::Kind::None) return handle_modal(in);
     // A click on a footer (or the grid's header) button acts like its key.
     if (in.kind == K::Click) {
         for (const auto& b : footer_) {
             if (b.rect.w > 0 && b.rect.contains(int(in.x), int(in.y))) {
-                return handle(LauncherInput{b.kind, -1, -1});
+                return handle(LauncherInput::keyed(b.kind));
             }
         }
         for (const auto& b : header_buttons_) {
             if (page_ == Page::Grid && b.rect.w > 0 && b.rect.contains(int(in.x), int(in.y))) {
-                return handle(LauncherInput{b.kind, -1, -1});
+                return handle(LauncherInput::keyed(b.kind));
             }
         }
     }
@@ -720,21 +710,17 @@ LauncherCommand LibraryView::handle_grid(const LauncherInput& in) {
         if (const auto* c = selected()) {
             if (c->playable || (c->pack && c->own_pack)) open_page(1);
         } else if (new_pack_tile() && selection_ == visible_.size()) {
-            open_prompt("Name your pack", "", [](const std::string& name) {
-                LauncherCommand c(LauncherCommand::Kind::NewPack);
-                c.text = name;
-                return c;
-            });
+            open_prompt("Pack name", "", [](const std::string& name) { return CreatePack{name}; });
         }
     };
     if (filter_editing_) {
         if (in.kind == K::Text) {
-            filter_ += in.text;
+            filter_ += UiCanvas::typed(in.text);
             rebuild_visible();
             return cmd;
         }
         if (in.kind == K::Backspace) {
-            if (!filter_.empty()) filter_.pop_back();
+            UiCanvas::erase_last(filter_);
             rebuild_visible();
             return cmd;
         }
@@ -753,7 +739,7 @@ LauncherCommand LibraryView::handle_grid(const LauncherInput& in) {
     case K::Home: move(-int(n)); break;
     case K::End: move(int(n)); break;
     case K::Confirm: open(); break;
-    case K::Settings: cmd.kind = LauncherCommand::Kind::Settings; break;
+    case K::Settings: cmd = OpenSettings{}; break;
     case K::Back:
         if (!copy_target_.empty()) {
             // Cancel copying: back to the pack it was for.
@@ -766,10 +752,13 @@ LauncherCommand LibraryView::handle_grid(const LauncherInput& in) {
             filter_.clear();
             rebuild_visible();
         } else {
-            cmd.kind = LauncherCommand::Kind::Quit;
+            // Esc is also how every other page is left: one too many must
+            // not close the program.
+            open_menu("Quit SkyRoads?", {{"Quit", [] { return LauncherCommand{QuitLauncher{}}; }},
+                                         {"Stay", [] { return LauncherCommand{}; }}});
         }
         break;
-    case K::Refresh: cmd.kind = LauncherCommand::Kind::Refresh; break;
+    case K::Refresh: cmd = RefreshLibrary{}; break;
     case K::CycleSort:
         sort_ = Sort((int(sort_) + 1) % 4);
         {
@@ -799,6 +788,7 @@ LauncherCommand LibraryView::handle_grid(const LauncherInput& in) {
         if (copy_target_.empty()) open_card_menu();
         break;
     }
+    case K::MapMenu:
     case K::PackMenu: if (copy_target_.empty()) open_card_menu(); break;
     case K::Delete: {
         // Del on a pack's card: its menu, at Delete pack.
@@ -814,7 +804,7 @@ LauncherCommand LibraryView::handle_grid(const LauncherInput& in) {
     case K::Scroll:
         scroll_grid_by(-int(std::round(in.y)));
         break;
-    case K::Drop: cmd = {LauncherCommand::Kind::Import, {}, in.text}; break;
+    case K::Drop: cmd = ImportFile{in.text}; break;
     default: break;
     }
     return cmd;
@@ -838,8 +828,7 @@ LauncherCommand LibraryView::handle_game_page(const LauncherInput& in) {
         list.erase(std::remove_if(list.begin(), list.end(), [&](std::size_t r) { return !road_ok(int(r)) || r == 0; }),
                    list.end());
         if (list.empty()) return;
-        cmd = {LauncherCommand::Kind::CopyMaps, c->id, copy_target_};
-        cmd.roads = list;
+        cmd = CopyMaps{c->id, list, copy_target_};
         copy_target_.clear();
         marks_.clear();
     };
@@ -847,7 +836,7 @@ LauncherCommand LibraryView::handle_game_page(const LauncherInput& in) {
         if (copying()) {
             copy_now();
         } else if (road_ok(r)) {
-            cmd = {LauncherCommand::Kind::Launch, c->id, {}, std::size_t(r)};
+            cmd = LaunchRoad{c->id, std::size_t(r)};
         }
     };
     // Item 0 is "play from the intro"; roads form 10 rows (worlds) x 3.
@@ -890,10 +879,10 @@ LauncherCommand LibraryView::handle_game_page(const LauncherInput& in) {
             open_copy_menu(*c, std::move(list));
         }
         break;
-    case K::Settings: cmd.kind = LauncherCommand::Kind::Settings; break;
+    case K::Settings: cmd = OpenSettings{}; break;
     case K::Watch:
         if (road_cursor_ > 0 && road_ok(road_cursor_) && c->road_list[std::size_t(road_cursor_ - 1)].ghost) {
-            cmd = {LauncherCommand::Kind::Watch, c->id, {}, std::size_t(road_cursor_)};
+            cmd = WatchBest{c->id, std::size_t(road_cursor_)};
         }
         break;
     case K::Motion: hover_road_ = road_hit(in.x, in.y); break;
@@ -910,7 +899,7 @@ LauncherCommand LibraryView::handle_game_page(const LauncherInput& in) {
     }
     case K::Runs:
         if (road_cursor_ > 0 && road_ok(road_cursor_)) {
-            cmd = {LauncherCommand::Kind::Runs, c->id, {}, std::size_t(road_cursor_)};
+            cmd = ShowReplays{c->id, std::size_t(road_cursor_)};
         }
         break;
     case K::Context:
@@ -948,15 +937,11 @@ LauncherCommand LibraryView::handle_pack_page(const LauncherInput& in) {
     const int n = int(c->maps.size());
     const bool copying = !copy_target_.empty();
     auto valid = [&](int r) { return r >= 1 && r <= n; };
-    auto action = [&](PackAction a) {
-        cmd = {LauncherCommand::Kind::Pack, c->id, {}, std::size_t(std::max(0, road_cursor_))};
-        cmd.action = a;
-    };
+    auto action = [&](PackAction a) { cmd = PackEdit{c->id, std::size_t(std::max(0, road_cursor_)), a}; };
     auto copy_now = [&]() {
         auto list = marked_or_cursor();
         if (list.empty()) return;
-        cmd = {LauncherCommand::Kind::CopyMaps, c->id, copy_target_};
-        cmd.roads = list;
+        cmd = CopyMaps{c->id, list, copy_target_};
         copy_target_.clear();
         marks_.clear();
     };
@@ -979,7 +964,7 @@ LauncherCommand LibraryView::handle_pack_page(const LauncherInput& in) {
     case K::End: road_cursor_ = n; break;
     case K::Confirm:
         if (copying) copy_now();
-        else if (valid(road_cursor_)) cmd = {LauncherCommand::Kind::Launch, c->id, {}, std::size_t(road_cursor_)};
+        else if (valid(road_cursor_)) cmd = LaunchRoad{c->id, std::size_t(road_cursor_)};
         break;
     case K::Mark:
         if (valid(road_cursor_)) {
@@ -992,19 +977,14 @@ LauncherCommand LibraryView::handle_pack_page(const LauncherInput& in) {
             copy_now();
         } else if (valid(road_cursor_)) {
             if (c->own_pack) {
-                cmd = {LauncherCommand::Kind::Edit, c->id, {}, std::size_t(road_cursor_)};
+                cmd = EditMap{c->id, std::size_t(road_cursor_)};
             } else {
-                open_menu("This pack can't be changed",
-                          {{"Edit a copy of the pack", [id = c->id] {
-                                LauncherCommand k(LauncherCommand::Kind::Pack, id);
-                                k.action = PackAction::EditCopy;
-                                return k;
-                            }},
-                           {"Copy this map to a pack...", [this, r = std::size_t(road_cursor_)] {
+                open_menu("Not your pack",
+                          {{"Edit a copy", [id = c->id] { return PackEdit{id, 0, PackAction::EditCopy}; }},
+                           {"Copy to a pack...", [this, r = std::size_t(road_cursor_)] {
                                 if (const LauncherCard* s = selected()) open_copy_menu(*s, {r});
                                 return LauncherCommand{};
-                            }}},
-                          "It isn't one of your packs.");
+                            }}});
             }
         }
         break;
@@ -1030,18 +1010,18 @@ LauncherCommand LibraryView::handle_pack_page(const LauncherInput& in) {
         if (c->own_pack && valid(road_cursor_) && !copying) {
             road_cursor_ = std::clamp(road_cursor_, 1, n);
             open_map_menu();
-            modal_.cursor = modal_.options.size() - 1;  // Remove...
+            modal_.cursor = modal_.options.size() - 1;  // Delete map...
         }
         break;
-    case K::Settings: cmd.kind = LauncherCommand::Kind::Settings; break;
+    case K::Settings: cmd = OpenSettings{}; break;
     case K::Watch:
         if (valid(road_cursor_) && !copying && c->maps[std::size_t(road_cursor_ - 1)].stats.ghost) {
-            cmd = {LauncherCommand::Kind::Watch, c->id, {}, std::size_t(road_cursor_)};
+            cmd = WatchBest{c->id, std::size_t(road_cursor_)};
         }
         break;
     case K::Runs:
         if (valid(road_cursor_) && !copying) {
-            cmd = {LauncherCommand::Kind::Runs, c->id, {}, std::size_t(road_cursor_)};
+            cmd = ShowReplays{c->id, std::size_t(road_cursor_)};
         }
         break;
     case K::Scroll: {
@@ -1069,7 +1049,7 @@ LauncherCommand LibraryView::handle_pack_page(const LauncherInput& in) {
         if (in.kind == K::Context && !copying) open_map_menu();
         else if (in.kind == K::DoubleClick) {
             if (copying) copy_now();
-            else cmd = {LauncherCommand::Kind::Launch, c->id, {}, std::size_t(hit)};
+            else cmd = LaunchRoad{c->id, std::size_t(hit)};
         }
         break;
     }
@@ -1143,12 +1123,12 @@ void LibraryView::draw_grid(UiCanvas& cv, double t) {
         const int w = UiCanvas::text_width(label, s) + (touch_ ? 12 * s : 0);
         if (touch_) cv.fill({x, 23 * s, w, 14 * s}, rgb(0x1d2050, 200));
         cv.text(x + (touch_ ? 6 * s : 0), 27 * s, label, colour, s);
-        header_buttons_.push_back({label, kind, {x, 18 * s, w, 22 * s}, true});
+        header_buttons_.push_back({{}, label, kind, {x, 18 * s, w, 22 * s}});
         return w;
     };
     if (!copy_target_.empty()) {
-        cv.text_clipped(gap_ * 2, 27 * s, "Copy maps into " + copy_target_name_ + ": open a game or pack", kWarn, s,
-                        cv.width() / 2);
+        cv.text_clipped(gap_ * 2, 27 * s, "Copying into " + copy_target_name_ + " - pick a game or pack", kWarn, s,
+                        cv.width() * 3 / 4 - gap_ * 2);
     } else {
         int x = gap_ * 2;
         cv.text(x, 27 * s, info, kDim, s);
@@ -1166,16 +1146,18 @@ void LibraryView::draw_grid(UiCanvas& cv, double t) {
 
     if (visible_.empty()) {
         if (cards_.empty()) {
+            // Nothing can be dropped onto a touch screen.
             cv.text(grid_.x, grid_.y + 20 * s, "Add your SkyRoads games", kText, 2 * s);
-            cv.text(grid_.x, grid_.y + 44 * s,
-                    "Drop a game folder or ZIP file onto this window, or copy it into:", kDim, s);
-            int y = grid_.y + 60 * s;
-            for (std::size_t k = 0; k < roots_.size() && k < 2; ++k) {
-                cv.text_clipped(grid_.x + 16 * s, y, roots_[k], kAccent, s, grid_.w - 16 * s);
-                y += 12 * s;
-            }
+            const int how = cv.text_wrapped(grid_.x, grid_.y + 44 * s,
+                                            touch_ ? "Copy a game folder or ZIP into:"
+                                                   : "Drop a game folder or ZIP here, or copy it into:",
+                                            kDim, s, grid_.w, 2, 11 * s);
+            const std::string folder = games_folder();
+            const int lines = std::clamp(int(UiCanvas::wrap(folder, s, grid_.w - 16 * s).size()), 1, 3);
+            cv.text_wrapped(grid_.x + 16 * s, grid_.y + (44 + 11 * how + 5) * s, folder, kAccent, s, grid_.w - 16 * s,
+                            lines, 11 * s);
         } else if (!filter_.empty()) {
-            cv.text(grid_.x, grid_.y + 20 * s, "Nothing matches your search.", kText, s);
+            cv.text(grid_.x, grid_.y + 20 * s, "Nothing matches your search", kText, s);
         }
     }
 
@@ -1236,7 +1218,8 @@ void LibraryView::draw_grid(UiCanvas& cv, double t) {
             cv.text_clipped(thumb.x + 7 * s, thumb.y + 6 * s, badge, compat_color(c.compatibility), ds,
                             bw - 6 * s);
         }
-        cv.text_clipped(r.x + 6 * s, stats_y, card_stats(c), c.playable ? kDim : kWarn, ds, r.w - 12 * s);
+        const bool narrow = UiCanvas::text_width(card_stats(c), ds) > r.w - 12 * s;
+        cv.text_clipped(r.x + 6 * s, stats_y, card_stats(c, narrow), c.playable ? kDim : kWarn, ds, r.w - 12 * s);
         if (sel) pulse_frame(cv, r, t, 2 * s);
     }
     cv.clear_clip();
@@ -1252,38 +1235,40 @@ void LibraryView::draw_grid(UiCanvas& cv, double t) {
         std::string line;
         Rgba colour = kDim;
         if (c->pack) {
-            line = !c->description.empty() ? c->description
-                 : !c->playable           ? "Its base game isn't in your library."
-                 : c->own_pack            ? "Your pack. Right-click for its settings."
-                                          : "A shared pack. Right-click to edit a copy.";
+            line = !c->playable            ? kNeedsGame
+                   : !c->description.empty() ? c->description
+                   : c->own_pack           ? "Your pack"
+                                           : "Shared pack - edit a copy to change it";
             if (!c->playable) colour = kWarn;
-        } else if (c->compatibility == "incomplete") {
-            line = "Some game files are missing, so this copy can't be played.";
+        } else if (c->compatibility == Compatibility::Incomplete) {
+            line = "Files are missing - can't be played";
             colour = kBad;
-        } else if (c->compatibility == "compatible") {
-            line = "This version isn't in our list of known editions. It plays with the standard rules.";
+        } else if (c->compatibility == Compatibility::Compatible) {
+            line = "Unknown version - plays with the standard rules";
             colour = kWarn;
-        } else if (c->playable) {
-            line = std::to_string(c->roads) + " roads, " + std::to_string(c->completed) + " finished";
         }
         cv.text_wrapped(panel.x + 8 * s, panel.y + 30 * s, line, colour, s, detail_w, 1, 11 * s);
     } else if (new_pack_tile() && selection_ == visible_.size()) {
         cv.text(panel.x + 8 * s, panel.y + 6 * s, "New pack", kText, s);
         cv.text_wrapped(panel.x + 8 * s, panel.y + 17 * s,
-                        "A collection of your own maps: make new ones or copy roads from your games.", kDim, s,
-                        detail_w, 2, 13 * s);
+                        "Your own maps: new ones, or roads copied from a game", kDim, s, detail_w, 2, 13 * s);
     }
     using K = LauncherInput::Kind;
     if (copy_target_.empty()) {
-        std::vector<FooterButton> buttons{{"Enter Open", K::Confirm}};
-        if (selected()) buttons.push_back({"Right-click Options", K::PackMenu});
-        buttons.push_back({"S Settings", K::Settings});
-        buttons.push_back({"/ Search", K::ToggleFilterEditing});
-        buttons.push_back({"Esc Quit", K::Back});
+        // A game's menu is its Options, a pack's the Pack menu of its page.
+        std::vector<FooterButton> buttons;
+        if (grid_items() > 0) buttons.push_back({"Enter", "Open", K::Confirm});
+        if (const auto* c = selected()) {
+            if (c->pack) buttons.push_back({"P", "Pack", K::PackMenu});
+            else if (c->playable) buttons.push_back({"M", "Options", K::PackMenu});
+        }
+        buttons.push_back({"S", "Settings", K::Settings});
+        buttons.push_back({"/", "Search", K::ToggleFilterEditing});
+        buttons.push_back({"Esc", "Quit", K::Back});
         draw_footer(cv, panel.x + 8 * s, panel.y + panel.h - 2 * s, panel.w - 16 * s, std::move(buttons), kAccent);
     } else {
         draw_footer(cv, panel.x + 8 * s, panel.y + panel.h - 2 * s, panel.w - 16 * s,
-                    {{"Enter Open", K::Confirm}, {"Esc Cancel copying", K::Back}}, kWarn);
+                    {{"Enter", "Open", K::Confirm}, {"Esc", "Cancel copying", K::Back}}, kWarn);
     }
     if (!status_.empty()) {
         cv.text_wrapped(panel.x + panel.w / 2, panel.y + 6 * s, status_, kGood, s, panel.w / 2 - 8 * s, 2,
@@ -1348,8 +1333,8 @@ void LibraryView::draw_game_page(UiCanvas& cv, double t) {
         }
         y += 20 * s * cv.text_wrapped(preview_rect_.x, y, "The original game", kText, 2 * s, preview_rect_.w, 2,
                                       20 * s);
-        y += 11 * s * cv.text_wrapped(preview_rect_.x, y, "Intro, menus and road select as in the original.",
-                                      kDim, s, preview_rect_.w, 2, 11 * s);
+        y += 11 * s * cv.text_wrapped(preview_rect_.x, y, "With its intro and menus", kDim, s, preview_rect_.w, 2,
+                                      11 * s);
         cv.text_clipped(preview_rect_.x, y,
                         std::to_string(finished) + " of " + std::to_string(present) + " roads finished", kDim, s,
                         preview_rect_.w);
@@ -1416,10 +1401,14 @@ void LibraryView::draw_game_page(UiCanvas& cv, double t) {
                           : hov ? rgb(0x24286a) : kCard);
             const Rgba status = !r.present ? kDim : r.finished ? kGood : r.attempts ? kWarn : kDim;
             cv.fill({cell.x, cell.y, 3 * s, cell.h}, status);
+            // Its number, then its best time or how often it was finished
+            // (a road the game lacks: the number alone, dimmed).
             std::string label = (marked ? "+" : "") + std::to_string(i + 1);
-            if (!r.present) label += "  -";
-            else if (r.best_ticks) label += (name_beside ? " " : "  ") + RoadStats::format_ticks(r.best_ticks);
-            else if (r.finished) label += "  x" + std::to_string(r.finished);
+            if (r.present && r.best_ticks) {
+                label += (name_beside ? " " : "  ") + RoadStats::format_ticks(r.best_ticks);
+            } else if (r.present && r.finished) {
+                label += "  " + std::to_string(r.finished) + "x";
+            }
             cv.text_clipped(cell.x + 6 * s, cell.y + (cell.h - 8 * s) / 2, label,
                             !r.present ? kDim : r.best_ticks ? kGood : kText, s, cell.w - 8 * s);
             if (sel) pulse_frame(cv, cell, t, std::max(1, s));
@@ -1431,34 +1420,26 @@ void LibraryView::draw_game_page(UiCanvas& cv, double t) {
     const bool can_watch = road_selected && c.road_list[std::size_t(road_cursor_ - 1)].ghost;
     std::vector<FooterButton> buttons;
     if (!copy_target_.empty()) {
-        buttons.push_back({marks_.empty() ? "Enter Copy this road"
-                                          : "Enter Copy " + plural(marks_.size(), "road", "roads"),
+        buttons.push_back({"Enter", marks_.empty() ? "Copy this road" : "Copy " + plural(marks_.size(), "road", "roads"),
                            K::Confirm});
-        buttons.push_back({"Space Mark", K::Mark});
-        buttons.push_back({"Esc Back", K::Back});
+        buttons.push_back({"Space", "Mark", K::Mark});
+        buttons.push_back({"Esc", "Back", K::Back});
     } else if (!marks_.empty()) {
-        buttons.push_back({"E Copy " + plural(marks_.size(), "road", "roads") + " to a pack", K::Editor});
-        buttons.push_back({"Space Mark", K::Mark});
-        buttons.push_back({"Esc Clear", K::Back});
-    } else if (touch_) {
-        // A finger: the selected road's common actions; the rest (copying,
-        // marking) under More.
-        buttons.push_back({"Play", K::Confirm, {}, true});
-        if (can_watch) buttons.push_back({"Best run", K::Watch, {}, true});
-        if (road_selected) {
-            buttons.push_back({"Replays", K::Runs, {}, true});
-            buttons.push_back({"More...", K::MapMenu, {}, true});
-        }
-        buttons.push_back({"Back", K::Back, {}, true});
+        buttons.push_back({"E", "Copy " + plural(marks_.size(), "road", "roads") + " to a pack", K::Editor});
+        buttons.push_back({"Space", "Mark", K::Mark});
+        buttons.push_back({"Esc", "Clear", K::Back});
     } else {
-        buttons.push_back({"Enter Play", K::Confirm});
-        if (can_watch) buttons.push_back({"R Watch", K::Watch});
-        if (road_selected) {
-            buttons.push_back({"E Copy to a pack", K::Editor});
-            buttons.push_back({"Space Mark", K::Mark});
-            buttons.push_back({"M Options", K::MapMenu});
+        // A finger gets the selected road's common actions (copying and
+        // marking are under Options); keys get those two as well.
+        buttons.push_back({"Enter", "Play", K::Confirm});
+        if (can_watch) buttons.push_back({"R", "Watch best", K::Watch, {}, "Watch"});
+        if (road_selected && touch_) buttons.push_back({{}, "Replays", K::Runs});
+        if (road_selected && !touch_) {
+            buttons.push_back({"E", "Copy to a pack", K::Editor});
+            buttons.push_back({"Space", "Mark", K::Mark});
         }
-        buttons.push_back({"Esc Back", K::Back});
+        if (road_selected) buttons.push_back({"M", "Options", K::MapMenu});
+        buttons.push_back({"Esc", "Back", K::Back});
     }
     draw_footer(cv, gap_ * 2, cv.height() - 5 * s, cv.width() - gap_ * 4, std::move(buttons),
                 copy_target_.empty() ? kAccent : kWarn);
@@ -1474,7 +1455,7 @@ void LibraryView::draw_pack_page(UiCanvas& cv, double t) {
     cv.fill({0, 0, cv.width(), 40 * s}, rgb(0x000000, 120));
     cv.text_clipped(gap_ * 2, 8 * s, c.title, kAccent, 2 * s, cv.width() - gap_ * 4);
     std::string sub = c.subtitle;
-    if (!c.own_pack) sub += "   (read-only)";
+    if (!c.own_pack) sub += "   (shared)";
     cv.text_clipped(gap_ * 2, 27 * s, sub, kDim, s, cv.width() - gap_ * 4);
 
     const int top = 40 * s + gap_;
@@ -1503,9 +1484,6 @@ void LibraryView::draw_pack_page(UiCanvas& cv, double t) {
                                    : std::string("No best time yet"),
                 m.stats.best_ticks ? kGood : kDim, s);
         y += 11 * s;
-    } else {
-        y += 20 * s * cv.text_wrapped(preview_rect_.x, y, c.maps.empty() ? "No maps yet" : c.title, kText,
-                                      2 * s, text_w, 2, 20 * s);
     }
     if (!c.description.empty()) {
         y += 4 * s;
@@ -1515,10 +1493,7 @@ void LibraryView::draw_pack_page(UiCanvas& cv, double t) {
         y += 4 * s;
         y += 11 * s * cv.text_wrapped(preview_rect_.x, y, c.base_note, kDim, s, text_w, 3, 11 * s);
     }
-    if (!c.playable) {
-        cv.text_wrapped(preview_rect_.x, y + 4 * s, "It needs a SkyRoads game in your library to be played.",
-                        kWarn, s, text_w, 2, 11 * s);
-    }
+    if (!c.playable) cv.text_wrapped(preview_rect_.x, y + 4 * s, kNeedsGame, kWarn, s, text_w, 2, 11 * s);
 
     // Map list with section headings.
     const int gx = left_w + gap_;
@@ -1578,9 +1553,10 @@ void LibraryView::draw_pack_page(UiCanvas& cv, double t) {
         if (sel) pulse_frame(cv, r, t, std::max(1, s));
     }
     if (c.maps.empty()) {
-        const char* const empty = !c.own_pack ? "This pack has no maps."
-                                  : touch_    ? "Make a new map, or copy maps in from a game or pack."
-                                              : "N  New map        C  Copy maps in from a game or pack";
+        // What to do first: the two footer buttons, by name (and key).
+        const char* const empty = !c.own_pack ? "No maps"
+                                  : touch_    ? "No maps yet - New map, Copy maps in"
+                                              : "No maps yet - N New map, C Copy maps in";
         cv.text_clipped(list.x + 8 * s, list.y + 8 * s, empty, kDim, s, list.w - 16 * s);
     }
 
@@ -1588,36 +1564,25 @@ void LibraryView::draw_pack_page(UiCanvas& cv, double t) {
     const bool can_watch = has_map && c.maps[std::size_t(road_cursor_ - 1)].stats.ghost;
     std::vector<FooterButton> buttons;
     if (!copy_target_.empty()) {
-        buttons.push_back({marks_.empty() ? "Enter Copy this map"
-                                          : "Enter Copy " + plural(marks_.size(), "map", "maps"),
+        buttons.push_back({"Enter", marks_.empty() ? "Copy this map" : "Copy " + plural(marks_.size(), "map", "maps"),
                            K::Confirm});
-        buttons.push_back({"Space Mark", K::Mark});
-        buttons.push_back({"Esc Back", K::Back});
-    } else if (touch_) {
-        // A finger: the selected map's common actions; editing, renaming and
-        // the rest under Map, the pack's own (new map, copy in) under Pack.
-        if (has_map && c.playable) buttons.push_back({"Play", K::Confirm, {}, true});
-        if (can_watch) buttons.push_back({"Best run", K::Watch, {}, true});
-        if (has_map) buttons.push_back({"Replays", K::Runs, {}, true});
-        if (has_map) buttons.push_back({"Map...", K::MapMenu, {}, true});
-        if (c.own_pack && c.maps.empty()) {
-            // An empty pack's first steps, without opening a menu.
-            buttons.push_back({"New map", K::NewMap, {}, true});
-            buttons.push_back({"Copy maps in", K::CopyIn, {}, true});
-        }
-        buttons.push_back({"Pack...", K::PackMenu, {}, true});
-        buttons.push_back({"Back", K::Back, {}, true});
+        buttons.push_back({"Space", "Mark", K::Mark});
+        buttons.push_back({"Esc", "Back", K::Back});
     } else {
-        if (has_map && c.playable) buttons.push_back({"Enter Play", K::Confirm});
-        if (can_watch) buttons.push_back({"R Watch", K::Watch});
-        if (c.own_pack) {
-            if (has_map) buttons.push_back({"E Edit", K::Editor});
-            buttons.push_back({"N New", K::NewMap});
-            buttons.push_back({"C Copy in", K::CopyIn});
+        // A finger gets the selected map's common actions (editing, renaming
+        // and the rest are under Map; a new map and copying in under Pack,
+        // or here while the pack is empty). Keys get those three as well.
+        if (has_map && c.playable) buttons.push_back({"Enter", "Play", K::Confirm});
+        if (can_watch) buttons.push_back({"R", "Watch best", K::Watch, {}, "Watch"});
+        if (has_map && touch_) buttons.push_back({{}, "Replays", K::Runs});
+        if (has_map && c.own_pack && !touch_) buttons.push_back({"E", "Edit", K::Editor});
+        if (c.own_pack && (!touch_ || c.maps.empty())) {
+            buttons.push_back({"N", "New map", K::NewMap, {}, "New"});
+            buttons.push_back({"C", "Copy maps in", K::CopyIn, {}, "Copy in"});
         }
-        if (has_map) buttons.push_back({"M Map", K::MapMenu});
-        buttons.push_back({"P Pack", K::PackMenu});
-        buttons.push_back({"Esc Back", K::Back});
+        if (has_map) buttons.push_back({"M", "Map", K::MapMenu});
+        buttons.push_back({"P", "Pack", K::PackMenu});
+        buttons.push_back({"Esc", "Back", K::Back});
     }
     draw_footer(cv, gap_ * 2, cv.height() - 5 * s, cv.width() - gap_ * 4, std::move(buttons),
                 copy_target_.empty() ? kAccent : kWarn);
@@ -1671,8 +1636,10 @@ void LibraryView::draw_modal(UiCanvas& cv, double t) {
         cv.fill(field, rgb(0x05061a));
         cv.frame(field, kAccent, std::max(1, s));
         const std::string shown = m.text + ((int(t * 2) % 2) ? "_" : " ");
-        const int max_chars = std::max(1, (field.w - 8 * s) / (8 * s));
-        const std::string tail = int(shown.size()) > max_chars ? shown.substr(shown.size() - std::size_t(max_chars)) : shown;
+        // The end of a long text: where it is being typed.
+        const std::size_t max_chars = std::size_t(std::max(1, (field.w - 8 * s) / (8 * s)));
+        const std::size_t chars = UiCanvas::length(shown);
+        const std::string tail = chars > max_chars ? shown.substr(UiCanvas::offset(shown, chars - max_chars)) : shown;
         cv.text(field.x + 4 * s, field.y + (field.h - 8 * s) / 2, tail, kText, s);
         text_field_ = field;
         const int bw = std::max(50 * s, touch_ ? 2 * row_h : 0);

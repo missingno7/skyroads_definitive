@@ -3,12 +3,11 @@
 #include "file_format.hpp"
 
 #include <algorithm>
-#include <fstream>
-#include <sstream>
+#include <exception>
 #include <system_error>
 
+#include "file_io.hpp"
 #include "hash.hpp"
-#include "road_format.hpp"
 
 namespace skyroads {
 
@@ -32,7 +31,7 @@ std::string lower_ext(const std::filesystem::path& p) {
 bool has_name(const std::filesystem::path& dir, const char* name) {
     std::error_code ec;
     for (const auto& e : std::filesystem::directory_iterator(dir, ec)) {
-        if (e.is_regular_file(ec) && upper(e.path().filename().string()) == name) return true;
+        if (e.is_regular_file(ec) && upper(path_utf8(e.path().filename())) == name) return true;
     }
     return false;
 }
@@ -79,8 +78,6 @@ std::string LibraryEntry::source_label() const {
 }
 
 GameLibrary::GameLibrary(std::vector<std::filesystem::path> roots) : roots_(std::move(roots)) {}
-
-void GameLibrary::set_roots(std::vector<std::filesystem::path> roots) { roots_ = std::move(roots); }
 
 void GameLibrary::add_external(std::shared_ptr<const AssetProvider> provider,
                                std::filesystem::path label) {
@@ -143,8 +140,7 @@ void GameLibrary::scan() {
 void GameLibrary::scan_directory(const std::filesystem::path& dir, int depth) {
     std::error_code ec;
     if (!user_packs_root_.empty() && dir == user_packs_root_) return;  // scanned on its own
-    if (has_name(dir, "ROADS.LZS") || has_name(dir, kPackManifestName) ||
-        has_name(dir, kLegacyCampaignManifestName)) {
+    if (has_name(dir, "ROADS.LZS") || has_name(dir, kPackManifestName)) {
         try {
             add_candidate(std::shared_ptr<const AssetProvider>(open_directory_provider(dir)), dir, {});
         } catch (const std::exception& error) {
@@ -172,15 +168,14 @@ void GameLibrary::scan_directory(const std::filesystem::path& dir, int depth) {
 }
 
 void GameLibrary::scan_archive(const std::filesystem::path& archive) {
-    std::vector<std::string> prefixes;
+    std::vector<ZipFolder> folders;
     try {
-        prefixes = zip_directory_prefixes(archive);
+        folders = open_zip_folders(archive);
     } catch (const std::exception&) {
         return;  // not a readable ZIP; ignore silently like any other file
     }
-    for (const auto& prefix : prefixes) {
+    for (const auto& [prefix, provider] : folders) {
         try {
-            auto provider = std::shared_ptr<const AssetProvider>(open_zip_provider(archive, prefix));
             if (!provider->exists("ROADS.LZS") && !Pack::is_package(*provider)) continue;
             add_candidate(provider, archive, prefix);
         } catch (const std::exception& error) {
@@ -220,7 +215,7 @@ void GameLibrary::add_candidate(std::shared_ptr<const AssetProvider> provider,
 }
 
 // A pack plays on its base game: that game's art, sounds and rules, with
-// the pack's own maps. Every release runs the same game (docs/audit/
+// the pack's own maps. Every release runs the same game (docs/accuracy/
 // editions.md section 4.1), so when the edition a pack was made with is not
 // in the library, another one plays it: a full release first, ideally of
 // the same kind and language, then a demo, then the beta.
@@ -266,9 +261,14 @@ void GameLibrary::resolve_packs() {
             p.report = base->report;
             p.report.notes.clear();
             if (best < 5000) {
-                const std::string made = wanted ? wanted->title + " (" + wanted->edition + ")" : d.base_edition;
-                p.base_note = "Made with " + made + "; plays with your " + base->title + " (" + base->subtitle +
-                              "), the same game.";
+                // Two releases of one title are told apart by what kind each is.
+                std::string made = wanted ? wanted->title : std::string("another version");
+                std::string with = base->title;
+                if (wanted && wanted->title == base->title) {
+                    made += " (" + wanted->edition + ")";
+                    with += " (" + base->subtitle + ")";
+                }
+                p.base_note = "Made for " + made + "; playing with your " + with;
             }
         }
         describe(p);
@@ -320,10 +320,21 @@ std::filesystem::path GameLibrary::import(const std::filesystem::path& source) {
 UserDataStore::UserDataStore(std::filesystem::path root) : root_(std::move(root)) {}
 
 std::filesystem::path UserDataStore::installation_dir(const LibraryEntry& entry) const {
-    const std::string key = entry.id.size() > 16 ? entry.id.substr(0, 16) : entry.id;
+    // The first 16 characters of the id, when they can be a folder name
+    // (content ids are hex digits, as are the pack ids we make); any other
+    // id by its hash.
+    bool plain = !entry.id.empty();
+    for (const char c : entry.id) {
+        plain = plain && ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' ||
+                          c == '-');
+    }
+    std::string key = entry.id.substr(0, 16);
+    if (!plain) {
+        Sha256 hash;
+        hash.update(entry.id);
+        key = hash.finish_hex().substr(0, 16);
+    }
     const auto dir = root_ / (entry.pack ? "pack-data" : "installations") / key;
-    std::filesystem::create_directories(dir);
-    const auto info = dir / "info.json";
     Json j = Json::object();
     j["format"] = "skyroads-installation-info/1";
     j["written_by"] = written_by();
@@ -331,7 +342,20 @@ std::filesystem::path UserDataStore::installation_dir(const LibraryEntry& entry)
     j["title"] = entry.title;
     j["subtitle"] = entry.subtitle;
     j["last_source"] = entry.source_label();
-    std::ofstream(info, std::ios::trunc) << j.dump() << '\n';
+    const std::string text = j.dump() + '\n';
+    std::string& written = info_written_[dir];
+    if (written == text) return dir;
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    try {
+        const auto current = read_file_if_exists(dir / "info.json");
+        if (!current || std::string(current->begin(), current->end()) != text) {
+            write_file_atomic(dir / "info.json", text);
+        }
+        written = text;
+    } catch (const std::exception&) {
+        // Informational only: the folder is usable without it.
+    }
     return dir;
 }
 

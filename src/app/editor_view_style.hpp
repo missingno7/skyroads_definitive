@@ -2,6 +2,9 @@
 // desktop and touch layouts (editor_view.cpp, editor_view_touch.cpp).
 #pragma once
 
+#include <cstddef>
+#include <string>
+
 #include "road_cell_semantics.hpp"
 #include "ui_canvas.hpp"
 
@@ -58,5 +61,15 @@ inline int luminance(Rgba c) { return (c.r * 30 + c.g * 59 + c.b * 11) / 100; }
 
 inline const char* const kConfigNames[3] = {"Gravity", "Fuel", "Oxygen"};
 
+// A fragment as a line of its own: its first letter in upper case.
+inline std::string sentence(std::string s) {
+    if (!s.empty() && s[0] >= 'a' && s[0] <= 'z') s[0] = char(s[0] - 'a' + 'A');
+    return s;
+}
+
+// "1 row", "12 rows".
+inline std::string counted(std::size_t n, const char* one, const char* many) {
+    return std::to_string(n) + " " + (n == 1 ? one : many);
+}
 
 } // namespace skyroads::editor_style

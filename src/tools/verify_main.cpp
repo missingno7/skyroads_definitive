@@ -8,6 +8,7 @@
 
 #include <chrono>
 #include <cctype>
+#include <climits>
 #include <cstdint>
 #include <cstdlib>
 #include <iostream>
@@ -18,7 +19,6 @@ using namespace skyroads::verify;
 namespace {
 
 struct Args {
-    std::vector<std::string> positional;
     std::map<std::string, std::string> options;
     std::vector<std::string> flags;
 
@@ -41,7 +41,7 @@ struct Args {
 };
 
 const std::vector<std::string> kFlagOptions = {
-    "--demo", "--no-adjust-jumps", "--quiet", "--keep-going", "--long"};
+    "--demo", "--no-adjust-jumps", "--long", "--verbose"};
 
 Args parse_args(int argc, char** argv, int first) {
     Args a;
@@ -55,7 +55,7 @@ Args parse_args(int argc, char** argv, int first) {
                 a.options[s] = argv[++i];
             }
         } else {
-            a.positional.push_back(s);
+            throw std::invalid_argument("unexpected argument: " + s);
         }
     }
     return a;
@@ -184,7 +184,12 @@ int cmd_trace(const Args& a) {
         f << script.serialize();
     }
     const std::string driver = a.get("--driver", "trace");
-    const RunSummary s = driver == "product" ? g.engine->product(c) : g.engine->trace(c);
+    if (driver != "trace" && driver != "product" && driver != "driven") {
+        throw std::invalid_argument("--driver must be trace, product or driven");
+    }
+    const RunSummary s = driver == "product"  ? g.engine->product(c)
+                         : driver == "driven" ? g.engine->driven(c)
+                                              : g.engine->trace(c);
     const std::string script_name = c.demo ? "DEMO.REC" : script.name;
     if (a.has("--out")) {
         std::ofstream f(a.get("--out"), std::ios::binary);
@@ -268,7 +273,7 @@ int cmd_cross_check(const Args& a) {
 // Records real product runs tick by tick, round-trips them through the
 // .srrun format and replays them through the native GameplayStepper:
 // replays and ghosts must reproduce the run exactly.
-class RecordingObserver final : public ProductTickObserver {
+class RecordingObserver final : public TickObserver {
 public:
     struct Entry {
         InputActions controls;
@@ -282,7 +287,7 @@ public:
         if (also != nullptr) also->on_tick(controls, clock, r);
     }
     std::vector<Entry> entries;
-    ProductTickObserver* also = nullptr;
+    TickObserver* also = nullptr;
 };
 
 bool same_persistent(const GameplayPersistent& a, const GameplayPersistent& b) {
@@ -1077,7 +1082,7 @@ void write_ppm(const std::filesystem::path& path, const VgaFrame& f, const std::
 std::vector<VgaFrame> replay_faithful_frames(Common& g, const RunConfig& base, const InputScript& script,
                                              uint64_t seek) {
     const std::size_t archive = road_archive_index_for_playable(base.playable_level);
-    const std::size_t world = product_world_for_level(base.playable_level);
+    const std::size_t world = world_for_level(base.playable_level);
     const DecodedRoadLevel level = g.engine->resources().roads().decode(archive);
     RunConfig c = base;
     c.script = &script;
@@ -1087,7 +1092,7 @@ std::vector<VgaFrame> replay_faithful_frames(Common& g, const RunConfig& base, c
     const RunSummary summary = g.engine->product(c);
     recorder.finish(summary.session_result);
 
-    const ProductResources& res = g.engine->resources();
+    const GameResources& res = g.engine->resources();
     GameplayPicture picture;
     std::vector<VgaFrame> frames;
     auto keep = [&](const FaithfulFrameResult& r) {
@@ -1380,8 +1385,10 @@ void usage() {
         "               --road 0..30 | --demo,\n"
         "               --script FILE | --pattern idle|cruise|slalom|jump | --random SEED,\n"
         "               --frames N, --video null|digest|faithful|scene|scene-wide|scene-nointerp|all,\n"
-        "               --driver trace|product, --dump-script FILE\n"
-        "  cross-check  TraceHost mirror vs reference ProductHost, all roads\n"
+        "               --driver trace|product|driven (driven: as the game runs a road),\n"
+        "               --dump-script FILE\n"
+        "  cross-check  the script read directly (TraceHost) vs through the input\n"
+        "               adapter (ProductHost), all roads\n"
         "  fuzz         --seeds N --frames N [--long] [--videos a,b]\n"
         "  golden       --write FILE | --check FILE\n"
         "  demo         DEMO.REC playback to the road end\n"
@@ -1389,6 +1396,7 @@ void usage() {
         "  roadrun-check  native RoadRun and the shell driver vs the session\n"
         "  record       --road N --out FILE [--pattern P | --random SEED | --script FILE] [--frames N]\n"
         "  run-check    --run FILE|DIR: check saved .srrun replays against the game\n"
+        "  run-dump     --run FILE: a replay's ticks as text\n"
         "  oracle       compare with the original executable\n"
         "  coverage     random runs on every road, logged by feature [--seeds N] [--frames N]\n"
         "               [--dump DIR] [--verbose]\n"

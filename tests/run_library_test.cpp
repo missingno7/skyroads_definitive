@@ -3,12 +3,12 @@
 // against real roads is covered by skyroads-verify ghost-check.
 #include <algorithm>
 #include <cstdint>
-#include <cstring>
 #include <filesystem>
 #include <iostream>
 #include <stdexcept>
 
 #include "hash.hpp"
+#include "file_io.hpp"
 #include "run_library.hpp"
 #include "state_hash.hpp"
 
@@ -152,6 +152,22 @@ int main(int argc, char** argv) {
             std::vector<std::uint8_t> newer = file;
             newer[8] = 2;  // format version 2
             check(refused(newer), "a newer format version is refused");
+            // A file claiming two hundred million ticks (the count is the
+            // first word of the INPT chunk) is refused for its length, before
+            // anything is made of it.
+            std::vector<std::uint8_t> endless = file;
+            const std::uint8_t inpt[4] = {'I', 'N', 'P', 'T'};
+            const auto at_inpt = std::search(endless.begin(), endless.end(), inpt, inpt + 4);
+            check(at_inpt != endless.end(), "the run has its input chunk");
+            const std::uint32_t claimed = 200000000u;
+            for (int i = 0; i < 4; ++i) at_inpt[8 + i] = std::uint8_t(claimed >> (8 * i));
+            std::string why;
+            try {
+                (void)decode_run(endless);
+            } catch (const std::exception& error) {
+                why = error.what();
+            }
+            check(why.find("too long") != std::string::npos, ("an endless run is refused: " + why).c_str());
         }
 
         // Library.
@@ -176,6 +192,28 @@ int main(int argc, char** argv) {
         edited.road_digest ^= 1;
         check(library.offer_best(edited), "edited road starts its own best");
         check(library.best(road_slot(7), run.road_digest)->finish_ticks == 1400, "old version's best kept");
+
+        // A stored best that cannot be used is never simply written over.
+        {
+            const RunRecord first = sample(9, 1500, 1);
+            const std::filesystem::path file = library.best_path(road_slot(9), first.road_digest);
+            check(library.offer_best(first), "a best to damage");
+            std::vector<std::uint8_t> bytes = read_file(file);
+            // From a later version of the format: it stays, whatever is offered.
+            std::vector<std::uint8_t> newer = bytes;
+            newer[8] = std::uint8_t(newer[8] + 1);
+            write_file_atomic(file, newer);
+            check(!library.offer_best(sample(9, 1000, 2)) && read_file(file) == newer,
+                  "a best of a newer version is never written over");
+            // Damaged: kept beside the new best.
+            bytes.resize(bytes.size() / 2);
+            write_file_atomic(file, bytes);
+            check(library.offer_best(sample(9, 1700, 3)), "a damaged best gives way to a new one");
+            std::filesystem::path aside = file;
+            aside += ".corrupt";
+            check(read_file(aside) == bytes, "and is kept beside it");
+            check(library.best(road_slot(9), first.road_digest)->finish_ticks == 1700, "the new best is stored");
+        }
 
         for (std::int64_t t = 0; t < 8; ++t) library.add_recent(sample(7, 100, 1764600000 + t * 60));
         library.add_recent(sample(8, 100, 1764600000));

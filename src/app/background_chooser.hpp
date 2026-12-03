@@ -1,9 +1,6 @@
 // Choosing a map's background as pictures, the same in the launcher and the
 // editor: the base game's worlds, your own picture, or the worlds of another
 // installed game (Back steps up a level).
-//
-// Picture keys (see PictureSource): "world:<edition>:<0..9>" for a world,
-// and the caller's own key for the map's own picture.
 #pragma once
 
 #include <string>
@@ -30,7 +27,7 @@ public:
     // key of the map's own picture when it has one.
     void open(const std::string& map_name, const std::string& base_edition, std::vector<BackgroundGame> others,
               int current_world, const std::string& current_edition, bool own_picture,
-              const std::string& own_key);
+              const PictureKey& own_key);
     bool active() const { return level_ != Level::Closed; }
     void set_touch(bool touch, int target) { grid_.set_touch(touch, target); }
     void close() { level_ = Level::Closed; }
@@ -54,7 +51,7 @@ private:
     int world_ = 0;
     std::string edition_;
     bool own_ = false;
-    std::string own_key_;
+    PictureKey own_key_;
     std::size_t game_ = 0;
 };
 

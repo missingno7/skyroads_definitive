@@ -1,9 +1,9 @@
 {
  "schema": "skyroads-edition-fingerprints-v1",
- "generated_by": "scratchpad/editions/scan.py (read-only scan)",
+ "generated_by": "a read-only scan script that was not kept; paths are relative to the repository root (git-ignored external/) or name the earlier project's folder",
  "distributions": {
   "forged_en": {
-   "path": "D:\\Games\\DOS\\dos_recosystem\\skyroads_forged\\assets",
+   "path": "skyroads_forged/assets",
    "kind": "install",
    "note": "English release used by skyroads_forged (EXE pinned in game.json)",
    "structure": {
@@ -204,7 +204,7 @@
    "edition": "en_cd1993"
   },
   "vanilla_data": {
-   "path": "D:\\Prog\\skyroads_definitive\\external\\skyroads-vanilla\\data",
+   "path": "external/skyroads-vanilla/data",
    "kind": "install",
    "note": "skyroads-vanilla data/ ('full-English runtime data'), no EXE",
    "structure": {
@@ -358,7 +358,7 @@
    "edition": "en_full"
   },
   "x2_engxmas": {
-   "path": "D:\\Prog\\skyroads_definitive\\external\\skyroads2x\\skyroads-engxmas",
+   "path": "external/skyroads2x/skyroads-engxmas",
    "kind": "install",
    "note": "English Xmas (skyxmas.exe)",
    "structure": {
@@ -572,7 +572,7 @@
    "edition": "en_xmas_full"
   },
   "x2_french": {
-   "path": "D:\\Prog\\skyroads_definitive\\external\\skyroads2x\\skyroads-french",
+   "path": "external/skyroads2x/skyroads-french",
    "kind": "install",
    "note": "French full",
    "structure": {
@@ -779,7 +779,7 @@
    "edition": "fr_full"
   },
   "x2_german": {
-   "path": "D:\\Prog\\skyroads_definitive\\external\\skyroads2x\\skyroads-german",
+   "path": "external/skyroads2x/skyroads-german",
    "kind": "install",
    "note": "German full (cdrom/, demo/ empty)",
    "structure": {
@@ -1001,7 +1001,7 @@
    "edition": "de_full"
   },
   "x2_germxmas": {
-   "path": "D:\\Prog\\skyroads_definitive\\external\\skyroads2x\\skyroads-germxmas",
+   "path": "external/skyroads2x/skyroads-germxmas",
    "kind": "install",
    "note": "German Xmas",
    "structure": {
@@ -1213,7 +1213,7 @@
    "edition": "de_xmas_full"
   },
   "dev_root": {
-   "path": "D:\\Prog\\skyroads_definitive\\external\\skyroads2x\\skyroads",
+   "path": "external/skyroads2x/skyroads",
    "kind": "devtree",
    "note": "historical dev tree root (English working data)",
    "structure": {
@@ -1392,7 +1392,7 @@
    "edition": "en_full"
   },
   "dev_fr": {
-   "path": "D:\\Prog\\skyroads_definitive\\external\\skyroads2x\\skyroads\\fr",
+   "path": "external/skyroads2x/skyroads/fr",
    "kind": "devtree",
    "note": "French overlay",
    "structure": {
@@ -1599,7 +1599,7 @@
    "edition": "fr_full"
   },
   "dev_german": {
-   "path": "D:\\Prog\\skyroads_definitive\\external\\skyroads2x\\skyroads\\german",
+   "path": "external/skyroads2x/skyroads/german",
    "kind": "devtree",
    "note": "German overlay",
    "structure": {
@@ -1821,7 +1821,7 @@
    "edition": "de_full"
   },
   "dev_german_cdrom": {
-   "path": "D:\\Prog\\skyroads_definitive\\external\\skyroads2x\\skyroads\\german\\cdrom",
+   "path": "external/skyroads2x/skyroads/german/cdrom",
    "kind": "devtree",
    "note": "German CD-ROM build (EXE only)",
    "structure": {
@@ -1888,7 +1888,7 @@
    "edition": "de_cdrom(exe-only)"
   },
   "dev_german_demo": {
-   "path": "D:\\Prog\\skyroads_definitive\\external\\skyroads2x\\skyroads\\german\\demo",
+   "path": "external/skyroads2x/skyroads/german/demo",
    "kind": "devtree",
    "note": "German demo",
    "structure": {
@@ -2122,7 +2122,7 @@
    "edition": "de_demo"
   },
   "dev_xmas": {
-   "path": "D:\\Prog\\skyroads_definitive\\external\\skyroads2x\\skyroads\\xmas",
+   "path": "external/skyroads2x/skyroads/xmas",
    "kind": "devtree",
    "note": "Xmas working overlay (partial)",
    "structure": {
@@ -2285,7 +2285,7 @@
    "edition": "en_xmas_shareware(partial overlay)"
   },
   "dev_xmas_eng": {
-   "path": "D:\\Prog\\skyroads_definitive\\external\\skyroads2x\\skyroads\\xmas\\eng",
+   "path": "external/skyroads2x/skyroads/xmas/eng",
    "kind": "devtree",
    "note": "Xmas English packaged",
    "structure": {
@@ -2499,7 +2499,7 @@
    "edition": "en_xmas_full"
   },
   "dev_xmas_germ": {
-   "path": "D:\\Prog\\skyroads_definitive\\external\\skyroads2x\\skyroads\\xmas\\germ",
+   "path": "external/skyroads2x/skyroads/xmas/germ",
    "kind": "devtree",
    "note": "Xmas German packaged",
    "structure": {
@@ -2711,7 +2711,7 @@
    "edition": "de_xmas_full"
   },
   "dev_sony_eng": {
-   "path": "D:\\Prog\\skyroads_definitive\\external\\skyroads2x\\skyroads\\sony\\eng",
+   "path": "external/skyroads2x/skyroads/sony/eng",
    "kind": "devtree",
    "note": "Sony bundle English demo",
    "structure": {
@@ -2889,7 +2889,7 @@
    "edition": "en_sony_demo"
   },
   "dev_sony_ger": {
-   "path": "D:\\Prog\\skyroads_definitive\\external\\skyroads2x\\skyroads\\sony\\ger",
+   "path": "external/skyroads2x/skyroads/sony/ger",
    "kind": "devtree",
    "note": "Sony bundle German demo",
    "structure": {
@@ -3068,7 +3068,7 @@
    "edition": "de_sony_demo"
   },
   "dev_coin": {
-   "path": "D:\\Prog\\skyroads_definitive\\external\\skyroads2x\\skyroads\\coin",
+   "path": "external/skyroads2x/skyroads/coin",
    "kind": "devtree",
    "note": "coin-op variant",
    "structure": {
@@ -3222,7 +3222,7 @@
    "edition": "coin_op(overlay)"
   },
   "vdev_xmas": {
-   "path": "D:\\Prog\\skyroads_definitive\\external\\skyroads-vanilla\\original\\development\\xmas",
+   "path": "external/skyroads-vanilla/original/development/xmas",
    "kind": "vanilla-dev",
    "note": "vanilla copy of dev xmas (text only)",
    "structure": {
@@ -3258,7 +3258,7 @@
    "executables": {}
   },
   "vdev_german_demo": {
-   "path": "D:\\Prog\\skyroads_definitive\\external\\skyroads-vanilla\\original\\development\\german\\demo",
+   "path": "external/skyroads-vanilla/original/development/german/demo",
    "kind": "vanilla-dev",
    "note": "vanilla copy of german/demo (text only)",
    "structure": {
@@ -3284,7 +3284,7 @@
    "executables": {}
   },
   "vdev_sony_eng": {
-   "path": "D:\\Prog\\skyroads_definitive\\external\\skyroads-vanilla\\original\\development\\sony\\eng",
+   "path": "external/skyroads-vanilla/original/development/sony/eng",
    "kind": "vanilla-dev",
    "note": "text only",
    "structure": {
@@ -3300,7 +3300,7 @@
    "executables": {}
   },
   "vdev_sony_ger": {
-   "path": "D:\\Prog\\skyroads_definitive\\external\\skyroads-vanilla\\original\\development\\sony\\ger",
+   "path": "external/skyroads-vanilla/original/development/sony/ger",
    "kind": "vanilla-dev",
    "note": "text only",
    "structure": {
@@ -3316,7 +3316,7 @@
    "executables": {}
   },
   "vdev_coin": {
-   "path": "D:\\Prog\\skyroads_definitive\\external\\skyroads-vanilla\\original\\development\\coin",
+   "path": "external/skyroads-vanilla/original/development/coin",
    "kind": "vanilla-dev",
    "note": "coin sources (no data)",
    "structure": {

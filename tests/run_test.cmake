@@ -1,9 +1,6 @@
-# CTest driver for the ported Forged tests.
-#
-# Re-implements, without Python, the acceptance checks the Forged
-# scripts/test_*.py wrappers performed around each C++ test binary:
-# pinned input digests, exact or marker stdout records, output-file
-# digests, and repeated-run determinism.
+# CTest driver: the checks around each test binary. Pinned input digests,
+# exact or marker stdout records, output-file digests, and repeated-run
+# determinism.
 #
 # Invoked as `cmake -D... -P run_test.cmake`. Every list-valued variable
 # uses `|` as its separator (CTest command lines cannot carry `;`).

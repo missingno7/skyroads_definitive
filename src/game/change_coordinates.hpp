@@ -39,11 +39,6 @@ inline constexpr bool operator==(
            lhs.z == rhs.z;
 }
 
-inline constexpr bool operator!=(
-    const Coordinates& lhs, const Coordinates& rhs) {
-    return !(lhs == rhs);
-}
-
 struct ChangeCoordinatesInput {
     Coordinates current{};
     Coordinates target{};

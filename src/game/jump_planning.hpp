@@ -172,12 +172,6 @@ struct JumpKinematics {
     int16_t vz = 0;
 };
 
-inline constexpr bool operator==(
-    const JumpKinematics& lhs, const JumpKinematics& rhs) {
-    return lhs.x == rhs.x && lhs.y == rhs.y && lhs.z == rhs.z &&
-           lhs.vx == rhs.vx && lhs.ay == rhs.ay && lhs.vz == rhs.vz;
-}
-
 struct JumpEnvironment {
     int16_t z_acc = 0;
     int16_t sink_vy = 0;

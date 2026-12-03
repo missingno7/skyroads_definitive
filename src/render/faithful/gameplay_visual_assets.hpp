@@ -283,7 +283,6 @@ public:
         paint_hud(frame, fuel_, division, on);
     }
 
-    const PictureArchive& cars() const { return cars_; }
     const PictureArchive& dashboard() const { return dashboard_; }
     const PictureArchive& world(std::size_t index) const {
         if (index >= worlds_.size()) {
@@ -308,8 +307,6 @@ public:
         return copy;
     }
     const HudSegmentArchive& speed() const { return speed_; }
-    const HudSegmentArchive& oxygen() const { return oxygen_; }
-    const HudSegmentArchive& fuel() const { return fuel_; }
 
 private:
     GameplayVisualAssets(

@@ -90,10 +90,6 @@ struct RoadCellGeometry {
     constexpr bool has_deck() const {
         return (raw & UINT16_C(0x000F)) != 0;
     }
-
-    constexpr bool has_structure() const {
-        return ((raw >> 8) & UINT16_C(0x000F)) != 0;
-    }
 };
 
 class DecodedLevelGeometry {
@@ -152,7 +148,7 @@ public:
                             explicit_roof == 0 ? 61 : explicit_roof),
                         // Identity metadata only (hashed into the mesh id).
                         // The rendered wall faces use explicit selectors in
-                        // product_scene_mesh.cpp, measured from TREKDAT:
+                        // scene_mesh.cpp, measured from TREKDAT:
                         // front = 62, side = 63 (left) / 64 (right).
                         62,
                         64,
@@ -241,10 +237,6 @@ struct SceneCamera {
     double height() const {
         return static_cast<double>(height_fixed) /
             kSceneHeightUnitsPerLane;
-    }
-
-    uint8_t faithful_phase() const {
-        return static_cast<uint8_t>((forward_fixed >> 13) & 7u);
     }
 };
 

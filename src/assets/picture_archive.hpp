@@ -40,8 +40,6 @@ struct IndexedPicture {
     std::size_t packed_offset = 0;
     std::size_t packed_bytes = 0;
     std::vector<uint8_t> pixels;
-
-    std::size_t decoded_size() const { return pixels.size(); }
 };
 
 struct PictureArchive {

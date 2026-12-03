@@ -7,7 +7,7 @@
 #pragma once
 
 #include <cstdint>
-#include <memory>
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <vector>
@@ -61,7 +61,6 @@ struct EditionProfile {
     int year = 0;
     EditionFamily family = EditionFamily::Classic;
     std::string executable;   // original EXE name when known
-    int playable_roads = 30;  // roads reachable from the road grid
     bool verified_gameplay = false;
     DemoGating demo;
     // DEMO.REC has the 1992 beta shape (shorter, reserved bits set); see
@@ -82,7 +81,7 @@ inline MusicLayout edition_music_layout(const EditionProfile* profile, std::size
 }
 
 // The picture in world slot `slot` (0..9) of an edition: the same id means
-// the same picture, in whichever edition and slot it is (docs/audit/
+// the same picture, in whichever edition and slot it is (docs/accuracy/
 // editions.md section 3.2, checked against the files' hashes). "E0".."E9"
 // are the 1993 worlds, "Xw0", "Xw1", "F2", "F8", "F9" the Xmas and French
 // ones, "B0".."B9" the beta's own. Empty for unknown data sets: such a world
@@ -121,5 +120,10 @@ const std::vector<std::string>& optional_sound_files();
 // Identifies an installation. Never throws for malformed data; problems
 // are reported in `missing`/`notes` with Compatibility::Incomplete.
 InstallationReport identify_installation(const AssetProvider& provider);
+
+// True for a folder that holds original game data (ROADS.LZS, TREKDAT.LZS
+// or the game's executables) and is not a map pack. Nothing of ours is
+// ever written into such a folder.
+bool looks_like_distribution(const std::filesystem::path& folder);
 
 } // namespace skyroads

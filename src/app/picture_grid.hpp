@@ -4,7 +4,9 @@
 #pragma once
 
 #include <functional>
+#include <optional>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "ui_canvas.hpp"
@@ -16,13 +18,46 @@ struct PictureRef {
     int width = 0;
     int height = 0;
 };
-// Supplies a picture for a key such as "world:classic-en:3"; may return none.
-using PictureSource = std::function<PictureRef(const std::string& key)>;
+// Which picture: a world of an installed game, or a pack map's own picture.
+struct PictureKey {
+    enum class Kind { World, OwnPicture };
+    Kind kind = Kind::World;
+    std::string edition;  // World: the game's edition profile id
+    int world = 0;        // World: 0..9
+    std::string pack;     // OwnPicture: the pack's id
+    std::string map;      // OwnPicture: the map's id
+
+    static PictureKey of_world(std::string edition, int world) {
+        PictureKey key;
+        key.edition = std::move(edition);
+        key.world = world;
+        return key;
+    }
+    static PictureKey of_map(std::string pack, std::string map) {
+        PictureKey key;
+        key.kind = Kind::OwnPicture;
+        key.pack = std::move(pack);
+        key.map = std::move(map);
+        return key;
+    }
+
+    // (So that the shell can keep what it made, by key.)
+    friend bool operator==(const PictureKey& a, const PictureKey& b) {
+        return std::tie(a.kind, a.edition, a.world, a.pack, a.map) ==
+               std::tie(b.kind, b.edition, b.world, b.pack, b.map);
+    }
+    friend bool operator<(const PictureKey& a, const PictureKey& b) {
+        return std::tie(a.kind, a.edition, a.world, a.pack, a.map) <
+               std::tie(b.kind, b.edition, b.world, b.pack, b.map);
+    }
+};
+// Supplies the picture of a key; may return none.
+using PictureSource = std::function<PictureRef(const PictureKey& key)>;
 
 struct PictureTile {
     std::string label;
-    std::string picture;  // key for the PictureSource; empty: a plain tile
-    bool current = false; // marked as the one in use
+    std::optional<PictureKey> picture;  // for the PictureSource; none: a plain tile
+    bool current = false;               // marked as the one in use
 };
 
 struct GridInput {
@@ -40,7 +75,6 @@ struct GridResult {
 class PictureGrid {
 public:
     void set_title(std::string title) { title_ = std::move(title); }
-    void set_message(std::string message) { message_ = std::move(message); }
     void set_tiles(std::vector<PictureTile> tiles);
     void set_cursor(std::size_t index);
     // Touch: a finger-sized close button. `target` in canvas pixels.
@@ -55,7 +89,6 @@ public:
 
 private:
     std::string title_;
-    std::string message_;
     std::vector<PictureTile> tiles_;
     std::size_t cursor_ = 0;
     int hover_ = -1;
