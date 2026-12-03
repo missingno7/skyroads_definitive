@@ -66,6 +66,8 @@ std::vector<std::uint8_t> read_file(const std::filesystem::path& path) {
     std::FILE* file = open_file(path, false);
     if (file == nullptr) throw failure("cannot open", path, std::strerror(errno));
     std::vector<std::uint8_t> bytes;
+    std::error_code ec;
+    if (const auto size = std::filesystem::file_size(path, ec); !ec) bytes.reserve(std::size_t(size));
     std::uint8_t block[65536];
     std::size_t n = 0;
     while ((n = std::fread(block, 1, sizeof block, file)) > 0) bytes.insert(bytes.end(), block, block + n);
@@ -104,6 +106,16 @@ void write_file_atomic(const std::filesystem::path& path, const std::uint8_t* da
         throw failure("cannot replace", path, replaced.message());
     }
 }
+
+std::string path_utf8(const std::filesystem::path& path) noexcept {
+    try {
+        return path.u8string();
+    } catch (const std::exception&) {
+        return {};
+    }
+}
+
+std::filesystem::path path_from_utf8(std::string_view text) { return std::filesystem::u8path(text); }
 
 std::filesystem::path set_aside_corrupt(const std::filesystem::path& path) {
     std::filesystem::path aside = path;

@@ -16,6 +16,15 @@ std::uint32_t be32(const std::uint8_t* p) {
     return (std::uint32_t(p[0]) << 24) | (std::uint32_t(p[1]) << 16) | (std::uint32_t(p[2]) << 8) | p[3];
 }
 
+std::uint32_t adler32(const std::vector<std::uint8_t>& bytes) {
+    std::uint32_t a = 1, b = 0;
+    for (const std::uint8_t byte : bytes) {
+        a = (a + byte) % 65521u;
+        b = (b + a) % 65521u;
+    }
+    return (b << 16) | a;
+}
+
 int paeth(int a, int b, int c) {
     const int p = a + b - c;
     const int pa = std::abs(p - a), pb = std::abs(p - b), pc = std::abs(p - c);
@@ -63,7 +72,10 @@ RgbaImage decode_png(const std::vector<std::uint8_t>& b) {
         }
         p += 12 + length;
     }
-    if (width == 0 || height == 0 || width > 8192 || height > 8192) throw std::runtime_error("PNG has no usable size");
+    if (width == 0 || height == 0) throw std::runtime_error("PNG has no usable size");
+    if (width > kPngMaxSide || height > kPngMaxSide || std::uint64_t(width) * height > kPngMaxPixels) {
+        throw std::runtime_error("the picture is too large");
+    }
     if (interlace != 0) throw std::runtime_error("interlaced PNGs aren't supported");
     int channels = 0;
     switch (colour) {
@@ -82,8 +94,13 @@ RgbaImage decode_png(const std::vector<std::uint8_t>& b) {
     // zlib wrapper: 2-byte header, deflate, 4-byte Adler-32.
     const std::size_t bits_per_pixel = std::size_t(channels) * std::size_t(depth);
     const std::size_t stride = (std::size_t(width) * bits_per_pixel + 7) / 8;
-    const std::vector<std::uint8_t> raw = inflate_raw(idat.data() + 2, idat.size() - 2, (stride + 1) * height);
-    if (raw.size() < (stride + 1) * height) throw std::runtime_error("PNG picture data is short");
+    if ((idat[0] & 0x0Fu) != 8 || ((unsigned(idat[0]) << 8) | idat[1]) % 31u != 0 || (idat[1] & 0x20u) != 0) {
+        throw std::runtime_error("PNG picture data is not zlib data");
+    }
+    const std::size_t needed = (stride + 1) * height;
+    const std::vector<std::uint8_t> raw = inflate_raw(idat.data() + 2, idat.size() - 6, needed);
+    if (raw.size() != needed) throw std::runtime_error("PNG picture data is short");
+    if (adler32(raw) != be32(idat.data() + idat.size() - 4)) throw std::runtime_error("PNG picture data is damaged");
 
     // Undo the row filters.
     const std::size_t bpp = std::max<std::size_t>(1, bits_per_pixel / 8);
@@ -173,8 +190,9 @@ RgbaImage resize_cover(const RgbaImage& src, int width, int height) {
     RgbaImage out;
     out.width = width;
     out.height = height;
-    out.pixels.assign(std::size_t(width) * height * 4, 0);
-    if (src.width <= 0 || src.height <= 0 || width <= 0 || height <= 0) return out;
+    if (width <= 0 || height <= 0) return {};
+    out.pixels.assign(std::size_t(width) * std::size_t(height) * 4, 0);
+    if (src.width <= 0 || src.height <= 0) return out;
     // Source window with the target's proportions, centred.
     double sw = src.width, sh = src.height;
     if (sw * height > sh * width) sw = sh * width / height;

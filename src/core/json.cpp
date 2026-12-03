@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <stdexcept>
+#include <unordered_map>
 
 namespace skyroads {
 
@@ -17,9 +18,37 @@ const std::string& empty_string() {
     return s;
 }
 
+// Whether `text` is well-formed UTF-8 (no overlong forms, no surrogates,
+// nothing above U+10FFFF).
+bool valid_utf8(const std::string& text) {
+    const auto at = [&](std::size_t k) { return static_cast<unsigned char>(text[k]); };
+    for (std::size_t k = 0; k < text.size();) {
+        const unsigned char c = at(k);
+        std::size_t more = 0;
+        unsigned cp = 0;
+        if (c < 0x80) { ++k; continue; }
+        if (c >= 0xC2 && c <= 0xDF) { more = 1; cp = c & 0x1Fu; }
+        else if (c >= 0xE0 && c <= 0xEF) { more = 2; cp = c & 0x0Fu; }
+        else if (c >= 0xF0 && c <= 0xF4) { more = 3; cp = c & 0x07u; }
+        else return false;
+        if (k + more >= text.size()) return false;
+        for (std::size_t n = 1; n <= more; ++n) {
+            if ((at(k + n) & 0xC0u) != 0x80u) return false;
+            cp = (cp << 6) | (at(k + n) & 0x3Fu);
+        }
+        if ((more == 2 && cp < 0x800) || (more == 3 && cp < 0x10000) || cp > 0x10FFFF ||
+            (cp >= 0xD800 && cp <= 0xDFFF)) {
+            return false;
+        }
+        k += more + 1;
+    }
+    return true;
+}
+
 struct Parser {
     const std::string& s;
     std::size_t i = 0;
+    int depth = 0;
 
     [[noreturn]] void fail(const char* what) const {
         throw std::runtime_error(std::string("JSON parse error at offset ") +
@@ -76,6 +105,7 @@ struct Parser {
             if (i >= s.size()) fail("unterminated string");
             const char c = s[i++];
             if (c == '"') break;
+            if (static_cast<unsigned char>(c) < 0x20) fail("control character in a string");
             if (c != '\\') {
                 out += c;
                 continue;
@@ -93,37 +123,79 @@ struct Parser {
             case 't': out += '\t'; break;
             case 'u': {
                 unsigned cp = hex4();
-                if (cp >= 0xD800 && cp < 0xDC00 && i + 1 < s.size() && s[i] == '\\' && s[i + 1] == 'u') {
+                if (cp >= 0xD800 && cp < 0xDC00) {
+                    // A pair: the second half must follow.
+                    if (i + 1 >= s.size() || s[i] != '\\' || s[i + 1] != 'u') fail("lone surrogate");
                     i += 2;
                     const unsigned lo = hex4();
+                    if (lo < 0xDC00 || lo > 0xDFFF) fail("bad surrogate pair");
                     cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00);
+                } else if (cp >= 0xDC00 && cp <= 0xDFFF) {
+                    fail("lone surrogate");
                 }
+                if (cp == 0) fail("NUL in a string");
                 utf8(out, cp);
                 break;
             }
             default: fail("bad escape");
             }
         }
+        if (!valid_utf8(out)) fail("a string is not UTF-8");
         return out;
     }
+    // A number as JSON writes one (strtod alone would take "inf", "0x10",
+    // "+1", ".5"); a value too large for a double is refused.
+    Json number() {
+        std::size_t k = i;
+        const auto digits = [&] {
+            const std::size_t first = k;
+            while (k < s.size() && s[k] >= '0' && s[k] <= '9') ++k;
+            return k - first;
+        };
+        if (k < s.size() && s[k] == '-') ++k;
+        if (k < s.size() && s[k] == '0') ++k;
+        else if (digits() == 0) fail("invalid value");
+        if (k < s.size() && s[k] == '.') {
+            ++k;
+            if (digits() == 0) fail("invalid number");
+        }
+        if (k < s.size() && (s[k] == 'e' || s[k] == 'E')) {
+            ++k;
+            if (k < s.size() && (s[k] == '+' || s[k] == '-')) ++k;
+            if (digits() == 0) fail("invalid number");
+        }
+        const double n = std::strtod(s.substr(i, k - i).c_str(), nullptr);
+        if (!std::isfinite(n)) fail("number out of range");
+        i = k;
+        return Json(n);
+    }
+    struct Nesting {
+        Parser& p;
+        explicit Nesting(Parser& parser) : p(parser) {
+            if (++p.depth > kJsonMaxDepth) p.fail("nested too deeply");
+        }
+        ~Nesting() { --p.depth; }
+    };
     Json value() {
         ws();
         if (i >= s.size()) fail("unexpected end");
         const char c = s[i];
         if (c == '{') {
+            const Nesting nesting(*this);
             ++i;
-            Json o = Json::object();
-            if (eat('}')) return o;
+            std::vector<std::pair<std::string, Json>> members;
+            if (eat('}')) return Json::object();
             do {
                 ws();
                 std::string key = str();
                 expect(':');
-                o[key] = value();
+                members.emplace_back(std::move(key), value());
             } while (eat(','));
             expect('}');
-            return o;
+            return Json::object(std::move(members));
         }
         if (c == '[') {
+            const Nesting nesting(*this);
             ++i;
             Json a = Json::array();
             if (eat(']')) return a;
@@ -137,12 +209,7 @@ struct Parser {
         if (s.compare(i, 4, "true") == 0) { i += 4; return Json(true); }
         if (s.compare(i, 5, "false") == 0) { i += 5; return Json(false); }
         if (s.compare(i, 4, "null") == 0) { i += 4; return Json(); }
-        const char* begin = s.c_str() + i;
-        char* end = nullptr;
-        const double n = std::strtod(begin, &end);
-        if (end == begin) fail("invalid value");
-        i += std::size_t(end - begin);
-        return Json(n);
+        return number();
     }
 };
 
@@ -169,6 +236,24 @@ void escape(std::string& out, const std::string& v) {
     out += '"';
 }
 } // namespace
+
+Json Json::object(std::vector<std::pair<std::string, Json>> members) {
+    Json j = object();
+    // A key given twice keeps its first place and its last value.
+    std::unordered_map<std::string, std::size_t> place;
+    for (auto& [key, value] : members) {
+        const auto [it, fresh] = place.emplace(key, j.object_.size());
+        if (fresh) j.object_.emplace_back(std::move(key), std::move(value));
+        else j.object_[it->second].second = std::move(value);
+    }
+    return j;
+}
+
+std::int64_t Json::as_int(std::int64_t fallback) const {
+    // A double outside the 64-bit range has no integer to give.
+    if (type_ != Type::Number || !(number_ >= -9.2e18 && number_ <= 9.2e18)) return fallback;
+    return std::int64_t(number_);
+}
 
 const std::string& Json::as_string() const { return type_ == Type::String ? string_ : empty_string(); }
 
@@ -224,7 +309,11 @@ void Json::dump_to(std::string& out, int indent, int depth) const {
     case Type::Bool: out += bool_ ? "true" : "false"; break;
     case Type::Number: {
         char buf[32];
-        if (std::isfinite(number_) && number_ == std::floor(number_) && std::fabs(number_) < 9e15) {
+        if (!std::isfinite(number_)) {
+            out += "null";  // JSON has no NaN or infinity
+            break;
+        }
+        if (number_ == std::floor(number_) && std::fabs(number_) < 9e15) {
             std::snprintf(buf, sizeof buf, "%lld", static_cast<long long>(number_));
         } else {
             std::snprintf(buf, sizeof buf, "%.17g", number_);
@@ -266,6 +355,8 @@ std::string Json::dump(int indent) const {
 
 Json Json::parse(const std::string& text) {
     Parser p{text};
+    if (text.size() > kJsonMaxText) p.fail("too large");
+    if (text.compare(0, 3, "\xEF\xBB\xBF") == 0) p.i = 3;  // a byte order mark
     Json v = p.value();
     p.ws();
     if (p.i != text.size()) p.fail("trailing characters");

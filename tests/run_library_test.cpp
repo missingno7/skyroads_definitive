@@ -153,6 +153,22 @@ int main(int argc, char** argv) {
             std::vector<std::uint8_t> newer = file;
             newer[8] = 2;  // format version 2
             check(refused(newer), "a newer format version is refused");
+            // A file claiming two hundred million ticks (the count is the
+            // first word of the INPT chunk) is refused for its length, before
+            // anything is made of it.
+            std::vector<std::uint8_t> endless = file;
+            const std::uint8_t inpt[4] = {'I', 'N', 'P', 'T'};
+            const auto at_inpt = std::search(endless.begin(), endless.end(), inpt, inpt + 4);
+            check(at_inpt != endless.end(), "the run has its input chunk");
+            const std::uint32_t claimed = 200000000u;
+            for (int i = 0; i < 4; ++i) at_inpt[8 + i] = std::uint8_t(claimed >> (8 * i));
+            std::string why;
+            try {
+                (void)decode_run(endless);
+            } catch (const std::exception& error) {
+                why = error.what();
+            }
+            check(why.find("too long") != std::string::npos, ("an endless run is refused: " + why).c_str());
         }
 
         // Library.

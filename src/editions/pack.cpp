@@ -35,15 +35,39 @@ std::string map_id(std::size_t number) {
 
 bool is_zip(const std::filesystem::path& p) { return upper(p.extension().string()) == ".ZIP"; }
 
-std::unique_ptr<AssetProvider> open_package(const std::filesystem::path& package) {
+std::shared_ptr<const AssetProvider> open_package(const std::filesystem::path& package) {
     std::error_code ec;
     if (std::filesystem::is_directory(package, ec)) return open_directory_provider(package);
     if (!is_zip(package)) throw std::runtime_error("a pack is a folder or a .zip");
-    for (const auto& prefix : zip_directory_prefixes(package)) {
-        auto p = open_zip_provider(package, prefix);
-        if (Pack::is_package(*p)) return p;
+    for (const ZipFolder& folder : open_zip_folders(package)) {
+        if (Pack::is_package(*folder.provider)) return folder.provider;
     }
     throw std::runtime_error("no pack in " + package.filename().string());
+}
+
+// Ids and file names from a manifest become file and folder names (a
+// map's road, its replays, the pack's data folder), so they are plain:
+// letters, digits, '_' and '-' (a file name also spaces inside), and not a
+// DOS device name.
+bool plain_name(const std::string& name, std::size_t longest, bool spaces) {
+    if (name.empty() || name.size() > longest || name.front() == ' ' || name.back() == ' ') return false;
+    for (const char c : name) {
+        const bool ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' ||
+                        c == '-' || (spaces && c == ' ');
+        if (!ok) return false;
+    }
+    const std::string up = upper(name);
+    for (const char* device : {"CON", "PRN", "AUX", "NUL"}) {
+        if (up == device) return false;
+    }
+    const bool numbered = up.size() == 4 && up[3] >= '1' && up[3] <= '9';
+    return !(numbered && (up.compare(0, 3, "COM") == 0 || up.compare(0, 3, "LPT") == 0));
+}
+
+// "<plain name><extension>", upper case.
+bool plain_file(const std::string& file, const char* extension) {
+    const std::size_t dot = file.rfind('.');
+    return dot != std::string::npos && file.substr(dot) == extension && plain_name(file.substr(0, dot), 32, true);
 }
 
 // The files a manifest names besides itself: each map's road and own
@@ -125,12 +149,14 @@ Pack Pack::read(const AssetProvider& provider) {
     p.details.base_edition = j["base_edition"].as_string("classic-en");
     p.details.base_content_id = j["base_content_id"].as_string("");
     if (p.details.id.empty()) throw std::runtime_error("the pack has no id");
+    if (!plain_name(p.details.id, 64, false)) throw std::runtime_error("bad pack id: " + p.details.id);
     if (p.details.name.empty()) throw std::runtime_error("the pack has no name");
     std::set<std::string> ids;
+    if (!j["maps"].is_array() && j.contains("maps")) throw std::runtime_error("the pack's maps are not a list");
     for (const Json& m : j["maps"].items()) {
         PackMap map;
         map.id = upper(m["id"].as_string(""));
-        if (map.id.empty() || map.id.size() > 8 || !ids.insert(map.id).second) {
+        if (!plain_name(map.id, 8, false) || !ids.insert(map.id).second) {
             throw std::runtime_error("bad map id: " + map.id);
         }
         map.raw = m;
@@ -141,6 +167,7 @@ Pack Pack::read(const AssetProvider& provider) {
             if (dot == std::string::npos || map.road_file.substr(dot) != ".RO") {
                 throw NewerVersionError("this pack (road file " + map.road_file + ")");
             }
+            if (!plain_file(map.road_file, ".RO")) throw std::runtime_error("bad road file: " + map.road_file);
             if (map.road_file == map.id + ".RO") map.road_file.clear();
         }
         map.section = m["section"].as_string("");
@@ -149,6 +176,9 @@ Pack Pack::read(const AssetProvider& provider) {
         map.look.world = int(std::clamp<std::int64_t>(look["world"].as_int(0), 0, kPackWorlds - 1));
         map.look.game = look["game"].as_string("");
         map.look.image = upper(look["image"].as_string(""));
+        if (!map.look.image.empty() && !plain_file(map.look.image, ".PNG")) {
+            throw std::runtime_error("bad picture name: " + map.look.image);
+        }
         map.road = parse_ro(provider.read_required(map.file()));
         map.road.name = map.name;
         p.maps.push_back(std::move(map));

@@ -7,6 +7,7 @@
 #include <system_error>
 
 #include "app_product.hpp"
+#include "file_io.hpp"
 #include "hash.hpp"
 #include "roads_archive.hpp"
 
@@ -301,7 +302,7 @@ bool looks_like_distribution(const std::filesystem::path& folder) {
     for (const auto& e : std::filesystem::directory_iterator(folder, ec)) {
         std::string name;
         try {
-            name = normalize_asset_name(e.path().filename().string());
+            name = normalize_asset_name(path_utf8(e.path().filename()));
         } catch (const std::invalid_argument&) {
             continue;
         }

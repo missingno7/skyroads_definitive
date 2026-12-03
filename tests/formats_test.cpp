@@ -20,6 +20,7 @@
 
 #include "file_format.hpp"
 #include "hash.hpp"
+#include "library.hpp"
 #include "pack.hpp"
 #include "replay.hpp"
 #include "road_format.hpp"
@@ -294,6 +295,24 @@ void packs(const fs::path& data, const fs::path& out, bool write) {
           "a pack requiring an unknown feature: 'newer version'");
     check(says_newer(variant("pack-road", "\"file\": \"M0001.RO\"", "\"file\": \"M0001.SRR\"")),
           "a pack with another road format: 'newer version'");
+
+    // Ids and file names become file and folder names: only plain ones are
+    // read (letters, digits, '_', '-'; no path, no drive, no device name).
+    const auto refused_with = [&](const std::string& name, const std::string& from, const std::string& to) {
+        return !variant(name, from, to).empty();
+    };
+    check(refused_with("pack-id-path", "0123456789abcdef", "../../escaped"), "a pack id with a path is refused");
+    check(refused_with("pack-id-drive", "0123456789abcdef", "C:evil"), "a pack id with a drive is refused");
+    check(refused_with("pack-id-device", "0123456789abcdef", "NUL"), "a pack id that is a device is refused");
+    check(refused_with("map-id-path", "\"id\": \"M0001\", ", "\"id\": \"../AB\", "),
+          "a map id with a path is refused");
+    check(refused_with("map-id-colon", "\"id\": \"M0001\", ", "\"id\": \"AB:CD\", "),
+          "a map id with a colon is refused");
+    check(refused_with("map-picture", "\"world\": 2", "\"world\": 2, \"image\": \"PACK.JSON\""),
+          "a picture that is not a .PNG is refused");
+    check(refused_with("maps-object", "\"maps\": [", "\"maps\": {\"a\": ["), "maps that are not a list are refused");
+    check(!refused_with("map-id-plain", "\"id\": \"M0001\", ", "\"id\": \"my_map-1\", "),
+          "a plain map id of its own is fine");
 }
 
 // ---- stats
@@ -350,6 +369,26 @@ int main(int argc, char** argv) {
         settings(data, out, write);
         packs(data, out, write);
         stats(data, out, write);
+        // The folder that keeps a game's or pack's progress is named after
+        // its id: always inside the data folder, whatever the id says.
+        if (!write) {
+            const fs::path root = out / "userdata";
+            fs::remove_all(root);
+            UserDataStore store(root);
+            LibraryEntry plain;
+            plain.id = "0123456789abcdef0123";
+            check(store.installation_dir(plain) == root / "installations" / "0123456789abcdef",
+                  "a data folder: the id's first 16 characters");
+            for (const char* id : {"../../escaped", "..", ".", "C:evil", "a/b", "NUL:", "tr ailing "}) {
+                LibraryEntry odd;
+                odd.pack = true;
+                odd.id = id;
+                const fs::path dir = store.installation_dir(odd);
+                check(dir.parent_path() == root / "pack-data" && dir.filename().string().size() == 16 &&
+                          fs::exists(dir / "info.json"),
+                      std::string("a data folder for the id '") + id + "' stays in its place");
+            }
+        }
     } catch (const std::exception& e) {
         std::cerr << "FAIL: " << e.what() << '\n';
         return 1;

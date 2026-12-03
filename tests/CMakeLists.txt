@@ -170,6 +170,10 @@ skyroads_test(ghost_test
 skyroads_test(settings_test LIBS skyroads-ui
     EXPECT_PREFIX "PASS settings")
 
+# The JSON parser: strict, and bounded against hostile files.
+skyroads_test(json_test
+    EXPECT_PREFIX "PASS json")
+
 # Writing our own files: one step, nothing lost when it fails, damaged and
 # newer files kept (file_io.hpp).
 skyroads_test(file_io_test LIBS skyroads-ui

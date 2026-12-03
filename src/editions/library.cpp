@@ -7,6 +7,7 @@
 #include <system_error>
 
 #include "file_io.hpp"
+#include "hash.hpp"
 
 namespace skyroads {
 
@@ -30,7 +31,7 @@ std::string lower_ext(const std::filesystem::path& p) {
 bool has_name(const std::filesystem::path& dir, const char* name) {
     std::error_code ec;
     for (const auto& e : std::filesystem::directory_iterator(dir, ec)) {
-        if (e.is_regular_file(ec) && upper(e.path().filename().string()) == name) return true;
+        if (e.is_regular_file(ec) && upper(path_utf8(e.path().filename())) == name) return true;
     }
     return false;
 }
@@ -169,15 +170,14 @@ void GameLibrary::scan_directory(const std::filesystem::path& dir, int depth) {
 }
 
 void GameLibrary::scan_archive(const std::filesystem::path& archive) {
-    std::vector<std::string> prefixes;
+    std::vector<ZipFolder> folders;
     try {
-        prefixes = zip_directory_prefixes(archive);
+        folders = open_zip_folders(archive);
     } catch (const std::exception&) {
         return;  // not a readable ZIP; ignore silently like any other file
     }
-    for (const auto& prefix : prefixes) {
+    for (const auto& [prefix, provider] : folders) {
         try {
-            auto provider = std::shared_ptr<const AssetProvider>(open_zip_provider(archive, prefix));
             if (!provider->exists("ROADS.LZS") && !Pack::is_package(*provider)) continue;
             add_candidate(provider, archive, prefix);
         } catch (const std::exception& error) {
@@ -317,7 +317,20 @@ std::filesystem::path GameLibrary::import(const std::filesystem::path& source) {
 UserDataStore::UserDataStore(std::filesystem::path root) : root_(std::move(root)) {}
 
 std::filesystem::path UserDataStore::installation_dir(const LibraryEntry& entry) const {
-    const std::string key = entry.id.size() > 16 ? entry.id.substr(0, 16) : entry.id;
+    // The first 16 characters of the id, when they can be a folder name
+    // (content ids are hex digits, as are the pack ids we make); any other
+    // id by its hash.
+    bool plain = !entry.id.empty();
+    for (const char c : entry.id) {
+        plain = plain && ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' ||
+                          c == '-');
+    }
+    std::string key = entry.id.substr(0, 16);
+    if (!plain) {
+        Sha256 hash;
+        hash.update(entry.id);
+        key = hash.finish_hex().substr(0, 16);
+    }
     const auto dir = root_ / (entry.pack ? "pack-data" : "installations") / key;
     Json j = Json::object();
     j["format"] = "skyroads-installation-info/1";

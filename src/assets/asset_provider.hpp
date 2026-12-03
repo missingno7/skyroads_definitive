@@ -53,6 +53,21 @@ std::unique_ptr<AssetProvider> open_directory_provider(
 std::unique_ptr<AssetProvider> open_zip_provider(
     const std::filesystem::path& archive, const std::string& prefix = {});
 
+// An archive larger than this is not read at all, and an entry declaring
+// more than this is refused: a game is about a megabyte, a pack with
+// pictures a few.
+inline constexpr std::uintmax_t kZipMaxArchiveBytes = 256u * 1024u * 1024u;
+inline constexpr std::uint32_t kZipMaxEntryBytes = 64u * 1024u * 1024u;
+
+// One folder of a ZIP archive that directly holds files, mounted.
+struct ZipFolder {
+    std::string prefix;  // '/'-terminated, or empty for the archive root
+    std::shared_ptr<const AssetProvider> provider;
+};
+// Every such folder of an archive. The archive is read once and shared by
+// the providers.
+std::vector<ZipFolder> open_zip_folders(const std::filesystem::path& archive);
+
 // Lists the directory prefixes of a ZIP archive that directly contain
 // files (e.g. {"", "SKYROADS/"}), for distribution discovery.
 std::vector<std::string> zip_directory_prefixes(

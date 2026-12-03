@@ -237,6 +237,7 @@ RunRecord decode_run(const std::vector<std::uint8_t>& b) {
             head = true;
         } else if (std::memcmp(id, "INPT", 4) == 0) {
             const std::uint32_t n = c.u32();
+            if (n > kRunMaxTicks) throw std::runtime_error("run file: too long");
             r.ticks.reserve(n);
             if (n) {
                 std::uint16_t clock = c.u16();

@@ -8,10 +8,12 @@
 
 namespace skyroads {
 
-// Decodes a raw deflate stream. `expected_size` is a capacity hint.
+// Decodes a raw deflate stream of at most `max_output` bytes: the size the
+// container declares (a ZIP entry's, a PNG's rows). A stream that would
+// give more is refused, so a small file cannot unpack into gigabytes.
 // Throws std::runtime_error on malformed input.
 std::vector<std::uint8_t> inflate_raw(const std::uint8_t* data,
                                       std::size_t size,
-                                      std::size_t expected_size = 0);
+                                      std::size_t max_output);
 
 } // namespace skyroads

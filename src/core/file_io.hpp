@@ -39,6 +39,14 @@ inline void write_file_atomic(const std::filesystem::path& path, std::string_vie
     write_file_atomic(path, reinterpret_cast<const std::uint8_t*>(text.data()), text.size());
 }
 
+// A path's text as UTF-8. Empty for a name that has no Unicode text (a
+// Windows file name may hold half a surrogate pair): such a file is one
+// to skip, not a reason to stop.
+std::string path_utf8(const std::filesystem::path& path) noexcept;
+// The path a UTF-8 text names (std::filesystem::path(std::string) would
+// take the text for the system's own encoding).
+std::filesystem::path path_from_utf8(std::string_view text);
+
 // Moves a damaged file out of the way to "<name>.corrupt" (replacing an
 // earlier one), so that its content is kept and a fresh file can take its
 // place. Returns the new path, or an empty path when it could not be moved

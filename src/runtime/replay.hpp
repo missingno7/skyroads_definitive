@@ -51,6 +51,9 @@ inline constexpr std::uint32_t kRunFormatVersion = 1;
 // reported, never shown desynchronised.
 inline constexpr std::uint16_t kGameplayRulesVersion = 1;
 inline constexpr std::uint32_t kRunCheckpointInterval = 36;  // about one second
+// The longest run a file may hold (seven hours of play): a file claiming
+// more is refused before anything is allocated for it.
+inline constexpr std::uint32_t kRunMaxTicks = 1'000'000;
 
 struct RunTick {
     std::uint8_t controls = 0;  // bit0 up, bit1 down, bit2 left, bit3 right, bit4 jump

@@ -1,5 +1,7 @@
 #include "inflate.hpp"
 
+#include <algorithm>
+
 #include <array>
 #include <stdexcept>
 
@@ -74,11 +76,14 @@ constexpr short kDistBase[30] = {1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97
 constexpr short kDistExtra[30] = {0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6,
                                   6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13};
 
-void codes(BitReader& in, std::vector<std::uint8_t>& out, const Huffman& lencode,
+[[noreturn]] void too_much() { throw std::runtime_error("deflate: more data than declared"); }
+
+void codes(BitReader& in, std::vector<std::uint8_t>& out, std::size_t max_output, const Huffman& lencode,
            const Huffman& distcode) {
     for (;;) {
         int symbol = decode(in, lencode);
         if (symbol < 256) {
+            if (out.size() >= max_output) too_much();
             out.push_back(std::uint8_t(symbol));
         } else if (symbol == 256) {
             return;
@@ -91,6 +96,7 @@ void codes(BitReader& in, std::vector<std::uint8_t>& out, const Huffman& lencode
             const std::size_t dist = std::size_t(kDistBase[ds] + in.bits(kDistExtra[ds]));
             if (dist > out.size()) throw std::runtime_error("deflate: distance too far");
             const std::size_t from = out.size() - dist;
+            if (std::size_t(len) > max_output - out.size()) too_much();
             for (int i = 0; i < len; ++i) out.push_back(out[from + std::size_t(i)]);
         }
     }
@@ -99,10 +105,12 @@ void codes(BitReader& in, std::vector<std::uint8_t>& out, const Huffman& lencode
 } // namespace
 
 std::vector<std::uint8_t> inflate_raw(const std::uint8_t* data, std::size_t size,
-                                      std::size_t expected_size) {
+                                      std::size_t max_output) {
     BitReader in{data, size};
     std::vector<std::uint8_t> out;
-    out.reserve(expected_size);
+    // The declared size is a claim: reserve what this much input could
+    // plausibly give, and let the vector grow to the rest.
+    out.reserve(std::min(max_output, size * 8 + 4096));
     int last = 0;
     do {
         last = in.bits(1);
@@ -116,6 +124,7 @@ std::vector<std::uint8_t> inflate_raw(const std::uint8_t* data, std::size_t size
             in.pos += 4;
             if (len != (~nlen & 0xFFFFu)) throw std::runtime_error("deflate: stored length mismatch");
             if (in.pos + len > in.size) throw std::runtime_error("deflate: truncated stored data");
+            if (len > max_output - out.size()) too_much();
             out.insert(out.end(), in.data + in.pos, in.data + in.pos + len);
             in.pos += len;
         } else if (type == 1) {
@@ -132,7 +141,7 @@ std::vector<std::uint8_t> inflate_raw(const std::uint8_t* data, std::size_t size
                 construct(t.second, lengths, 30);
                 return t;
             }();
-            codes(in, out, fixed.first, fixed.second);
+            codes(in, out, max_output, fixed.first, fixed.second);
         } else if (type == 2) {
             static constexpr short order[19] = {16, 17, 18, 0, 8, 7, 9, 6, 10, 5,
                                                 11, 4, 12, 3, 13, 2, 14, 1, 15};
@@ -167,7 +176,7 @@ std::vector<std::uint8_t> inflate_raw(const std::uint8_t* data, std::size_t size
             }
             construct(lencode, lengths, nlen);
             construct(distcode, lengths + nlen, ndist);
-            codes(in, out, lencode, distcode);
+            codes(in, out, max_output, lencode, distcode);
         } else {
             throw std::runtime_error("deflate: invalid block type");
         }
