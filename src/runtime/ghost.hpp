@@ -29,7 +29,6 @@ public:
 
     void restart();  // back to the start of the road (a retry)
 
-    const RunRecord& run() const { return run_; }
     const GameplayState& state() const { return stepper_.state(); }
     bool sticky() const { return stepper_.persistent().sticky != 0; }
     std::uint32_t ticks() const { return stepper_.ticks(); }

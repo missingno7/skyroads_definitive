@@ -2,7 +2,6 @@
 // field, files written by older versions, and values it does not know.
 #include <iostream>
 #include <stdexcept>
-#include <string>
 
 #include "settings.hpp"
 #include "settings_menu.hpp"

@@ -202,8 +202,6 @@ int LibraryView::hit_test(float x, float y) const {
     return -1;
 }
 
-void LibraryView::open_game_page() { open_page(0); }
-
 void LibraryView::open_page(std::size_t road) {
     const LauncherCard* c = selected();
     if (c == nullptr) return;

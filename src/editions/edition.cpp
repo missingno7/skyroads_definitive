@@ -1,6 +1,5 @@
 #include "edition.hpp"
 
-#include <algorithm>
 #include <exception>
 #include <map>
 #include <stdexcept>
@@ -43,7 +42,7 @@ namespace {
 // as corroborating evidence in the installation report.
 EditionProfile profile(const char* id, const char* title, const char* edition,
                        const char* language, int year, EditionFamily family,
-                       const char* exe, int roads,
+                       const char* exe,
                        std::vector<FileFingerprint> fingerprints,
                        std::vector<std::string> limitations) {
     EditionProfile e;
@@ -55,7 +54,6 @@ EditionProfile profile(const char* id, const char* title, const char* edition,
     e.year = year;
     e.family = family;
     e.executable = exe;
-    e.playable_roads = roads;
     e.fingerprints = std::move(fingerprints);
     e.limitations = std::move(limitations);
     return e;
@@ -87,38 +85,38 @@ std::vector<EditionProfile> make_profiles() {
         "game code identical to the oracle-verified 1993 build; this edition is not traced itself";
     std::vector<EditionProfile> p;
     p.push_back(profile("classic-en-1993", "SkyRoads", "Original release", "en", 1993, F::Classic,
-                        "SKYROADS.EXE", 30,
+                        "SKYROADS.EXE",
                         {{"ROADS.LZS", kRoads1993}, {"MUZAX.LZS", kMusic1993}}, {}));
     p.push_back(profile("classic-en", "SkyRoads", "Full release", "en", 1994, F::Classic,
-                        "SKYROADS.EXE", 30,
+                        "SKYROADS.EXE",
                         {{"ROADS.LZS", kRoadsStandard}, {"MAINMENU.LZS", kMenuEn}},
                         {not_compared, "release year inferred from data chronology"}));
     p.push_back(profile("classic-de", "SkyRoads", "Full release", "de", 1994, F::Classic,
-                        "SKYROADS.EXE", 30,
+                        "SKYROADS.EXE",
                         {{"ROADS.LZS", kRoadsStandard}, {"MAINMENU.LZS", kMenuDe}}, {not_compared}));
     p.push_back(profile("classic-fr", "SkyRoads", "Full release", "fr", 1994, F::Classic,
-                        "SKYROADS.EXE", 30,
+                        "SKYROADS.EXE",
                         {{"ROADS.LZS", kRoadsFrench}, {"MAINMENU.LZS", kMenuFr}}, {not_compared}));
     p.push_back(profile("xmas-en", "SkyRoads Xmas Special", "Xmas Special", "en", 1993, F::XmasSpecial,
-                        "SKYXMAS.EXE", 30,
+                        "SKYXMAS.EXE",
                         {{"ROADS.LZS", kRoadsXmas}, {"MAINMENU.LZS", kMenuEnXmas}}, {not_compared}));
     p.push_back(profile("xmas-de", "SkyRoads Xmas Special", "Xmas Special", "de", 1993, F::XmasSpecial,
-                        "SKYROADS.EXE", 30,
+                        "SKYROADS.EXE",
                         {{"ROADS.LZS", kRoadsXmas}, {"MAINMENU.LZS", kMenuDe}}, {not_compared}));
     p.push_back(profile("demo-de", "SkyRoads", "Shareware demo", "de", 1994, F::Demo,
-                        "SKYROADS.EXE", 3,
+                        "SKYROADS.EXE",
                         {{"ROADS.LZS", kRoadsDeDemo}},
                         {not_compared, "roads 4-15 are 32-row previews in the original demo"}));
     p.push_back(profile("sony-en", "SkyRoads", "Sony bundle demo", "en", 1994, F::Demo,
-                        "SKYROADS.EXE", 3,
+                        "SKYROADS.EXE",
                         {{"ROADS.LZS", kRoadsSony}, {"MAINMENU.LZS", kMenuEn}}, {not_compared}));
     p.push_back(profile("sony-de", "SkyRoads", "Sony bundle demo", "de", 1994, F::Demo,
-                        "SKYROADS.EXE", 3,
+                        "SKYROADS.EXE",
                         {{"ROADS.LZS", kRoadsSony}, {"MAINMENU.LZS", kMenuDe}}, {not_compared}));
     // archive.org "Skyroads_Beta_Cosmonaut2"; title screen "Cosmonaut 2",
     // files dated December 1992. See docs/accuracy/editions.md section 3.8.
     p.push_back(profile("beta-cosmonaut2", "SkyRoads", "Cosmonaut 2 beta", "en", 1992,
-                        F::Prerelease, "SKYROADS.EXE", 30,
+                        F::Prerelease, "SKYROADS.EXE",
                         {{"ROADS.LZS", kRoadsBeta}, {"MUZAX.LZS", kMusicBeta}},
                         {"the beta's own game code (building heights, slab handling, crash "
                          "timing) is not reproduced: its roads play with the release game code",
@@ -146,7 +144,7 @@ std::vector<EditionProfile> make_profiles() {
         if (e.id == "sony-de") e.demo = {3, 3, "ORDER_GE.LZS"};
     }
     p.push_back(profile("compatible", "SkyRoads", "Unknown version", "", 0, F::Custom,
-                        "", 30, {},
+                        "", {},
                         {"Data set not in the fingerprint table; played with the classic rules"}));
     return p;
 }

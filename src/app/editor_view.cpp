@@ -8,7 +8,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <cstdio>
 #include <cstdlib>
 
 namespace skyroads {
@@ -759,7 +758,7 @@ EditorCommand EditorView::on_pointer_down(const EditorInput& in) {
     // Paint and Fill may reach past the end (the road grows); the others clamp.
     if (p.row >= doc_.rows() && (tool_ == Tool::Select || tool_ == Tool::Pick)) p.row = doc_.rows() - 1;
     cursor_ = {std::min(p.row, doc_.rows() ? doc_.rows() - 1 : 0), p.lane};
-    drag_start_ = drag_last_ = p;
+    drag_last_ = p;
     switch (tool_) {
     case Tool::Paint:
     case Tool::Erase: {
@@ -941,7 +940,7 @@ int EditorView::button(UiCanvas& cv, UiRect r, const std::string& label, bool ac
 void EditorView::refresh_validation(double t) {
     if (issues_revision_ == doc_.revision()) return;
     if (issues_time_ > -1e8 && t >= issues_time_ && t - issues_time_ < 0.3) return;
-    issues_ = doc_.validate(&packed_bytes_);
+    issues_ = doc_.validate();
     std::stable_sort(issues_.begin(), issues_.end(), [](const RoadIssue& a, const RoadIssue& b) {
         return a.severity == RoadIssue::Severity::Error && b.severity != RoadIssue::Severity::Error;
     });
@@ -1378,14 +1377,12 @@ void chevron(UiCanvas& cv, float cx, float cy, float size, Rgba fill) {
 } // namespace
 
 void EditorView::draw_start_marker(UiCanvas& cv) const {
-    const int s = s_;
     const CellPos start = start_cell();
     const std::size_t vis = visible_rows();
     if (start.row < scroll_row_ || start.row >= scroll_row_ + vis) return;
     const UiRect r = cell_rect(start.row, start.lane);
     const float size = float(std::max(4, std::min(r.h * 9 / 10, r.w * 3 / 5)));
     chevron(cv, float(r.x) + float(r.w) * 0.5f, float(r.y) + float(r.h) * 0.5f, size, rgb(0x6fff9a));
-    (void)s;
 }
 
 void EditorView::draw_brush_sample(UiCanvas& cv, UiRect r) const {

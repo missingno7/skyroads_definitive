@@ -54,12 +54,9 @@ public:
     bool has_scenes() const { return previous_scene_.has_value() && current_scene_.has_value(); }
     const GameplayScene& previous_scene() const { return *previous_scene_; }
     const GameplayScene& current_scene() const { return *current_scene_; }
-    const ProductEnhancedRasterLayers& layers() const { return *layers_; }
     ProductEnhancedRasterLayers& layers() { return *layers_; }
     const std::shared_ptr<const ProductSceneMesh>& mesh() const { return mesh_; }
     const GameplayConfig& config() const { return config_; }
-    const DecodedRoadLevel& level() const { return level_; }
-    std::size_t world() const { return world_; }
 
 private:
     bool whole_next_ = false;

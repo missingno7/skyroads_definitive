@@ -12,7 +12,6 @@
 
 #include "asset_provider.hpp"
 #include "edition.hpp"
-#include "json.hpp"
 #include "pack.hpp"
 
 namespace skyroads {
@@ -43,7 +42,6 @@ class GameLibrary {
 public:
     explicit GameLibrary(std::vector<std::filesystem::path> roots = {});
 
-    void set_roots(std::vector<std::filesystem::path> roots);
     // Folder of the user's own packs: each subfolder is an editable pack.
     void set_user_packs_root(std::filesystem::path root) { user_packs_root_ = std::move(root); }
     const std::filesystem::path& user_packs_root() const { return user_packs_root_; }

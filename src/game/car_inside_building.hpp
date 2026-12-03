@@ -165,15 +165,6 @@ inline CarInsideBuildingResult car_inside_building(
     }
 }
 
-inline CarInsideBuildingResult car_inside_building(
-    const CarInsideBuildingInput& input,
-    const CarInsideBuildingBounds& bounds) {
-    return car_inside_building(
-        input,
-        [&](uint16_t) { return bounds.max_tunnel_z; },
-        [&](uint16_t) { return bounds.min_tunnel_z; });
-}
-
 static_assert(building_relative_z(0x2200) == 0);
 static_assert(building_relative_z(0x2800) == 12);
 static_assert(building_relative_z_remainder(0x287F) == 0x7F);

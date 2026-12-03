@@ -31,7 +31,6 @@ inline constexpr std::uint16_t kEditorOxygenMin = 1, kEditorOxygenMax = 800;
 struct CellPos {
     std::size_t row = 0;
     std::size_t lane = 0;
-    bool operator==(const CellPos& o) const { return row == o.row && lane == o.lane; }
 };
 
 // Inclusive-exclusive rectangle in road coordinates (rows x lanes).
@@ -41,10 +40,6 @@ struct CellRect {
     static CellRect span(CellPos a, CellPos b);  // corners in any order
     static CellRect whole_rows(std::size_t first, std::size_t count) { return {first, 0, count, kRoadLanes}; }
     bool empty() const { return rows == 0 || lanes == 0; }
-    bool contains(std::size_t r, std::size_t l) const {
-        return r >= row && r < row + rows && l >= lane && l < lane + lanes;
-    }
-    bool full_width() const { return lane == 0 && lanes == kRoadLanes; }
     bool operator==(const CellRect& o) const {
         return row == o.row && lane == o.lane && rows == o.rows && lanes == o.lanes;
     }
@@ -79,7 +74,6 @@ public:
     const RoadDocument& road() const { return road_; }
     std::size_t rows() const { return road_.rows.size(); }
     std::uint16_t cell(std::size_t row, std::size_t lane) const;  // 0 outside
-    RoadCellFields fields(std::size_t row, std::size_t lane) const { return decode_cell(cell(row, lane)); }
     const DocumentSource& source() const { return source_; }
     // Where save() writes (empty: save_ro(path) has to name a file).
     const std::filesystem::path& save_path() const { return save_path_; }
@@ -107,7 +101,6 @@ public:
         return paste(row, lane, clipboard_, skip_empty);
     }
     const CellBlock& clipboard() const { return clipboard_; }
-    void set_clipboard(CellBlock block) { clipboard_ = std::move(block); }
     // Inserts a copy of rows [first, first+count) right after them.
     bool duplicate_rows(std::size_t first, std::size_t count);
 
@@ -142,7 +135,6 @@ public:
     // Drops the open group: its changes are reverted and leave no undo step
     // (a stroke that turned out to be the start of a two-finger gesture).
     void cancel_group();
-    bool in_group() const { return group_depth_ > 0; }
     bool can_undo() const { return !undo_.empty(); }
     bool can_redo() const { return !redo_.empty(); }
     bool undo();
@@ -150,10 +142,7 @@ public:
     std::string undo_label() const { return undo_.empty() ? std::string() : undo_.back().label; }
     std::string redo_label() const { return redo_.empty() ? std::string() : redo_.back().label; }
     std::size_t undo_depth() const { return undo_.size(); }
-    std::size_t redo_depth() const { return redo_.size(); }
     void set_history_limit(std::size_t steps);
-    std::size_t history_limit() const { return history_limit_; }
-    void clear_history();
 
     bool dirty() const;
     void mark_clean();
@@ -195,7 +184,6 @@ public:
     // like a game distribution (holds ROADS.LZS, TREKDAT.LZS, SKYROADS.EXE or
     // CONVROAD.EXE) are always protected.
     void protect_path(const std::filesystem::path& path);
-    const std::vector<std::filesystem::path>& protected_paths() const { return protected_; }
     bool is_protected(const std::filesystem::path& path) const;
 
 private:

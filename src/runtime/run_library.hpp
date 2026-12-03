@@ -71,8 +71,6 @@ public:
     // name cannot hold are replaced). Returns the new file.
     std::filesystem::path rename(const std::filesystem::path& file, const std::string& name);
 
-    const std::filesystem::path& directory() const { return dir_; }
-
 private:
     std::filesystem::path dir_;  // <installation>/replays
 };

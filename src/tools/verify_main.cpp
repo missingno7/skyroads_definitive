@@ -19,7 +19,6 @@ using namespace skyroads::verify;
 namespace {
 
 struct Args {
-    std::vector<std::string> positional;
     std::map<std::string, std::string> options;
     std::vector<std::string> flags;
 
@@ -42,7 +41,7 @@ struct Args {
 };
 
 const std::vector<std::string> kFlagOptions = {
-    "--demo", "--no-adjust-jumps", "--quiet", "--keep-going", "--long", "--verbose"};
+    "--demo", "--no-adjust-jumps", "--long", "--verbose"};
 
 Args parse_args(int argc, char** argv, int first) {
     Args a;
@@ -56,7 +55,7 @@ Args parse_args(int argc, char** argv, int first) {
                 a.options[s] = argv[++i];
             }
         } else {
-            a.positional.push_back(s);
+            throw std::invalid_argument("unexpected argument: " + s);
         }
     }
     return a;

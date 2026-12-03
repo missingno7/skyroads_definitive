@@ -8,7 +8,6 @@
 
 #include <cstdint>
 #include <filesystem>
-#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -62,7 +61,6 @@ struct EditionProfile {
     int year = 0;
     EditionFamily family = EditionFamily::Classic;
     std::string executable;   // original EXE name when known
-    int playable_roads = 30;  // roads reachable from the road grid
     bool verified_gameplay = false;
     DemoGating demo;
     // DEMO.REC has the 1992 beta shape (shorter, reserved bits set); see

@@ -90,10 +90,6 @@ struct RoadCellGeometry {
     constexpr bool has_deck() const {
         return (raw & UINT16_C(0x000F)) != 0;
     }
-
-    constexpr bool has_structure() const {
-        return ((raw >> 8) & UINT16_C(0x000F)) != 0;
-    }
 };
 
 class DecodedLevelGeometry {
@@ -241,10 +237,6 @@ struct SceneCamera {
     double height() const {
         return static_cast<double>(height_fixed) /
             kSceneHeightUnitsPerLane;
-    }
-
-    uint8_t faithful_phase() const {
-        return static_cast<uint8_t>((forward_fixed >> 13) & 7u);
     }
 };
 

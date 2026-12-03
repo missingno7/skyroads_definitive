@@ -186,41 +186,32 @@ private:
 
     void append_deck(
         const RoadCellGeometry& cell,
-        float x0, float x1, float z0, float z1,
-        bool tunnel_entrance) {
+        float x0, float x1, float z0, float z1) {
         if (!cell.has_deck()) return;
-        (void)tunnel_entrance;
-        std::array<float, 3> depths{{z0, z1, z1}};
-        const std::size_t depth_count = 2;
-        for (std::size_t depth = 1;
-             depth < depth_count; ++depth) {
-            const float near = depths[depth - 1];
-            const float far = depths[depth];
-            append_quad(
-                cell, RoadFaceRole::Deck,
-                {x0, 0.0f, near}, {x0, 0.0f, far},
-                {x1, 0.0f, far}, {x1, 0.0f, near});
-            append_quad_with_material(
-                cell, RoadFaceRole::ExposedSide,
-                resolved_face_selector(
-                    static_cast<uint8_t>(
-                        cell.material.deck + 30),
-                    true),
-                {x0, -kProductDeckThickness, near},
-                {x0, 0.0f, near},
-                {x0, 0.0f, far},
-                {x0, -kProductDeckThickness, far});
-            append_quad_with_material(
-                cell, RoadFaceRole::ExposedSide,
-                resolved_face_selector(
-                    static_cast<uint8_t>(
-                        cell.material.deck + 30),
-                    false),
-                {x1, -kProductDeckThickness, far},
-                {x1, 0.0f, far},
-                {x1, 0.0f, near},
-                {x1, -kProductDeckThickness, near});
-        }
+        append_quad(
+            cell, RoadFaceRole::Deck,
+            {x0, 0.0f, z0}, {x0, 0.0f, z1},
+            {x1, 0.0f, z1}, {x1, 0.0f, z0});
+        append_quad_with_material(
+            cell, RoadFaceRole::ExposedSide,
+            resolved_face_selector(
+                static_cast<uint8_t>(
+                    cell.material.deck + 30),
+                true),
+            {x0, -kProductDeckThickness, z0},
+            {x0, 0.0f, z0},
+            {x0, 0.0f, z1},
+            {x0, -kProductDeckThickness, z1});
+        append_quad_with_material(
+            cell, RoadFaceRole::ExposedSide,
+            resolved_face_selector(
+                static_cast<uint8_t>(
+                    cell.material.deck + 30),
+                false),
+            {x1, -kProductDeckThickness, z1},
+            {x1, 0.0f, z1},
+            {x1, 0.0f, z0},
+            {x1, -kProductDeckThickness, z0});
         append_quad(
             cell, RoadFaceRole::ExposedFront,
             {x0, -kProductDeckThickness, z0},
@@ -605,8 +596,7 @@ private:
             raw_z1 + kProductRoadCellDepthOffset;
         const bool entrance = !same_tunnel_family(cell, -1);
         const bool exit = !same_tunnel_family(cell, 1);
-        append_deck(
-            cell, x0, x1, deck_z0, deck_z1, entrance);
+        append_deck(cell, x0, x1, deck_z0, deck_z1);
         switch (cell.structure) {
         case RoadStructure::Deck:
             break;

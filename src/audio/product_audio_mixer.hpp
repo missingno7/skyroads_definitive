@@ -153,18 +153,6 @@ public:
         return active_;
     }
 
-    SfxEvent active_event() const {
-        return active_event_;
-    }
-
-    uint64_t active_output_cursor() const {
-        return output_frame_cursor_;
-    }
-
-    uint64_t active_output_frames() const {
-        return output_frame_count_;
-    }
-
 private:
     struct QueuedCommand {
         GameplayAudioCommand command{};
@@ -227,9 +215,6 @@ public:
 
     uint64_t generated_frames() const { return generated_frames_; }
     uint64_t logical_ticks() const { return logical_ticks_; }
-    uint64_t consumed_frames() const {
-        return read_cursor_.load(std::memory_order_acquire);
-    }
     uint64_t underrun_frames() const {
         return underrun_frames_.load(std::memory_order_acquire);
     }

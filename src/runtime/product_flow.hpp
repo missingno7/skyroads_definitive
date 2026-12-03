@@ -18,7 +18,6 @@
 namespace skyroads {
 
 inline constexpr uint32_t kProductLogicalTicksPerSecond = 36;
-inline constexpr uint32_t kProductTimerIrqsPerSecond = 180;
 
 // Timing (docs/TIMING.md). miscasm.asm programs PIT channel 0 with divisor
 // 0x19E4: 1193182 / 6628 = 180.0215 Hz. The handler advances the game clock
@@ -218,8 +217,6 @@ public:
         }
     }
 
-    const MusicLayout& music_layout() const { return music_; }
-
     ProductFlowEffects start() {
         require_screen(ProductFlowScreen::Intro);
         return {
@@ -254,9 +251,6 @@ public:
         return selected_level_;
     }
     uint16_t help_page() const { return help_page_; }
-    int last_road_music_index() const {
-        return last_road_music_index_;
-    }
     uint16_t current_song() const { return current_song_; }
     const ProductConfig& config() const { return config_; }
 

@@ -146,11 +146,6 @@ public:
                input_.escape_requested(displayed_frames_);
     }
 
-    InputActions read_controls() {
-        const InputActions actions = input_.read_actions(simulation_ticks_);
-        ++simulation_ticks_;
-        return actions;
-    }
     InputActions read_controls(const GameplayState& live) {
         const InputActions actions = input_.read_actions(simulation_ticks_, live);
         ++simulation_ticks_;

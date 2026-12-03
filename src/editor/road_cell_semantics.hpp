@@ -74,15 +74,9 @@ struct RoadCellFields {
     std::uint8_t structure = 0;  // T (raw nibble, may be invalid)
     std::uint8_t unused = 0;     // bits 12..15 (raw, should be 0)
 
-    bool has_slab() const { return slab != 0; }
-    bool raised() const { return structure != 0; }
     bool structure_valid() const { return structure < kCellStructureCount; }
     CellStructure structure_type() const {
         return structure_valid() ? CellStructure(structure) : CellStructure::Slab;
-    }
-    bool empty() const { return slab == 0 && roof == 0 && structure == 0 && unused == 0; }
-    bool operator==(const RoadCellFields& o) const {
-        return slab == o.slab && roof == o.roof && structure == o.structure && unused == o.unused;
     }
 };
 
@@ -173,7 +167,6 @@ struct CellBrush {
 
     static CellBrush word(std::uint16_t w);  // sets all three fields from w
     std::uint16_t apply(std::uint16_t word) const;
-    bool operator==(const CellBrush& o) const;
 };
 
 // ---- tool palette catalogues ------------------------------------------

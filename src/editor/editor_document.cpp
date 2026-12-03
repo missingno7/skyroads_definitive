@@ -1,7 +1,6 @@
 #include "editor_document.hpp"
 
 #include <algorithm>
-#include <limits>
 #include <stdexcept>
 #include <system_error>
 
@@ -11,8 +10,6 @@
 namespace skyroads {
 
 namespace {
-
-constexpr std::uint64_t kNeverClean = std::numeric_limits<std::uint64_t>::max();
 
 std::string upper(std::string s) {
     for (char& c : s) {
@@ -246,14 +243,6 @@ bool EditorDocument::redo() {
 void EditorDocument::set_history_limit(std::size_t steps) {
     history_limit_ = std::max<std::size_t>(1, steps);
     trim_history();
-}
-
-void EditorDocument::clear_history() {
-    const bool was_dirty = dirty();
-    undo_.clear();
-    redo_.clear();
-    base_id_ = next_id_++;
-    saved_id_ = was_dirty ? kNeverClean : base_id_;
 }
 
 bool EditorDocument::dirty() const { return top_id() != saved_id_; }

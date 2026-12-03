@@ -87,7 +87,6 @@ public:
     explicit EditorView(EditorDocument document);
 
     EditorDocument& document() { return doc_; }
-    const EditorDocument& document() const { return doc_; }
     void set_document(EditorDocument document);
 
     EditorCommand handle(const EditorInput& input);
@@ -96,7 +95,6 @@ public:
     // action on a button, no key names. `target` is the smallest comfortable
     // touch target in canvas pixels. Takes effect at the next layout.
     void set_touch(bool touch, int target);
-    bool touch() const { return touch_; }
     // Whether the pack has a map before / after this one (touch: arrows by
     // the name; keys: Alt+PgUp/PgDn in the shell).
     void set_map_neighbours(bool previous, bool next) {
@@ -109,7 +107,6 @@ public:
     // Touch: the side panel's page.
     enum class Panel { Brush, Level, Colours };
     void set_panel(Panel p) { panel_ = p; panel_scroll_ = 0; }
-    Panel panel() const { return panel_; }
     // Computes the layout for a canvas size; draw() calls it. Call it once
     // before the first handle() if input can arrive before the first frame.
     void layout(int width, int height);
@@ -164,7 +161,6 @@ public:
     void set_background_label(std::string label) { background_label_ = std::move(label); }
 
     // ---- state (also used by tests and the snapshot tool)
-    Tool tool() const { return tool_; }
     void set_tool(Tool t) { tool_ = t; }
     const CellBrush& brush() const { return brush_; }
     void set_brush(const CellBrush& b) { brush_ = b; }
@@ -178,7 +174,6 @@ public:
     std::size_t scroll_row() const { return scroll_row_; }
     int zoom() const { return zoom_; }
     void set_zoom(int z);
-    std::uint8_t palette_selection() const { return palette_index_; }
     void select_palette_entry(std::uint8_t index);
 
     bool show_grid = true;
@@ -188,7 +183,6 @@ public:
     bool derive_shades = true;    // palette edits re-run ray_trace for that entry (Advanced)
     // Colours: Basic shows one colour per group (road colours, wall, tunnel)
     // with its shades always derived; Advanced every palette entry.
-    bool palette_advanced() const { return palette_advanced_; }
     void set_palette_advanced(bool advanced) { palette_advanced_ = advanced; }
 
     // Grid cell under a canvas point, if any.
@@ -298,7 +292,6 @@ private:
     bool preview_active_ = false;
 
     Drag drag_ = Drag::None;
-    CellPos drag_start_{};
     CellPos drag_last_{};
     float pan_origin_y_ = 0;
     std::size_t pan_origin_row_ = 0;
@@ -342,7 +335,6 @@ private:
     std::uint64_t issues_revision_ = ~std::uint64_t(0);
     double issues_time_ = -1e9;
     std::size_t issue_cursor_ = 0;
-    std::size_t packed_bytes_ = 0;
 
     // touch
     bool touch_ = false;

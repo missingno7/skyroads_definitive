@@ -29,8 +29,6 @@ struct RoadRecord {
 
 class RoadStats {
 public:
-    static constexpr std::size_t kRoads = 30;
-
     explicit RoadStats(std::filesystem::path file = {});
     void load();
     // Replaces the file (write_file_atomic); no-op without a path or when

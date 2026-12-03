@@ -45,7 +45,6 @@ inline constexpr int kRgb8 = 0x8051;
 inline constexpr uint32_t kRgb = 0x1907;
 inline constexpr int kRgba8 = 0x8058;
 inline constexpr uint32_t kRgba = 0x1908;
-inline constexpr int kLinear = 0x2601;
 inline constexpr uint32_t kUnpackAlignment = 0x0CF5;
 inline constexpr uint32_t kColorBufferBit = 0x00004000;
 inline constexpr uint32_t kDepthBufferBit = 0x00000100;
@@ -261,10 +260,6 @@ public:
 
     uint64_t context_generation() const {
         return context_generation_;
-    }
-
-    uint64_t uploaded_mesh_identity() const {
-        return uploaded_mesh_identity_;
     }
 
     std::size_t mesh_upload_count() const {

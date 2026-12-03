@@ -20,13 +20,6 @@ void SettingsView::set_items(std::vector<SettingItem> items) {
     if (cursor_ >= items_.size()) cursor_ = 0;
 }
 
-SettingItem* SettingsView::find(const std::string& key) {
-    for (auto& item : items_) {
-        if (item.key == key) return &item;
-    }
-    return nullptr;
-}
-
 SettingsResult SettingsView::step(int index, int delta) {
     SettingsResult r;
     if (index < 0 || std::size_t(index) >= items_.size()) return r;

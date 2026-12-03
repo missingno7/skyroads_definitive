@@ -79,8 +79,6 @@ std::string LibraryEntry::source_label() const {
 
 GameLibrary::GameLibrary(std::vector<std::filesystem::path> roots) : roots_(std::move(roots)) {}
 
-void GameLibrary::set_roots(std::vector<std::filesystem::path> roots) { roots_ = std::move(roots); }
-
 void GameLibrary::add_external(std::shared_ptr<const AssetProvider> provider,
                                std::filesystem::path label) {
     external_.emplace_back(std::move(provider), std::move(label));

@@ -23,8 +23,8 @@
 //
 // So the lane unit is 46*128 = 0x1700 and the table is a plain row-major
 // 7-wide uint16 grid at ds:0x162C — all four facts recovered here rather than
-// assumed, and each independently confirmed by the live probe (tools/
-// sky_probe.cpp): a level's grid is 7 words wide, the ship's resting cross
+// assumed, and each independently confirmed by probing the running
+// original: a level's grid is 7 words wide, the ship's resting cross
 // coordinate 0x8000 lands mid-lane-3 (idx 161, remainder 23 of 46), and the
 // vertical coordinate rests at the deck height 0x2800.
 //

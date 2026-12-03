@@ -9,9 +9,7 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <filesystem>
 #include <memory>
-#include <string>
 #include <utility>
 
 #include "gameplay_game.hpp"
@@ -21,7 +19,6 @@
 #include "asset_provider.hpp"
 #include "roads_archive.hpp"
 #include "trek_archive.hpp"
-#include "tunnel_profile.hpp"
 
 namespace skyroads {
 

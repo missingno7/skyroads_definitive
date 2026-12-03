@@ -26,7 +26,7 @@ inline std::vector<skyroads::SettingItem> make_setting_items(const skyroads::Set
         item.value = value;
         items.push_back(std::move(item));
     };
-#if !defined(SDL_PLATFORM_ANDROID)
+#if !defined(__ANDROID__)
     add("fullscreen", "PRESENTATION", "Window", "Alt+Enter or F11 switches at any time.",
         {"Windowed", "Fullscreen"}, s.fullscreen ? 1 : 0);
 #endif

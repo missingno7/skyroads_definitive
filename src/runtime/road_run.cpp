@@ -1,5 +1,7 @@
 #include "road_run.hpp"
 
+#include "tunnel_profile.hpp"
+
 namespace skyroads {
 
 RoadRun::RoadRun(DecodedRoadLevel level, RoadRunConfig config, ProductTickObserver* observer)
@@ -20,7 +22,6 @@ void RoadRun::finish(GameplaySessionResult result) {
 }
 
 InputActions RoadRun::read(RoadRunControls& controls) {
-    ++control_reads_;
     return controls.read(session_.gameplay);
 }
 

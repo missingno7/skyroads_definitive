@@ -14,7 +14,6 @@
 #include <set>
 #include <stdexcept>
 #include <string>
-#include <utility>
 #include <vector>
 
 namespace {
@@ -765,9 +764,9 @@ int main(int argc, char** argv) {
         renderer.create_context_resources(api);
         if (!renderer.ready() ||
             renderer.context_generation() != 1 ||
-            // Definitive adds the launcher/editor RGBA canvas program
-            // and texture, and the CRT pass, to the Forged renderer's three
-            // programs.
+            // Five programs of two shaders each: the faithful, enhanced
+            // and ship programs of gameplay, the launcher/editor RGBA
+            // canvas program (and its texture) and the CRT pass.
             api.shader_compiles != 10 ||
             api.program_links != 5 ||
             api.deleted_shaders != 10 ||

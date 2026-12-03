@@ -89,7 +89,6 @@ public:
 
     bool active() const { return active_; }
     std::size_t source_cursor() const { return cursor_; }
-    uint64_t phase() const { return phase_; }
     uint64_t output_frames() const { return output_frames_; }
 
 private:

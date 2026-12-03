@@ -1,7 +1,6 @@
 #include "asset_provider.hpp"
 
 #include <algorithm>
-#include <cstring>
 #include <set>
 #include <stdexcept>
 

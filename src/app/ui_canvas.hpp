@@ -87,8 +87,6 @@ public:
         return out;
     }
 
-    // Nearest-neighbour blit of an indexed 320x200 image (VGA 6-bit palette).
-    void blit_indexed(UiRect dest, const IndexedFrame& pixels, const GameplayPalette& palette);
     // Nearest-neighbour blit of an RGBA image.
     void blit_rgba(UiRect dest, const std::vector<std::uint8_t>& rgba, int sw, int sh);
     // Nearest-neighbour blit of the (sx, sy, sw_region, sh_region) part of
@@ -101,7 +99,6 @@ public:
     // reported as problems.
     void set_clip(UiRect r) { clip_ = r; clipping_ = true; }
     void clear_clip() { clipping_ = false; }
-    bool clipping() const { return clipping_; }
 
 private:
     // The part of `r` that may be drawn (the canvas, and the clip when

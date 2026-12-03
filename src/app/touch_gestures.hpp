@@ -50,7 +50,6 @@ public:
         if (on != pointer_mode_) cancel_all();
         pointer_mode_ = on;
     }
-    bool pointer_mode() const { return pointer_mode_; }
 
     std::vector<TouchGesture> down(int64_t id, float x, float y, uint64_t ms) {
         std::vector<TouchGesture> out;

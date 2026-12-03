@@ -9,7 +9,6 @@
 // --game adds the editor on road 1 of that distribution. --check exits 1
 // when any text did not fit (the CTest gate).
 #include <algorithm>
-#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <iostream>

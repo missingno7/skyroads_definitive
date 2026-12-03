@@ -68,7 +68,6 @@ public:
     // Consumer-side diagnostics.  Do not query concurrently with render().
     bool active() const { return active_; }
     bool faulted() const { return faulted_; }
-    std::size_t active_song() const { return active_song_; }
     uint64_t playback_frames() const { return playback_frames_; }
     uint64_t sequencer_ticks() const { return sequencer_ticks_; }
     uint64_t register_write_count() const {
@@ -140,28 +139,13 @@ public:
         return sfx_.submit(tape);
     }
 
-    ProductAudioSubmitResult submit_sfx(
-        const GameplayAudioCommandTape& tape,
-        ProductSfxPlaybackOptions options) {
-        return sfx_.submit(tape, options);
-    }
-
     ProductMusicSubmitResult start_song(std::size_t song_index) {
         return music_.start_song(song_index);
-    }
-
-    ProductMusicSubmitResult stop_music() {
-        return music_.stop();
     }
 
     ProductAudibleRenderResult render(
         ProductAudioFrame* output,
         std::size_t frame_count);
-
-    ProductAudioMixer& sfx() { return sfx_; }
-    const ProductAudioMixer& sfx() const { return sfx_; }
-    ProductMusicMixer& music() { return music_; }
-    const ProductMusicMixer& music() const { return music_; }
 
 private:
     ProductAudioMixer sfx_;

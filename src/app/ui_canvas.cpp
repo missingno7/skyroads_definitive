@@ -202,19 +202,6 @@ void UiCanvas::text_clipped(int x, int y, const std::string& s, Rgba color, int 
     }
 }
 
-void UiCanvas::blit_indexed(UiRect d, const IndexedFrame& pixels, const GameplayPalette& palette) {
-    touch();
-    if (d.w <= 0 || d.h <= 0) return;
-    for (int y = std::max(0, d.y); y < std::min(height_, d.y + d.h); ++y) {
-        const int sy = (y - d.y) * int(kFaithfulHeight) / d.h;
-        for (int x = std::max(0, d.x); x < std::min(width_, d.x + d.w); ++x) {
-            const int sx = (x - d.x) * int(kFaithfulWidth) / d.w;
-            const auto& c = palette[pixels[std::size_t(sy) * kFaithfulWidth + std::size_t(sx)]];
-            put(x, y, {vga8(c.red), vga8(c.green), vga8(c.blue), 255});
-        }
-    }
-}
-
 void UiCanvas::blit_rgba(UiRect d, const std::vector<std::uint8_t>& rgba, int sw, int sh) {
     if (d.w <= 0 || d.h <= 0 || sw <= 0 || sh <= 0 ||
         rgba.size() < std::size_t(sw) * std::size_t(sh) * 4u) {

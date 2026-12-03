@@ -26,7 +26,8 @@ inline constexpr std::size_t kRoadsLevelConfigBytes = 6;
 inline constexpr std::size_t kRoadsLevelHeaderBytes =
     kRoadsLevelConfigBytes + kRoadsPaletteBytes;
 inline constexpr std::size_t kRoadsCodecHeaderBytes = 3;
-inline constexpr std::size_t kAttractRoadArchiveIndex = 0;
+// Entry 0 of the archive is the attract (demo) road; the playable roads
+// follow it.
 inline constexpr std::size_t kPlayableLevelCount = 30;
 
 inline std::size_t road_archive_index_for_playable(
@@ -238,18 +239,6 @@ public:
             roads_detail::parse_directory(view);
         return RoadsArchive(
             std::move(bytes), std::move(entries));
-    }
-
-    static RoadsArchive parse(ByteView bytes) {
-        if (bytes.size != 0 && bytes.data == nullptr) {
-            throw RoadsArchiveError(
-                "non-empty ROADS.LZS input has a null data pointer");
-        }
-        std::vector<uint8_t> owned;
-        if (bytes.size != 0) {
-            owned.assign(bytes.data, bytes.data + bytes.size);
-        }
-        return parse(std::move(owned));
     }
 
     std::size_t level_count() const { return entries_.size(); }

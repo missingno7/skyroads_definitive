@@ -1,7 +1,5 @@
 #include "road_cell_semantics.hpp"
 
-#include <cstring>
-
 namespace skyroads {
 
 namespace {
@@ -199,11 +197,6 @@ std::uint16_t CellBrush::apply(std::uint16_t w) const {
     if (set_slab) w = editor_set_slab(w, slab);
     if (set_roof) w = roof == 0 ? editor_clear_roof(w) : editor_set_roof(w, roof);
     return editor_finish(w);
-}
-
-bool CellBrush::operator==(const CellBrush& o) const {
-    return set_slab == o.set_slab && slab == o.slab && set_roof == o.set_roof && roof == o.roof &&
-           set_structure == o.set_structure && structure == o.structure && erase == o.erase;
 }
 
 const std::array<StructureInfo, kCellStructureCount>& structure_catalog() {

@@ -9,7 +9,6 @@
 #pragma once
 
 #include <functional>
-#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -177,7 +176,6 @@ public:
     // When a road or pack map is selected: its 1-based number and the
     // canvas rectangle the shell should fill with a live 3D preview.
     bool road_preview(std::size_t& road, UiRect& rect) const;
-    void open_game_page();
     // Opens the selected card's page (game or pack) on a road or map.
     void open_page(std::size_t road = 0);
     // The replay browser of one road or map: its stored runs, each with

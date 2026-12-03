@@ -21,7 +21,6 @@
 #include "gameplay_session.hpp"
 #include "product_flow.hpp"
 #include "roads_archive.hpp"
-#include "tunnel_profile.hpp"
 
 namespace skyroads {
 
@@ -79,7 +78,6 @@ public:
     const GameplayConfig& config() const { return config_; }
     const DecodedRoadLevel& level() const { return level_; }
     std::uint64_t displayed_frames() const { return displayed_frames_; }
-    std::uint64_t control_reads() const { return control_reads_; }
     // Ticks elapsed before the current frame (tick-indexed input scripts
     // read their sample at this index).
     std::uint64_t ticks_before_frame() const { return ticks_before_frame_; }
@@ -102,7 +100,6 @@ private:
     std::uint16_t now_ = 0;        // the host clock (ProductHost::now_)
     InputActions controls_{};
     std::uint64_t displayed_frames_ = 0;
-    std::uint64_t control_reads_ = 0;
     std::uint64_t ticks_total_ = 0;
     bool awaiting_end_ = false;
     bool ending_road_end_ = false;

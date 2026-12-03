@@ -3,7 +3,6 @@
 // against real roads is covered by skyroads-verify ghost-check.
 #include <algorithm>
 #include <cstdint>
-#include <cstring>
 #include <filesystem>
 #include <iostream>
 #include <stdexcept>

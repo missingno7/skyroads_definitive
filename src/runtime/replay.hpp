@@ -126,10 +126,8 @@ public:
 
     const GameplayState& state() const { return session_.gameplay; }
     const GameplayPersistent& persistent() const { return session_.persistent; }
-    const GameplayConfig& config() const { return config_; }
     std::uint32_t ticks() const { return ticks_; }
     bool finished() const { return finished_; }
-    const DecodedRoadLevel& level() const { return level_; }
     // The sound effects the last step emitted, in order.
     const GameplaySfxTape& last_sfx() const { return last_sfx_; }
 

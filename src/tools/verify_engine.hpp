@@ -21,7 +21,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -290,7 +289,6 @@ struct RunSummary {
     uint64_t final_session_hash = 0;
     GameplaySessionResult session_result{};  // product runs
     uint64_t frame_digest = 0;  // over displayed-frame GameplayState hashes
-    uint64_t read_digest = 0;   // over control-read masks
     uint64_t trace_digest = 0;  // over every tick/read event (TraceDriver)
     uint64_t video_digest = 0;  // adapter-call digest (DigestVideo only)
     uint64_t sfx_digest = 0;
@@ -343,16 +341,12 @@ inline const char* exit_name(GameplaySessionExit exit) {
 // ------------------------------------------------------------- video adapters
 
 // Shared bookkeeping wrapper: every driver runs its presentation adapter
-// through this tap, which records displayed-frame hashes and publishes the
-// last displayed state (the SDL shell's GameplayBridgeState equivalent).
+// through this tap, which records displayed-frame hashes.
 class VideoTap final : public AppVideoAdapter {
 public:
     explicit VideoTap(AppVideoAdapter& inner) : inner_(inner) {}
 
     std::vector<uint64_t> frame_hashes;
-    GameplayState last_displayed{};
-    bool has_displayed = false;
-
 
     void begin_level(std::size_t a, std::size_t b, std::size_t c,
                      const DecodedRoadLevel& level, const TrekArchive& trek,
@@ -371,8 +365,6 @@ public:
     void palette_transition(GameplayPaletteTransition t, uint16_t ticks) override { inner_.palette_transition(t, ticks); }
     void draw_gameplay_frame(const GameplayState& state, bool sticky) override {
         frame_hashes.push_back(gameplay_state_hash(state));
-        last_displayed = state;
-        has_displayed = true;
         inner_.draw_gameplay_frame(state, sticky);
     }
     void draw_gameplay_controls(const GameplayState& state) override { inner_.draw_gameplay_controls(state); }
@@ -481,7 +473,6 @@ public:
     using Sink = std::function<void(const IndexedFrame&, const GameplayPalette&)>;
 
     uint64_t digest() const { return h_.value(); }
-    uint64_t frames() const { return frames_; }
     void set_sink(const Sink* sink) { sink_ = sink; }
 
     void begin_level(std::size_t playable_level, std::size_t, std::size_t world,
@@ -517,14 +508,12 @@ private:
         h_.tag(0x20);
         for (uint8_t p : result.pixels) h_.u8(p);
         for (const auto& c : result.palette) { h_.u8(c.red); h_.u8(c.green); h_.u8(c.blue); }
-        ++frames_;
         if (displayed && sink_ != nullptr && *sink_) (*sink_)(result.pixels, result.palette);
     }
 
     GameplayPicture picture_;
     const Sink* sink_ = nullptr;
     StateHasher h_;
-    uint64_t frames_ = 0;
 };
 
 struct ScenePresentationSettings {
@@ -1083,10 +1072,6 @@ private:
         StateHasher f;
         for (uint64_t h : out.frame_hashes) f.u64(h);
         out.frame_digest = f.value();
-        StateHasher r;
-        for (uint8_t m : out.read_masks) r.u8(m);
-        r.u64(out.read_masks.size());
-        out.read_digest = r.value();
     }
 
     const ProductResources& resources_;

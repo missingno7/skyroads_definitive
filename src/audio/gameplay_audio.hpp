@@ -19,7 +19,7 @@
 namespace skyroads {
 
 inline constexpr uint16_t kGameplaySoundFxLength = 8;
-inline constexpr uint16_t kPitTimerReload = UINT16_C(0x19E4);
+// The game reloads PIT channel 0 with 0x19E4 (its 180 Hz timer interrupt).
 inline constexpr uint32_t kPitInputFrequency = 1'193'182;
 inline constexpr uint8_t kTimerCounterReset = 9;
 
@@ -141,16 +141,8 @@ public:
         backend_ = backend;
     }
 
-    GameplayAudioBackend backend() const {
-        return backend_;
-    }
-
     void set_silence(bool silence) {
         silence_ = silence;
-    }
-
-    bool silence() const {
-        return silence_;
     }
 
     uint16_t time() const {

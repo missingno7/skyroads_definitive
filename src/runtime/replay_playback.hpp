@@ -33,8 +33,6 @@ public:
 
     ReplayPlayback(RunRecord run, DecodedRoadLevel level);
 
-    const RunRecord& run() const { return run_; }
-    const DecodedRoadLevel& level() const { return level_; }
     std::uint32_t length() const { return std::uint32_t(run_.ticks.size()); }
     double position() const { return position_; }   // ticks, 0..length
     bool at_end() const { return position_ >= double(length()); }
@@ -44,7 +42,6 @@ public:
     void toggle_pause();               // at the end: plays again from the start
 
     double speed() const { return kSpeeds[speed_]; }
-    std::size_t speed_index() const { return speed_; }
     void faster();
     void slower();
 

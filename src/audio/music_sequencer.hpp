@@ -151,19 +151,6 @@ public:
         channel_instruments_.fill(0);
     }
 
-    const DecodedMusicSong& song() const { return song_; }
-    std::size_t command_cursor() const { return cursor_; }
-    std::size_t loop_cursor() const { return loop_cursor_; }
-    uint8_t delay() const { return delay_; }
-    uint8_t event() const { return event_; }
-    uint8_t percussion_key_mask() const {
-        return percussion_key_;
-    }
-    const std::array<uint8_t, kMusicChannelCount>&
-    channel_instruments() const {
-        return channel_instruments_;
-    }
-
 private:
     static constexpr std::array<uint8_t, 11>
         kBaseRegisters{{

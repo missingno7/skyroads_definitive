@@ -192,10 +192,6 @@ public:
         return expanded_bytes_;
     }
     const std::vector<TrekShape>& shapes() const { return shapes_; }
-    const std::array<uint16_t, kTrekIndexEntryCount>&
-    index_offsets() const {
-        return index_offsets_;
-    }
 
     const TrekShape& shape(
         std::size_t row, std::size_t half_column,

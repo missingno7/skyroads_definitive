@@ -13,10 +13,6 @@ const Json& null_json() {
     static const Json n;
     return n;
 }
-const std::string& empty_string() {
-    static const std::string s;
-    return s;
-}
 
 // Whether `text` is well-formed UTF-8 (no overlong forms, no surrogates,
 // nothing above U+10FFFF).
@@ -253,16 +249,6 @@ std::int64_t Json::as_int(std::int64_t fallback) const {
     // A double outside the 64-bit range has no integer to give.
     if (type_ != Type::Number || !(number_ >= -9.2e18 && number_ <= 9.2e18)) return fallback;
     return std::int64_t(number_);
-}
-
-const std::string& Json::as_string() const { return type_ == Type::String ? string_ : empty_string(); }
-
-std::size_t Json::size() const {
-    return type_ == Type::Array ? array_.size() : type_ == Type::Object ? object_.size() : 0;
-}
-
-const Json& Json::operator[](std::size_t index) const {
-    return (type_ == Type::Array && index < array_.size()) ? array_[index] : null_json();
 }
 
 void Json::push_back(Json value) {

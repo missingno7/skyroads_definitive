@@ -25,10 +25,8 @@ public:
     enum class Type { Null, Bool, Number, String, Array, Object };
 
     Json() = default;
-    Json(std::nullptr_t) {}
     Json(bool b) : type_(Type::Bool), bool_(b) {}
     Json(int n) : type_(Type::Number), number_(n) {}
-    Json(std::int64_t n) : type_(Type::Number), number_(double(n)) {}
     Json(std::uint64_t n) : type_(Type::Number), number_(double(n)) {}
     Json(double n) : type_(Type::Number), number_(n) {}
     Json(const char* s) : type_(Type::String), string_(s) {}
@@ -40,25 +38,17 @@ public:
     // last value.
     static Json object(std::vector<std::pair<std::string, Json>> members);
 
-    Type type() const { return type_; }
-    bool is_null() const { return type_ == Type::Null; }
     bool is_object() const { return type_ == Type::Object; }
     bool is_array() const { return type_ == Type::Array; }
-    bool is_string() const { return type_ == Type::String; }
-    bool is_number() const { return type_ == Type::Number; }
 
     bool as_bool(bool fallback = false) const { return type_ == Type::Bool ? bool_ : fallback; }
-    double as_number(double fallback = 0) const { return type_ == Type::Number ? number_ : fallback; }
     // The fallback also for a number no 64-bit integer can hold.
     std::int64_t as_int(std::int64_t fallback = 0) const;
-    const std::string& as_string() const;
     std::string as_string(const std::string& fallback) const {
         return type_ == Type::String ? string_ : fallback;
     }
 
     // Arrays
-    std::size_t size() const;
-    const Json& operator[](std::size_t index) const;
     void push_back(Json value);
     const std::vector<Json>& items() const { return array_; }
 

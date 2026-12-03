@@ -11,9 +11,6 @@
 #include "tunnel_profile.hpp"
 
 #include "build_info.hpp"
-#ifndef SKYROADS_VERSION
-#define SKYROADS_VERSION "dev"
-#endif
 
 namespace skyroads {
 

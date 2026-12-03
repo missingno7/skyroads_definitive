@@ -39,7 +39,6 @@ public:
         return index >= 0 && std::size_t(index) < rows_.size() ? rows_[std::size_t(index)] : UiRect{};
     }
     const std::vector<SettingItem>& items() const { return items_; }
-    SettingItem* find(const std::string& key);
 
     // Reuses the launcher's input vocabulary (arrows, confirm, back,
     // pointer). Left/Right/Confirm/click change the cursor item.
