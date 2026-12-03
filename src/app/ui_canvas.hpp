@@ -40,6 +40,9 @@ public:
     void clear_transparent();
     void line(int x0, int y0, int x1, int y1, Rgba color, int thickness = 1);
     void fill(UiRect r, Rgba color);              // alpha-blended
+    // A convex polygon (pixel centres inside it), alpha-blended once per
+    // pixel. Corners in pixels, either winding.
+    void fill_convex(const float* xs, const float* ys, int count, Rgba color);
     void frame(UiRect r, Rgba color, int thickness = 1);
     void vertical_gradient(UiRect r, Rgba top, Rgba bottom);
 
@@ -109,9 +112,10 @@ private:
             p[0] = std::uint8_t((c.r * a + p[0] * (255 - a)) / 255);
             p[1] = std::uint8_t((c.g * a + p[1] * (255 - a)) / 255);
             p[2] = std::uint8_t((c.b * a + p[2] * (255 - a)) / 255);
-            // On a transparent overlay the pixel becomes as opaque as what
-            // was drawn on it.
-            if (p[3] < c.a) p[3] = c.a;
+            // Over: on an overlay (transparent where nothing is drawn) the
+            // colour stays premultiplied by its coverage, so it can be
+            // blended over the picture beneath.
+            p[3] = std::uint8_t(a + p[3] * (255 - a) / 255);
         }
     }
 

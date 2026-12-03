@@ -115,6 +115,9 @@ public:
     virtual void scissor(int x, int y, int width, int height) {
         (void)x; (void)y; (void)width; (void)height;
     }
+    // Optional; draws over what is there with premultiplied alpha (the
+    // editor's overlay: outlines and a see-through brush ghost).
+    virtual void blend_premultiplied(bool on) { (void)on; }
     virtual void clear_color(
         float red, float green, float blue, float alpha) = 0;
     virtual void clear(uint32_t mask) = 0;

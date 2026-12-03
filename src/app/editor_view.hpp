@@ -175,7 +175,11 @@ public:
     bool show_row_numbers = true;
     bool show_specials = true;
     bool show_structures = true;  // editor.c F1 "buildings"
-    bool derive_shades = true;    // palette edits re-run ray_trace for that entry
+    bool derive_shades = true;    // palette edits re-run ray_trace for that entry (Advanced)
+    // Colours: Basic shows one colour per group (road colours, wall, tunnel)
+    // with its shades always derived; Advanced every palette entry.
+    bool palette_advanced() const { return palette_advanced_; }
+    void set_palette_advanced(bool advanced) { palette_advanced_ = advanced; }
 
     // Grid cell under a canvas point, if any.
     bool cell_at(float x, float y, CellPos& out) const;
@@ -190,6 +194,7 @@ private:
         // Touch buttons for what keys do.
         PlayHere, PanelTab, SelectAll, Deselect, Copy, Cut, Paste, Duplicate, InsertRows, DeleteRows, Clear,
         FieldDone,
+        PaletteTab, PaletteDefault,
     };
     struct Hit {
         UiRect rect;
@@ -225,6 +230,9 @@ private:
     void draw_tools(UiCanvas& cv);
     void draw_grid(UiCanvas& cv, double t);
     void draw_cell(UiCanvas& cv, UiRect r, std::size_t row, std::size_t lane);
+    // A cell word seen from the front (see the definition), `alpha` for a
+    // see-through brush ghost; `structures` false draws only the deck.
+    void draw_cell_picture(UiCanvas& cv, UiRect r, std::uint16_t word, std::uint8_t alpha, bool structures) const;
     void draw_minimap(UiCanvas& cv);
     void draw_right(UiCanvas& cv, double t);
     void draw_status(UiCanvas& cv, double t);
@@ -263,6 +271,10 @@ private:
     int zoom_ = 3;
     bool zoom_chosen_ = false;
     std::uint8_t palette_index_ = 1;
+    bool palette_advanced_ = false;
+    // Whether an edit of a group's colour re-derives its shades (always in
+    // Basic; the touch layout's colours page is the full palette).
+    bool derive_now() const { return derive_shades || (!palette_advanced_ && !touch_); }
     bool preview_active_ = false;
 
     Drag drag_ = Drag::None;
@@ -290,6 +302,11 @@ private:
     bool to_screen3d(float x, float y, float z, float& sx, float& sy) const;
     float cell_top3d(std::size_t row, std::size_t lane) const;
     void follow_cursor3d();
+    // The brush's ghost (Paint over a cell): whether to show it, and the
+    // cell it shows (the brush applied to the cell under the pointer).
+    bool painting_ghost() const;
+    std::uint16_t ghost_word() const;
+    void draw_ghost3d(UiCanvas& overlay) const;
 
     std::string status_;
     bool status_error_ = false;

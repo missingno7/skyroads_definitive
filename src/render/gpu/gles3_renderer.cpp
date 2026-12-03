@@ -80,9 +80,14 @@ in vec2 v_uv;
 layout(location = 0) out vec4 out_color;
 void main() {
     vec4 c = texture(u_canvas, vec2(v_uv.x, 1.0 - v_uv.y));
-    // An overlay leaves the picture under its transparent pixels alone.
-    if (u_alpha_test != 0 && c.a < 0.5) discard;
-    out_color = vec4(c.rgb, 1.0);
+    // An overlay (premultiplied colour) is blended over the picture and
+    // leaves it alone where it is transparent.
+    if (u_alpha_test != 0) {
+        if (c.a == 0.0) discard;
+        out_color = c;
+    } else {
+        out_color = vec4(c.rgb, 1.0);
+    }
 }
 )";
 
@@ -633,7 +638,9 @@ void Gles3Renderer::draw_rgba_canvas_region(
     api.uniform_1i(api.uniform_location(canvas_program_, "u_canvas"), 0);
     api.uniform_1i(api.uniform_location(canvas_program_, "u_alpha_test"), skip_transparent ? 1 : 0);
     api.uniform_1f(api.uniform_location(canvas_program_, "u_clip_depth"), 0.0f);
+    if (skip_transparent) api.blend_premultiplied(true);
     api.draw_arrays(gles3::kTriangles, 0, 3);
+    if (skip_transparent) api.blend_premultiplied(false);
 }
 
 void Gles3Renderer::draw_indexed_layer(

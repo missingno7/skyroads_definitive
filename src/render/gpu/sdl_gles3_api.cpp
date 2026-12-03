@@ -218,6 +218,15 @@ void SdlGles3Api::scissor(int x, int y, int width, int height) {
     glScissor(x, y, width, height);
 }
 
+void SdlGles3Api::blend_premultiplied(bool on) {
+    if (on) {
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    } else {
+        glDisable(GL_BLEND);
+    }
+}
+
 void SdlGles3Api::clear_color(
     float red, float green, float blue, float alpha) {
     glClearColor(red, green, blue, alpha);

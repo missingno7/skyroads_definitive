@@ -187,7 +187,7 @@ The format and the launcher flow are in [PACK_FORMAT.md](PACK_FORMAT.md) and
   side 3D preview, F6) / SAVE buttons.
 - **Tool panel:**
   - the tools (paint `b`, select `m`, fill `u`, pick `i`, erase `x`);
-  - the 6 structures, each drawn with the road's own colours;
+  - the 6 structures, each drawn as the grid draws it, in the brush's colours;
   - 16 deck colours and 16 top colours, with glyphs for the special
     surfaces, `D` for the default top and a dot for "no deck";
   - the special surfaces list;
@@ -198,13 +198,19 @@ The format and the launcher flow are in [PACK_FORMAT.md](PACK_FORMAT.md) and
   the brush on or off.
 - **Grid:**
   - Shows 7 lanes, with row 0 at the bottom, the way you drive.
-  - Cells are drawn top-down in their palette colours:
-    - decks show exposed front and side faces in their shaded colours;
-    - walls show their top colour and a front band;
-    - arches show their opening;
-    - tunnels are drawn as shaded tubes;
-    - double-height blocks have an inner frame;
+  - Each cell is drawn as the game builds it, seen from the front and
+    squeezed to the row's height (the scene mesh's proportions):
+    - the deck is a line along the bottom in its colour (drawn thicker than
+      its 0.15 lane widths, a fifth of the row, so the road reads);
+    - a wall is a half-height block (a 2×wall full height) in the block
+      colour, with its top colour as a line along its top;
+    - an arch is that block with the opening cut out (0.86 wide, 0.37 high),
+      the deck showing through;
+    - a tunnel is the tube's arc over the deck, with no flat top;
+    - rows thinner than 6 pixels show flat colours instead;
     - words the engine rejects are flagged in red.
+  - With the paint tool, the cell under the pointer shows a see-through
+    ghost of what a click would make of it (the brush applied to that cell).
   - Overlays (each can be turned off): lane and row grid with every 10th row
     stronger, row numbers, special-surface glyphs, structures (F1 shows only
     the decks, like the original "buildings" toggle).
@@ -218,10 +224,19 @@ The format and the launcher flow are in [PACK_FORMAT.md](PACK_FORMAT.md) and
   - the level settings (Grav / Fuel / Oxy with − and + buttons; click a value
     to type it; values outside the original's range are shown in amber; the
     row count and packed size are listed);
-  - the palette editor: 72 swatches (base entries are marked), the role of
-    the selected entry, R/G/B bars with − and + buttons (Shift steps by 8,
-    and you can drag the bars), and AUTO shades / SHADE (re-derive all) /
-    RESET (palette as loaded).
+  - the colours, on two tabs:
+    - **Basic:** one colour per group, its shades always derived (editor.c
+      `ray_trace`): the ten plain road colours, the wall (default block top,
+      and every block's front, sides and arch inside) and the tunnel. Each
+      swatch shows its colour over a strip of its shades. The five surface
+      effects are shown locked: the original roads keep them the same (two
+      variants each over all 31 roads, where plain colours have 16 to 24),
+      so players know the effects by them. RESET (palette as loaded) and
+      DEFAULT.
+    - **Advanced:** all 72 entries (base entries are marked), AUTO shades or
+      MANUAL, SHADE (re-derive all) and RESET.
+    - Both: the selected colour's role and R/G/B bars with − and + buttons
+      (Shift steps by 8, and you can drag the bars).
 - **Status bar:** the validation summary and the current issue (click it or
   press F8 for the next one), action messages, and key hints.
 
@@ -240,6 +255,10 @@ same document: tools, brush, selection, clipboard and undo/redo are shared.
   view follows it.
 - The cursor (cyan), the selection (magenta) and the cell under the pointer
   are outlined on their top surfaces.
+- With the paint tool, the cell under the pointer shows the brush's ghost: a
+  see-through solid of the cell a click would make, in the game's shapes
+  (deck, block, an arch's opening, the tube), only the faces turned to the
+  lens's eye. The overlay is blended over the road (premultiplied alpha).
 - Clicks pick the cell under the pointer: the top of raised blocks first, the
   nearest row first, so a wall is picked rather than the deck behind it. Paint,
   fill, erase, pick and select work as in 2D.

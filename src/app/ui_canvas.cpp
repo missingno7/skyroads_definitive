@@ -1,6 +1,7 @@
 #include "ui_canvas.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 
 #include "../../third_party/font8x8/vga_rom_8x8.h"
@@ -24,6 +25,34 @@ void UiCanvas::clear(Rgba c) {
 }
 
 void UiCanvas::clear_transparent() { std::fill(pixels_.begin(), pixels_.end(), std::uint8_t(0)); }
+
+void UiCanvas::fill_convex(const float* xs, const float* ys, int count, Rgba c) {
+    if (count < 3) return;
+    float top = ys[0], bottom = ys[0];
+    for (int i = 1; i < count; ++i) {
+        top = std::min(top, ys[i]);
+        bottom = std::max(bottom, ys[i]);
+    }
+    const int y0 = std::max(0, int(std::ceil(top - 0.5f)));
+    const int y1 = std::min(height_ - 1, int(std::floor(bottom - 0.5f)));
+    for (int y = y0; y <= y1; ++y) {
+        // Where the row's centre line crosses the outline: the span between.
+        const float yc = float(y) + 0.5f;
+        float left = 1e30f, right = -1e30f;
+        for (int i = 0; i < count; ++i) {
+            const int j = (i + 1) % count;
+            const float ya = ys[i], yb = ys[j];
+            if ((yc < std::min(ya, yb)) || (yc > std::max(ya, yb)) || ya == yb) continue;
+            const float x = xs[i] + (xs[j] - xs[i]) * (yc - ya) / (yb - ya);
+            left = std::min(left, x);
+            right = std::max(right, x);
+        }
+        if (left > right) continue;
+        const int xa = std::max(0, int(std::ceil(left - 0.5f)));
+        const int xb = std::min(width_ - 1, int(std::floor(right - 0.5f)));
+        for (int x = xa; x <= xb; ++x) put(x, y, c);
+    }
+}
 
 void UiCanvas::line(int x0, int y0, int x1, int y1, Rgba c, int thickness) {
     const int dx = std::abs(x1 - x0), dy = -std::abs(y1 - y0);
