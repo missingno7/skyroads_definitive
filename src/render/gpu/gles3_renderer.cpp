@@ -72,6 +72,28 @@ void main() {
 }
 )";
 
+// The CRT filter over a finished enhanced picture: the faithful shader's
+// filter as a factor per pixel (scanlines between the 200 logical rows of
+// the picture, the aperture-grille mask by screen column), multiplied in with
+// blend_multiply_2x (so a factor above 1 brightens as it does there).
+const char kCrtFragment[] = R"(#version 300 es
+precision highp float;
+uniform float u_crt;
+uniform float u_rect_y;  // the 320x200 picture's bottom and height, in pixels
+uniform float u_rect_h;
+layout(location = 0) out vec4 out_color;
+void main() {
+    float row = fract((gl_FragCoord.y - u_rect_y) / u_rect_h * 200.0);
+    float scan = 0.55 + 0.45 * sin(row * 3.14159265);
+    int column = int(mod(gl_FragCoord.x, 3.0));
+    vec3 mask = column == 0 ? vec3(1.0, 0.85, 0.85)
+              : column == 1 ? vec3(0.85, 1.0, 0.85)
+                            : vec3(0.85, 0.85, 1.0);
+    vec3 factor = mix(vec3(1.0), scan * mask * 1.25, u_crt);
+    out_color = vec4(factor * 0.5, 1.0);
+}
+)";
+
 const char kCanvasFragment[] = R"(#version 300 es
 precision highp float;
 uniform sampler2D u_canvas;
@@ -377,6 +399,8 @@ void Gles3Renderer::create_context_resources(Gles3Api& api) {
             api, kFaithfulVertex, kShipFragment);
         canvas_program_ = build_program(
             api, kFaithfulVertex, kCanvasFragment);
+        crt_program_ = build_program(
+            api, kFaithfulVertex, kCrtFragment);
         canvas_texture_ = api.create_texture();
         if (canvas_texture_ == 0) {
             throw std::runtime_error("GLES canvas texture allocation failed");
@@ -434,6 +458,7 @@ void Gles3Renderer::clear_handles() {
     enhanced_program_ = 0;
     ship_program_ = 0;
     canvas_program_ = 0;
+    crt_program_ = 0;
     canvas_texture_ = 0;
     scene_vao_ = 0;
     scene_vbo_ = 0;
@@ -477,6 +502,9 @@ void Gles3Renderer::destroy_context_resources(Gles3Api& api) {
     }
     if (canvas_program_ != 0) {
         api.delete_program(canvas_program_);
+    }
+    if (crt_program_ != 0) {
+        api.delete_program(crt_program_);
     }
     if (canvas_texture_ != 0) {
         api.delete_texture(canvas_texture_);
@@ -871,6 +899,15 @@ void Gles3Renderer::draw_enhanced(
         throw std::invalid_argument(
             "enhanced GLES viewport is empty");
     }
+    // The CRT filter goes over the whole finished picture (apply_crt at
+    // the end), not into the background layer alone.
+    const float crt = crt_strength_;
+    crt_strength_ = 0.0f;
+    struct RestoreCrt {
+        float& slot;
+        float value;
+        ~RestoreCrt() { slot = value; }
+    } restore_crt{crt_strength_, crt};
     api.viewport(
         packet.viewport.output.x,
         packet.viewport.output.y,
@@ -1047,6 +1084,25 @@ void Gles3Renderer::draw_enhanced(
             api, layers.foreground, &layers.overlay_mask,
             packet.viewport.central_logical, 1.0f, false);
     }
+    if (crt > 0.0f) apply_crt(api, packet.viewport.output, viewport_rect, crt);
+}
+
+void Gles3Renderer::apply_crt(
+    Gles3Api& api,
+    const ProductViewportRect& area,
+    const ProductViewportRect& picture,
+    float strength) {
+    api.viewport(area.x, area.y, area.width, area.height);
+    api.disable(gles3::kDepthTest);
+    api.use_program(crt_program_);
+    api.bind_vertex_array(scene_vao_);
+    api.uniform_1f(api.uniform_location(crt_program_, "u_crt"), strength);
+    api.uniform_1f(api.uniform_location(crt_program_, "u_rect_y"), static_cast<float>(picture.y));
+    api.uniform_1f(api.uniform_location(crt_program_, "u_rect_h"), static_cast<float>(picture.height));
+    api.uniform_1f(api.uniform_location(crt_program_, "u_clip_depth"), 0.0f);
+    api.blend_multiply_2x(true);
+    api.draw_arrays(gles3::kTriangles, 0, 3);
+    api.blend_multiply_2x(false);
 }
 
 } // namespace skyroads

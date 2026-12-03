@@ -766,10 +766,11 @@ int main(int argc, char** argv) {
         if (!renderer.ready() ||
             renderer.context_generation() != 1 ||
             // Definitive adds the launcher/editor RGBA canvas program
-            // and texture to the Forged renderer's three programs.
-            api.shader_compiles != 8 ||
-            api.program_links != 4 ||
-            api.deleted_shaders != 8 ||
+            // and texture, and the CRT pass, to the Forged renderer's three
+            // programs.
+            api.shader_compiles != 10 ||
+            api.program_links != 5 ||
+            api.deleted_shaders != 10 ||
             api.created_vertex_arrays != 1 ||
             api.created_buffers != 2 ||
             api.created_textures != 4 ||
@@ -943,7 +944,7 @@ int main(int argc, char** argv) {
         }
         renderer.destroy_context_resources(api);
         if (renderer.ready() ||
-            api.deleted_programs != 4 ||
+            api.deleted_programs != 5 ||
             api.deleted_buffers != 2 ||
             api.deleted_textures != 4 ||
             api.deleted_vertex_arrays != 1) {

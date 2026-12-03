@@ -64,6 +64,7 @@ public:
         int x, int y, int width, int height) override;
     void scissor(int x, int y, int width, int height) override;
     void blend_premultiplied(bool on) override;
+    void blend_multiply_2x(bool on) override;
     void clear_color(
         float red, float green, float blue, float alpha) override;
     void clear(uint32_t mask) override;

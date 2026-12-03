@@ -227,6 +227,15 @@ void SdlGles3Api::blend_premultiplied(bool on) {
     }
 }
 
+void SdlGles3Api::blend_multiply_2x(bool on) {
+    if (on) {
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_DST_COLOR, GL_SRC_COLOR);
+    } else {
+        glDisable(GL_BLEND);
+    }
+}
+
 void SdlGles3Api::clear_color(
     float red, float green, float blue, float alpha) {
     glClearColor(red, green, blue, alpha);

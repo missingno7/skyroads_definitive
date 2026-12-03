@@ -118,6 +118,9 @@ public:
     // Optional; draws over what is there with premultiplied alpha (the
     // editor's overlay: outlines and a see-through brush ghost).
     virtual void blend_premultiplied(bool on) { (void)on; }
+    // Optional; multiplies what is there by twice the drawn colour (the CRT
+    // pass over a finished enhanced picture).
+    virtual void blend_multiply_2x(bool on) { (void)on; }
     virtual void clear_color(
         float red, float green, float blue, float alpha) = 0;
     virtual void clear(uint32_t mask) = 0;
@@ -322,6 +325,10 @@ private:
         float source_offset_y = 0.0f,
         bool depth_test = false,
         float clip_depth = 0.0f);
+    // The CRT filter over a finished picture: `area` is drawn over,
+    // `picture` the 320x200 picture whose rows the scanlines follow.
+    void apply_crt(Gles3Api& api, const ProductViewportRect& area,
+                   const ProductViewportRect& picture, float strength);
     void draw_wide_cockpit(
         Gles3Api& api,
         const WideCockpit& cockpit,
@@ -351,6 +358,7 @@ private:
     uint32_t enhanced_program_ = 0;
     uint32_t ship_program_ = 0;
     uint32_t canvas_program_ = 0;
+    uint32_t crt_program_ = 0;
     float crt_strength_ = 0.0f;
     WideBackground wide_background_ = WideBackground::Mirror;
     uint32_t canvas_texture_ = 0;
