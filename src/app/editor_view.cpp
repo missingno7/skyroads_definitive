@@ -1751,8 +1751,7 @@ void EditorView::draw_right(UiCanvas& cv, double t) {
     {
         std::string src;
         const auto& so = doc_.source();
-        if (!doc_.save_path().empty()) src = doc_.save_path().filename().string();
-        else if (so.kind == DocumentSource::Kind::Archive) src = "road " + std::to_string(so.archive_index);
+        if (so.kind == DocumentSource::Kind::Archive) src = "road " + std::to_string(so.archive_index);
         else if (so.kind == DocumentSource::Kind::RoFile) src = so.file.filename().string();
         else src = doc_.road().name.empty() ? "new road" : doc_.road().name;
         header("LEVEL  " + src);

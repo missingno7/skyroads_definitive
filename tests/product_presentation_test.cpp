@@ -660,21 +660,6 @@ int main(int argc, char** argv) {
             throw std::runtime_error(
                 "camera motion changed topology or not presentation");
         }
-        const auto contract =
-            skyroads::product_interpolation_contract();
-        if (contract.camera_position !=
-                skyroads::ProductFieldInterpolation::LinearContinuous ||
-            contract.velocity !=
-                skyroads::ProductFieldInterpolation::LinearContinuous ||
-            contract.palette !=
-                skyroads::ProductFieldInterpolation::CurrentTickDiscrete ||
-            contract.hud !=
-                skyroads::ProductFieldInterpolation::CurrentTickDiscrete ||
-            contract.crash_and_transition !=
-                skyroads::ProductFieldInterpolation::CurrentTickDiscrete) {
-            throw std::runtime_error(
-                "presentation interpolation contract differs");
-        }
 
         const auto faithful_4x3 =
             skyroads::make_product_viewport_layout(

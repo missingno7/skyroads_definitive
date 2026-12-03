@@ -11,7 +11,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <stdexcept>
-#include <string>
 #include <vector>
 
 namespace skyroads {
@@ -172,64 +171,6 @@ inline ProductConfigLoad load_product_config(
 inline ProductConfigLoad load_product_config(
     const std::vector<uint8_t>& bytes) {
     return load_product_config(bytes.data(), bytes.size());
-}
-
-enum class ProductResourceStage : uint8_t {
-    Startup,
-    Menu,
-    GameplayShared,
-    WorldOnDemand,
-    MutableUserData,
-};
-
-struct ProductResourceSpec {
-    const char* name = nullptr;
-    ProductResourceStage stage = ProductResourceStage::Startup;
-    bool required_for_full_product = true;
-    bool mutable_user_data = false;
-};
-
-// Target-observed runtime names.  LOGO.PCX, documentation, and the executable
-// itself are distribution files rather than data opened by this product flow.
-inline constexpr std::array<ProductResourceSpec, 28>
-    kProductResourceManifest{{
-        {"ANIM.LZS", ProductResourceStage::Startup, true, false},
-        {"INTRO.LZS", ProductResourceStage::Startup, true, false},
-        {"INTRO.SND", ProductResourceStage::Startup, true, false},
-        {"MUZAX.LZS", ProductResourceStage::Startup, true, false},
-        {"DEMO.REC", ProductResourceStage::Startup, true, false},
-        {"ROADS.LZS", ProductResourceStage::Startup, true, false},
-        {"TREKDAT.LZS", ProductResourceStage::Startup, true, false},
-        {"MAINMENU.LZS", ProductResourceStage::Menu, true, false},
-        {"SETMENU.LZS", ProductResourceStage::Menu, true, false},
-        {"HELPMENU.LZS", ProductResourceStage::Menu, true, false},
-        {"GOMENU.LZS", ProductResourceStage::Menu, true, false},
-        {"CARS.LZS", ProductResourceStage::GameplayShared, true, false},
-        {"DASHBRD.LZS", ProductResourceStage::GameplayShared, true, false},
-        {"SFX.SND", ProductResourceStage::GameplayShared, true, false},
-        {"SPEED.DAT", ProductResourceStage::GameplayShared, true, false},
-        {"OXY_DISP.DAT", ProductResourceStage::GameplayShared, true, false},
-        {"FUL_DISP.DAT", ProductResourceStage::GameplayShared, true, false},
-        {"WORLD0.LZS", ProductResourceStage::WorldOnDemand, true, false},
-        {"WORLD1.LZS", ProductResourceStage::WorldOnDemand, true, false},
-        {"WORLD2.LZS", ProductResourceStage::WorldOnDemand, true, false},
-        {"WORLD3.LZS", ProductResourceStage::WorldOnDemand, true, false},
-        {"WORLD4.LZS", ProductResourceStage::WorldOnDemand, true, false},
-        {"WORLD5.LZS", ProductResourceStage::WorldOnDemand, true, false},
-        {"WORLD6.LZS", ProductResourceStage::WorldOnDemand, true, false},
-        {"WORLD7.LZS", ProductResourceStage::WorldOnDemand, true, false},
-        {"WORLD8.LZS", ProductResourceStage::WorldOnDemand, true, false},
-        {"WORLD9.LZS", ProductResourceStage::WorldOnDemand, true, false},
-        {"SKYROADS.CFG", ProductResourceStage::MutableUserData, false, true},
-    }};
-
-inline const ProductResourceSpec* find_product_resource(
-    const std::string& name) {
-    for (const ProductResourceSpec& resource :
-         kProductResourceManifest) {
-        if (name == resource.name) return &resource;
-    }
-    return nullptr;
 }
 
 } // namespace skyroads

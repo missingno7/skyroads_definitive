@@ -74,7 +74,6 @@ EditorDocument::EditorDocument() : EditorDocument(blank_road()) {}
 
 EditorDocument::EditorDocument(RoadDocument road, DocumentSource source)
     : road_(std::move(road)), source_(std::move(source)) {
-    if (source_.kind == DocumentSource::Kind::RoFile) save_path_ = source_.file;
     if (source_.kind == DocumentSource::Kind::Archive && !source_.file.empty()) {
         protect_path(source_.file);
         if (source_.file.has_parent_path()) protect_path(source_.file.parent_path());
@@ -82,7 +81,6 @@ EditorDocument::EditorDocument(RoadDocument road, DocumentSource source)
     if (!source_.file.empty() && source_.file.has_parent_path() &&
         looks_like_distribution(source_.file.parent_path())) {
         protect_path(source_.file.parent_path());
-        if (source_.kind == DocumentSource::Kind::RoFile) save_path_.clear();
     }
 }
 
@@ -178,8 +176,8 @@ void EditorDocument::push_step(Step step) {
 }
 
 void EditorDocument::trim_history() {
-    if (undo_.size() <= history_limit_) return;
-    const auto drop = std::ptrdiff_t(undo_.size() - history_limit_);
+    if (undo_.size() <= kDefaultHistoryLimit) return;
+    const auto drop = std::ptrdiff_t(undo_.size() - kDefaultHistoryLimit);
     // The state after the last dropped step becomes the oldest reachable one.
     base_id_ = undo_[std::size_t(drop - 1)].id;
     undo_.erase(undo_.begin(), undo_.begin() + drop);
@@ -238,11 +236,6 @@ bool EditorDocument::redo() {
     s.coalesce.clear();  // never merge new edits into a redone step
     undo_.push_back(std::move(s));
     return true;
-}
-
-void EditorDocument::set_history_limit(std::size_t steps) {
-    history_limit_ = std::max<std::size_t>(1, steps);
-    trim_history();
 }
 
 bool EditorDocument::dirty() const { return top_id() != saved_id_; }
@@ -384,12 +377,6 @@ std::size_t EditorDocument::stage_length() const {
         }
     }
     return 1;
-}
-
-bool EditorDocument::trim_trailing_empty_rows() {
-    const std::size_t len = std::min(stage_length(), road_.rows.size());
-    if (len >= road_.rows.size()) return false;
-    return delete_rows(len, road_.rows.size() - len);
 }
 
 // ---- palette / config
@@ -580,42 +567,6 @@ bool EditorDocument::is_protected(const std::filesystem::path& path) const {
         if (path_within(p, q)) return true;
     }
     return p.has_parent_path() && looks_like_distribution(p.parent_path());
-}
-
-void EditorDocument::save_ro(const std::filesystem::path& path) {
-    if (path.empty()) throw std::runtime_error("no save path");
-    if (is_protected(path)) {
-        throw std::runtime_error("refusing to write original game data: " + path.string());
-    }
-    write_file_atomic(path, write_ro(road_));
-    save_path_ = path;
-    if (road_.name.empty() || road_.name == "untitled") road_.name = path.stem().string();
-    mark_clean();
-}
-
-void EditorDocument::save() {
-    if (save_path_.empty()) throw std::runtime_error("document has no save path; use Save As");
-    save_ro(save_path_);
-}
-
-std::vector<std::uint8_t> EditorDocument::archive_with(const std::vector<std::uint8_t>& base_archive,
-                                                       std::size_t index) const {
-    std::vector<RoadDocument> roads = decode_roads_archive(base_archive);
-    if (index > roads.size()) throw std::out_of_range("road index is past the end of the archive");
-    if (index == roads.size()) roads.push_back(road_);
-    else roads[index] = road_;
-    RoadDocument& placed = roads[index];
-    normalize_road_cells(placed);
-    std::vector<std::uint8_t> out = build_roads_archive(roads);  // throws past 64 KiB
-    return out;
-}
-
-void EditorDocument::export_to_archive(const std::filesystem::path& base_archive, std::size_t index,
-                                       const std::filesystem::path& out_archive) const {
-    if (is_protected(out_archive)) {
-        throw std::runtime_error("refusing to write original game data: " + out_archive.string());
-    }
-    write_file_atomic(out_archive, archive_with(read_file(base_archive), index));
 }
 
 } // namespace skyroads

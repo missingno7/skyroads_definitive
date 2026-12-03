@@ -97,45 +97,6 @@ struct ProductTickInput {
     bool pressed = false;
 };
 
-class ProductFixedClock {
-public:
-    static constexpr uint64_t kNanosecondsPerSecond =
-        1000000000ull;
-
-    // Returns whole 36 Hz ticks and retains the exact rational remainder.
-    uint32_t advance_nanoseconds(uint64_t nanoseconds) {
-        if (nanoseconds >
-            (UINT64_MAX - remainder_) /
-                kProductLogicalTicksPerSecond) {
-            throw std::overflow_error(
-                "product clock nanosecond accumulation overflow");
-        }
-        const uint64_t scaled =
-            nanoseconds * kProductLogicalTicksPerSecond +
-            remainder_;
-        const uint64_t ticks =
-            scaled / kNanosecondsPerSecond;
-        remainder_ = scaled % kNanosecondsPerSecond;
-        if (ticks > UINT32_MAX) {
-            throw std::overflow_error(
-                "product clock tick result exceeds uint32_t");
-        }
-        if (ticks > UINT64_MAX - logical_ticks_) {
-            throw std::overflow_error(
-                "product clock logical-tick total overflow");
-        }
-        logical_ticks_ += ticks;
-        return static_cast<uint32_t>(ticks);
-    }
-
-    uint64_t logical_ticks() const { return logical_ticks_; }
-    uint64_t remainder() const { return remainder_; }
-
-private:
-    uint64_t logical_ticks_ = 0;
-    uint64_t remainder_ = 0;
-};
-
 // Exact timer-divider phase used by the original interrupt handler.  TimCnt
 // starts at zero in the zero-initialized data segment, Time increments when
 // TimCnt is 0 or 5, and the signed underflow reloads it to 9.  The target

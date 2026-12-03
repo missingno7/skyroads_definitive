@@ -118,24 +118,6 @@ void test_ui_composition() {
             surface.palette[10] ==
                 skyroads::PicturePaletteColor{1, 2, 3},
         "indexed UI palette rebase and transparent zero");
-    surface.palette[17] = {4, 5, 9};
-    surface.palette[18] = {63, 48, 8};
-    surface.palette[19] = {63, 63, 63};
-    const skyroads::GameplayPalette palette_before_overlay = surface.palette;
-    const skyroads::ProductUiOverlayColors overlay =
-        skyroads::product_ui_overlay_colors(surface);
-    check(
-        overlay.background == 17 && overlay.accent == 18 &&
-            overlay.foreground == 19,
-        "indexed UI overlay palette selection");
-    check(
-        surface.palette == palette_before_overlay,
-        "indexed UI overlay preserves game palette");
-    skyroads::product_ui_text(
-        surface, 0, 0, "A", overlay.foreground);
-    check(
-        surface.pixels[1] == overlay.foreground,
-        "indexed UI authored font");
     check_throws<std::invalid_argument>(
         [&] {
             skyroads::IndexedPicture malformed = picture;

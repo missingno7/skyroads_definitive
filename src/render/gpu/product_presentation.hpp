@@ -68,29 +68,6 @@ ProductViewportLayout make_product_viewport_layout(
 bool product_uses_faithful_indexed_compatibility(
     const ProductViewportRequest& request);
 
-enum class ProductFieldInterpolation : uint8_t {
-    LinearContinuous,
-    CurrentTickDiscrete,
-};
-
-struct ProductInterpolationContract {
-    ProductFieldInterpolation camera_position =
-        ProductFieldInterpolation::LinearContinuous;
-    ProductFieldInterpolation velocity =
-        ProductFieldInterpolation::LinearContinuous;
-    ProductFieldInterpolation palette =
-        ProductFieldInterpolation::CurrentTickDiscrete;
-    ProductFieldInterpolation hud =
-        ProductFieldInterpolation::CurrentTickDiscrete;
-    ProductFieldInterpolation crash_and_transition =
-        ProductFieldInterpolation::CurrentTickDiscrete;
-};
-
-constexpr ProductInterpolationContract
-product_interpolation_contract() {
-    return {};
-}
-
 struct ProductPresentationSample {
     double forward_row = 0.0;
     double cross_lane = 0.0;

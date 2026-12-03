@@ -3,8 +3,8 @@
 // Wraps a RoadDocument with the editing operations of the original stage
 // editor (original/editor.c) plus modern ones: rectangular selections,
 // fill, clipboard, bounded undo/redo with coalesced drag strokes, dirty
-// tracking, validation and file I/O. Never overwrites original game data:
-// archives are only read, and saves to protected locations are refused.
+// tracking and validation. Roads are loaded from .RO files and archives;
+// the document writes no files (the game saves maps through Pack).
 #pragma once
 
 #include <cstdint>
@@ -75,8 +75,6 @@ public:
     std::size_t rows() const { return road_.rows.size(); }
     std::uint16_t cell(std::size_t row, std::size_t lane) const;  // 0 outside
     const DocumentSource& source() const { return source_; }
-    // Where save() writes (empty: save_ro(path) has to name a file).
-    const std::filesystem::path& save_path() const { return save_path_; }
     // Monotonic counter bumped by every change (also undo/redo), for caches.
     std::uint64_t revision() const { return revision_; }
 
@@ -112,7 +110,6 @@ public:
     bool resize_rows(std::size_t count);
     // editor.c stage_len(): rows up to the last non-empty one (min 1).
     std::size_t stage_length() const;
-    bool trim_trailing_empty_rows();
 
     // -------------------------------------------------------- palette/config
     // derive_shades re-runs editor.c ray_trace() for the shades of a base
@@ -142,7 +139,6 @@ public:
     std::string undo_label() const { return undo_.empty() ? std::string() : undo_.back().label; }
     std::string redo_label() const { return redo_.empty() ? std::string() : redo_.back().label; }
     std::size_t undo_depth() const { return undo_.size(); }
-    void set_history_limit(std::size_t steps);
 
     bool dirty() const;
     void mark_clean();
@@ -164,22 +160,7 @@ public:
     static EditorDocument from_archive_bytes(const std::vector<std::uint8_t>& archive, std::size_t index,
                                              const std::filesystem::path& origin = {});
 
-    // Writes .RO bytes (write_ro) to `path` atomically, then makes it the
-    // save path and marks the document clean. Throws when `path` is protected.
-    void save_ro(const std::filesystem::path& path);
-    void save();  // to save_path(); throws when there is none
-
-    // Returns `base_archive` with road `index` replaced (index == count
-    // appends). Throws when the result exceeds 64 KiB.
-    std::vector<std::uint8_t> archive_with(const std::vector<std::uint8_t>& base_archive,
-                                           std::size_t index) const;
-    // Reads `base_archive`, replaces road `index` and writes `out_archive`
-    // (never a protected path; base_archive may only be written back when
-    // it is not protected).
-    void export_to_archive(const std::filesystem::path& base_archive, std::size_t index,
-                           const std::filesystem::path& out_archive) const;
-
-    // Locations writes are refused in. Directories protect everything below
+    // Locations of original game data. Directories protect everything below
     // them. The source of an imported archive and every directory that looks
     // like a game distribution (holds ROADS.LZS, TREKDAT.LZS, SKYROADS.EXE or
     // CONVROAD.EXE) are always protected.
@@ -225,7 +206,6 @@ private:
 
     RoadDocument road_;
     DocumentSource source_;
-    std::filesystem::path save_path_;
     std::vector<std::filesystem::path> protected_;
     CellBlock clipboard_;
 
@@ -233,7 +213,6 @@ private:
     Step pending_;
     std::unordered_map<std::size_t, std::size_t> pending_cells_;  // row*8+lane -> op index
     int group_depth_ = 0;
-    std::size_t history_limit_ = kDefaultHistoryLimit;
     std::uint64_t next_id_ = 1;
     std::uint64_t base_id_ = 0;
     std::uint64_t saved_id_ = 0;  // top step id when last saved

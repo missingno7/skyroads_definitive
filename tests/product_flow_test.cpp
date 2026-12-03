@@ -4,7 +4,6 @@
 #include <cstdint>
 #include <fstream>
 #include <iostream>
-#include <set>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -155,57 +154,7 @@ void test_config(const std::vector<uint8_t>& shipped) {
         "completion outside 30 levels must fail");
 }
 
-void test_manifest() {
-    std::set<std::string> names;
-    std::size_t worlds = 0;
-    std::size_t mutable_files = 0;
-    for (const auto& resource :
-         skyroads::kProductResourceManifest) {
-        check(
-            resource.name != nullptr &&
-                names.insert(resource.name).second,
-            "resource manifest names must be non-null and unique");
-        if (resource.stage ==
-            skyroads::ProductResourceStage::WorldOnDemand) {
-            ++worlds;
-        }
-        if (resource.mutable_user_data) ++mutable_files;
-    }
-    check(
-        names.size() == 28 && worlds == 10 &&
-            mutable_files == 1,
-        "manifest must classify 27 immutable runtime assets "
-        "and one mutable config");
-    const auto* config =
-        skyroads::find_product_resource("SKYROADS.CFG");
-    check(
-        config != nullptr && !config->required_for_full_product &&
-            config->mutable_user_data,
-        "config must be optional mutable user data");
-    check(
-        skyroads::find_product_resource("SKYROADS.EXE") == nullptr &&
-            skyroads::find_product_resource("LOGO.PCX") == nullptr,
-        "executable and unused logo must not be runtime resources");
-}
-
-void test_clock_and_music_selection() {
-    skyroads::ProductFixedClock clock;
-    check(
-        clock.advance_nanoseconds(500000000) == 18 &&
-            clock.advance_nanoseconds(500000000) == 18 &&
-            clock.logical_ticks() == 36 &&
-            clock.remainder() == 0,
-        "two half seconds must produce exactly 36 logical ticks");
-    skyroads::ProductFixedClock fractional;
-    uint64_t ticks = 0;
-    for (unsigned index = 0; index < 36; ++index) {
-        ticks += fractional.advance_nanoseconds(27777777);
-    }
-    ticks += fractional.advance_nanoseconds(28);
-    check(
-        ticks == 36 && fractional.remainder() == 0,
-        "rational clock must retain sub-tick remainder without drift");
-
+void test_music_selection() {
     for (uint16_t sample = 0; sample < 256; ++sample) {
         const uint16_t base = static_cast<uint16_t>(sample % 9u);
         check(
@@ -510,8 +459,7 @@ int main(int argc, char** argv) {
     }
     try {
         test_config(read_file(argv[1]));
-        test_manifest();
-        test_clock_and_music_selection();
+        test_music_selection();
         test_intro_and_menus();
         test_level_flow();
     } catch (const std::exception& error) {
@@ -526,7 +474,7 @@ int main(int argc, char** argv) {
     }
     std::cout
         << "PASS product-flow config_bytes=66 levels=30 "
-           "resources=28 road_songs=9 tick_hz=36 "
+           "road_songs=9 "
            "negative_cases=8 detached=yes\n";
     return 0;
 }
