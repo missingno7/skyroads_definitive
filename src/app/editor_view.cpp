@@ -279,6 +279,13 @@ void EditorView::commit_field() {
         if (field_ == Field::Gravity) doc_.set_gravity(std::uint16_t(v));
         if (field_ == Field::Fuel) doc_.set_fuel_distance(std::uint16_t(v));
         if (field_ == Field::Oxygen) doc_.set_oxygen_time(std::uint16_t(v));
+        if (field_ == Field::Rows) {
+            const long rows = std::strtol(field_text_.c_str(), nullptr, 10);
+            field_ = Field::None;
+            field_text_.clear();
+            if (rows > 0) request_rows(std::size_t(rows));
+            return;
+        }
     }
     field_ = Field::None;
     field_text_.clear();
@@ -349,6 +356,12 @@ EditorCommand EditorView::handle(const EditorInput& in) {
 EditorCommand EditorView::on_key(const EditorInput& in) {
     using Key = EditorInput::Key;
     EditorCommand cmd;
+    if (pending_rows_) {
+        // The shorten-the-road question: Enter applies, Esc keeps the rows.
+        if (in.key == Key::Enter) apply_rows(pending_rows_);
+        if (in.key == Key::Enter || in.key == Key::Escape) pending_rows_ = 0;
+        return cmd;
+    }
     if (field_ != Field::None) {
         if (in.key == Key::Enter || in.key == Key::Tab) {
             commit_field();
@@ -565,14 +578,28 @@ EditorCommand EditorView::activate(const Hit& h, const EditorInput& in) {
         doc_.set_palette(EditorDocument::blank_road(1).palette, "default palette");
         break;
     case Action::PaletteTab: palette_advanced_ = h.arg != 0; break;
-    case Action::ConfigMinus: nudge_config(h.arg, in.shift ? -10 : -1); break;
-    case Action::ConfigPlus: nudge_config(h.arg, in.shift ? 10 : 1); break;
+    case Action::ConfigMinus:
+        if (h.arg == 3) request_rows(doc_.rows() > std::size_t(in.shift ? 10 : 1) ? doc_.rows() - (in.shift ? 10 : 1) : 1);
+        else nudge_config(h.arg, in.shift ? -10 : -1);
+        break;
+    case Action::ConfigPlus:
+        if (h.arg == 3) request_rows(doc_.rows() + (in.shift ? 10 : 1));
+        else nudge_config(h.arg, in.shift ? 10 : 1);
+        break;
     case Action::ConfigEdit: {
-        field_ = h.arg == 0 ? Field::Gravity : h.arg == 1 ? Field::Fuel : Field::Oxygen;
+        field_ = h.arg == 0 ? Field::Gravity : h.arg == 1 ? Field::Fuel : h.arg == 2 ? Field::Oxygen : Field::Rows;
         const LevelConfig& c = doc_.road().config;
-        field_text_ = std::to_string(h.arg == 0 ? c.gravity : h.arg == 1 ? c.fuel_distance : c.oxygen_time);
+        field_text_ = std::to_string(h.arg == 0   ? c.gravity
+                                     : h.arg == 1 ? c.fuel_distance
+                                     : h.arg == 2 ? c.oxygen_time
+                                                  : doc_.rows());
         break;
     }
+    case Action::RowsApply:
+        if (pending_rows_) apply_rows(pending_rows_);
+        pending_rows_ = 0;
+        break;
+    case Action::RowsCancel: pending_rows_ = 0; break;
     case Action::NameEdit:
         field_ = Field::Name;
         field_text_ = doc_.road().name;
@@ -676,6 +703,17 @@ EditorCommand EditorView::on_pointer_down(const EditorInput& in) {
     pointer_y_ = in.y;
     if (field_ != Field::None) commit_field();
     if (drag_ != Drag::None) return {};
+    if (pending_rows_) {
+        // Only the question's buttons; anywhere else keeps the rows.
+        for (auto it = hits_.rbegin(); it != hits_.rend(); ++it) {
+            if ((it->action == Action::RowsApply || it->action == Action::RowsCancel) &&
+                it->rect.contains(int(in.x), int(in.y))) {
+                return activate(*it, in);
+            }
+        }
+        pending_rows_ = 0;
+        return {};
+    }
     if (touch_ && panel_body_.contains(int(in.x), int(in.y))) {
         // A finger on the panel's page may be a tap or a scroll: wait for
         // the lift (a colour bar's slider follows the finger at once).
@@ -920,6 +958,7 @@ void EditorView::draw(UiCanvas& cv, double t) {
     refresh_validation(t);
     if (touch_) {
         draw_touch(cv, t);
+        draw_rows_confirm(cv);
         return;
     }
     cv.vertical_gradient({0, 0, cv.width(), cv.height()}, kBgTop, kBgBottom);
@@ -940,6 +979,50 @@ void EditorView::draw(UiCanvas& cv, double t) {
     draw_right(cv, t);
     draw_top_bar(cv, t);
     draw_status(cv, t);
+    draw_rows_confirm(cv);
+}
+
+void EditorView::request_rows(std::size_t rows) {
+    rows = std::clamp<std::size_t>(rows, 1, kMaxEditorRows);
+    if (rows == doc_.rows()) return;
+    if (rows < doc_.stage_length()) {
+        pending_rows_ = rows;  // asks first (draw_rows_confirm)
+        return;
+    }
+    apply_rows(rows);
+}
+
+void EditorView::apply_rows(std::size_t rows) {
+    const std::size_t before = doc_.rows();
+    if (!doc_.resize_rows(rows)) return;
+    cursor_.row = std::min(cursor_.row, doc_.rows() - 1);
+    if (hover_.row >= doc_.rows()) hover_valid_ = false;
+    if (has_selection_ && selection_.row >= doc_.rows()) has_selection_ = false;
+    set_status("The road has " + std::to_string(doc_.rows()) + " rows (was " + std::to_string(before) + ")");
+}
+
+void EditorView::draw_rows_confirm(UiCanvas& cv) {
+    if (!pending_rows_) return;
+    const int s = s_;
+    cv.fill({0, 0, cv.width(), cv.height()}, rgb(0x000000, 130));
+    const std::size_t last = doc_.stage_length();
+    const std::string title = "Shorten the road to " + std::to_string(pending_rows_) + " rows?";
+    const std::string detail = "Rows " + std::to_string(pending_rows_) + " to " + std::to_string(last - 1) +
+                               " are not empty: what is on them will be deleted.";
+    const int bh = std::max(13 * s, touch_ ? touch_target_ : 0);
+    const int w = std::min(cv.width() - 20 * s,
+                           std::max(UiCanvas::text_width(detail, s), UiCanvas::text_width(title, s)) + 24 * s);
+    const int h = 40 * s + bh;
+    const UiRect box{(cv.width() - w) / 2, (cv.height() - h) / 2, w, h};
+    cv.fill(box, rgb(0x10122e));
+    cv.frame(box, kAccent, std::max(1, s));
+    cv.text_clipped(box.x + 10 * s, box.y + 9 * s, title, kText, s, w - 20 * s);
+    cv.text_clipped(box.x + 10 * s, box.y + 21 * s, detail, kWarn, s, w - 20 * s);
+    const int bw = std::max(UiCanvas::text_width("CANCEL", s) + 14 * s, touch_ ? touch_target_ * 2 : 0);
+    const UiRect cancel{box.x + w - 10 * s - bw, box.y + h - 8 * s - bh, bw, bh};
+    const UiRect apply{cancel.x - 6 * s - bw, cancel.y, bw, bh};
+    button(cv, apply, "APPLY", false, Action::RowsApply, 0);
+    button(cv, cancel, "CANCEL", true, Action::RowsCancel, 0);
 }
 
 void EditorView::draw_top_bar(UiCanvas& cv, double) {
@@ -1679,12 +1762,13 @@ void EditorView::draw_right(UiCanvas& cv, double t) {
     }
     {
         const LevelConfig& c = doc_.road().config;
-        const std::uint16_t values[3] = {c.gravity, c.fuel_distance, c.oxygen_time};
-        const Field fields[3] = {Field::Gravity, Field::Fuel, Field::Oxygen};
-        const int lo[3] = {kEditorGravityMin, kEditorFuelMin, kEditorOxygenMin};
-        const int hi[3] = {kEditorGravityMax, kEditorFuelMax, kEditorOxygenMax};
-        for (int i = 0; i < 3; ++i) {
-            cv.text(x0, y + 2 * s, kConfigNames[i], kDim, s);
+        // The three level settings, then the road's length in rows.
+        const long values[4] = {c.gravity, c.fuel_distance, c.oxygen_time, long(doc_.rows())};
+        const Field fields[4] = {Field::Gravity, Field::Fuel, Field::Oxygen, Field::Rows};
+        const long lo[4] = {kEditorGravityMin, kEditorFuelMin, kEditorOxygenMin, 1};
+        const long hi[4] = {kEditorGravityMax, kEditorFuelMax, kEditorOxygenMax, long(kOriginalMaxRoadRows)};
+        for (int i = 0; i < 4; ++i) {
+            cv.text(x0, y + 2 * s, i < 3 ? kConfigNames[i] : "Rows", kDim, s);
             const UiRect minus{x0 + w - 62 * s, y, 11 * s, 11 * s};
             const UiRect val{minus.x + 13 * s, y, 34 * s, 11 * s};
             const UiRect plus{val.x + val.w + 2 * s, y, 11 * s, 11 * s};
@@ -1702,9 +1786,6 @@ void EditorView::draw_right(UiCanvas& cv, double t) {
             hit(val, Action::ConfigEdit, i);
             y += 13 * s;
         }
-        const std::string info = std::to_string(doc_.rows()) + " rows";
-        cv.text_clipped(x0, y + s, info, doc_.rows() > kOriginalMaxRoadRows ? kWarn : kFaint, s, w);
-        y += 12 * s;
         if (!background_label_.empty()) {
             const int bw = UiCanvas::text_width("CHANGE", s) + 8 * s;
             const UiRect change{x0 + w - bw, y, bw, 11 * s};
@@ -1984,7 +2065,9 @@ bool EditorView::cell_at3d(float x, float y, CellPos& out) const {
     // Nearest rows first: they are drawn in front of the ones behind.
     const long first = long(std::floor(camera_row_ - 2.5));
     const long last = long(std::ceil(camera_row_ + 8.0));
-    for (long row = std::max(0L, first); row <= last && row < long(doc_.rows()); ++row) {
+    // Past the road's end too (empty, at the road's level): painting there
+    // grows the road, as in 2D.
+    for (long row = std::max(0L, first); row <= last && row < long(kMaxEditorRows); ++row) {
         for (std::size_t lane = 0; lane < kRoadLanes; ++lane) {
             const float x0 = float(lane) - float(kRoadLanes) * 0.5f, x1 = x0 + 1.0f;
             const float z0 = float(row) + kProductRoadCellDepthOffset, z1 = z0 + 1.0f;
@@ -2237,7 +2320,8 @@ void EditorView::draw_grid3d(UiCanvas& cv) const {
         return std::abs(float(a) + 0.5f - float(kRoadLanes) * 0.5f) > std::abs(float(b) + 0.5f - float(kRoadLanes) * 0.5f);
     });
     const long first = std::max(0L, long(std::floor(camera_row_ - 2.5)));
-    const long last = std::min(long(doc_.rows()) - 1, long(std::ceil(camera_row_ + 8.0)));
+    // Past the end too: faint, the cells a brush can still reach.
+    const long last = std::min(long(kMaxEditorRows) - 1, long(std::ceil(camera_row_ + 8.0)));
     for (long row = last; row >= first; --row) {
         const float z0 = float(row) + kProductRoadCellDepthOffset, z1 = z0 + 1.0f;
         const std::uint8_t front_v = row % 10 == 0 ? kStrong : kNormal;
@@ -2330,6 +2414,27 @@ void EditorView::draw_overlay3d(UiCanvas& cv, double t) const {
         }
     };
     if (show_grid) draw_grid3d(cv);
+    {
+        // The road's end, as the 2D grid marks it: a dashed line across the
+        // lanes where the last row ends, and END at its left.
+        const float z = float(doc_.rows()) + kProductRoadCellDepthOffset;
+        const float left = -float(kRoadLanes) * 0.5f;
+        constexpr int kDashes = 14;
+        for (int k = 0; k < kDashes; k += 2) {
+            const float xa = left + float(kRoadLanes) * float(k) / float(kDashes);
+            const float xb = left + float(kRoadLanes) * float(k + 1) / float(kDashes);
+            float ax, ay, bx, by;
+            if (to_screen3d(xa, 0.0f, z, ax, ay) && to_screen3d(xb, 0.0f, z, bx, by)) {
+                cv.line(int(ax) - ox, int(ay) - oy, int(bx) - ox, int(by) - oy, kAccent2, thick + 1);
+            }
+        }
+        float ex, ey;
+        if (to_screen3d(left, 0.0f, z, ex, ey)) {
+            const int tx = int(ex) - ox - UiCanvas::text_width("END", s_) - 4 * s_;
+            const int ty = int(ey) - oy - 4 * s_;
+            if (tx >= 0 && ty >= 0 && ty + 8 * s_ < cv.height()) cv.text(tx, ty, "END", kAccent2, s_);
+        }
+    }
     {
         // The ship's start: a chevron on its cell's top, pointing ahead.
         const CellPos start = start_cell();

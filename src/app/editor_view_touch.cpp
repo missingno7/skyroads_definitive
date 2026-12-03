@@ -307,12 +307,13 @@ int EditorView::draw_level_page(UiCanvas& cv, int x0, int y, int w, double t) {
     }
 
     const LevelConfig& c = doc_.road().config;
-    const std::uint16_t values[3] = {c.gravity, c.fuel_distance, c.oxygen_time};
-    const Field fields[3] = {Field::Gravity, Field::Fuel, Field::Oxygen};
-    const int lo[3] = {kEditorGravityMin, kEditorFuelMin, kEditorOxygenMin};
-    const int hi[3] = {kEditorGravityMax, kEditorFuelMax, kEditorOxygenMax};
-    for (int i = 0; i < 3; ++i) {
-        label(kConfigNames[i], kDim);
+    // The three level settings, then the road's length in rows.
+    const long values[4] = {c.gravity, c.fuel_distance, c.oxygen_time, long(doc_.rows())};
+    const Field fields[4] = {Field::Gravity, Field::Fuel, Field::Oxygen, Field::Rows};
+    const long lo[4] = {kEditorGravityMin, kEditorFuelMin, kEditorOxygenMin, 1};
+    const long hi[4] = {kEditorGravityMax, kEditorFuelMax, kEditorOxygenMax, long(kOriginalMaxRoadRows)};
+    for (int i = 0; i < 4; ++i) {
+        label(i < 3 ? kConfigNames[i] : "Rows", kDim);
         const UiRect minus{x0, y, row, row};
         const UiRect plus{x0 + w - row, y, row, row};
         const UiRect val{minus.x + row + g, y, plus.x - g - (minus.x + row + g), row};
@@ -328,7 +329,6 @@ int EditorView::draw_level_page(UiCanvas& cv, int x0, int y, int w, double t) {
         hit(val, Action::ConfigEdit, i);  // a tap types a value
         y += row + g;
     }
-    label(std::to_string(doc_.rows()) + " rows", doc_.rows() > kOriginalMaxRoadRows ? kWarn : kFaint);
     y += g;
 
     if (!background_label_.empty()) {

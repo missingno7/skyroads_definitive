@@ -231,8 +231,11 @@ The format and the launcher flow are in [PACK_FORMAT.md](PACK_FORMAT.md) and
   - a 3D preview slot (`preview_rect()`);
   - the cell inspector (hex word, swatches, description);
   - the level settings (Grav / Fuel / Oxy with − and + buttons; click a value
-    to type it; values outside the original's range are shown in amber; the
-    row count and packed size are listed);
+    to type it; values outside the original's range are shown in amber) and
+    the road's length, **Rows**, the same way (Shift steps by 10). Longer
+    adds empty rows. Shorter cuts at once down to the last row with anything
+    on it; below that a dialog names the rows that are not empty and asks
+    first (APPLY or Enter, CANCEL or Esc). Undo brings them back;
   - the colours, on two tabs:
     - **Basic:** one colour per group, its shades always derived (editor.c
       `ray_trace`): the ten plain road colours, the wall (default block top,
@@ -255,10 +258,14 @@ still shows about 36 rows.
 
 ### 3D editing
 
-**F7** or the **3D EDIT** button switches the editing area between the
-top-down grid and the road seen through the game's own renderer and lens
-(the same enhanced view as in play, with the map's background). Both edit the
-same document: tools, brush, selection, clipboard and undo/redo are shared.
+The editor opens in 3D. **F7**, the **2D EDIT / 3D EDIT** button or a click
+on the side slot switches the editing area between the road seen through the
+game's own renderer and lens (the same enhanced view as in play, with the
+map's background) and the top-down grid. Both edit the same document: tools,
+brush, selection, clipboard and undo/redo are shared.
+
+- The road's end is a dashed line with END, as in the top-down grid. Past it
+  the grid goes on faintly: painting there grows the road to that row.
 
 - The mouse wheel drives along the road; arrow keys move the cursor and the
   view follows it.

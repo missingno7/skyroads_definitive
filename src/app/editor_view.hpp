@@ -118,6 +118,12 @@ public:
     UiRect preview_rect() const { return preview_; }
     void set_preview_active(bool active) { preview_active_ = active; }
     bool preview_active() const { return preview_active_; }
+    // The road's length (the Rows field, its - and +): longer at once,
+    // shorter at once down to the last row with something on it, and below
+    // that only after asking (a dialog: Enter or APPLY, Esc or CANCEL).
+    void request_rows(std::size_t rows);
+    std::size_t rows_question() const { return pending_rows_; }  // 0: not asking
+
     // The cell the side 3D preview looks at: the one under the pointer,
     // else the cursor.
     CellPos preview_focus() const {
@@ -193,7 +199,7 @@ private:
     enum class Action {
         None, Tool, Structure, BrushStructureToggle, DeckColour, BrushDeckToggle, TopColour, BrushTopToggle,
         Special, PaletteEntry, ChannelMinus, ChannelPlus, ChannelBar, DeriveToggle, DeriveAll, PaletteRestore,
-        ConfigMinus, ConfigPlus, ConfigEdit, NameEdit, Overlay, Command, Undo, Redo, Issue, ZoomIn, ZoomOut,
+        ConfigMinus, ConfigPlus, ConfigEdit, NameEdit, RowsApply, RowsCancel, Overlay, Command, Undo, Redo, Issue, ZoomIn, ZoomOut,
         View3D,
         // Touch buttons for what keys do.
         PlayHere, PanelTab, SelectAll, Deselect, Copy, Cut, Paste, Duplicate, InsertRows, DeleteRows, Clear,
@@ -205,7 +211,7 @@ private:
         Action action;
         int arg;
     };
-    enum class Field { None, Gravity, Fuel, Oxygen, Name };
+    enum class Field { None, Gravity, Fuel, Oxygen, Rows, Name };
     enum class Drag { None, Paint, Select, Fill, Pan, Minimap, Channel };
 
     void reset_view_state();
@@ -321,6 +327,9 @@ private:
     bool painting_ghost() const;
     std::uint16_t ghost_word() const;
     void draw_ghost3d(UiCanvas& overlay) const;
+    void apply_rows(std::size_t rows);
+    void draw_rows_confirm(UiCanvas& cv);
+    std::size_t pending_rows_ = 0;  // 0: not asking
     // The grid (F2) on the cells' tops, hidden where blocks and tubes hide it.
     void draw_grid3d(UiCanvas& overlay) const;
 

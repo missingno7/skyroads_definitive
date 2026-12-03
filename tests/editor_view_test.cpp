@@ -314,6 +314,30 @@ int main() {
         t.handle(EditorInput::key_press(Key::Escape));
         check(!t.has_selection(), "back clears the selection");
     }
+    {
+        // The road's length: longer at once, shorter at once down to the last
+        // row with something on it, below that only after asking.
+        EditorView r(EditorDocument(EditorDocument::blank_road(40)));  // a deck on every row
+        UiCanvas rc;
+        rc.resize(1280, 800);
+        r.draw(rc, 0);
+        EditorDocument& rd = r.document();
+        const std::uint16_t deck = rd.cell(35, 3);
+        r.request_rows(50);
+        check(rd.rows() == 50 && r.rows_question() == 0 && rd.cell(45, 3) == 0, "rows: longer at once, empty");
+        r.request_rows(45);
+        check(rd.rows() == 45 && r.rows_question() == 0, "rows: empty rows go at once");
+        r.request_rows(30);
+        check(rd.rows() == 45 && r.rows_question() == 30, "rows: past something it asks");
+        r.draw(rc, 0);
+        r.handle(EditorInput::key_press(Key::Escape));
+        check(rd.rows() == 45 && r.rows_question() == 0, "rows: Esc keeps them");
+        r.request_rows(30);
+        r.handle(EditorInput::key_press(Key::Enter));
+        check(rd.rows() == 30 && rd.cell(35, 3) == 0, "rows: Enter applies, what was there is gone");
+        rd.undo();
+        check(rd.rows() == 45 && rd.cell(35, 3) == deck && deck != 0, "rows: undo brings them back");
+    }
     if (failures) return 1;
     std::cout << "PASS editor-view\n";
     return 0;

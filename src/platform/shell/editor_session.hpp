@@ -102,6 +102,8 @@ private:
         if (!view_) {
             view_ = std::make_unique<skyroads::EditorView>(std::move(document));
             view_->set_preview_active(true);
+            // Editing through the game's own view first (F7: top-down).
+            view_->set_view3d(true);
         } else {
             view_->set_document(std::move(document));
         }
