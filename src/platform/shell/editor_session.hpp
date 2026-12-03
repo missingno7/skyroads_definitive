@@ -46,12 +46,17 @@ public:
             ~PointerMode() { p.set_touch_pointer_mode(false); }
         } pointer_mode(platform_);
         const std::uint64_t start = SDL_GetTicksNS();
+        std::uint64_t last_input = start;
+        std::uint64_t next_draw = start;
+        std::uint64_t next_preview = start;
         while (true) {
             // The picture chooser is a list: a finger taps and scrolls it.
             platform_.set_touch_pointer_mode(!chooser_.active());
             platform_.pump_events();
             if (platform_.quitting()) return false;
+            bool input = false;
             for (const auto& event : platform_.take_ui_events()) {
+                input = true;
                 if (!dispatch(event)) {
                     platform_.set_text_input(false);
                     return !platform_.quitting();
@@ -59,13 +64,34 @@ public:
             }
             for (std::size_t a = 0;
                  a < static_cast<std::size_t>(skyroads::ProductAction::Count); ++a) {
-                (void)platform_.input().consume_pressed(
-                    static_cast<skyroads::ProductAction>(a));
+                if (platform_.input().consume_pressed(static_cast<skyroads::ProductAction>(a))) input = true;
             }
-            while (auto choice = platform_.take_file_choice()) picture_chosen(*choice);
-            draw((SDL_GetTicksNS() - start) / 1e9);
-            if (!options_.capture_frame.empty() && platform_.capture_written()) return false;
-            SDL_Delay(16);
+            while (auto choice = platform_.take_file_choice()) {
+                input = true;
+                picture_chosen(*choice);
+            }
+            // The page is drawn in software: about 60 times a second just
+            // after input, otherwise 30 (the cursor's pulse), 10 after half a
+            // minute. The 3D preview flying along the road is presented 60
+            // times a second over the page as last drawn.
+            const std::uint64_t now = SDL_GetTicksNS();
+            if (input) last_input = now;
+            const std::uint64_t idle = now - last_input;
+            const bool moving = view_->preview_active() && !view_->view3d();
+            const std::uint64_t interval =
+                idle < UINT64_C(500000000)    ? UINT64_C(16000000)
+                : idle < UINT64_C(30000000000) ? UINT64_C(1000000000) / 30
+                                               : UINT64_C(1000000000) / 10;
+            if (now >= next_draw) {
+                next_draw = now + interval;
+                next_preview = now + UINT64_C(16000000);
+                draw((now - start) / 1e9);
+                if (!options_.capture_frame.empty() && platform_.capture_written()) return false;
+            } else if (moving && now >= next_preview) {
+                next_preview = now + UINT64_C(16000000);
+                draw((now - start) / 1e9, false);
+            }
+            SDL_Delay(4);
         }
     }
 
@@ -472,7 +498,9 @@ private:
         }
     }
 
-    void draw(double t) {
+    // `page` false: only the moving 3D preview is new; the page is
+    // presented as last drawn.
+    void draw(double t, bool page = true) {
         int w = 0;
         int h = 0;
         platform_.window_pixel_size(w, h);
@@ -487,8 +515,9 @@ private:
         if (canvas_.width() != cw || canvas_.height() != ch) {
             canvas_.resize(cw, ch);
             view_->layout(cw, ch);
+            page = true;  // a resized canvas is empty
         }
-        view_->draw(canvas_, t);
+        if (page) view_->draw(canvas_, t);
         if (const skyroads::UiRect f = view_->text_field_rect(); f.w > 0 && f != text_area_) {
             // An on-screen keyboard keeps the field being typed into in view.
             text_area_ = f;
@@ -498,9 +527,11 @@ private:
         if (chooser_.active()) {
             // The 3D preview is composited over the canvas: it pauses while
             // the chooser is open over it.
-            chooser_.draw(canvas_, {0, 0, cw, ch}, t,
-                          [this](const std::string& key) { return pictures_.get(key); });
-            platform_.present_canvas(canvas_.pixels(), cw, ch);
+            if (page) {
+                chooser_.draw(canvas_, {0, 0, cw, ch}, t,
+                              [this](const std::string& key) { return pictures_.get(key); });
+            }
+            platform_.present_canvas(canvas_.pixels(), cw, ch, canvas_.version());
             return;
         }
         view_->set_pixel_aspect_vga(settings_.pixel_aspect == skyroads::ProductPixelAspect::VgaCorrected4x3);
@@ -521,7 +552,7 @@ private:
             preview_.present(platform_, canvas_, view_->preview_rect(),
                              double(view_->focus_row()), view_->focus_lane() * 7.0);
         } else {
-            platform_.present_canvas(canvas_.pixels(), cw, ch);
+            platform_.present_canvas(canvas_.pixels(), cw, ch, canvas_.version());
         }
     }
 

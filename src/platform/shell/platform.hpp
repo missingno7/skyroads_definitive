@@ -365,15 +365,16 @@ public:
         SDL_SetWindowTitle(window_, title.c_str());
     }
 
+    // `version`: UiCanvas::version (0 = unknown, uploaded every time).
     void present_canvas(const std::vector<uint8_t>& rgba,
-                        int width, int height) {
+                        int width, int height, std::uint64_t version = 0) {
         if (suspended_) return;
         make_current();
         int out_w = 0;
         int out_h = 0;
         window_pixel_size(out_w, out_h);
         renderer_.draw_rgba_canvas(
-            api_, rgba.data(), width, height, out_w, out_h);
+            api_, rgba.data(), width, height, out_w, out_h, version);
         finish_present();
     }
 
@@ -387,13 +388,13 @@ public:
         const skyroads::GameplayScene& current,
         double alpha,
         const skyroads::ProductEnhancedRasterLayers& layers,
-        const skyroads::UiCanvas* overlay = nullptr) {
+        const skyroads::UiCanvas* overlay = nullptr, std::uint64_t canvas_version = 0) {
         if (suspended_) return;
         make_current();
         int out_w = 0;
         int out_h = 0;
         window_pixel_size(out_w, out_h);
-        renderer_.draw_rgba_canvas(api_, rgba.data(), width, height, out_w, out_h);
+        renderer_.draw_rgba_canvas(api_, rgba.data(), width, height, out_w, out_h, canvas_version);
         if (pw > 8 && ph > 8) {
             auto packet = skyroads::make_product_presentation_packet(
                 mesh, previous, current, alpha,
@@ -411,7 +412,7 @@ public:
             if (overlay != nullptr && overlay->width() > 0) {
                 // Outlines over the 3D picture (transparent elsewhere).
                 renderer_.draw_rgba_canvas_region(api_, overlay->pixels().data(), overlay->width(),
-                                                  overlay->height(), px, py, pw, ph, true);
+                                                  overlay->height(), px, py, pw, ph, true, overlay->version());
             }
         }
         finish_present();
@@ -428,6 +429,18 @@ public:
                 window_, &width, &height)) {
             fail_sdl("SDL_GetWindowSizeInPixels");
         }
+        // The original's menus and intro waits show one picture for long
+        // stretches and used to present it 125 to 500 times a second. The
+        // same picture, nothing presented since and nothing drawn over it, is
+        // shown again only four times a second (in case the window needs it).
+        const std::uint64_t now = SDL_GetTicksNS();
+        const bool plain = panel_ == nullptr && !(gameplay_active_ && settings_->show_frame_rate) &&
+                           capture_frame_.empty();
+        if (plain && indexed_serial_ == present_serial_ && width == indexed_w_ && height == indexed_h_ &&
+            now - indexed_at_ < UINT64_C(250000000) && pixels == indexed_pixels_ &&
+            palette == indexed_palette_) {
+            return;
+        }
         const skyroads::ProductViewportLayout viewport =
             skyroads::make_product_viewport_layout({
                 width, height,
@@ -438,6 +451,12 @@ public:
         renderer_.draw_faithful_indexed(
             api_, pixels, palette, viewport);
         finish_present();
+        indexed_serial_ = present_serial_;
+        indexed_w_ = width;
+        indexed_h_ = height;
+        indexed_at_ = now;
+        indexed_pixels_ = pixels;
+        indexed_palette_ = palette;
     }
 
     void fade_indexed(
@@ -656,11 +675,12 @@ public:
             const std::uint64_t after_present = SDL_GetTicksNS();
             if (after_present >= deadline) continue;
             const std::uint64_t remaining = deadline - after_present;
-            if (remaining > UINT64_C(2000000)) {
-                SDL_DelayNS(
-                    std::min<std::uint64_t>(
-                        remaining - UINT64_C(1000000),
-                        UINT64_C(4000000)));
+            // Sleep to just before the deadline (SDL's timer is precise to
+            // well under 0.2 ms), at most 4 ms so input is read often. It
+            // used to sleep only while more than 2 ms remained and spin
+            // through the rest: up to a third of a core at 165 Hz.
+            if (remaining > kSpinNs) {
+                SDL_DelayNS(std::min<std::uint64_t>(remaining - kSpinNs, UINT64_C(4000000)));
             }
         }
         const std::uint64_t now = SDL_GetTicksNS();
@@ -1032,7 +1052,7 @@ private:
         if (panel_ != nullptr && panel_->width() > 0) {
             renderer_.draw_rgba_canvas_region(
                 api_, panel_->pixels().data(), panel_->width(), panel_->height(),
-                panel_x_, panel_h - panel_y_ - panel_->height());
+                panel_x_, panel_h - panel_y_ - panel_->height(), 0, 0, false, panel_->version());
         }
         if (gameplay_active_ && settings_->show_frame_rate) {
             draw_frame_rate(panel_h);
@@ -1095,6 +1115,30 @@ private:
             capture_written_ = true;
         }
         SDL_GL_SwapWindow(window_);
+        ++present_serial_;
+        note_frame_stats();
+    }
+
+    // SKYROADS_FRAME_STATS=1: every five seconds the log gets the frame
+    // rate and the spread of frame intervals (for pacing work).
+    void note_frame_stats() {
+        static const bool enabled = std::getenv("SKYROADS_FRAME_STATS") != nullptr;
+        if (!enabled) return;
+        const std::uint64_t now = SDL_GetTicksNS();
+        if (stats_last_ != 0) stats_intervals_.push_back(now - stats_last_);
+        stats_last_ = now;
+        if (stats_start_ == 0) stats_start_ = now;
+        if (now - stats_start_ < UINT64_C(5000000000) || stats_intervals_.empty()) return;
+        std::vector<std::uint64_t> v = stats_intervals_;
+        std::sort(v.begin(), v.end());
+        double sum = 0;
+        for (const auto x : v) sum += double(x);
+        const auto ms = [](std::uint64_t ns) { return double(ns) / 1e6; };
+        SDL_Log("frames %.1f/s  interval mean %.2f ms  p50 %.2f  p99 %.2f  max %.2f",
+                double(v.size()) * 1e9 / double(now - stats_start_), sum / double(v.size()) / 1e6,
+                ms(v[v.size() / 2]), ms(v[std::min(v.size() - 1, v.size() * 99 / 100)]), ms(v.back()));
+        stats_intervals_.clear();
+        stats_start_ = now;
     }
 
     static std::optional<ProductAction> keyboard_action(
@@ -1735,6 +1779,19 @@ private:
     double measured_fps_ = 0.0;
     double measured_tps_ = 0.0;
     skyroads::UiCanvas frame_rate_;
+    // The pacer wakes this long before a deadline (and waits out the rest).
+    static constexpr std::uint64_t kSpinNs = UINT64_C(200000);
+    // Presents so far, and the last indexed picture presented (to skip an
+    // unchanged one).
+    std::uint64_t present_serial_ = 0;
+    std::uint64_t indexed_serial_ = ~std::uint64_t(0);
+    int indexed_w_ = 0, indexed_h_ = 0;
+    std::uint64_t indexed_at_ = 0;
+    skyroads::IndexedFrame indexed_pixels_{};
+    skyroads::GameplayPalette indexed_palette_{};
+    // SKYROADS_FRAME_STATS.
+    std::uint64_t stats_last_ = 0, stats_start_ = 0;
+    std::vector<std::uint64_t> stats_intervals_;
     std::atomic<bool> terminate_requested_{false};
     std::atomic<bool> background_requested_{false};
     std::atomic<bool> foreground_requested_{false};

@@ -415,17 +415,13 @@ void Gles3Renderer::create_context_resources(Gles3Api& api) {
         scene_vao_ = api.create_vertex_array();
         scene_vbo_ = api.create_buffer();
         scene_ibo_ = api.create_buffer();
-        index_texture_ = api.create_texture();
-        mask_texture_ = api.create_texture();
         palette_texture_ = api.create_texture();
         if (scene_vao_ == 0 || scene_vbo_ == 0 ||
-            scene_ibo_ == 0 || index_texture_ == 0 ||
-            mask_texture_ == 0 || palette_texture_ == 0) {
+            scene_ibo_ == 0 || palette_texture_ == 0) {
             throw std::runtime_error(
                 "GLES renderer resource allocation failed");
         }
-        for (const uint32_t texture :
-             {index_texture_, mask_texture_, palette_texture_}) {
+        for (const uint32_t texture : {palette_texture_}) {
             api.bind_texture(gles3::kTexture2d, texture);
             api.texture_parameter_i(
                 gles3::kTexture2d,
@@ -465,9 +461,9 @@ void Gles3Renderer::clear_handles() {
     scene_vao_ = 0;
     scene_vbo_ = 0;
     scene_ibo_ = 0;
-    index_texture_ = 0;
-    mask_texture_ = 0;
     palette_texture_ = 0;
+    drop_layers(nullptr);
+    locations_.clear();
     uploaded_mesh_identity_ = 0;
     uploaded_vertices_ = 0;
     uploaded_indices_ = 0;
@@ -490,12 +486,7 @@ void Gles3Renderer::destroy_context_resources(Gles3Api& api) {
     if (palette_texture_ != 0) {
         api.delete_texture(palette_texture_);
     }
-    if (index_texture_ != 0) {
-        api.delete_texture(index_texture_);
-    }
-    if (mask_texture_ != 0) {
-        api.delete_texture(mask_texture_);
-    }
+    drop_layers(&api);
     if (scene_ibo_ != 0) api.delete_buffer(scene_ibo_);
     if (scene_vbo_ != 0) api.delete_buffer(scene_vbo_);
     if (scene_vao_ != 0) api.delete_vertex_array(scene_vao_);
@@ -585,13 +576,118 @@ void Gles3Renderer::upload_palette(
         rgb[index * 3 + 2] =
             expand_dac_component(palette[index].blue);
     }
-    api.pixel_store_i(gles3::kUnpackAlignment, 1);
     api.active_texture(gles3::kTexture0 + 1u);
     api.bind_texture(gles3::kTexture2d, palette_texture_);
+    if (palette_valid_ && rgb == palette_rgb_) return;  // already there
+    api.pixel_store_i(gles3::kUnpackAlignment, 1);
     api.texture_image_2d(
         gles3::kTexture2d, gles3::kRgb8,
         256, 1, gles3::kRgb,
         gles3::kUnsignedByte, rgb.data());
+    palette_rgb_ = rgb;
+    palette_valid_ = true;
+}
+
+void Gles3Renderer::bind_layer(Gles3Api& api, uint32_t unit, const void* key, int width, int height,
+                               const uint8_t* bytes) {
+    LayerTexture* layer = nullptr;
+    for (auto& l : layers_) {
+        if (l.key == key) layer = &l;
+    }
+    // The unit first: creating a texture binds it, and on another unit it
+    // would replace that unit's texture (the palette's, say).
+    api.active_texture(gles3::kTexture0 + unit);
+    if (layer == nullptr) {
+        // A bounded set: layers are few and stable within a road.
+        if (layers_.size() >= 16) drop_layers(&api);
+        LayerTexture l;
+        l.key = key;
+        l.texture = api.create_texture();
+        if (l.texture == 0) throw std::runtime_error("GLES layer texture allocation failed");
+        api.bind_texture(gles3::kTexture2d, l.texture);
+        api.texture_parameter_i(gles3::kTexture2d, gles3::kTextureMinFilter, gles3::kNearest);
+        api.texture_parameter_i(gles3::kTexture2d, gles3::kTextureMagFilter, gles3::kNearest);
+        api.texture_parameter_i(gles3::kTexture2d, gles3::kTextureWrapS, gles3::kClampToEdge);
+        api.texture_parameter_i(gles3::kTexture2d, gles3::kTextureWrapT, gles3::kClampToEdge);
+        layers_.push_back(std::move(l));
+        layer = &layers_.back();
+    }
+    api.bind_texture(gles3::kTexture2d, layer->texture);
+    const std::size_t size = std::size_t(width) * std::size_t(height);
+    if (layer->width == width && layer->height == height && layer->bytes.size() == size &&
+        std::equal(bytes, bytes + size, layer->bytes.begin())) {
+        return;  // already there
+    }
+    api.pixel_store_i(gles3::kUnpackAlignment, 1);
+    api.texture_image_2d(gles3::kTexture2d, gles3::kR8ui, width, height, gles3::kRedInteger,
+                         gles3::kUnsignedByte, bytes);
+    layer->width = width;
+    layer->height = height;
+    layer->bytes.assign(bytes, bytes + size);
+}
+
+void Gles3Renderer::bind_canvas(Gles3Api& api, const uint8_t* rgba, int width, int height,
+                                uint64_t version) {
+    api.active_texture(gles3::kTexture0);
+    uint32_t texture = canvas_texture_;
+    CanvasTexture* slot = nullptr;
+    if (version != 0) {
+        for (auto& c : canvases_) {
+            if (c.key == rgba) slot = &c;
+        }
+        if (slot == nullptr) {
+            if (canvases_.size() >= 8) {
+                for (const auto& c : canvases_) api.delete_texture(c.texture);
+                canvases_.clear();
+            }
+            CanvasTexture c;
+            c.key = rgba;
+            c.texture = api.create_texture();
+            if (c.texture == 0) throw std::runtime_error("GLES canvas texture allocation failed");
+            api.bind_texture(gles3::kTexture2d, c.texture);
+            api.texture_parameter_i(gles3::kTexture2d, gles3::kTextureMinFilter, gles3::kNearest);
+            api.texture_parameter_i(gles3::kTexture2d, gles3::kTextureMagFilter, gles3::kNearest);
+            api.texture_parameter_i(gles3::kTexture2d, gles3::kTextureWrapS, gles3::kClampToEdge);
+            api.texture_parameter_i(gles3::kTexture2d, gles3::kTextureWrapT, gles3::kClampToEdge);
+            canvases_.push_back(c);
+            slot = &canvases_.back();
+        }
+        texture = slot->texture;
+    }
+    api.bind_texture(gles3::kTexture2d, texture);
+    if (slot != nullptr && slot->version == version && slot->width == width && slot->height == height) return;
+    api.pixel_store_i(gles3::kUnpackAlignment, 1);
+    api.texture_image_2d(
+        gles3::kTexture2d, gles3::kRgba8, width, height,
+        gles3::kRgba, gles3::kUnsignedByte, rgba);
+    if (slot != nullptr) {
+        slot->version = version;
+        slot->width = width;
+        slot->height = height;
+    }
+}
+
+int Gles3Renderer::location(Gles3Api& api, uint32_t program, const char* name) {
+    const auto key = std::make_pair(program, name);
+    const auto it = locations_.find(key);
+    if (it != locations_.end()) return it->second;
+    const int found = api.uniform_location(program, name);
+    locations_.emplace(key, found);
+    return found;
+}
+
+void Gles3Renderer::drop_layers(Gles3Api* api) {
+    if (api != nullptr) {
+        for (const auto& l : layers_) {
+            if (l.texture != 0) api->delete_texture(l.texture);
+        }
+        for (const auto& c : canvases_) {
+            if (c.texture != 0) api->delete_texture(c.texture);
+        }
+    }
+    layers_.clear();
+    canvases_.clear();
+    palette_valid_ = false;
 }
 
 void Gles3Renderer::draw_faithful_indexed(
@@ -616,15 +712,16 @@ void Gles3Renderer::draw_faithful_indexed(
         viewport_layout.output.height);
     api.clear_color(0.0f, 0.0f, 0.0f, 1.0f);
     api.clear(gles3::kColorBufferBit);
+    // Whatever picture the caller passes: one texture for all of them.
     draw_indexed_layer(
         api, indices, nullptr, viewport_layout.content,
-        1.0f, false);
+        1.0f, false, 0.0f, 0.0f, false, 0.0f, &palette_texture_);
 }
 
 void Gles3Renderer::draw_rgba_canvas(
     Gles3Api& api,
     const uint8_t* rgba, int width, int height,
-    int output_width, int output_height) {
+    int output_width, int output_height, uint64_t version) {
     if (!ready_) {
         throw std::logic_error(
             "GLES renderer has no current context resources");
@@ -633,41 +730,31 @@ void Gles3Renderer::draw_rgba_canvas(
     api.disable(gles3::kDepthTest);
     api.clear_color(0.0f, 0.0f, 0.0f, 1.0f);
     api.clear(gles3::kColorBufferBit);
-    api.pixel_store_i(gles3::kUnpackAlignment, 1);
-    api.active_texture(gles3::kTexture0);
-    api.bind_texture(gles3::kTexture2d, canvas_texture_);
-    api.texture_image_2d(
-        gles3::kTexture2d, gles3::kRgba8, width, height,
-        gles3::kRgba, gles3::kUnsignedByte, rgba);
+    bind_canvas(api, rgba, width, height, version);
     api.use_program(canvas_program_);
     api.bind_vertex_array(scene_vao_);
-    api.uniform_1i(api.uniform_location(canvas_program_, "u_canvas"), 0);
-    api.uniform_1i(api.uniform_location(canvas_program_, "u_alpha_test"), 0);
-    api.uniform_1f(api.uniform_location(canvas_program_, "u_clip_depth"), 0.0f);
+    api.uniform_1i(location(api, canvas_program_, "u_canvas"), 0);
+    api.uniform_1i(location(api, canvas_program_, "u_alpha_test"), 0);
+    api.uniform_1f(location(api, canvas_program_, "u_clip_depth"), 0.0f);
     api.draw_arrays(gles3::kTriangles, 0, 3);
 }
 
 void Gles3Renderer::draw_rgba_canvas_region(
     Gles3Api& api,
     const uint8_t* rgba, int width, int height,
-    int x, int y, int output_width, int output_height, bool skip_transparent) {
+    int x, int y, int output_width, int output_height, bool skip_transparent, uint64_t version) {
     if (!ready_) {
         throw std::logic_error(
             "GLES renderer has no current context resources");
     }
     api.viewport(x, y, output_width > 0 ? output_width : width, output_height > 0 ? output_height : height);
     api.disable(gles3::kDepthTest);
-    api.pixel_store_i(gles3::kUnpackAlignment, 1);
-    api.active_texture(gles3::kTexture0);
-    api.bind_texture(gles3::kTexture2d, canvas_texture_);
-    api.texture_image_2d(
-        gles3::kTexture2d, gles3::kRgba8, width, height,
-        gles3::kRgba, gles3::kUnsignedByte, rgba);
+    bind_canvas(api, rgba, width, height, version);
     api.use_program(canvas_program_);
     api.bind_vertex_array(scene_vao_);
-    api.uniform_1i(api.uniform_location(canvas_program_, "u_canvas"), 0);
-    api.uniform_1i(api.uniform_location(canvas_program_, "u_alpha_test"), skip_transparent ? 1 : 0);
-    api.uniform_1f(api.uniform_location(canvas_program_, "u_clip_depth"), 0.0f);
+    api.uniform_1i(location(api, canvas_program_, "u_canvas"), 0);
+    api.uniform_1i(location(api, canvas_program_, "u_alpha_test"), skip_transparent ? 1 : 0);
+    api.uniform_1f(location(api, canvas_program_, "u_clip_depth"), 0.0f);
     if (skip_transparent) api.blend_premultiplied(true);
     api.draw_arrays(gles3::kTriangles, 0, 3);
     if (skip_transparent) api.blend_premultiplied(false);
@@ -683,32 +770,18 @@ void Gles3Renderer::draw_indexed_layer(
     float source_offset_x,
     float source_offset_y,
     bool depth_test,
-    float clip_depth) {
+    float clip_depth,
+    const void* key) {
     if (viewport_rect.width <= 0 ||
         viewport_rect.height <= 0) {
         throw std::invalid_argument(
             "indexed GLES layer viewport is empty");
     }
-    api.pixel_store_i(gles3::kUnpackAlignment, 1);
-    api.active_texture(gles3::kTexture0);
-    api.bind_texture(gles3::kTexture2d, index_texture_);
-    api.texture_image_2d(
-        gles3::kTexture2d, gles3::kR8ui,
-        static_cast<int>(kFaithfulWidth),
-        static_cast<int>(kFaithfulHeight),
-        gles3::kRedInteger,
-        gles3::kUnsignedByte,
-        indices.data());
+    bind_layer(api, 0, key != nullptr ? key : &indices, static_cast<int>(kFaithfulWidth),
+               static_cast<int>(kFaithfulHeight), indices.data());
     if (mask != nullptr) {
-        api.active_texture(gles3::kTexture0 + 2u);
-        api.bind_texture(gles3::kTexture2d, mask_texture_);
-        api.texture_image_2d(
-            gles3::kTexture2d, gles3::kR8ui,
-            static_cast<int>(kFaithfulWidth),
-            static_cast<int>(kFaithfulHeight),
-            gles3::kRedInteger,
-            gles3::kUnsignedByte,
-            mask->data());
+        bind_layer(api, 2, mask, static_cast<int>(kFaithfulWidth), static_cast<int>(kFaithfulHeight),
+                   mask->data());
     }
     api.viewport(
         viewport_rect.x, viewport_rect.y,
@@ -721,46 +794,46 @@ void Gles3Renderer::draw_indexed_layer(
     api.use_program(faithful_program_);
     api.bind_vertex_array(scene_vao_);
     api.uniform_1i(
-        api.uniform_location(
+        location(api, 
             faithful_program_, "u_indices"),
         0);
     api.uniform_1i(
-        api.uniform_location(
+        location(api, 
             faithful_program_, "u_palette"),
         1);
     api.uniform_1i(
-        api.uniform_location(
+        location(api, 
             faithful_program_, "u_mask"),
         2);
     api.uniform_1i(
-        api.uniform_location(
+        location(api, 
             faithful_program_, "u_use_mask"),
         mask == nullptr ? 0 : 1);
     api.uniform_1i(
-        api.uniform_location(
+        location(api, 
             faithful_program_, "u_mirror_horizontal"),
         mirror_horizontal ? 1 : 0);
     api.uniform_1f(
-        api.uniform_location(
+        location(api, 
             faithful_program_, "u_horizontal_scale"),
         horizontal_scale);
     api.uniform_1f(
-        api.uniform_location(faithful_program_, "u_source_width"),
+        location(api, faithful_program_, "u_source_width"),
         static_cast<float>(kFaithfulWidth));
     api.uniform_1f(
-        api.uniform_location(
+        location(api, 
             faithful_program_, "u_source_offset_x"),
         source_offset_x);
     api.uniform_1f(
-        api.uniform_location(
+        location(api, 
             faithful_program_, "u_source_offset_y"),
         source_offset_y);
     api.uniform_1f(
-        api.uniform_location(
+        location(api, 
             faithful_program_, "u_clip_depth"),
         clip_depth);
     api.uniform_1f(
-        api.uniform_location(faithful_program_, "u_crt"),
+        location(api, faithful_program_, "u_crt"),
         mask == nullptr ? crt_strength_ : 0.0f);
     api.draw_arrays(gles3::kTriangles, 0, 3);
 }
@@ -775,34 +848,24 @@ void Gles3Renderer::draw_wide_cockpit(
         cockpit.mask.size() != cockpit.indices.size()) {
         throw std::invalid_argument("wide cockpit layer geometry differs");
     }
-    api.pixel_store_i(gles3::kUnpackAlignment, 1);
-    api.active_texture(gles3::kTexture0);
-    api.bind_texture(gles3::kTexture2d, index_texture_);
-    api.texture_image_2d(
-        gles3::kTexture2d, gles3::kR8ui, cockpit.width,
-        static_cast<int>(kFaithfulHeight), gles3::kRedInteger,
-        gles3::kUnsignedByte, cockpit.indices.data());
-    api.active_texture(gles3::kTexture0 + 2u);
-    api.bind_texture(gles3::kTexture2d, mask_texture_);
-    api.texture_image_2d(
-        gles3::kTexture2d, gles3::kR8ui, cockpit.width,
-        static_cast<int>(kFaithfulHeight), gles3::kRedInteger,
-        gles3::kUnsignedByte, cockpit.mask.data());
+    bind_layer(api, 0, &cockpit.indices, cockpit.width, static_cast<int>(kFaithfulHeight),
+               cockpit.indices.data());
+    bind_layer(api, 2, &cockpit.mask, cockpit.width, static_cast<int>(kFaithfulHeight), cockpit.mask.data());
     api.viewport(viewport_rect.x, viewport_rect.y, viewport_rect.width, viewport_rect.height);
     api.disable(gles3::kDepthTest);
     api.use_program(faithful_program_);
     api.bind_vertex_array(scene_vao_);
-    api.uniform_1i(api.uniform_location(faithful_program_, "u_indices"), 0);
-    api.uniform_1i(api.uniform_location(faithful_program_, "u_palette"), 1);
-    api.uniform_1i(api.uniform_location(faithful_program_, "u_mask"), 2);
-    api.uniform_1i(api.uniform_location(faithful_program_, "u_use_mask"), 1);
-    api.uniform_1i(api.uniform_location(faithful_program_, "u_mirror_horizontal"), 0);
-    api.uniform_1f(api.uniform_location(faithful_program_, "u_horizontal_scale"), horizontal_scale);
-    api.uniform_1f(api.uniform_location(faithful_program_, "u_source_width"), static_cast<float>(cockpit.width));
-    api.uniform_1f(api.uniform_location(faithful_program_, "u_source_offset_x"), 0.0f);
-    api.uniform_1f(api.uniform_location(faithful_program_, "u_source_offset_y"), 0.0f);
-    api.uniform_1f(api.uniform_location(faithful_program_, "u_clip_depth"), 0.0f);
-    api.uniform_1f(api.uniform_location(faithful_program_, "u_crt"), 0.0f);
+    api.uniform_1i(location(api, faithful_program_, "u_indices"), 0);
+    api.uniform_1i(location(api, faithful_program_, "u_palette"), 1);
+    api.uniform_1i(location(api, faithful_program_, "u_mask"), 2);
+    api.uniform_1i(location(api, faithful_program_, "u_use_mask"), 1);
+    api.uniform_1i(location(api, faithful_program_, "u_mirror_horizontal"), 0);
+    api.uniform_1f(location(api, faithful_program_, "u_horizontal_scale"), horizontal_scale);
+    api.uniform_1f(location(api, faithful_program_, "u_source_width"), static_cast<float>(cockpit.width));
+    api.uniform_1f(location(api, faithful_program_, "u_source_offset_x"), 0.0f);
+    api.uniform_1f(location(api, faithful_program_, "u_source_offset_y"), 0.0f);
+    api.uniform_1f(location(api, faithful_program_, "u_clip_depth"), 0.0f);
+    api.uniform_1f(location(api, faithful_program_, "u_crt"), 0.0f);
     api.draw_arrays(gles3::kTriangles, 0, 3);
 }
 
@@ -817,15 +880,8 @@ void Gles3Renderer::draw_ship_billboard(
             logical_viewport, logical_x, logical_y,
             kFaithfulCarWidth, kFaithfulCarHeight);
 
-    api.pixel_store_i(gles3::kUnpackAlignment, 1);
-    api.active_texture(gles3::kTexture0);
-    api.bind_texture(gles3::kTexture2d, index_texture_);
-    api.texture_image_2d(
-        gles3::kTexture2d, gles3::kR8ui,
-        static_cast<int>(kFaithfulCarWidth),
-        static_cast<int>(kFaithfulCarHeight),
-        gles3::kRedInteger, gles3::kUnsignedByte,
-        indices.data());
+    bind_layer(api, 0, &indices, static_cast<int>(kFaithfulCarWidth), static_cast<int>(kFaithfulCarHeight),
+               indices.data());
     api.viewport(
         viewport.x, viewport.y,
         viewport.width, viewport.height);
@@ -833,13 +889,13 @@ void Gles3Renderer::draw_ship_billboard(
     api.use_program(ship_program_);
     api.bind_vertex_array(scene_vao_);
     api.uniform_1i(
-        api.uniform_location(ship_program_, "u_indices"), 0);
+        location(api, ship_program_, "u_indices"), 0);
     api.uniform_1i(
-        api.uniform_location(ship_program_, "u_palette"), 1);
+        location(api, ship_program_, "u_palette"), 1);
     api.uniform_1f(
-        api.uniform_location(ship_program_, "u_clip_depth"),
+        location(api, ship_program_, "u_clip_depth"),
         clip_depth);
-    api.uniform_1i(api.uniform_location(ship_program_, "u_ghost"), 0);
+    api.uniform_1i(location(api, ship_program_, "u_ghost"), 0);
     api.draw_arrays(gles3::kTriangles, 0, 3);
 }
 
@@ -853,26 +909,19 @@ void Gles3Renderer::draw_ghost_billboard(
         logical_viewport, ghost.x, ghost.y,
         static_cast<float>(kFaithfulCarWidth) * ghost.scale,
         static_cast<float>(kFaithfulCarHeight) * ghost.scale);
-    api.pixel_store_i(gles3::kUnpackAlignment, 1);
-    api.active_texture(gles3::kTexture0);
-    api.bind_texture(gles3::kTexture2d, index_texture_);
-    api.texture_image_2d(
-        gles3::kTexture2d, gles3::kR8ui,
-        static_cast<int>(kFaithfulCarWidth),
-        static_cast<int>(kFaithfulCarHeight),
-        gles3::kRedInteger, gles3::kUnsignedByte,
-        layers.ghost_pixels.data());
+    bind_layer(api, 0, &layers.ghost_pixels, static_cast<int>(kFaithfulCarWidth),
+               static_cast<int>(kFaithfulCarHeight), layers.ghost_pixels.data());
     api.viewport(viewport.x, viewport.y, viewport.width, viewport.height);
     // Depth-tested against the road (a block hides it) and the player's
     // ship (drawn first: a ghost behind the ship stays behind it).
     api.enable(gles3::kDepthTest);
     api.use_program(ship_program_);
     api.bind_vertex_array(scene_vao_);
-    api.uniform_1i(api.uniform_location(ship_program_, "u_indices"), 0);
-    api.uniform_1i(api.uniform_location(ship_program_, "u_palette"), 1);
-    api.uniform_1f(api.uniform_location(ship_program_, "u_clip_depth"), clip_depth);
-    api.uniform_1i(api.uniform_location(ship_program_, "u_ghost"), 1);
-    api.uniform_1f(api.uniform_location(ship_program_, "u_gain"), palette_gain);
+    api.uniform_1i(location(api, ship_program_, "u_indices"), 0);
+    api.uniform_1i(location(api, ship_program_, "u_palette"), 1);
+    api.uniform_1f(location(api, ship_program_, "u_clip_depth"), clip_depth);
+    api.uniform_1i(location(api, ship_program_, "u_ghost"), 1);
+    api.uniform_1f(location(api, ship_program_, "u_gain"), palette_gain);
     api.draw_arrays(gles3::kTriangles, 0, 3);
 }
 
@@ -966,15 +1015,8 @@ void Gles3Renderer::draw_enhanced(
     // continuous lens. TREKDAT spans are verification evidence only; they
     // are never joined or upscaled to produce this image.
     (void)upload_scene_mesh(api, *packet.mesh);
-    api.pixel_store_i(gles3::kUnpackAlignment, 1);
-    api.active_texture(gles3::kTexture0);
-    api.bind_texture(gles3::kTexture2d, index_texture_);
-    api.texture_image_2d(
-        gles3::kTexture2d, gles3::kR8ui,
-        static_cast<int>(kFaithfulCarWidth),
-        static_cast<int>(kFaithfulShadowHeight),
-        gles3::kRedInteger, gles3::kUnsignedByte,
-        layers.shadow_pixels.data());
+    bind_layer(api, 0, &layers.shadow_pixels, static_cast<int>(kFaithfulCarWidth),
+               static_cast<int>(kFaithfulShadowHeight), layers.shadow_pixels.data());
     api.viewport(
         viewport_rect.x,
         viewport_rect.y,
@@ -983,22 +1025,22 @@ void Gles3Renderer::draw_enhanced(
     api.enable(gles3::kDepthTest);
     api.use_program(enhanced_program_);
     api.uniform_1i(
-        api.uniform_location(
+        location(api, 
             enhanced_program_, "u_palette"),
         1);
     api.uniform_1i(
-        api.uniform_location(
+        location(api, 
             enhanced_program_, "u_shadow_mask"),
         0);
     api.uniform_1i(
-        api.uniform_location(
+        location(api, 
             enhanced_program_, "u_shadow_enabled"),
         layers.shadow_visible ? 1 : 0);
     const ProductRecoveredProjection& projection =
         packet.projection;
     const auto uniform = [&](const char* name, float value) {
         api.uniform_1f(
-            api.uniform_location(enhanced_program_, name),
+            location(api, enhanced_program_, name),
             value);
     };
     uniform("u_camera_track", projection.camera_track);
@@ -1098,10 +1140,10 @@ void Gles3Renderer::apply_crt(
     api.disable(gles3::kDepthTest);
     api.use_program(crt_program_);
     api.bind_vertex_array(scene_vao_);
-    api.uniform_1f(api.uniform_location(crt_program_, "u_crt"), strength);
-    api.uniform_1f(api.uniform_location(crt_program_, "u_rect_y"), static_cast<float>(picture.y));
-    api.uniform_1f(api.uniform_location(crt_program_, "u_rect_h"), static_cast<float>(picture.height));
-    api.uniform_1f(api.uniform_location(crt_program_, "u_clip_depth"), 0.0f);
+    api.uniform_1f(location(api, crt_program_, "u_crt"), strength);
+    api.uniform_1f(location(api, crt_program_, "u_rect_y"), static_cast<float>(picture.y));
+    api.uniform_1f(location(api, crt_program_, "u_rect_h"), static_cast<float>(picture.height));
+    api.uniform_1f(location(api, crt_program_, "u_clip_depth"), 0.0f);
     api.blend_multiply_2x(true);
     api.draw_arrays(gles3::kTriangles, 0, 3);
     api.blend_multiply_2x(false);

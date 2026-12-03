@@ -1419,8 +1419,13 @@ private:
             // --capture-frame: done once the platform has saved the frame.
             if (!options_.capture_frame.empty() && platform_.capture_written()) break;
 
-            // Pace to the display (presentation may not wait for vsync).
-            const double hz = std::max(60.0, platform_.display_refresh_hz());
+            // Pace as driving does (presentation may not wait for vsync): the
+            // frame rate limit, the display's rate by default. Paused or at
+            // the end and untouched, nothing moves: 30 frames a second.
+            const bool still = (playback.paused() || playback.at_end()) && now - last_input > UINT64_C(500000000);
+            const double limit = skyroads::frame_limit_hz(platform_.settings().frame_limit,
+                                                          platform_.display_refresh_hz());
+            const double hz = still ? 30.0 : limit <= 0.0 ? 1000.0 : std::max(30.0, limit);
             const std::uint64_t frame_ns = std::uint64_t(1e9 / hz);
             const std::uint64_t spent = SDL_GetTicksNS() - now;
             if (spent < frame_ns) SDL_DelayNS(frame_ns - spent);

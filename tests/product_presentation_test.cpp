@@ -773,8 +773,10 @@ int main(int argc, char** argv) {
             api.deleted_shaders != 10 ||
             api.created_vertex_arrays != 1 ||
             api.created_buffers != 2 ||
-            api.created_textures != 4 ||
-            api.texture_parameters != 16) {
+            // The canvas and the palette; each layer's texture is made
+            // when the layer is first drawn.
+            api.created_textures != 2 ||
+            api.texture_parameters != 8) {
             throw std::runtime_error(
                 "GLES creation lifecycle differs");
         }
@@ -867,8 +869,14 @@ int main(int argc, char** argv) {
                 "widescreen/offscreen billboard clipping differs");
         }
         renderer.draw_enhanced(api, packet, raster_layers);
+        const std::size_t first_frame_uploads = api.texture_uploads.size();
         renderer.draw_enhanced(
             api, packet_camera_moved, raster_layers);
+        // Layers change with game ticks, frames come at the display's rate:
+        // the same layers again upload nothing.
+        if (api.texture_uploads.size() != first_frame_uploads) {
+            throw std::runtime_error("unchanged layers were uploaded again");
+        }
         if (renderer.mesh_upload_count() != 1 ||
             api.buffer_upload_bytes.size() != 2 ||
             api.draw_element_calls != 2 ||
@@ -892,24 +900,27 @@ int main(int argc, char** argv) {
         for (std::size_t i = 0; i < indexed.size(); ++i) {
             indexed[i] = static_cast<uint8_t>(i);
         }
+        const std::size_t before_faithful = api.texture_uploads.size();
         renderer.draw_faithful_indexed(
             api, indexed, palette, faithful_4x3);
+        const std::size_t faithful_uploads = api.texture_uploads.size() - before_faithful;
         if (api.draw_array_calls != 7 ||
-            api.texture_uploads.size() != 14 ||
-            api.texture_uploads[13].internal_format !=
+            faithful_uploads < 1 || faithful_uploads > 2 ||
+            api.texture_uploads.back().internal_format !=
                 skyroads::gles3::kR8ui ||
-            api.texture_uploads[13].width != 320 ||
-            api.texture_uploads[13].height != 200 ||
-            api.texture_uploads[13].format !=
+            api.texture_uploads.back().width != 320 ||
+            api.texture_uploads.back().height != 200 ||
+            api.texture_uploads.back().format !=
                 skyroads::gles3::kRedInteger ||
-            api.texture_uploads[12].internal_format !=
-                skyroads::gles3::kRgb8 ||
-            api.texture_uploads[12].width != 256 ||
-            api.texture_uploads[12].height != 1 ||
             api.last_viewport[0] != 240 ||
             api.last_viewport[2] != 1440) {
             throw std::runtime_error(
                 "faithful indexed GLES path differs");
+        }
+        // The same picture again: nothing to upload.
+        renderer.draw_faithful_indexed(api, indexed, palette, faithful_4x3);
+        if (api.texture_uploads.size() != before_faithful + faithful_uploads) {
+            throw std::runtime_error("an unchanged faithful picture was uploaded again");
         }
         skyroads::GameplayPalette invalid_palette = palette;
         invalid_palette[2].red = 64;
@@ -946,7 +957,7 @@ int main(int argc, char** argv) {
         if (renderer.ready() ||
             api.deleted_programs != 5 ||
             api.deleted_buffers != 2 ||
-            api.deleted_textures != 4 ||
+            api.deleted_textures != 2 ||  // canvas, palette (no layer drawn since)
             api.deleted_vertex_arrays != 1) {
             // Only the second generation can be deleted: the first was lost.
             throw std::runtime_error(

@@ -1,5 +1,7 @@
 #include "ui_canvas.hpp"
 
+#include <cstring>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -13,20 +15,26 @@ std::uint8_t vga8(std::uint8_t six) { return std::uint8_t((six & 63u) * 255u / 6
 } // namespace
 
 void UiCanvas::resize(int width, int height) {
+    touch();
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     pixels_.assign(std::size_t(width_) * std::size_t(height_) * 4u, 0);
 }
 
 void UiCanvas::clear(Rgba c) {
+    touch();
     for (std::size_t i = 0; i < pixels_.size(); i += 4) {
         pixels_[i] = c.r; pixels_[i + 1] = c.g; pixels_[i + 2] = c.b; pixels_[i + 3] = 255;
     }
 }
 
-void UiCanvas::clear_transparent() { std::fill(pixels_.begin(), pixels_.end(), std::uint8_t(0)); }
+void UiCanvas::clear_transparent() {
+    touch();
+    std::fill(pixels_.begin(), pixels_.end(), std::uint8_t(0));
+}
 
 void UiCanvas::fill_convex(const float* xs, const float* ys, int count, Rgba c) {
+    touch();
     if (count < 3) return;
     float top = ys[0], bottom = ys[0];
     for (int i = 1; i < count; ++i) {
@@ -55,6 +63,7 @@ void UiCanvas::fill_convex(const float* xs, const float* ys, int count, Rgba c) 
 }
 
 void UiCanvas::line(int x0, int y0, int x1, int y1, Rgba c, int thickness) {
+    touch();
     const int dx = std::abs(x1 - x0), dy = -std::abs(y1 - y0);
     const int sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
     int err = dx + dy;
@@ -77,10 +86,18 @@ void UiCanvas::line(int x0, int y0, int x1, int y1, Rgba c, int thickness) {
 }
 
 void UiCanvas::fill(UiRect r, Rgba c) {
-    const int x0 = std::max(0, r.x), y0 = std::max(0, r.y);
-    const int x1 = std::min(width_, r.x + r.w), y1 = std::min(height_, r.y + r.h);
-    for (int y = y0; y < y1; ++y) {
-        for (int x = x0; x < x1; ++x) put(x, y, c);
+    touch();
+    // Clipped once, then row by row (the UI's most used call: whole-screen
+    // backgrounds and gradients go through it).
+    if (!drawable(r)) return;
+    for (int y = r.y; y < r.y + r.h; ++y) {
+        std::uint8_t* p = &pixels_[(std::size_t(y) * std::size_t(width_) + std::size_t(r.x)) * 4];
+        if (c.a == 255) {
+            const std::uint8_t px[4] = {c.r, c.g, c.b, 255};
+            for (int x = 0; x < r.w; ++x, p += 4) std::memcpy(p, px, 4);
+        } else {
+            for (int x = 0; x < r.w; ++x, p += 4) blend(p, c);
+        }
     }
 }
 
@@ -102,6 +119,7 @@ void UiCanvas::vertical_gradient(UiRect r, Rgba top, Rgba bottom) {
 }
 
 int UiCanvas::text(int x, int y, const std::string& s, Rgba color, int scale) {
+    touch();
     if (!s.empty() && !clipping_ &&
         (x < 0 || y < 0 || x + text_width(s, scale) > width_ || y + 8 * scale > height_) &&
         text_problems_.size() < 256) {
@@ -185,6 +203,7 @@ void UiCanvas::text_clipped(int x, int y, const std::string& s, Rgba color, int 
 }
 
 void UiCanvas::blit_indexed(UiRect d, const IndexedFrame& pixels, const GameplayPalette& palette) {
+    touch();
     if (d.w <= 0 || d.h <= 0) return;
     for (int y = std::max(0, d.y); y < std::min(height_, d.y + d.h); ++y) {
         const int sy = (y - d.y) * int(kFaithfulHeight) / d.h;
@@ -201,14 +220,7 @@ void UiCanvas::blit_rgba(UiRect d, const std::vector<std::uint8_t>& rgba, int sw
         rgba.size() < std::size_t(sw) * std::size_t(sh) * 4u) {
         return;
     }
-    for (int y = std::max(0, d.y); y < std::min(height_, d.y + d.h); ++y) {
-        const int sy = (y - d.y) * sh / d.h;
-        for (int x = std::max(0, d.x); x < std::min(width_, d.x + d.w); ++x) {
-            const int sx = (x - d.x) * sw / d.w;
-            const std::uint8_t* p = &rgba[(std::size_t(sy) * std::size_t(sw) + std::size_t(sx)) * 4];
-            put(x, y, {p[0], p[1], p[2], p[3]});
-        }
-    }
+    blit_rgba_region(d, rgba, sw, sh, 0, 0, sw, sh);
 }
 
 void UiCanvas::blit_rgba_region(UiRect d, const std::vector<std::uint8_t>& rgba, int sw, int sh,
@@ -217,12 +229,19 @@ void UiCanvas::blit_rgba_region(UiRect d, const std::vector<std::uint8_t>& rgba,
         sy + rh > sh || rgba.size() < std::size_t(sw) * std::size_t(sh) * 4u) {
         return;
     }
-    for (int y = std::max(0, d.y); y < std::min(height_, d.y + d.h); ++y) {
+    touch();
+    UiRect r = d;
+    if (!drawable(r)) return;
+    // The source column of each destination column, worked out once.
+    std::vector<int> column(std::size_t(r.w));
+    for (int x = 0; x < r.w; ++x) column[std::size_t(x)] = sx + (r.x + x - d.x) * rw / d.w;
+    for (int y = r.y; y < r.y + r.h; ++y) {
         const int py = sy + (y - d.y) * rh / d.h;
-        for (int x = std::max(0, d.x); x < std::min(width_, d.x + d.w); ++x) {
-            const int px = sx + (x - d.x) * rw / d.w;
-            const std::uint8_t* p = &rgba[(std::size_t(py) * std::size_t(sw) + std::size_t(px)) * 4];
-            put(x, y, {p[0], p[1], p[2], p[3]});
+        const std::uint8_t* src = &rgba[std::size_t(py) * std::size_t(sw) * 4];
+        std::uint8_t* p = &pixels_[(std::size_t(y) * std::size_t(width_) + std::size_t(r.x)) * 4];
+        for (int x = 0; x < r.w; ++x, p += 4) {
+            const std::uint8_t* q = src + std::size_t(column[std::size_t(x)]) * 4;
+            blend(p, {q[0], q[1], q[2], q[3]});
         }
     }
 }

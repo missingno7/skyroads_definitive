@@ -34,6 +34,9 @@ public:
     int width() const { return width_; }
     int height() const { return height_; }
     const std::vector<std::uint8_t>& pixels() const { return pixels_; }
+    // Changes whenever anything is drawn on the canvas, unique among all
+    // canvases: the renderer uploads a canvas again only when it changed.
+    std::uint64_t version() const { return version_; }
 
     void clear(Rgba color);
     // All pixels fully transparent (an overlay drawn over other content).
@@ -101,6 +104,33 @@ public:
     bool clipping() const { return clipping_; }
 
 private:
+    // The part of `r` that may be drawn (the canvas, and the clip when
+    // clipping); false when nothing is left.
+    bool drawable(UiRect& r) const {
+        int x0 = std::max(0, r.x), y0 = std::max(0, r.y);
+        int x1 = std::min(width_, r.x + r.w), y1 = std::min(height_, r.y + r.h);
+        if (clipping_) {
+            x0 = std::max(x0, clip_.x);
+            y0 = std::max(y0, clip_.y);
+            x1 = std::min(x1, clip_.x + clip_.w);
+            y1 = std::min(y1, clip_.y + clip_.h);
+        }
+        r = {x0, y0, x1 - x0, y1 - y0};
+        return r.w > 0 && r.h > 0;
+    }
+    // put() for a pixel known to be drawable.
+    static void blend(std::uint8_t* p, Rgba c) {
+        if (c.a == 255) {
+            p[0] = c.r; p[1] = c.g; p[2] = c.b; p[3] = 255;
+        } else {
+            const int a = c.a;
+            p[0] = std::uint8_t((c.r * a + p[0] * (255 - a)) / 255);
+            p[1] = std::uint8_t((c.g * a + p[1] * (255 - a)) / 255);
+            p[2] = std::uint8_t((c.b * a + p[2] * (255 - a)) / 255);
+            p[3] = std::uint8_t(a + p[3] * (255 - a) / 255);
+        }
+    }
+
     void put(int x, int y, Rgba c) {
         if (x < 0 || y < 0 || x >= width_ || y >= height_) return;
         if (clipping_ && !clip_.contains(x, y)) return;
@@ -119,7 +149,13 @@ private:
         }
     }
 
+    void touch() {
+        static std::uint64_t next = 0;
+        version_ = ++next;
+    }
+
     int width_ = 0, height_ = 0;
+    std::uint64_t version_ = 0;
     std::vector<std::uint8_t> pixels_;
     UiRect clip_{};
     bool clipping_ = false;

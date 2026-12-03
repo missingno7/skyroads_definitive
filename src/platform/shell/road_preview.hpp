@@ -130,7 +130,7 @@ private:
         platform.present_canvas_with_preview(
             canvas.pixels(), canvas.width(), canvas.height(),
             int(r.x * sx), int(h - (r.y + r.h) * sy), int(r.w * sx), int(r.h * sy),
-            mesh, previous, current, alpha, layers, overlay);
+            mesh, previous, current, alpha, layers, overlay, canvas.version());
     }
 
     std::shared_ptr<const skyroads::DecodedLevelGeometry> geometry_;

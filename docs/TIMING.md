@@ -43,6 +43,23 @@ Rendering is independent of the simulation. The faithful presentation shows
 each authoritative frame. The enhanced presentation may draw at 60–240 Hz or
 uncapped and interpolates, read-only, between authoritative states.
 
+Between frames the pacer sleeps until 0.2 ms before the next deadline (it
+does not spin). Work is done only when its result changes:
+
+- the original's menus and intro waits present a picture again only when it
+  changed (or four times a second, for the window);
+- the 3D renderer uploads each layer (background, cockpit, masks, shadow,
+  ship) and the palette only when their bytes change, at most once a game
+  tick, and looks each shader uniform up once;
+- UI canvases carry a version, so an unchanged page is not uploaded again;
+- the launcher and the editor draw their pages at full rate only after
+  input, then 30 and, after half a minute untouched, 10 times a second; the
+  editor's flying 3D preview is presented over the page as last drawn;
+- a paused or finished replay draws 30 frames a second.
+
+`SKYROADS_FRAME_STATS=1` logs the frame rate and the spread of frame
+intervals every five seconds.
+
 ## Verification
 
 * `skyroads --smoke-frames N` checks that the attract road advances one tick

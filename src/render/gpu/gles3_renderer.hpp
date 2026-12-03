@@ -9,6 +9,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <utility>
 #include <string>
@@ -291,10 +292,12 @@ public:
 
     // Presents a top-down RGBA8 canvas (row 0 = top) covering the whole
     // output; used by the library browser and editor UI.
+    // `version` (UiCanvas::version, 0 = unknown): a canvas already uploaded
+    // at that version is not uploaded again.
     void draw_rgba_canvas(
         Gles3Api& api,
         const uint8_t* rgba, int width, int height,
-        int output_width, int output_height);
+        int output_width, int output_height, uint64_t version = 0);
     // Draws an RGBA canvas into a sub-rectangle (GL window coordinates,
     // origin bottom-left) without clearing: overlay panels.
     // Draws a width x height RGBA image at (x, y), scaled to output_width x
@@ -304,7 +307,7 @@ public:
         Gles3Api& api,
         const uint8_t* rgba, int width, int height,
         int x, int y, int output_width = 0, int output_height = 0,
-        bool skip_transparent = false);
+        bool skip_transparent = false, uint64_t version = 0);
 
 private:
     uint32_t build_program(
@@ -324,7 +327,8 @@ private:
         float source_offset_x = 0.0f,
         float source_offset_y = 0.0f,
         bool depth_test = false,
-        float clip_depth = 0.0f);
+        float clip_depth = 0.0f,
+        const void* key = nullptr);  // its texture's key; null: `indices` itself
     // The CRT filter over a finished picture: `area` is drawn over,
     // `picture` the 320x200 picture whose rows the scanlines follow.
     void apply_crt(Gles3Api& api, const ProductViewportRect& area,
@@ -346,6 +350,39 @@ private:
         float logical_x, float logical_y,
         float clip_depth);
     void clear_handles();
+    // Binds the texture that holds `bytes` (an R8UI layer, keyed by the
+    // layer it comes from) to `unit`, uploading only when the bytes differ
+    // from what it holds: layers change with game ticks (36 a second) while
+    // frames are drawn at the display's rate.
+    void bind_layer(Gles3Api& api, uint32_t unit, const void* key, int width, int height,
+                    const uint8_t* bytes);
+    void drop_layers(Gles3Api* api);
+    // Binds an RGBA canvas to unit 0: canvas_texture_ for an unversioned
+    // one (always uploaded), else its own texture, uploaded when its
+    // version changed.
+    void bind_canvas(Gles3Api& api, const uint8_t* rgba, int width, int height, uint64_t version);
+    struct CanvasTexture {
+        const void* key = nullptr;
+        uint32_t texture = 0;
+        int width = 0, height = 0;
+        uint64_t version = 0;
+    };
+    std::vector<CanvasTexture> canvases_;
+    // A uniform's location, looked up once per program and name (the names
+    // are string literals): drivers look them up by string, and every draw
+    // sets several.
+    int location(Gles3Api& api, uint32_t program, const char* name);
+    std::map<std::pair<uint32_t, const char*>, int> locations_;
+
+    struct LayerTexture {
+        const void* key = nullptr;
+        uint32_t texture = 0;
+        int width = 0, height = 0;
+        std::vector<uint8_t> bytes;
+    };
+    std::vector<LayerTexture> layers_;
+    std::array<uint8_t, 256 * 3> palette_rgb_{};
+    bool palette_valid_ = false;
 
     bool ready_ = false;
     uint64_t context_generation_ = 0;
@@ -365,8 +402,6 @@ private:
     uint32_t scene_vao_ = 0;
     uint32_t scene_vbo_ = 0;
     uint32_t scene_ibo_ = 0;
-    uint32_t index_texture_ = 0;
-    uint32_t mask_texture_ = 0;
     uint32_t palette_texture_ = 0;
 };
 

@@ -1080,7 +1080,7 @@ private:
                                          std::max<double>(1.0, double(preview_.rows())));
             preview_.present(platform_, canvas_, preview_rect, row, 3.5);
         } else {
-            platform_.present_canvas(canvas_.pixels(), canvas_.width(), canvas_.height());
+            platform_.present_canvas(canvas_.pixels(), canvas_.width(), canvas_.height(), canvas_.version());
         }
     }
 
