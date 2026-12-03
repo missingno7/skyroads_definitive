@@ -5,6 +5,8 @@
 #include <string>
 
 #include "settings.hpp"
+#include "settings_menu.hpp"
+#include "settings_view.hpp"
 
 using namespace skyroads;
 
@@ -75,6 +77,39 @@ int main() {
         const Settings loud = settings_from_json(R"({"music_volume":250,"sound_volume":-5})", false);
         check(loud.music_volume == 100 && loud.sound_volume == 0, "volumes clamped to 0..100");
         check(settings_from_json("not json", false) == desktop, "unreadable text is the defaults");
+
+        // The volume rows are bars: a click on one picks the level under
+        // it, the arrows step and stop at the ends.
+        {
+            Settings v = desktop;
+            v.music_volume = 50;
+            SettingsView view;
+            view.set_items(make_setting_items(v, 60.0));
+            UiCanvas cv;
+            cv.resize(720, 600);
+            view.draw(cv, {0, 0, 720, 600}, 0.0, false);
+            int music = -1;
+            for (std::size_t i = 0; i < view.items().size(); ++i) {
+                if (view.items()[i].key == "music_volume") music = int(i);
+            }
+            check(music >= 0 && view.items()[std::size_t(music)].slider, "music volume is a bar");
+            const UiRect row = view.row_rect(music);
+            check(row.w > 0, "the music row is drawn");
+            // Clicks along the row's right half: the bar's far end is full.
+            using K = LauncherInput::Kind;
+            int last = -1;
+            for (int x = row.x + row.w / 2; x < row.x + row.w; ++x) {
+                const SettingsResult r = view.handle(LauncherInput(K::Click, float(x), float(row.y + row.h / 2)));
+                if (r.changed == music) last = view.items()[std::size_t(music)].value;
+            }
+            check(last == 10, "a click at the bar's right end is full volume");
+            Settings applied = v;
+            apply_setting_item(view.items()[std::size_t(music)], applied);
+            check(applied.music_volume == 100, "the bar's level is the volume");
+            // The cursor is on the row the click landed on.
+            for (int k = 0; k < 20; ++k) view.handle(LauncherInput(K::Left));
+            check(view.items()[std::size_t(music)].value == 0, "left stops at 0%, it does not wrap");
+        }
 
         check(frame_limit_hz(FrameLimit::Display, 165.0) == 165.0 &&
                   frame_limit_hz(FrameLimit::Display, 0.0) == 60.0 &&

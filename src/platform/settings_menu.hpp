@@ -63,9 +63,11 @@ inline std::vector<skyroads::SettingItem> make_setting_items(const skyroads::Set
     const auto step = [](int volume) { return std::clamp((volume + 5) / 10, 0, 10); };
     add("music_volume", "AUDIO", "Music volume", "How loud the music plays.", percent, step(s.music_volume));
     items.back().wraps = false;
+    items.back().slider = true;
     add("sound_volume", "AUDIO", "Effects volume", "How loud the sound effects play, on either device.", percent,
         step(s.sound_volume));
     items.back().wraps = false;
+    items.back().slider = true;
     add("sound_device", "AUDIO", "Effects device",
         "Sound Blaster samples, or the PC speaker's tones as on a machine without one.",
         {"Sound Blaster", "PC speaker"},

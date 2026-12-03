@@ -231,7 +231,11 @@ void library_screens(Gallery& g, const Window& win) {
 }
 
 void settings_screens(Gallery& g, const Window& win) {
-    const std::vector<SettingItem> items = make_setting_items(default_settings(false), 165.0);
+    // Volumes part way, so the bars show lit and unlit segments.
+    Settings shown = default_settings(false);
+    shown.music_volume = 60;
+    shown.sound_volume = 30;
+    const std::vector<SettingItem> items = make_setting_items(shown, 165.0);
     // In the launcher: a page on the half-size canvas (launcher.hpp).
     {
         const int d = canvas_divisor(win.w);

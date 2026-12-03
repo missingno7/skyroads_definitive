@@ -20,6 +20,10 @@ struct SettingItem {
     int value = 0;
     bool enabled = true;
     bool wraps = true;    // past the last choice comes the first (a volume stops at its ends)
+    // A level (a volume): drawn as a bar of segments, one per step above
+    // the first choice, lit up to the value; a click on the bar picks the
+    // level under it.
+    bool slider = false;
 };
 
 struct SettingsResult {
@@ -30,6 +34,10 @@ struct SettingsResult {
 class SettingsView {
 public:
     void set_items(std::vector<SettingItem> items);
+    // Where a row was last drawn (empty when scrolled out of view).
+    UiRect row_rect(int index) const {
+        return index >= 0 && std::size_t(index) < rows_.size() ? rows_[std::size_t(index)] : UiRect{};
+    }
     const std::vector<SettingItem>& items() const { return items_; }
     SettingItem* find(const std::string& key);
 
@@ -59,6 +67,7 @@ private:
     std::string footer_ = "Arrows or click to change   Esc Close";
     std::vector<UiRect> rows_;  // last drawn row rectangles
     std::vector<UiRect> back_;  // their "<" ends
+    std::vector<UiRect> bars_;  // the bars of slider rows
     UiRect list_{};             // the scrolled list's area
     UiRect close_{};
     int scroll_ = 0;            // pixels of the list scrolled off the top

@@ -90,6 +90,18 @@ SettingsResult SettingsView::handle(const LauncherInput& in) {
         const int hit = item_at(in.x, in.y);
         if (hit >= 0) {
             cursor_ = std::size_t(hit);
+            const UiRect& bar = bars_[std::size_t(hit)];
+            SettingItem& item = items_[std::size_t(hit)];
+            if (item.slider && item.enabled && bar.w > 0 && bar.contains(int(in.x), int(in.y))) {
+                // The level under the pointer (the left end is the first).
+                const int steps = int(item.choices.size()) - 1;
+                const double at = double(in.x - float(bar.x)) / double(bar.w);
+                const int value = std::clamp(int(std::lround(at * steps)), 0, steps);
+                if (value == item.value) return r;
+                item.value = value;
+                r.changed = hit;
+                return r;
+            }
             const UiRect& back = back_[std::size_t(hit)];
             return step(hit, back.contains(int(in.x), int(in.y)) ? -1 : 1);
         }
@@ -148,6 +160,7 @@ void SettingsView::draw(UiCanvas& cv, UiRect area, double t, bool compact) {
     const int label_w = area.w * 45 / 100;
     rows_.assign(items_.size(), UiRect{});
     back_.assign(items_.size(), UiRect{});
+    bars_.assign(items_.size(), UiRect{});
     // Lay the rows out in content coordinates first (for the scroll range).
     std::vector<int> row_y(items_.size(), 0), head_y(items_.size(), -1);
     {
@@ -195,11 +208,32 @@ void SettingsView::draw(UiCanvas& cv, UiRect area, double t, bool compact) {
             cv.fill(next, rgb(0x000000, 40));
             cv.text(back.x + (back.w - 8 * s) / 2, row.y + (row.h - 8 * s) / 2, "<", ends, s);
             cv.text(next.x + (next.w - 8 * s) / 2, row.y + (row.h - 8 * s) / 2, ">", ends, s);
-            const std::string value = item.choices[std::size_t(item.value) % item.choices.size()];
             const int vx = back.x + back.w + 4 * s, vw = next.x - vx - 4 * s;
-            cv.text_clipped(vx + std::max(0, (vw - UiCanvas::text_width(value, s)) / 2),
-                            row.y + (row.h - 8 * s) / 2, value,
-                            item.enabled ? (sel ? kAccent : kText) : kDim, s, vw);
+            if (item.slider && item.choices.size() > 1) {
+                // Segments, one per step, lit up to the level.
+                const int steps = int(item.choices.size()) - 1;
+                const int gap = std::max(1, s);
+                const int seg_h = std::max(3 * s, row.h / 2);
+                const int seg_w = std::max(1, (vw - gap * (steps - 1)) / steps);
+                const int bar_w = seg_w * steps + gap * (steps - 1);
+                const UiRect bar{vx + (vw - bar_w) / 2, row.y + (row.h - seg_h) / 2, bar_w, seg_h};
+                bars_[i] = {bar.x, row.y, bar.w, row.h};
+                const Rgba lit = item.enabled ? (sel ? kAccent : kText) : kDim;
+                for (int k = 0; k < steps; ++k) {
+                    const UiRect seg{bar.x + k * (seg_w + gap), bar.y, seg_w, seg_h};
+                    if (k < item.value) {
+                        cv.fill(seg, lit);
+                    } else {
+                        cv.fill(seg, rgb(0x000000, 70));
+                        cv.frame(seg, rgb(0x9ea3d6, 90), 1);
+                    }
+                }
+            } else {
+                const std::string value = item.choices[std::size_t(item.value) % item.choices.size()];
+                cv.text_clipped(vx + std::max(0, (vw - UiCanvas::text_width(value, s)) / 2),
+                                row.y + (row.h - 8 * s) / 2, value,
+                                item.enabled ? (sel ? kAccent : kText) : kDim, s, vw);
+            }
         }
         if (sel) {
             const double pulse = 0.5 + 0.5 * std::sin(t * 4.0);
