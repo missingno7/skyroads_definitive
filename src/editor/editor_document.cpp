@@ -2,39 +2,12 @@
 
 #include <algorithm>
 #include <stdexcept>
-#include <system_error>
 
-#include "edition.hpp"
 #include "file_io.hpp"
 
 namespace skyroads {
 
 namespace {
-
-std::string upper(std::string s) {
-    for (char& c : s) {
-        if (c >= 'a' && c <= 'z') c = char(c - 'a' + 'A');
-    }
-    return s;
-}
-
-std::filesystem::path canonical_or_absolute(const std::filesystem::path& p) {
-    std::error_code ec;
-    auto c = std::filesystem::weakly_canonical(p, ec);
-    if (ec) c = std::filesystem::absolute(p, ec);
-    return c.lexically_normal();
-}
-
-// Case-insensitive on Windows-style file systems; prefix match on path elements.
-bool path_within(const std::filesystem::path& child, const std::filesystem::path& parent) {
-    auto c = child.begin();
-    for (auto p = parent.begin(); p != parent.end(); ++p, ++c) {
-        if (p->empty()) continue;
-        if (c == child.end()) return false;
-        if (upper(c->string()) != upper(p->string())) return false;
-    }
-    return true;
-}
 
 // Original-feeling but independently chosen starter palette (VGA 6-bit).
 LevelPalette default_palette() {
@@ -73,16 +46,7 @@ CellRect CellRect::span(CellPos a, CellPos b) {
 EditorDocument::EditorDocument() : EditorDocument(blank_road()) {}
 
 EditorDocument::EditorDocument(RoadDocument road, DocumentSource source)
-    : road_(std::move(road)), source_(std::move(source)) {
-    if (source_.kind == DocumentSource::Kind::Archive && !source_.file.empty()) {
-        protect_path(source_.file);
-        if (source_.file.has_parent_path()) protect_path(source_.file.parent_path());
-    }
-    if (!source_.file.empty() && source_.file.has_parent_path() &&
-        looks_like_distribution(source_.file.parent_path())) {
-        protect_path(source_.file.parent_path());
-    }
-}
+    : road_(std::move(road)), source_(std::move(source)) {}
 
 RoadDocument EditorDocument::blank_road(std::size_t rows) {
     RoadDocument r;
@@ -549,23 +513,6 @@ EditorDocument EditorDocument::from_archive_bytes(const std::vector<std::uint8_t
 
 EditorDocument EditorDocument::import_from_archive(const std::filesystem::path& archive, std::size_t index) {
     return from_archive_bytes(read_file(archive), index, archive);
-}
-
-void EditorDocument::protect_path(const std::filesystem::path& path) {
-    if (path.empty()) return;
-    const auto p = canonical_or_absolute(path);
-    for (const auto& q : protected_) {
-        if (q == p) return;
-    }
-    protected_.push_back(p);
-}
-
-bool EditorDocument::is_protected(const std::filesystem::path& path) const {
-    const auto p = canonical_or_absolute(path);
-    for (const auto& q : protected_) {
-        if (path_within(p, q)) return true;
-    }
-    return p.has_parent_path() && looks_like_distribution(p.parent_path());
 }
 
 } // namespace skyroads

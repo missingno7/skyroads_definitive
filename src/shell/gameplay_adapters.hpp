@@ -25,19 +25,12 @@ namespace shell {
 class ProductPlatform;
 class SdlAudioOutput;
 
-// The state last drawn, for the one-argument read_actions of the demo.
-struct GameplayBridgeState {
-    skyroads::GameplayState state{};
-    bool has_state = false;
-};
-
 class SdlGameplayInput final
     : public skyroads::AppInputAdapter {
 public:
     SdlGameplayInput(
         ProductPlatform& platform,
-        const skyroads::DemoController& demo,
-        GameplayBridgeState& bridge);
+        const skyroads::DemoController& demo);
 
     // The attract demo: the actions come from DEMO.REC, and a key ends it.
     void set_demo_mode(bool enabled) {
@@ -48,20 +41,12 @@ public:
         std::uint64_t simulation_tick,
         const skyroads::GameplayState& live) override;
 
-    skyroads::InputActions read_actions(
-        std::uint64_t simulation_tick) override;
-
     bool escape_requested(
         std::uint64_t displayed_frames) override;
-
-    bool pause_requested() override;
-
-    bool any_key_pressed() override;
 
 private:
     ProductPlatform* platform_;
     const skyroads::DemoController* demo_;
-    GameplayBridgeState* bridge_;
     bool demo_mode_ = false;
 };
 
@@ -73,9 +58,6 @@ public:
         SdlAudioOutput& output,
         const skyroads::Settings& settings,
         bool sampled_sfx = true);
-
-    bool sound_busy(const skyroads::GameplayState& state,
-                    const skyroads::GameplaySfxTape& tick) const override;
 
     // A road begins: the sound device (the setting; the PC speaker when the
     // distribution has no SFX.SND) and the sound-off option hold for the
@@ -104,9 +86,7 @@ private:
 class SdlGameplayVideo final
     : public skyroads::AppVideoAdapter {
 public:
-    SdlGameplayVideo(
-        ProductPlatform& platform,
-        GameplayBridgeState& bridge);
+    explicit SdlGameplayVideo(ProductPlatform& platform);
 
     void begin_level(
         std::size_t playable_level,
@@ -190,7 +170,6 @@ private:
     bool present(double alpha);
 
     ProductPlatform* platform_;
-    GameplayBridgeState* bridge_;
     std::size_t world_ = 0;
     const skyroads::GameplayVisualAssets* visuals_ = nullptr;
     skyroads::IndexedFrame frame_{};

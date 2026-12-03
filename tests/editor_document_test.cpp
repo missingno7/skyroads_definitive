@@ -13,6 +13,7 @@
 #include <string>
 #include <vector>
 
+#include "edition.hpp"
 #include "editor_document.hpp"
 #include "file_io.hpp"
 #include "gameplay_scene.hpp"
@@ -354,23 +355,18 @@ void test_files(const std::filesystem::path& out) {
     write_file_atomic(archive_path, build_roads_archive(roads));
     EditorDocument imported = EditorDocument::import_from_archive(archive_path, 1);
     check(imported.road() == roads[1] && imported.source().archive_index == 1, "import by index");
-    check(imported.is_protected(archive_path) && imported.is_protected(out / "base" / "OTHER.RO"),
-          "archive source protected");
     check_throws([&] { (void)EditorDocument::import_from_archive(archive_path, 3); }, "import past end");
 
     // Distribution detection.
     const auto dist = out / "dist";
     std::filesystem::create_directories(dist);
     write_file_atomic(dist / "TREKDAT.LZS", {1, 2, 3});
-    EditorDocument any;
-    check(any.is_protected(dist / "MY.RO"), "distribution dirs protected");
+    check(looks_like_distribution(dist), "a folder with original game data is a game's");
     const auto camp = out / "camp";
     std::filesystem::create_directories(camp);
     write_file_atomic(camp / "ROADS.LZS", {1});
     write_file_atomic(camp / "PACK.JSON", std::vector<std::uint8_t>{'{', '}'});
-    check(!any.is_protected(camp / "M0001.RO"), "pack folders writable");
-    any.protect_path(out / "locked");
-    check(any.is_protected(out / "locked" / "x.ro") && !any.is_protected(out / "unlocked.ro"), "explicit protect");
+    check(!looks_like_distribution(camp), "a pack's folder is not, whatever else it holds");
 }
 
 int run_unit(const std::filesystem::path& out) {
@@ -528,8 +524,6 @@ int run_ro(const std::filesystem::path& dir, const std::filesystem::path& out) {
         const auto bytes = read_file(p);
         EditorDocument d = EditorDocument::load_ro(p);
         check(write_ro(d.road()) == bytes, "byte round trip " + p.filename().string());
-        // The historical directory ships CONVROAD.EXE: it is protected.
-        check(d.is_protected(p), "historical file protected " + p.filename().string());
         // Edits and undo keep the bytes.
         d.insert_rows(0, 2);
         d.set_cell(0, 3, 0x0209);

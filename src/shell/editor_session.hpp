@@ -43,8 +43,7 @@ public:
                   skyroads::UserDataStore& store,
                   skyroads::GameLibrary& library,
                   const skyroads::LibraryEntry& entry,
-                  std::size_t map_index,
-                  bool audio);
+                  std::size_t map_index);
     ~EditorSession();
 
     // The map shown when the editor closed (0-based).
@@ -91,7 +90,6 @@ private:
     skyroads::Settings& settings_;
     skyroads::UserDataStore& store_;
     skyroads::GameLibrary& library_;
-    bool audio_ = true;
     std::filesystem::path folder_;
     skyroads::Pack pack_;
     std::shared_ptr<const skyroads::AssetProvider> base_provider_;

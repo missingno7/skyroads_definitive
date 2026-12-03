@@ -20,12 +20,12 @@ namespace shell {
 class SdlAudioOutput {
 public:
     // The archives and the sample are referred to, not copied: they must
-    // outlive the output. `enabled` false: no device, every call accepted.
+    // outlive the output. When SDL's audio was not started (--no-audio,
+    // SdlLifetime) there is no device and every call is accepted.
     SdlAudioOutput(
         const skyroads::SfxArchive& sfx,
         const skyroads::MusicArchive& music,
-        const std::vector<uint8_t>& intro_sample,
-        bool enabled);
+        const std::vector<uint8_t>& intro_sample);
     ~SdlAudioOutput();
 
     SdlAudioOutput(const SdlAudioOutput&) = delete;

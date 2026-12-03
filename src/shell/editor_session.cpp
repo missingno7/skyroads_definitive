@@ -70,10 +70,9 @@ EditorSession::EditorSession(ProductPlatform& platform,
                              skyroads::UserDataStore& store,
                              skyroads::GameLibrary& library,
                              const skyroads::LibraryEntry& entry,
-                             std::size_t map_index,
-                             bool audio)
+                             std::size_t map_index)
     : platform_(platform), settings_(settings),
-      store_(store), library_(library), audio_(audio) {
+      store_(store), library_(library) {
     if (!entry.own_pack()) throw std::runtime_error("only your own packs can be edited");
     if (!entry.provider) throw std::runtime_error("the pack's base game is missing");
     folder_ = entry.pack_folder;
@@ -144,9 +143,6 @@ void EditorSession::open_map(std::size_t index) {
     skyroads::EditorDocument document(it != edited_.end() ? it->second.road : pack_.maps[index_].road);
     if (it != edited_.end()) document = std::move(it->second.document);
     edited_.erase(index_);
-    for (const auto& e : library_.entries()) {
-        if (!e.source.empty() && !e.own_pack()) document.protect_path(e.source);
-    }
     if (!view_) {
         view_ = std::make_unique<skyroads::EditorView>(std::move(document));
         view_->set_preview_active(true);
@@ -446,7 +442,7 @@ void EditorSession::playtest(std::size_t from_row) {
     request.playtest = true;
     platform_.set_ui_capture(false);
     platform_.set_touch_pointer_mode(false);
-    run_game_session(std::move(request), audio_, platform_, settings_, target);
+    run_game_session(std::move(request), platform_, settings_, target);
     platform_.set_touch_pointer_mode(true);
     platform_.set_ui_capture(true);
     platform_.set_window_title(pack_.details.name + " - " + pack_.maps[index_].name + " - SkyRoads Definitive");

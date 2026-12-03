@@ -161,13 +161,6 @@ public:
     static EditorDocument from_archive_bytes(const std::vector<std::uint8_t>& archive, std::size_t index,
                                              const std::filesystem::path& origin = {});
 
-    // Locations of original game data. Directories protect everything below
-    // them. The source of an imported archive and every directory that looks
-    // like a game distribution (holds ROADS.LZS, TREKDAT.LZS, SKYROADS.EXE or
-    // CONVROAD.EXE) are always protected.
-    void protect_path(const std::filesystem::path& path);
-    bool is_protected(const std::filesystem::path& path) const;
-
 private:
     struct CellOp {
         std::size_t row, lane;
@@ -207,7 +200,6 @@ private:
 
     RoadDocument road_;
     DocumentSource source_;
-    std::vector<std::filesystem::path> protected_;
     CellBlock clipboard_;
 
     std::vector<Step> undo_, redo_;

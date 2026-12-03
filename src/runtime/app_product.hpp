@@ -84,36 +84,16 @@ class AppInputAdapter {
 public:
     virtual ~AppInputAdapter() = default;
 
+    // The controls of one physics tick, with the authoritative state at the
+    // sampling point: the recorded demo is indexed by the live road position
+    // (game.c samples it once per tick).
     virtual InputActions read_actions(
-        std::uint64_t simulation_tick) = 0;
-
-    // Same, with the authoritative state at the sampling point. The
-    // recorded demo is indexed by the live road position (game.c samples
-    // it once per tick), so adapters replaying DEMO.REC must use this
-    // rather than the last displayed state.
-    virtual InputActions read_actions(
-        std::uint64_t simulation_tick, const GameplayState& live) {
-        (void)live;
-        return read_actions(simulation_tick);
-    }
+        std::uint64_t simulation_tick, const GameplayState& live) = 0;
 
     virtual bool escape_requested(
         std::uint64_t displayed_frames) {
         (void)displayed_frames;
         return false;
-    }
-
-    virtual bool pause_requested() {
-        return false;
-    }
-
-    virtual bool any_key_pressed() {
-        return false;
-    }
-
-    virtual void center_pointer(uint16_t x, uint16_t y) {
-        (void)x;
-        (void)y;
     }
 };
 
@@ -171,16 +151,13 @@ public:
     virtual void delay_ticks(uint16_t ticks) = 0;
 };
 
-// Audio receives ordered semantic SFX events.  It may answer whether a sound
-// is still active, but it cannot alter gameplay state.
+// Audio receives ordered semantic SFX events. Whether a sound is still
+// playing when a bounce asks is gameplay's own answer (GameplaySoundGate),
+// never the adapter's.
 class AppAudioAdapter {
 public:
     virtual ~AppAudioAdapter() = default;
 
-    // sound_fx_playing() at the bounce test: `tick` holds the effects the
-    // tick has already started (GameplaySoundGate).
-    virtual bool sound_busy(
-        const GameplayState& state, const GameplaySfxTape& tick) const = 0;
     virtual void emit_sfx(
         const GameplaySfxEmission& emission) = 0;
     // Advances product-owned canonical sampled audio. Host callbacks only

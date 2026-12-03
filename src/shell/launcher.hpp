@@ -38,13 +38,10 @@ namespace shell {
 
 class Launcher {
 public:
-    // `audio`: false keeps the menu music, the game sessions and the
-    // editor's playtests silent (--no-audio).
     Launcher(ProductPlatform& platform,
              skyroads::Settings& settings,
              skyroads::UserDataStore& store,
-             skyroads::GameLibrary& library,
-             bool audio);
+             skyroads::GameLibrary& library);
     ~Launcher();
 
     // Runs until the player quits. Returns the process's exit status.
@@ -144,7 +141,6 @@ private:
     skyroads::Settings& settings_;
     skyroads::UserDataStore& store_;
     skyroads::GameLibrary& library_;
-    bool audio_ = true;
     skyroads::LibraryView view_;
     skyroads::SettingsView settings_view_;
     bool preview_shown_ = false;  // a live 3D preview was on the last frame

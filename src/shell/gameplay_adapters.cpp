@@ -31,11 +31,9 @@ using skyroads::ProductAction;
 
 SdlGameplayInput::SdlGameplayInput(
     ProductPlatform& platform,
-    const skyroads::DemoController& demo,
-    GameplayBridgeState& bridge)
+    const skyroads::DemoController& demo)
     : platform_(&platform),
-      demo_(&demo),
-      bridge_(&bridge) {}
+      demo_(&demo) {}
 
 skyroads::InputActions SdlGameplayInput::read_actions(
     std::uint64_t simulation_tick,
@@ -45,19 +43,6 @@ skyroads::InputActions SdlGameplayInput::read_actions(
     if (demo_mode_) {
         // Index DEMO.REC by the live position at this tick.
         return demo_->sample(live.position.x);
-    }
-    return platform_->input().gameplay_actions();
-}
-
-skyroads::InputActions SdlGameplayInput::read_actions(
-    std::uint64_t simulation_tick) {
-    (void)simulation_tick;
-    platform_->pump_events();
-    if (demo_mode_) {
-        return demo_->sample(
-            bridge_->has_state
-            ? bridge_->state.position.x
-            : skyroads::kGameplayStart);
     }
     return platform_->input().gameplay_actions();
 }
@@ -79,23 +64,6 @@ bool SdlGameplayInput::escape_requested(
     return platform_->input().held(ProductAction::Back);
 }
 
-bool SdlGameplayInput::pause_requested() {
-    // The central overlay is modal inside the presentation adapter.
-    // Returning true here would enter the target's key-poll busy loop.
-    return false;
-}
-
-bool SdlGameplayInput::any_key_pressed() {
-    return
-        platform_->input().held(ProductAction::Up) ||
-        platform_->input().held(ProductAction::Down) ||
-        platform_->input().held(ProductAction::Left) ||
-        platform_->input().held(ProductAction::Right) ||
-        platform_->input().held(ProductAction::Jump) ||
-        platform_->input().held(ProductAction::Confirm) ||
-        platform_->input().held(ProductAction::Back);
-}
-
 // ------------------------------------------------------------------- sound
 
 SdlGameplayAudio::SdlGameplayAudio(
@@ -109,15 +77,6 @@ SdlGameplayAudio::SdlGameplayAudio(
       sampled_sfx_(sampled_sfx) {
     gameplay_.set_backend(
         skyroads::GameplayAudioBackend::SoundBlaster);
-}
-
-bool SdlGameplayAudio::sound_busy(const skyroads::GameplayState& state,
-                                  const skyroads::GameplaySfxTape& tick) const {
-    // Busy/not-busy is gameplay authority: the state's clock and
-    // sound_started_at, and for the PC speaker the effects emitted so
-    // far (GameplaySoundGate). Host mixer cursor state must never change
-    // a bounce or SFX decision.
-    return gate_.busy(state, tick);
 }
 
 void SdlGameplayAudio::begin_level() {
@@ -142,13 +101,12 @@ void SdlGameplayAudio::advance_by(std::uint32_t logical_ticks) {
 
 void SdlGameplayAudio::emit_sfx(
     const skyroads::GameplaySfxEmission& emission) {
-    gate_.emitted(emission.event, emission.clock);
     gameplay_.set_silence(settings_->muted);
     // The device you hear follows the setting at once (changed on a
-    // road, the next effect already plays on it). The gate above keeps
-    // the device the road began with: it decides when a bounce sound
-    // may start, which the run records, so that changes at the next
-    // road or attempt.
+    // road, the next effect already plays on it). The gate keeps the
+    // device the road began with: it decides when a bounce sound may
+    // start, which the run records, so that changes at the next road
+    // or attempt.
     gameplay_.set_backend(speaker_now() ? skyroads::GameplayAudioBackend::PcSpeaker
                                         : skyroads::GameplayAudioBackend::SoundBlaster);
     const skyroads::GameplayAudioCommandTape tape =
@@ -180,11 +138,8 @@ bool SdlGameplayAudio::speaker_now() const {
 
 // ----------------------------------------------------------------- picture
 
-SdlGameplayVideo::SdlGameplayVideo(
-    ProductPlatform& platform,
-    GameplayBridgeState& bridge)
-    : platform_(&platform),
-      bridge_(&bridge) {}
+SdlGameplayVideo::SdlGameplayVideo(ProductPlatform& platform)
+    : platform_(&platform) {}
 
 void SdlGameplayVideo::begin_level(
     std::size_t playable_level,
@@ -313,8 +268,6 @@ void SdlGameplayVideo::draw_gameplay_frame(
     bool sticky) {
     const bool ghost = ghost_ != nullptr && !ghost_->done();
     picture_.set_ghost(ghost ? &ghost_->state() : nullptr, ghost && ghost_->sticky());
-    bridge_->state = state;
-    bridge_->has_state = true;
     const skyroads::FaithfulFrameResult result =
         picture_.render_state(state, sticky);
     update_enhanced_presentation(state, result, sticky);

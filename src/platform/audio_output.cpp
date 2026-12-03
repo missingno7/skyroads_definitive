@@ -25,12 +25,11 @@ std::int32_t volume_gain_q15(int percent) {
 SdlAudioOutput::SdlAudioOutput(
     const skyroads::SfxArchive& sfx,
     const skyroads::MusicArchive& music,
-    const std::vector<uint8_t>& intro_sample,
-    bool enabled)
+    const std::vector<uint8_t>& intro_sample)
     : mixer_(sfx, music),
       sfx_timeline_(sfx),
       intro_player_(intro_sample),
-      enabled_(enabled) {
+      enabled_(SDL_WasInit(SDL_INIT_AUDIO) != 0) {
     if (!enabled_) return;
     const SDL_AudioSpec spec{
         SDL_AUDIO_S16,

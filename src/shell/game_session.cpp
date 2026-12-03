@@ -43,7 +43,6 @@ std::shared_ptr<const skyroads::AssetProvider> open_distribution(
 
 int run_game_session(
     SessionRequest request,
-    bool audio,
     ProductPlatform& platform,
     skyroads::Settings& settings,
     const LaunchTarget& target) {
@@ -62,7 +61,7 @@ int run_game_session(
     const skyroads::MusicLayout music =
         skyroads::edition_music_layout(target.profile, content.music().song_count());
     GameSession session(
-        std::move(request), audio, persistence, std::move(content), config, music,
+        std::move(request), persistence, std::move(content), config, music,
         settings, platform);
     session.set_content_id(target.content_id);
     if (target.profile != nullptr && target.profile->demo.active()) {
@@ -75,7 +74,6 @@ int run_game_session(
 
 GameSession::GameSession(
     SessionRequest request,
-    bool audio,
     ProductPersistence& persistence,
     ProductContent content,
     skyroads::ProductConfig config,
@@ -88,12 +86,11 @@ GameSession::GameSession(
       settings_(settings),
       platform_(platform),
       input_(
-          platform_, content_.demo(), bridge_),
-      video_(platform_, bridge_),
+          platform_, content_.demo()),
+      video_(platform_),
       audio_(
           content_.sfx(), content_.music(),
-          content_.intro_sample(),
-          audio),
+          content_.intro_sample()),
       gameplay_audio_(
           content_.sfx(), audio_, settings_, content_.sampled_sfx()),
       flow_(

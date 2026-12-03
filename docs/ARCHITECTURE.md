@@ -18,7 +18,7 @@ Each directory under `src/` depends only on those listed before it.
 | `audio` | the OPL music sequencer, effect and intro sample mixing (`skyroads-audio`, over `nuked-opl3`) | `assets` |
 | `runtime` | running a road around the simulation: a game's decoded resources, the original's menu flow, `RoadRun` (one road advanced frame by frame), replays and ghosts, statistics | `render/faithful` |
 | `editions` | which release a set of game files is, the library of games, map packs | `runtime` |
-| `editor` | the track editor's document: cells, selections, undo, validation | `editions` |
+| `editor` | the track editor's document: cells, selections, undo, validation | `assets` |
 | `render/gpu` | the 3D view: scene and mesh from the game state (CPU side, in the engine library), and the OpenGL ES 3 renderer through a table of GL functions | `runtime` |
 | `app` | the launcher, settings, menu and editor views, drawn in software on a `UiCanvas`; the settings record; touch gesture models. No SDL | all of the above |
 | `platform` | the window and GL context, input, sound output, file dialogs, the log, user folders: everything that calls SDL | `app` |

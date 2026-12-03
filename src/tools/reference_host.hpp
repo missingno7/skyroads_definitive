@@ -24,7 +24,8 @@ namespace skyroads {
 // from and what it observes.
 class SessionHostBase {
 public:
-    SessionHostBase(AppVideoAdapter& video, AppAudioAdapter& audio) : video_(video), audio_(audio) {}
+    SessionHostBase(AppVideoAdapter& video, AppAudioAdapter& audio, GameplaySoundGate gate)
+        : video_(video), audio_(audio), gate_(gate) {}
 
     void begin_game_scratch() { video_.begin_game_scratch(); }
     void install_game_input() {}
@@ -106,11 +107,14 @@ public:
         audio_.advance_by(1);
     }
 
+    // sound_fx_playing() at the bounce test: `tick` holds the effects the
+    // tick has already started.
     bool sound_busy(const GameplayState& state, const GameplaySfxTape& tick) {
-        return audio_.sound_busy(state, tick);
+        return gate_.busy(state, tick);
     }
 
     void emit_sfx(const GameplaySfxEmission& emission) {
+        gate_.emitted(emission.event, emission.clock);
         audio_.emit_sfx(emission);
         ++emitted_sfx_;
     }
@@ -121,6 +125,7 @@ public:
 protected:
     AppVideoAdapter& video_;
     AppAudioAdapter& audio_;
+    GameplaySoundGate gate_;  // the sound device and the sound-off option of this run
     uint16_t now_ = 0;
     uint16_t page_ = 0;
     bool road_end_mode_ = false;
@@ -130,17 +135,18 @@ protected:
 };
 
 // The reference host over the adapter interfaces the game itself uses:
-// controls, pause and escape come from an AppInputAdapter, and each physics
-// step goes to the request's tick observer.
+// controls and escape come from an AppInputAdapter, and each physics step
+// goes to the request's tick observer. Pause and "any key" are never
+// pressed: the game pauses by not advancing a road, outside the session.
 class ProductHost : public SessionHostBase {
 public:
     ProductHost(const ProductRunRequest& request, AppInputAdapter& input, AppVideoAdapter& video,
                 AppAudioAdapter& audio)
-        : SessionHostBase(video, audio), request_(request), input_(input) {}
+        : SessionHostBase(video, audio, request.sound), request_(request), input_(input) {}
 
-    void center_mouse(uint16_t x, uint16_t y) { input_.center_pointer(x, y); }
-    bool pause_key() { return input_.pause_requested(); }
-    bool any_key() { return input_.any_key_pressed(); }
+    void center_mouse(uint16_t, uint16_t) {}
+    bool pause_key() { return false; }
+    bool any_key() { return false; }
     bool escape_key() {
         return displayed_frames_ >= request_.maximum_displayed_frames ||
                input_.escape_requested(displayed_frames_);

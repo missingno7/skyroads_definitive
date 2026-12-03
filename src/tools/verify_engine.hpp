@@ -632,12 +632,7 @@ public:
     uint64_t advanced = 0;       // total logical ticks scheduled
     uint64_t last_advance = 0;   // ticks scheduled by the latest call
 
-    bool sound_busy(const GameplayState& state, const GameplaySfxTape& tick) const override {
-        return gate_.busy(state, tick);
-    }
-    void set_gate(GameplaySoundGate gate) { gate_ = gate; }
     void emit_sfx(const GameplaySfxEmission& e) override {
-        gate_.emitted(e.event, e.clock);
         h_.tag(0x40);
         h_.u16(sfx_selector(e.event));
         h_.u16(e.clock);
@@ -655,7 +650,6 @@ public:
 
 private:
     StateHasher h_;
-    GameplaySoundGate gate_;
 };
 
 // ------------------------------------------------------------- run config
@@ -753,7 +747,8 @@ inline void check_state_invariants(const GameplayState& s, uint64_t tick,
 class TraceHost : public SessionHostBase {
 public:
     TraceHost(const RunConfig& config, AppVideoAdapter& video, TraceAudio& audio, RunSummary& out)
-        : SessionHostBase(video, audio), config_(config), out_(out) {}
+        : SessionHostBase(video, audio, GameplaySoundGate(config.sound_device, config.sound_silent)),
+          config_(config), out_(out) {}
 
     void attach(GameplaySession* session) {
         session_ = session;
@@ -910,7 +905,6 @@ public:
         RunSummary out;
         with_video(config, out, [&](AppVideoAdapter& presentation) {
             TraceAudio audio;
-            audio.set_gate(GameplaySoundGate(config.sound_device, config.sound_silent));
             VideoTap tap(presentation);
             TraceHost host(config, tap, audio, out);
             const ReferenceRoad road = open_reference_road(
@@ -970,7 +964,6 @@ private:
         RunSummary out;
         with_video(config, out, [&](AppVideoAdapter& presentation) {
             TraceAudio audio;
-            audio.set_gate(GameplaySoundGate(config.sound_device, config.sound_silent));
             VideoTap tap(presentation);
             ProductInput input(config, audio, out);
             ProductRunRequest request;
@@ -1004,19 +997,6 @@ private:
     public:
         ProductInput(const RunConfig& c, TraceAudio& audio, RunSummary& out)
             : c_(c), audio_(audio), out_(out) {}
-        InputActions read_actions(std::uint64_t ordinal) override {
-            uint8_t mask = 0;
-            InputActions a;
-            if (c_.demo) {
-                throw std::logic_error("the demo is read through the live-state seam");
-            }
-            const uint64_t index = c_.script && c_.script->unit == ScriptUnit::Tick
-                ? audio_.advanced - audio_.last_advance : ordinal;
-            mask = c_.script ? c_.script->at(index) : 0;
-            a = actions_from_mask(mask);
-            out_.read_masks.push_back(mask);
-            return a;
-        }
         InputActions read_actions(std::uint64_t ordinal, const GameplayState& live) override {
             if (c_.demo) {
                 // game.c indexes the demo by the live road position.
@@ -1024,7 +1004,14 @@ private:
                 out_.read_masks.push_back(mask_from_actions(a));
                 return a;
             }
-            return read_actions(ordinal);
+            uint8_t mask = 0;
+            InputActions a;
+            const uint64_t index = c_.script && c_.script->unit == ScriptUnit::Tick
+                ? audio_.advanced - audio_.last_advance : ordinal;
+            mask = c_.script ? c_.script->at(index) : 0;
+            a = actions_from_mask(mask);
+            out_.read_masks.push_back(mask);
+            return a;
         }
     private:
         const RunConfig& c_;

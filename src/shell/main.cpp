@@ -146,7 +146,7 @@ int main(int argc, char** argv) {
                 throw std::runtime_error("--edit takes one of your packs: " + options.edit_game);
             }
             EditorSession editor(platform, settings, store, library, *entry,
-                                 options.start_road ? options.start_road - 1u : 0u, !options.no_audio);
+                                 options.start_road ? options.start_road - 1u : 0u);
             editor.run();
             return 0;
         }
@@ -159,9 +159,9 @@ int main(int argc, char** argv) {
                 }
                 request.replay = std::make_shared<const skyroads::RunRecord>(std::move(*loaded));
             }
-            return run_game_session(std::move(request), !options.no_audio, platform, settings, *direct);
+            return run_game_session(std::move(request), platform, settings, *direct);
         }
-        Launcher launcher(platform, settings, store, library, !options.no_audio);
+        Launcher launcher(platform, settings, store, library);
         return launcher.run();
     } catch (const std::exception& error) {
         std::cerr

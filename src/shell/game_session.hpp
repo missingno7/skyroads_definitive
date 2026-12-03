@@ -82,10 +82,9 @@ std::shared_ptr<const skyroads::AssetProvider> open_distribution(
     const std::string& spec);
 
 // Runs one game session on `target` until it ends. What it plays is the
-// request; `audio` false runs it without sound (--no-audio).
+// request.
 int run_game_session(
     SessionRequest request,
-    bool audio,
     ProductPlatform& platform,
     skyroads::Settings& settings,
     const LaunchTarget& target);
@@ -100,10 +99,8 @@ skyroads::DecodedRoadLevel pack_map_level(const skyroads::RoadDocument& road, st
 
 class GameSession {
 public:
-    // `audio`: false runs the session without sound (--no-audio).
     GameSession(
         SessionRequest request,
-        bool audio,
         ProductPersistence& persistence,
         ProductContent content,
         skyroads::ProductConfig config,
@@ -242,7 +239,6 @@ private:
     skyroads::DemoGating demo_;
     std::vector<uint8_t> order_screen_bytes_;
     std::string content_id_;
-    GameplayBridgeState bridge_;
     SdlGameplayInput input_;
     SdlGameplayVideo video_;
     SdlAudioOutput audio_;

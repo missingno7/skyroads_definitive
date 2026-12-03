@@ -159,7 +159,6 @@ GameSession::RoadEnd GameSession::drive_road(const RoadSource& source, bool show
     platform_.input().clear_edges();
     gameplay_audio_.begin_level();
     input_.set_demo_mode(false);
-    bridge_.has_state = false;
     skyroads::ProductRunRequest request;
     request.playable_level = source.scene_tag;
     request.show_level_only = show_level_only;

@@ -425,7 +425,6 @@ skyroads::ProductRunResult GameSession::run_road(
     platform_.input().clear_edges();
     gameplay_audio_.begin_level();
     input_.set_demo_mode(attract);
-    bridge_.has_state = false;
     skyroads::ProductRunRequest request;
     request.playable_level = playable_level;
     request.attract = attract;

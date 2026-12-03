@@ -39,17 +39,16 @@ struct Launcher::MenuMusic {
     skyroads::MusicArchive music;
     std::vector<std::uint8_t> intro;
     SdlAudioOutput output;
-    MenuMusic(skyroads::SfxArchive s, skyroads::MusicArchive m, std::vector<std::uint8_t> i, bool enabled)
-        : sfx(std::move(s)), music(std::move(m)), intro(std::move(i)), output(sfx, music, intro, enabled) {}
+    MenuMusic(skyroads::SfxArchive s, skyroads::MusicArchive m, std::vector<std::uint8_t> i)
+        : sfx(std::move(s)), music(std::move(m)), intro(std::move(i)), output(sfx, music, intro) {}
 };
 
 Launcher::Launcher(ProductPlatform& platform,
                    skyroads::Settings& settings,
                    skyroads::UserDataStore& store,
-                   skyroads::GameLibrary& library,
-                   bool audio)
+                   skyroads::GameLibrary& library)
     : platform_(platform), settings_(settings),
-      store_(store), library_(library), audio_(audio) {}
+      store_(store), library_(library) {}
 
 Launcher::~Launcher() = default;
 
@@ -302,7 +301,7 @@ void Launcher::launch(const std::string& id, std::size_t road,
             request.pack = entry->pack_data;
             request.pack_pictures = looks_.pictures(*entry->pack_data);
         }
-        run_game_session(std::move(request), audio_, platform_, settings_, target);
+        run_game_session(std::move(request), platform_, settings_, target);
         preview_key_.clear();
         view_.set_status({});
     } catch (const std::exception& error) {
@@ -326,7 +325,7 @@ bool Launcher::edit_map(const std::string& id, std::size_t map) {
     std::size_t shown = map - 1;
     try {
         stop_menu_music();
-        EditorSession editor(platform_, settings_, store_, library_, *entry, map - 1, audio_);
+        EditorSession editor(platform_, settings_, store_, library_, *entry, map - 1);
         const bool keep_running = editor.run();
         shown = editor.current_map();
         if (!keep_running) return false;
@@ -530,7 +529,7 @@ void Launcher::start_menu_music(const std::string& id) {
         menu_music_ = std::make_unique<MenuMusic>(
             ProductContent::load_sfx(reader),
             skyroads::MusicArchive::parse(reader.read_required("MUZAX.LZS")),
-            ProductContent::load_intro_sample(reader), audio_);
+            ProductContent::load_intro_sample(reader));
         menu_music_->output.apply_settings(settings_);
         menu_music_->output.start();
         menu_music_->output.start_song(
