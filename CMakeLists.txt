@@ -132,6 +132,9 @@ if(ANDROID)
 else()
     add_executable(skyroads ${SKYROADS_APP_SOURCES})
     if(WIN32)
+        # A window app: no console window. Its messages go to the terminal it
+        # was started from, if any, and to skyroads.log (shell/app_log.hpp).
+        set_target_properties(skyroads PROPERTIES WIN32_EXECUTABLE TRUE)
         find_path(SKYROADS_GLES_INCLUDE_DIR GLES3/gl3.h
             HINTS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/khronos"
             NO_DEFAULT_PATH REQUIRED)

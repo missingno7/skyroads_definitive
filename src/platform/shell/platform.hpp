@@ -119,7 +119,9 @@ public:
     }
 
 
-    bool quitting() const { return quitting_; }
+    // --capture-frame: once the frame is saved the run is over, wherever it
+    // is (a game session, the launcher, the editor, the replay player).
+    bool quitting() const { return quitting_ || (!capture_frame_.empty() && capture_written_); }
 
     bool smoke() const { return smoke_; }
 

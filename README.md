@@ -69,6 +69,13 @@ gameplay. They are one record for every edition, `settings.json` in the user
 data folder; **Show frame rate** puts frames and game ticks per second in the
 top left corner while you drive.
 
+On Windows the game opens no console window. Its messages go to
+`skyroads.log` in the user data folder: each start begins a new one and keeps
+the previous run's as `skyroads.old.log` (at most 1 MB a run). Started from a
+terminal it also prints there; a fatal error with no terminal to show it pops
+up a message naming the log. `--data <dir>` keeps settings, packs, records
+and the log in another folder.
+
 On widescreen and ultrawide displays the enhanced view widens the cockpit:
 the original dashboard stays in the middle pixel for pixel (with its live
 gauges), and the sides are generated at run time from the installed game's own

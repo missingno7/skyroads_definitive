@@ -2,6 +2,7 @@
 // src/platform/shell/ (platform, game session, launcher, editor, ...).
 
 #include "shell/launcher.hpp"
+#include "shell/app_log.hpp"
 
 #include <SDL3/SDL_main.h>
 
@@ -9,15 +10,19 @@ using namespace shell;
 
 
 int main(int argc, char** argv) {
+    AppLog log(connect_terminal());
     try {
         const ProductOptions options =
             parse_options(argc, argv);
-        SdlLifetime sdl(!options.no_audio);
-        trace("sdl-initialized");
         // --data: another user data folder (a test that must not touch the
         // player's own packs and settings).
-        skyroads::UserDataStore store(options.data_dir.empty() ? user_data_root()
-                                                               : std::filesystem::path(options.data_dir));
+        const std::filesystem::path data_root =
+            options.data_dir.empty() ? user_data_root() : std::filesystem::path(options.data_dir);
+        // Smoke runs leave the log alone, as they do the settings.
+        if (options.smoke_frames == 0) log.open(data_root);
+        SdlLifetime sdl(!options.no_audio);
+        trace("sdl-initialized");
+        skyroads::UserDataStore store(data_root);
         skyroads::GameLibrary library(
             default_library_roots(options, store.root()));
         library.set_user_packs_root(store.root() / "packs");
@@ -134,7 +139,8 @@ int main(int argc, char** argv) {
         return launcher.run();
     } catch (const std::exception& error) {
         std::cerr
-            << "skyroads: " << error.what() << '\n';
+            << "skyroads: " << error.what() << std::endl;
+        show_fatal_error(log, error.what());
         return 1;
     }
 }
