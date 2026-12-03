@@ -4,8 +4,7 @@
 //   asset_provider_test unit FIXTURE.zip SCRATCH-DIR
 //       Self-contained: directory provider case-insensitivity, ZIP provider
 //       over a CPython-written deflate fixture (tests/data/provider_deflate.zip)
-//       and over write_zip_stored output, prefixes, corruption, overlay and
-//       memory providers, the ProductAssetReader adapter.
+//       and over write_zip_stored output, prefixes, corruption.
 //   asset_provider_test editions FRENCH-DIR FRENCH.zip GAME-DIR
 //       Real distributions: the zipped French release (entries under
 //       "SKYROADS/") must be byte-identical to the extracted directory copy.
@@ -328,45 +327,6 @@ void test_zip_corrupt_deflate(const fs::path& fixture, const fs::path& scratch) 
         "corrupted deflate stream is rejected");
 }
 
-// ------------------------------------------------- overlay / memory / adapter
-
-void test_overlay_memory_adapter() {
-    auto base = std::make_shared<skyroads::MemoryAssetProvider>("base");
-    base->put("roads.lzs", bytes_of("base-roads"));
-    base->put("SFX.SND", bytes_of("base-sfx"));
-    auto overlay = std::make_shared<skyroads::MemoryAssetProvider>("overlay");
-    overlay->put("ROADS.LZS", bytes_of("overlay-roads"));
-    overlay->put("extra.dat", bytes_of("extra"));
-    check_throws<std::invalid_argument>(
-        [&] { base->put("a/b", {}); }, "memory provider rejects paths");
-
-    Bytes out;
-    check(base->read("ROADS.lzs", out) && out == bytes_of("base-roads"),
-          "memory provider case-insensitive");
-    const auto layered =
-        std::make_shared<skyroads::OverlayAssetProvider>(base, overlay);
-    check(names(*layered) ==
-              std::vector<std::string>{"EXTRA.DAT", "ROADS.LZS", "SFX.SND"},
-          "overlay list merges names");
-    check(layered->read("roads.lzs", out) && out == bytes_of("overlay-roads"),
-          "overlay shadows base");
-    check(layered->read("sfx.snd", out) && out == bytes_of("base-sfx"),
-          "overlay falls back to base");
-    check(!layered->read("NONE.DAT", out), "overlay missing name");
-    check(layered->describe() == "overlay over base", "overlay describe");
-
-    skyroads::ProviderAssetReader reader(layered);
-    check(reader.read_required("ROADS.LZS") == bytes_of("overlay-roads"),
-          "adapter read_required");
-    check(reader.read_optional("extra.dat", out) && out == bytes_of("extra"),
-          "adapter read_optional");
-    check(!reader.read_optional("NONE.DAT", out) && out.empty(),
-          "adapter read_optional missing");
-    check_throws<std::runtime_error>(
-        [&] { (void)reader.read_required("NONE.DAT"); },
-        "adapter read_required missing");
-}
-
 int run_unit(const fs::path& fixture, const fs::path& scratch) {
     fs::create_directories(scratch);
     test_normalize();
@@ -374,7 +334,6 @@ int run_unit(const fs::path& fixture, const fs::path& scratch) {
     test_zip_deflate_fixture(fixture);
     test_zip_corrupt_deflate(fixture, scratch);
     test_zip_stored_roundtrip(scratch);
-    test_overlay_memory_adapter();
     if (failures != 0) {
         std::cerr << failures << " of " << checks
                   << " asset provider check(s) failed\n";

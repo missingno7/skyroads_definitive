@@ -238,52 +238,6 @@ std::vector<std::string> zip_directory_prefixes(const std::filesystem::path& arc
     return {prefixes.begin(), prefixes.end()};
 }
 
-OverlayAssetProvider::OverlayAssetProvider(std::shared_ptr<const AssetProvider> base,
-                                           std::shared_ptr<const AssetProvider> overlay)
-    : base_(std::move(base)), overlay_(std::move(overlay)) {}
-
-std::vector<AssetEntry> OverlayAssetProvider::list() const {
-    std::map<std::string, AssetEntry> merged;
-    for (const auto& e : base_->list()) merged[e.name] = e;
-    for (const auto& e : overlay_->list()) merged[e.name] = e;
-    std::vector<AssetEntry> out;
-    for (auto& [k, e] : merged) out.push_back(e);
-    return out;
-}
-
-bool OverlayAssetProvider::read(const std::string& name, std::vector<std::uint8_t>& out) const {
-    if (overlay_->read(name, out)) return true;
-    return base_->read(name, out);
-}
-
-std::string OverlayAssetProvider::describe() const {
-    return overlay_->describe() + " over " + base_->describe();
-}
-
-std::filesystem::path OverlayAssetProvider::location() const { return overlay_->location(); }
-
-MemoryAssetProvider::MemoryAssetProvider(std::string label) : label_(std::move(label)) {}
-
-void MemoryAssetProvider::put(const std::string& name, std::vector<std::uint8_t> bytes) {
-    files_[normalize_asset_name(name)] = std::move(bytes);
-}
-
-std::vector<AssetEntry> MemoryAssetProvider::list() const {
-    std::vector<AssetEntry> out;
-    for (const auto& [k, v] : files_) out.push_back({k, v.size()});
-    return out;
-}
-
-bool MemoryAssetProvider::read(const std::string& name, std::vector<std::uint8_t>& out) const {
-    const auto it = files_.find(normalize_asset_name(name));
-    if (it == files_.end()) {
-        out.clear();
-        return false;
-    }
-    out = it->second;
-    return true;
-}
-
 void write_zip_stored(
     const std::filesystem::path& archive,
     const std::vector<std::pair<std::string, std::vector<std::uint8_t>>>& files) {

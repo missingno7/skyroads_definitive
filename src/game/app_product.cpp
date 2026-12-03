@@ -235,14 +235,7 @@ private:
 
 } // namespace
 
-ProductResources ProductResources::load(
-    const std::filesystem::path& asset_directory) {
-    FilesystemProductAssetReader assets(asset_directory);
-    return load(assets);
-}
-
-ProductResources ProductResources::load(
-    ProductAssetReader& assets) {
+ProductResources ProductResources::load(const AssetProvider& assets) {
     RoadsArchive roads = RoadsArchive::parse(
         assets.read_required("ROADS.LZS"));
     std::array<
@@ -251,8 +244,7 @@ ProductResources ProductResources::load(
     std::array<bool, kGameplayWorldCount> world_loaded{};
     for (std::size_t index = 0; index < worlds.size(); ++index) {
         std::vector<uint8_t> bytes;
-        if (assets.read_optional(
-                "WORLD" + std::to_string(index) + ".LZS", bytes)) {
+        if (assets.read("WORLD" + std::to_string(index) + ".LZS", bytes)) {
             worlds[index] = decode_picture_archive(bytes);
             world_loaded[index] = true;
             continue;
@@ -265,8 +257,8 @@ ProductResources ProductResources::load(
              ++level) {
             if (roads.present(road_archive_index_for_playable(level))) {
                 throw std::runtime_error(
-                    "required product asset is unavailable: WORLD" +
-                    std::to_string(index) + ".LZS");
+                    "required asset is unavailable: WORLD" +
+                    std::to_string(index) + ".LZS in " + assets.describe());
             }
         }
     }

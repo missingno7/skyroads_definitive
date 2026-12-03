@@ -343,7 +343,7 @@ if(TARGET skyroads-headless)
                 --level 1 --ticks 96 --pattern cruise)
     set_tests_properties(product_headless_missing_asset_test PROPERTIES
         LABELS unit
-        PASS_REGULAR_EXPRESSION "required product asset is unavailable"
+        PASS_REGULAR_EXPRESSION "required asset is unavailable: ROADS.LZS"
         TIMEOUT ${SKYROADS_TEST_TIMEOUT})
 endif()
 

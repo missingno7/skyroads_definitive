@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-#include "product_asset_reader.hpp"
+#include "asset_provider.hpp"
 #include "product_input.hpp"
 #include "product_intro_pcm.hpp"
 #include "product_ui.hpp"
@@ -153,29 +153,30 @@ void test_ui_composition() {
 }
 
 void test_asset_reader(const std::string& directory) {
-    skyroads::FilesystemProductAssetReader reader(directory);
+    const auto provider = skyroads::open_directory_provider(directory);
+    const skyroads::AssetProvider& reader = *provider;
     check(
         !reader.read_required("SPEED.DAT").empty(),
-        "filesystem reader required asset");
+        "directory provider required asset");
     std::vector<uint8_t> optional;
     check(
-        reader.read_optional("SKYROADS.CFG", optional) &&
+        reader.read("SKYROADS.CFG", optional) &&
             !optional.empty(),
-        "filesystem reader optional asset");
+        "directory provider optional asset");
     check(
-        !reader.read_optional("DOES-NOT-EXIST.DAT", optional) &&
+        !reader.read("DOES-NOT-EXIST.DAT", optional) &&
             optional.empty(),
-        "filesystem reader missing optional asset");
+        "directory provider missing optional asset");
     check_throws<std::invalid_argument>(
         [&] {
             (void)reader.read_required("../SPEED.DAT");
         },
-        "filesystem reader traversal rejection");
+        "directory provider traversal rejection");
     check_throws<std::invalid_argument>(
         [&] {
-            (void)reader.read_optional("../SPEED.DAT", optional);
+            (void)reader.read("../SPEED.DAT", optional);
         },
-        "filesystem optional traversal rejection");
+        "directory provider optional traversal rejection");
 
     const std::vector<uint8_t> intro =
         reader.read_required("INTRO.SND");

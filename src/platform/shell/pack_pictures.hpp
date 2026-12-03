@@ -104,8 +104,8 @@ public:
         if (source.game == nullptr || (source.game->id == base_id && source.slot == world)) return std::nullopt;
         auto& res = games_[source.game->id];
         if (!res) {
-            skyroads::ProviderAssetReader reader(source.game->provider);
-            res = std::make_unique<skyroads::ProductResources>(skyroads::ProductResources::load(reader));
+            res = std::make_unique<skyroads::ProductResources>(
+                skyroads::ProductResources::load(*source.game->provider));
         }
         return res->visuals().world(source.slot);
     }
@@ -199,8 +199,8 @@ private:
                 if (e.pack || !e.report.playable() || !e.report.profile || e.report.profile->id != first) continue;
                 auto& res = games_[e.id];
                 if (!res) {
-                    skyroads::ProviderAssetReader reader(e.provider);
-                    res = std::make_unique<skyroads::ProductResources>(skyroads::ProductResources::load(reader));
+                    res = std::make_unique<skyroads::ProductResources>(
+                        skyroads::ProductResources::load(*e.provider));
                 }
                 return to_rgba(res->visuals().world(std::size_t(world)));
             }

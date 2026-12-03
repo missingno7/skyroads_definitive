@@ -27,9 +27,8 @@ public:
         pack_ = skyroads::Pack::load(folder_);
         if (pack_.maps.empty()) throw std::runtime_error("the pack has no maps");
         base_provider_ = entry.provider;
-        skyroads::ProviderAssetReader reader(base_provider_);
         resources_ = std::make_unique<skyroads::ProductResources>(
-            skyroads::ProductResources::load(reader));
+            skyroads::ProductResources::load(*base_provider_));
         open_map(std::min(map_index, pack_.maps.size() - 1));
     }
 

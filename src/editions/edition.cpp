@@ -251,16 +251,14 @@ InstallationReport identify_installation(const AssetProvider& provider) {
 
     // Structural validation through the same decoders the game uses.
     try {
-        auto shared = std::shared_ptr<const AssetProvider>(&provider, [](const AssetProvider*) {});
-        ProviderAssetReader reader(shared);
-        const RoadsArchive roads = RoadsArchive::parse(reader.read_required("ROADS.LZS"));
+        const RoadsArchive roads = RoadsArchive::parse(provider.read_required("ROADS.LZS"));
         report.road_count = 0;
         for (std::size_t i = 0; i < roads.level_count(); ++i) {
             if (!roads.present(i)) continue;
             (void)roads.decode(i);
             if (i > 0) ++report.road_count;
         }
-        (void)ProductResources::load(reader);
+        (void)ProductResources::load(provider);
     } catch (const std::exception& error) {
         report.notes.push_back(std::string("structural validation failed: ") + error.what());
         return report;

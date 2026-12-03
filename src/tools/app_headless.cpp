@@ -434,7 +434,7 @@ int main(int argc, char** argv) {
         DigestVideo video;
         DigestAudio audio;
         const skyroads::ProductResources resources =
-            skyroads::ProductResources::load(assets);
+            skyroads::ProductResources::load(*skyroads::open_directory_provider(assets));
 
         skyroads::ProductRunRequest request;
         request.playable_level = level - 1u;

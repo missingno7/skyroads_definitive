@@ -18,7 +18,7 @@
 #include "gameplay_sound.hpp"
 #include "product_flow.hpp"
 #include "gameplay_visual_assets.hpp"
-#include "product_asset_reader.hpp"
+#include "asset_provider.hpp"
 #include "roads_archive.hpp"
 #include "trek_archive.hpp"
 #include "tunnel_profile.hpp"
@@ -27,9 +27,7 @@ namespace skyroads {
 
 class ProductResources {
 public:
-    static ProductResources load(
-        const std::filesystem::path& asset_directory);
-    static ProductResources load(ProductAssetReader& assets);
+    static ProductResources load(const AssetProvider& assets);
 
     const RoadsArchive& roads() const {
         return roads_;

@@ -1227,10 +1227,9 @@ inline LoadedEdition load_edition(const std::filesystem::path& dir) {
     e.path = dir;
     e.id = dir.filename().string();
     auto provider = std::shared_ptr<const AssetProvider>(open_directory_provider(dir));
-    ProviderAssetReader reader(provider);
-    e.resources = std::make_unique<ProductResources>(ProductResources::load(reader));
+    e.resources = std::make_unique<ProductResources>(ProductResources::load(*provider));
     std::vector<uint8_t> demo_bytes;
-    if (reader.read_optional("DEMO.REC", demo_bytes)) {
+    if (provider->read("DEMO.REC", demo_bytes)) {
         const InstallationReport report = identify_installation(*provider);
         const bool prerelease = report.profile != nullptr && report.profile->prerelease_demo;
         e.demo.emplace(prerelease ? DemoRecording::parse_prerelease(std::move(demo_bytes))

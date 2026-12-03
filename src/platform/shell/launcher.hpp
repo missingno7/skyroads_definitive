@@ -440,8 +440,8 @@ private:
         const std::string key = entry.pack ? entry.base_entry_id : entry.id;
         auto& resources = resources_[key];
         if (!resources) {
-            skyroads::ProviderAssetReader reader(entry.provider);
-            resources = std::make_unique<skyroads::ProductResources>(skyroads::ProductResources::load(reader));
+            resources = std::make_unique<skyroads::ProductResources>(
+                skyroads::ProductResources::load(*entry.provider));
         }
         return resources.get();
     }
@@ -861,7 +861,7 @@ private:
         const skyroads::LibraryEntry* entry = library_.find(id);
         if (entry == nullptr || !entry->provider) return;
         try {
-            skyroads::ProviderAssetReader reader(entry->provider);
+            const skyroads::AssetProvider& reader = *entry->provider;
             menu_music_ = std::make_unique<MenuMusic>(
                 ProductContent::load_sfx(reader),
                 skyroads::MusicArchive::parse(reader.read_required("MUZAX.LZS")),
@@ -924,9 +924,8 @@ private:
 
     std::size_t completion_for(const skyroads::LibraryEntry& entry) {
         try {
-            skyroads::ProviderAssetReader reader(entry.provider);
             ProductPersistence persistence(store_.installation_dir(entry));
-            return persistence.load_config(reader).completed_level_count();
+            return persistence.load_config(*entry.provider).completed_level_count();
         } catch (const std::exception&) {
             return 0;
         }
@@ -935,7 +934,7 @@ private:
     std::vector<skyroads::LauncherRoad> roads_for(const skyroads::LibraryEntry& entry) {
         std::vector<skyroads::LauncherRoad> roads(skyroads::kPlayableLevelCount);
         try {
-            skyroads::ProviderAssetReader reader(entry.provider);
+            const skyroads::AssetProvider& reader = *entry.provider;
             const auto archive = skyroads::RoadsArchive::parse(reader.read_required("ROADS.LZS"));
             const std::filesystem::path dir = store_.installation_dir(entry);
             ProductPersistence persistence(dir);
@@ -980,7 +979,7 @@ private:
             try {
                 // The real title screen, composed from this edition's own
                 // INTRO/ANIM/MAINMENU data exactly as its main menu shows it.
-                skyroads::ProviderAssetReader reader(entry.provider);
+                const skyroads::AssetProvider& reader = *entry.provider;
                 const auto* profile = entry.report.profile;
                 ProductContent content = ProductContent::load(
                     reader, profile != nullptr && profile->prerelease_demo);

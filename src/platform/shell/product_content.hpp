@@ -5,107 +5,6 @@
 
 namespace shell {
 
-class SdlAssetReader final
-    : public skyroads::ProductAssetReader {
-public:
-    explicit SdlAssetReader(std::string directory)
-        : directory_(std::move(directory)) {}
-
-    std::vector<uint8_t> read_required(
-        const std::string& logical_name) override {
-        validate_name(logical_name);
-        const std::string path = make_path(logical_name);
-        SDL_IOStream* stream =
-            SDL_IOFromFile(path.c_str(), "rb");
-        if (stream == nullptr) {
-            throw std::runtime_error(
-                "required product asset is unavailable: " +
-                path + " (" + SDL_GetError() + ")");
-        }
-        const Sint64 signed_size = SDL_GetIOSize(stream);
-        if (signed_size < 0) {
-            const std::string error = SDL_GetError();
-            SDL_CloseIO(stream);
-            throw std::runtime_error(
-                "cannot determine product asset size: " +
-                path + " (" + error + ")");
-        }
-        const std::uint64_t wide_size =
-            static_cast<std::uint64_t>(signed_size);
-        if (wide_size >
-            std::numeric_limits<std::size_t>::max()) {
-            SDL_CloseIO(stream);
-            throw std::runtime_error(
-                "product asset is too large: " + path);
-        }
-        std::vector<uint8_t> bytes(
-            static_cast<std::size_t>(wide_size));
-        const std::size_t read =
-            bytes.empty()
-            ? 0
-            : SDL_ReadIO(stream, bytes.data(), bytes.size());
-        const bool closed = SDL_CloseIO(stream);
-        if (read != bytes.size() || !closed) {
-            throw std::runtime_error(
-                "cannot read complete product asset: " +
-                path + " (" + SDL_GetError() + ")");
-        }
-        return bytes;
-    }
-
-    bool read_optional(
-        const std::string& logical_name,
-        std::vector<uint8_t>& output) override {
-        validate_name(logical_name);
-        const std::string path = make_path(logical_name);
-        SDL_IOStream* stream =
-            SDL_IOFromFile(path.c_str(), "rb");
-        if (stream == nullptr) {
-            output.clear();
-            return false;
-        }
-        SDL_CloseIO(stream);
-        output = read_required(logical_name);
-        return true;
-    }
-
-private:
-    static void validate_name(const std::string& name) {
-        if (name.empty() ||
-            name.find('/') != std::string::npos ||
-            name.find('\\') != std::string::npos ||
-            name == "." || name == "..") {
-            throw std::invalid_argument(
-                "product asset name is not a flat logical name");
-        }
-    }
-
-    std::string make_path(const std::string& name) const {
-        if (directory_.empty()) return name;
-        const char last = directory_.back();
-        if (last == '/' || last == '\\') {
-            return directory_ + name;
-        }
-        return directory_ + "/" + name;
-    }
-
-    std::string directory_;
-};
-
-[[maybe_unused]] std::string default_asset_directory() {
-#if defined(SKYROADS_PRODUCT_PACKAGED_ASSETS)
-    // SDL_IOFromFile transparently resolves a platform asset manager.
-    return {};
-#else
-    const char* base = SDL_GetBasePath();
-    if (base == nullptr || *base == '\0') {
-        throw std::runtime_error(
-            "SDL could not resolve the executable base path");
-    }
-    return (std::filesystem::path(base) / "assets").string();
-#endif
-}
-
 // Phones start in the 3D view filling the screen (default_settings).
 constexpr bool kPhone =
 #if defined(SKYROADS_PRODUCT_DEFAULT_ENHANCED)
@@ -130,23 +29,23 @@ public:
     // A distribution without SFX.SND or INTRO.SND (the 1992 beta used the
     // PC speaker) plays silent stand-ins generated here, never another
     // edition's files.
-    static skyroads::SfxArchive load_sfx(skyroads::ProductAssetReader& assets, bool* sampled = nullptr) {
+    static skyroads::SfxArchive load_sfx(const skyroads::AssetProvider& assets, bool* sampled = nullptr) {
         std::vector<uint8_t> bytes;
-        const bool present = assets.read_optional("SFX.SND", bytes);
+        const bool present = assets.read("SFX.SND", bytes);
         if (sampled != nullptr) *sampled = present;
         if (!present) return skyroads::silent_sfx_archive();
         return skyroads::decode_sfx_archive(bytes);
     }
 
-    static std::vector<uint8_t> load_intro_sample(skyroads::ProductAssetReader& assets) {
+    static std::vector<uint8_t> load_intro_sample(const skyroads::AssetProvider& assets) {
         std::vector<uint8_t> bytes;
-        if (!assets.read_optional("INTRO.SND", bytes)) bytes.assign(32'100u, 0x80u);
+        if (!assets.read("INTRO.SND", bytes)) bytes.assign(32'100u, 0x80u);
         return bytes;
     }
 
     // `prerelease_demo` selects the 1992 beta's DEMO.REC shape (see
     // EditionProfile::prerelease_demo).
-    static ProductContent load(skyroads::ProductAssetReader& assets,
+    static ProductContent load(const skyroads::AssetProvider& assets,
                                bool prerelease_demo = false) {
         skyroads::ProductResources gameplay =
             skyroads::ProductResources::load(assets);
@@ -251,7 +150,7 @@ public:
     // as SKYROADS.CFG.corrupt; without a sound one the installation starts
     // from the distribution's own SKYROADS.CFG, never another edition's.
     skyroads::ProductConfig load_config(
-        skyroads::ProductAssetReader& assets) const {
+        const skyroads::AssetProvider& assets) const {
         if (!directory_.empty()) {
             if (const auto stored = skyroads::read_file_if_exists(config_path())) {
                 const skyroads::ProductConfigLoad load = skyroads::load_product_config(*stored);
@@ -262,7 +161,7 @@ public:
             }
         }
         std::vector<uint8_t> bytes;
-        if (assets.read_optional("SKYROADS.CFG", bytes)) {
+        if (assets.read("SKYROADS.CFG", bytes)) {
             const skyroads::ProductConfigLoad load = skyroads::load_product_config(bytes);
             if (load.accepted()) return load.value;
         }

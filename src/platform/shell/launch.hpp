@@ -153,15 +153,15 @@ int run_game_session(
     skyroads::Settings& settings,
     SessionHooks& hooks,
     const LaunchTarget& target) {
-    skyroads::ProviderAssetReader reader(target.provider);
+    const skyroads::AssetProvider& assets = *target.provider;
     ProductPersistence persistence(target.data_dir);
     const skyroads::ProductConfig config =
-        persistence.load_config(reader);
+        persistence.load_config(assets);
     if (!settings.muted && config.muted()) {
         settings.muted = true;
     }
     ProductContent content = ProductContent::load(
-        reader, target.profile != nullptr && target.profile->prerelease_demo);
+        assets, target.profile != nullptr && target.profile->prerelease_demo);
     trace("content-loaded");
     platform.set_window_title(
         target.title.empty() ? "SkyRoads Definitive"
