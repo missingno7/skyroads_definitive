@@ -8,6 +8,7 @@
 
 #include <chrono>
 #include <cctype>
+#include <climits>
 #include <cstdint>
 #include <cstdlib>
 #include <iostream>

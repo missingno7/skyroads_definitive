@@ -1,0 +1,53 @@
+# Builds the project and runs the tests that need no game data.
+#
+# The tests come in two kinds (docs/TESTING.md):
+#   unit    self-contained; they run here
+#   assets  compare with original SkyRoads game data, which is not in this
+#           repository and cannot be: they run on a developer's machine
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  headless-linux:
+    name: Engine, tools and tests (Linux, no SDL)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Ninja
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSKYROADS_BUILD_APP=OFF
+      - name: Build
+        run: cmake --build build
+      - name: Self-contained tests
+        run: ctest --test-dir build -L unit --output-on-failure -j 4
+
+  windows:
+    name: The game, tools and tests (Windows, MinGW)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-cmake
+            mingw-w64-x86_64-ninja
+            tar
+            zstd
+      - name: Unpack the pinned SDL3 and ANGLE packages
+        run: tools/bootstrap_deps.sh
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build
+      - name: Self-contained tests
+        run: ctest --test-dir build -L unit --output-on-failure -j 4

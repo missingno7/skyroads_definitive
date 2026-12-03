@@ -126,7 +126,10 @@ if(WIN32 OR ANDROID)
     if(WIN32)
         # nuked-opl3.dll (no "lib" prefix), with no MinGW runtime DLL of its own.
         set_target_properties(nuked-opl3 PROPERTIES PREFIX "")
-        if(NOT MSVC)
+        if(MSVC)
+            # opl3.c marks nothing for export: export it all.
+            set_target_properties(nuked-opl3 PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+        else()
             target_link_options(nuked-opl3 PRIVATE -static-libgcc)
         endif()
     endif()

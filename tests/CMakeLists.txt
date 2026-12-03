@@ -563,7 +563,7 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME verification_accuracy_report_test
         COMMAND "${Python3_EXECUTABLE}" -I
                 "${CMAKE_SOURCE_DIR}/tools/accuracy_report.py" --check
-                --ctest-dir "${CMAKE_BINARY_DIR}"
+                --ctest-dir "${CMAKE_BINARY_DIR}" --ctest-config "$<CONFIG>"
                 "${CMAKE_SOURCE_DIR}/docs/accuracy/accuracy-report.json")
     set_tests_properties(verification_accuracy_report_test PROPERTIES
         LABELS unit

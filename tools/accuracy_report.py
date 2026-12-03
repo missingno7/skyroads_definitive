@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Validate docs/accuracy/accuracy-report.json and print a summary table.
 
-    python -I tools/accuracy_report.py [--check] [--ctest-dir BUILD] [--ctest CTEST] [JSON]
+    python -I tools/accuracy_report.py [--check] [--ctest-dir BUILD] [--ctest-config CONFIG]
+        [--ctest CTEST] [JSON]
 
 Without --ctest-dir the test names are checked against the add_test /
 skyroads_test registrations parsed from tests/CMakeLists.txt instead of
@@ -24,10 +25,12 @@ STATUSES = [
 EVIDENCE_KINDS = {"test", "fixture", "doc", "source", "tool"}
 
 
-def ctest_names(ctest, build_dir):
-    output = subprocess.run(
-        [ctest, "--test-dir", build_dir, "--show-only=json-v1"],
-        check=True, capture_output=True, text=True).stdout
+def ctest_names(ctest, build_dir, config):
+    command = [ctest, "--test-dir", build_dir, "--show-only=json-v1"]
+    if config:
+        # Multi-configuration generators list tests per configuration.
+        command += ["-C", config]
+    output = subprocess.run(command, check=True, capture_output=True, text=True).stdout
     return {test["name"] for test in json.loads(output).get("tests", [])}
 
 
@@ -58,6 +61,7 @@ def main():
     parser.add_argument("--check", action="store_true", help="fail on any problem")
     parser.add_argument("--ctest-dir")
     parser.add_argument("--ctest", default=shutil.which("ctest") or "ctest")
+    parser.add_argument("--ctest-config", default="")
     args = parser.parse_args()
 
     errors, warnings = [], []
@@ -73,7 +77,7 @@ def main():
     live = None
     if args.ctest_dir:
         try:
-            live = ctest_names(args.ctest, args.ctest_dir)
+            live = ctest_names(args.ctest, args.ctest_dir, args.ctest_config)
         except (OSError, subprocess.CalledProcessError, ValueError) as error:
             errors.append("cannot list CTest tests: %s" % error)
     declared = cmake_names()
