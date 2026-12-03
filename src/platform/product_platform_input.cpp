@@ -295,6 +295,19 @@ void ProductPlatform::handle_key(
 }
 
 void ProductPlatform::handle_gamepad_button(uint8_t button, bool down) {
+    if (down && gamepad_keys_) {
+        SDL_Scancode key = SDL_SCANCODE_UNKNOWN;
+        switch (button) {
+        case SDL_GAMEPAD_BUTTON_DPAD_UP: key = SDL_SCANCODE_UP; break;
+        case SDL_GAMEPAD_BUTTON_DPAD_DOWN: key = SDL_SCANCODE_DOWN; break;
+        case SDL_GAMEPAD_BUTTON_DPAD_LEFT: key = SDL_SCANCODE_LEFT; break;
+        case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: key = SDL_SCANCODE_RIGHT; break;
+        case SDL_GAMEPAD_BUTTON_SOUTH: key = SDL_SCANCODE_RETURN; break;
+        case SDL_GAMEPAD_BUTTON_EAST: key = SDL_SCANCODE_ESCAPE; break;
+        default: break;
+        }
+        if (key != SDL_SCANCODE_UNKNOWN) push_ui_event({UiEvent::Kind::Key, int(key), 0, 0, {}, 0});
+    }
     std::optional<ProductAction> action;
     switch (button) {
     case SDL_GAMEPAD_BUTTON_DPAD_UP:

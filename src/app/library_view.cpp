@@ -752,7 +752,10 @@ LauncherCommand LibraryView::handle_grid(const LauncherInput& in) {
             filter_.clear();
             rebuild_visible();
         } else {
-            cmd = QuitLauncher{};
+            // Esc is also how every other page is left: one too many must
+            // not close the program.
+            open_menu("Quit SkyRoads?", {{"Quit", [] { return LauncherCommand{QuitLauncher{}}; }},
+                                         {"Stay", [] { return LauncherCommand{}; }}});
         }
         break;
     case K::Refresh: cmd = RefreshLibrary{}; break;

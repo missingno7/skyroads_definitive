@@ -214,8 +214,12 @@ GameSession::RoadEnd GameSession::drive_road(const RoadSource& source, bool show
     bool stopped = false;
     while (!platform_.quitting()) {
         update_hud();
-        if (platform_.input().consume_pressed(ProductAction::Overlay)) open_settings(platform_, settings_);
-        if (platform_.input().consume_pressed(ProductAction::Back)) {
+        // F1 opens the settings. A finger has no Esc: its on-screen button
+        // (the same action) pauses, and the settings are a row of that menu.
+        const bool menu_button = platform_.input().consume_pressed(ProductAction::Overlay);
+        const bool by_touch = menu_button && platform_.touch_input();
+        if (menu_button && !by_touch) open_settings(platform_, settings_);
+        if (platform_.input().consume_pressed(ProductAction::Back) || by_touch) {
             skyroads::MenuView menu;
             menu.set_title("PAUSED");
             menu.set_subtitle(source.title);

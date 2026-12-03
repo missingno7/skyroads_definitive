@@ -156,7 +156,8 @@ powershell -ExecutionPolicy Bypass -File android\build.ps1 -BundleGamesDir games
   shown on a swipe. A fresh install starts in the 3D view, like the desktop.
 * **Input.** Touch: the launcher, settings, replay player and editor take
   taps, long presses and drags (`src/app/touch_gestures.hpp`); driving and
-  the original's own menus use `src/app/android_touch_controls.hpp`. Back is
+  the original's own menus use `src/app/android_touch_controls.hpp`, whose
+  on-screen button pauses a road. Back is
   a held Escape (120 ms). Gamepads and keyboards use SDL's mappings. `VIBRATE`
   is declared; OpenGL ES 3.0 is required, and touchscreen, gamepad and USB
   host are optional features.

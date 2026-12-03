@@ -9,6 +9,7 @@
 
 #include "gameplay_session.hpp"
 #include "intro_animation.hpp"
+#include "menu_view.hpp"
 #include "original_menus.hpp"
 #include "overlay_menus.hpp"
 #include "picture_archive.hpp"
@@ -445,10 +446,22 @@ skyroads::ProductRunResult GameSession::run_road(
     skyroads::ProductRoadDriver driver(content_.gameplay(), request, input_, video_,
                                        gameplay_audio_);
     driver.open();
+    bool leave = false;
     for (;;) {
-        if (platform_.input().consume_pressed(ProductAction::Overlay)) open_settings(platform_, settings_);
+        if (platform_.input().consume_pressed(ProductAction::Overlay)) {
+            if (platform_.touch_input() && !attract) {
+                // A finger has no Esc: its on-screen button asks, and
+                // leaving is what Esc does in the original.
+                skyroads::MenuView menu;
+                menu.set_title("PAUSED");
+                menu.set_actions({"Resume", "Settings", "Leave the road"});
+                leave = run_menu(platform_, settings_, menu, true, 1) == 2;
+            } else {
+                open_settings(platform_, settings_);
+            }
+        }
         const std::uint64_t shown = driver.run().displayed_frames();
-        const bool escape = shown >= maximum_frames || input_.escape_requested(shown);
+        const bool escape = leave || shown >= maximum_frames || input_.escape_requested(shown);
         if (!driver.frame(escape)) break;
     }
     driver.close();

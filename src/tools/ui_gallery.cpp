@@ -188,6 +188,9 @@ void library_screens(Gallery& g, const Window& win) {
         shot(v, "launcher-grid");
         v.handle(LauncherInput::keyed(K::Context));
         shot(v, "launcher-card-menu");
+        v.handle(LauncherInput(K::Back));
+        v.handle(LauncherInput(K::Back));
+        shot(v, "launcher-quit");
     }
     {
         LibraryView v = view_with();

@@ -124,6 +124,9 @@ public:
     // A drawing canvas (the road editor): one finger is a held left button,
     // two fingers scroll and zoom. Otherwise a drag scrolls.
     void set_touch_pointer_mode(bool on);
+    // A page driven by keys alone (the road editor): the gamepad's d-pad, A
+    // and B also arrive as the arrow keys, Enter and Esc.
+    void set_gamepad_keys(bool on) { gamepad_keys_ = on; }
 
     void set_text_input(bool enabled);
     // Where the text being typed is (window points): an on-screen keyboard
@@ -285,6 +288,7 @@ private:
 
     std::vector<UiEvent> ui_events_;
     bool ui_capture_ = false;
+    bool gamepad_keys_ = false;
     skyroads::TouchGestures gestures_;
 #if defined(SDL_PLATFORM_ANDROID)
     bool touch_input_ = true;  // the latest pointer input was a finger (a phone starts so)

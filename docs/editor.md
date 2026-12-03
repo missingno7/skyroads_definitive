@@ -289,6 +289,7 @@ the shell renders the road into `view3d_rect()` and draws the overlay over it.
 | `*`, `/` | Default palette; restore the palette as loaded | same |
 | Ins / Del | Insert blank rows / delete rows (the selection's rows, or 1) | Ins / Del |
 | Backspace | Clear the target cells | — |
+| Gamepad d-pad, A, B | The arrow keys, Enter and Esc: move, try the map, leave. Editing needs a keyboard or a pointer. | — |
 | Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z | Undo, redo | — |
 | Ctrl+C, X, V (Shift+V transparent), D | Copy, cut, paste at the cursor, duplicate rows | — |
 | Ctrl+A, Ctrl+F | Select every row; fill the target with the brush | — |

@@ -89,10 +89,18 @@ EditorSession::~EditorSession() = default;
 bool EditorSession::run() {
     platform_.set_ui_capture(true);
     // One finger draws; two fingers scroll and zoom (until the editor closes).
+    // The editor is a keyboard's and a pointer's; a gamepad can still move
+    // the cursor, try the map and leave.
     struct PointerMode {
         ProductPlatform& p;
-        explicit PointerMode(ProductPlatform& platform) : p(platform) { p.set_touch_pointer_mode(true); }
-        ~PointerMode() { p.set_touch_pointer_mode(false); }
+        explicit PointerMode(ProductPlatform& platform) : p(platform) {
+            p.set_touch_pointer_mode(true);
+            p.set_gamepad_keys(true);
+        }
+        ~PointerMode() {
+            p.set_touch_pointer_mode(false);
+            p.set_gamepad_keys(false);
+        }
     } pointer_mode(platform_);
     const std::uint64_t start = SDL_GetTicksNS();
     std::uint64_t last_input = start;

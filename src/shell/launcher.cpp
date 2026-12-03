@@ -211,6 +211,10 @@ bool Launcher::dispatch(const skyroads::LauncherInput& input) {
         if (in.kind == skyroads::LauncherInput::Kind::Settings) {
             in.kind = skyroads::LauncherInput::Kind::Back;
         }
+        // A right click steps a value back, as in the settings panel.
+        if (in.kind == skyroads::LauncherInput::Kind::Context && in.x >= 0) {
+            in.kind = skyroads::LauncherInput::Kind::StepBack;
+        }
         if (settings_input(platform_, settings_, settings_view_, in)) settings_open_ = false;
         return true;
     }
