@@ -1416,6 +1416,8 @@ private:
             }
             video_.present_frame(playback.alpha());
             platform_.set_present_panel(nullptr, 0, 0);
+            // --capture-frame: done once the platform has saved the frame.
+            if (!options_.capture_frame.empty() && platform_.capture_written()) break;
 
             // Pace to the display (presentation may not wait for vsync).
             const double hz = std::max(60.0, platform_.display_refresh_hz());

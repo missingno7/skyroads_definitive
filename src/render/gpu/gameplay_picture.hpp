@@ -75,6 +75,10 @@ private:
         std::uint16_t screen_height = 0;
         float x = 0.0f;
         float y = 0.0f;
+        // The explosion has played out: the original parks frame 0 at height
+        // 0, i.e. rows 157..180, wholly under the opaque dashboard (row 138
+        // on), so nothing of it is ever seen.
+        bool parked = false;
     };
     ShipPlacement place_ship(const GameplayState& state, bool sticky) const;
     void update_ghost(const GameplayState& player);

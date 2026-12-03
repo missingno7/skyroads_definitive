@@ -196,6 +196,7 @@ GameplayPicture::ShipPlacement GameplayPicture::place_ship(const GameplayState& 
     ShipPlacement p;
     p.screen_height = static_cast<std::uint16_t>(display_height / 128u);
     p.frame = ship_frame(state, inside, p.screen_height);
+    p.parked = state.burning_time / 3u >= 14u;
     constexpr std::array<int, 7> hotspots{{-1, -1, -1, 0, 1, 2, 4}};
     const std::uint16_t turn = turn_pose(state.position.y);
     p.screen_x = static_cast<int>(state.position.y / 128u) + hotspots[turn];
@@ -231,6 +232,10 @@ void GameplayPicture::update_ghost(const GameplayState& player) {
     // about the vanishing point (160, horizon). Anchored at the sprite's
     // bottom centre, where it meets the road.
     const ShipPlacement at = place_ship(*ghost_, ghost_sticky_);
+    if (at.parked) {
+        ghost_was_visible_ = false;
+        return;
+    }
     const float w = static_cast<float>(kFaithfulCarWidth);
     const float h = static_cast<float>(kFaithfulCarHeight);
     const float foot_x = 160.0f + (at.x + w * 0.5f - 160.0f) * scale;
@@ -373,6 +378,13 @@ void GameplayPicture::update_enhanced(const GameplayState& state, const Faithful
     layers_->previous_shadow_y = shadow_y_[0];
     layers_->current_shadow_x = shadow_x_[1];
     layers_->current_shadow_y = shadow_y_[1];
+    if (place_ship(state, sticky).parked) {
+        // Faithfully it lies under the dashboard; the 3D view would slide it
+        // there from the last explosion frame in plain sight. The ship comes
+        // back (a replay seek) at its own place, not sliding from here.
+        layers_->ship_visible = false;
+        has_ship_position_ = false;
+    }
 
     GameplayPersistent presentation_persistent{};
     presentation_persistent.on_ground = state.position.z <= kGameplayGround ? 1u : 0u;
