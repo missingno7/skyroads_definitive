@@ -170,8 +170,8 @@ struct CreatePack {
 struct CopyMaps {
     std::string source;              // the card they come from
     std::vector<std::size_t> roads;  // its roads or maps
-    std::string target_pack;         // one of your packs; empty: a new one, named
-    std::string new_pack_name = {};  // this
+    std::string target_pack;         // one of your packs; empty: into a new pack
+    std::string new_pack_name = {};  // that new pack's name
 };
 struct PackEdit {
     std::string pack;
