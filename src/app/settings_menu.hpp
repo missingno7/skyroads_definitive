@@ -12,22 +12,40 @@
 
 namespace skyroads {
 
-inline std::vector<skyroads::SettingItem> make_setting_items(const skyroads::Settings& s, double display_hz) {
-    using skyroads::SettingItem;
-    std::vector<SettingItem> items;
-    // `needs`: empty, or what the row waits for; a row that changes nothing
-    // as things are set is dimmed and says so in place of its help.
-    auto add = [&](const char* key, const char* section, const char* label,
-                   const char* help, std::vector<std::string> choices, int value, const char* needs = "") {
-        SettingItem item;
-        item.key = key;
+// One setting, said once: its row as the record has it and, given `store`,
+// that value written to the record first. The list is made of these rows
+// and a changed row goes back into the record through the same case, so a
+// new setting is a SettingId and its case here.
+inline SettingItem setting_row(SettingId id, Settings& s, double display_hz, const int* store = nullptr) {
+    SettingItem item;
+    item.id = id;
+    // The row in words. `needs`: empty, or what the row waits for; a row
+    // that changes nothing as things are set is dimmed and says so in place
+    // of its help.
+    const auto row = [&](const char* section, const char* label, const char* help,
+                         std::vector<std::string> choices, const char* needs = "") {
         item.section = section;
         item.label = label;
         item.help = *needs ? needs : help;
         item.enabled = !*needs;
         item.choices = std::move(choices);
-        item.value = value;
-        items.push_back(std::move(item));
+    };
+    // The row's value: the record's field, after `store` went into it.
+    const auto on_off = [&](bool& field) {
+        if (store) field = *store != 0;
+        item.value = field ? 1 : 0;
+    };
+    // A volume: a bar of ten steps that stops at its ends.
+    const auto volume = [&](int& percent) {
+        if (store) percent = std::clamp(*store, 0, 10) * 10;
+        item.value = std::clamp((percent + 5) / 10, 0, 10);
+        item.wraps = false;
+        item.slider = true;
+    };
+    const auto percents = [] {
+        std::vector<std::string> out;
+        for (int v = 0; v <= 100; v += 10) out.push_back(std::to_string(v) + "%");
+        return out;
     };
     // What each of these changes, and so when it changes nothing:
     //  - Widescreen, Smooth motion and Frame rate limit act on the 3D view
@@ -37,96 +55,111 @@ inline std::vector<skyroads::SettingItem> make_setting_items(const skyroads::Set
     //  - The ghost is drawn in the 3D view and gives the timer its gap, so
     //    in the Faithful mode it needs the timer (which shows in both).
     //  - Muted, nothing sounds: the volumes, the device and stereo wait.
-    const bool enhanced = s.presentation == skyroads::ProductPresentationMode::EnhancedGeometry;
+    const bool enhanced = s.presentation == ProductPresentationMode::EnhancedGeometry;
     const char* const view3d = enhanced ? "" : "Needs the Enhanced display mode";
     const char* const sound = s.muted ? "Muted" : "";
-#if !defined(__ANDROID__)
-    add("fullscreen", "DISPLAY", "Window", "Alt+Enter or F11", {"Windowed", "Fullscreen"}, s.fullscreen ? 1 : 0);
-    items.back().help_names_keys = true;
+    switch (id) {
+    case SettingId::Fullscreen:
+        row("DISPLAY", "Window", "Alt+Enter or F11", {"Windowed", "Fullscreen"});
+        item.help_names_keys = true;
+        on_off(s.fullscreen);
+        break;
+    case SettingId::DisplayMode:
+        row("DISPLAY", "Display mode", "Original 320x200 picture, or 3D at any size.",
+            {"Faithful 320x200", "Enhanced 3D"});
+        if (store) {
+            s.presentation = *store ? ProductPresentationMode::EnhancedGeometry
+                                    : ProductPresentationMode::FaithfulIndexed;
+        }
+        item.value = s.presentation == ProductPresentationMode::EnhancedGeometry ? 1 : 0;
+        break;
+    case SettingId::PixelShape:
+        row("DISPLAY", "Pixel shape", "4:3 is the shape the game was made for.", {"VGA 4:3", "Square pixels"});
+        if (store) s.pixel_aspect = *store ? ProductPixelAspect::Square : ProductPixelAspect::VgaCorrected4x3;
+        item.value = s.pixel_aspect == ProductPixelAspect::Square ? 1 : 0;
+        break;
+    case SettingId::Widescreen:
+        row("DISPLAY", "Widescreen", "Fills wide screens in the 3D view.", {"Off", "On"}, view3d);
+        on_off(s.widescreen);
+        break;
+    case SettingId::WideBackground:
+        row("DISPLAY", "Wide background", "How the background fills a wide screen.",
+            {"Mirrored sides", "Zoom to fill", "Stretch", "Black bars"},
+            !enhanced ? view3d : s.widescreen ? "" : "Needs Widescreen on");
+        if (store) s.wide_background = static_cast<WideBackground>(std::clamp(*store, 0, 3));
+        item.value = static_cast<int>(s.wide_background);
+        break;
+    case SettingId::SmoothMotion:
+        row("DISPLAY", "Smooth motion", "", {"Off", "On"}, view3d);
+        on_off(s.interpolation);
+        break;
+    case SettingId::FrameLimit:
+        row("DISPLAY", "Frame rate limit", "How often the 3D view is redrawn.",
+            {"Screen (" + std::to_string(std::max(1, int(std::lround(display_hz)))) + " Hz)",
+             "60 Hz", "120 Hz", "144 Hz", "165 Hz", "240 Hz", "Unlimited"},
+            view3d);
+        if (store) s.frame_limit = static_cast<FrameLimit>(std::clamp(*store, 0, int(FrameLimit::Unlimited)));
+        item.value = static_cast<int>(s.frame_limit);
+        break;
+    case SettingId::CrtEffect:
+        row("DISPLAY", "CRT effect", "Scanlines like an old monitor.", {"Off", "Light", "Strong"});
+        if (store) s.crt = std::clamp(*store, 0, 2);
+        item.value = std::clamp(s.crt, 0, 2);
+        break;
+    case SettingId::ShowFrameRate:
+        row("DISPLAY", "Show frame rate", "Shown in a corner while you drive.", {"Off", "On"});
+        on_off(s.show_frame_rate);
+        break;
+    case SettingId::Ghost:
+        row("RACING", "Ghost", "Your best time, see-through, in the 3D view.", {"Off", "Best time"},
+            enhanced || s.run_timer ? "" : "Needs the Enhanced display mode or the Timer");
+        on_off(s.ghost);
+        break;
+    case SettingId::RunTimer:
+        row("RACING", "Timer", "Time so far and the gap to your ghost.", {"Off", "On"});
+        on_off(s.run_timer);
+        break;
+    case SettingId::MusicVolume:
+        row("AUDIO", "Music volume", "", percents(), sound);
+        volume(s.music_volume);
+        break;
+    case SettingId::EffectsVolume:
+        row("AUDIO", "Effects volume", "", percents(), sound);
+        volume(s.sound_volume);
+        break;
+    case SettingId::EffectsDevice:
+        row("AUDIO", "Effects device", "Sound Blaster samples or PC speaker tones.",
+            {"Sound Blaster", "PC speaker"}, sound);
+        if (store) s.sound_device = *store ? GameplaySoundDevice::PcSpeaker : GameplaySoundDevice::SoundBlaster;
+        item.value = s.sound_device == GameplaySoundDevice::PcSpeaker ? 1 : 0;
+        break;
+    case SettingId::StereoEffects:
+        row("AUDIO", "Stereo effects", "Effects follow the ship across the road.", {"Off", "On"}, sound);
+        on_off(s.stereo);
+        break;
+    case SettingId::Mute:
+        row("AUDIO", "Mute", "", {"Off", "On"});
+        on_off(s.muted);
+        break;
+    }
+    return item;
+}
+
+inline std::vector<SettingItem> make_setting_items(const Settings& s, double display_hz) {
+    Settings shown = s;  // (setting_row writes only when it is given a value)
+    std::vector<SettingItem> items;
+    for (int i = 0; i < kSettingCount; ++i) {
+        const SettingId id = static_cast<SettingId>(i);
+#if defined(__ANDROID__)
+        if (id == SettingId::Fullscreen) continue;  // no window to leave
 #endif
-    add("mode", "DISPLAY", "Display mode",
-        "Original 320x200 picture, or 3D at any size.",
-        {"Faithful 320x200", "Enhanced 3D"}, enhanced ? 1 : 0);
-    add("aspect", "DISPLAY", "Pixel shape", "4:3 is the shape the game was made for.",
-        {"VGA 4:3", "Square pixels"},
-        s.pixel_aspect == skyroads::ProductPixelAspect::Square ? 1 : 0);
-    add("widescreen", "DISPLAY", "Widescreen", "Fills wide screens in the 3D view.",
-        {"Off", "On"}, s.widescreen ? 1 : 0, view3d);
-    add("wide_background", "DISPLAY", "Wide background",
-        "How the background fills a wide screen.",
-        {"Mirrored sides", "Zoom to fill", "Stretch", "Black bars"},
-        static_cast<int>(s.wide_background), !enhanced ? view3d : s.widescreen ? "" : "Needs Widescreen on");
-    add("interpolation", "DISPLAY", "Smooth motion", "", {"Off", "On"}, s.interpolation ? 1 : 0, view3d);
-    add("frame_cap", "DISPLAY", "Frame rate limit", "How often the 3D view is redrawn.",
-        {"Screen (" + std::to_string(std::max(1, int(std::lround(display_hz)))) + " Hz)",
-         "60 Hz", "120 Hz", "144 Hz", "165 Hz", "240 Hz", "Unlimited"},
-        static_cast<int>(s.frame_limit), view3d);
-    add("crt", "DISPLAY", "CRT effect", "Scanlines like an old monitor.",
-        {"Off", "Light", "Strong"}, std::clamp(s.crt, 0, 2));
-    add("perf", "DISPLAY", "Show frame rate", "Shown in a corner while you drive.",
-        {"Off", "On"}, s.show_frame_rate ? 1 : 0);
-    add("ghost", "RACING", "Ghost", "Your best time, see-through, in the 3D view.",
-        {"Off", "Best time"}, s.ghost ? 1 : 0,
-        enhanced || s.run_timer ? "" : "Needs the Enhanced display mode or the Timer");
-    add("run_timer", "RACING", "Timer", "Time so far and the gap to your ghost.",
-        {"Off", "On"}, s.run_timer ? 1 : 0);
-    std::vector<std::string> percent;
-    for (int v = 0; v <= 100; v += 10) percent.push_back(std::to_string(v) + "%");
-    const auto step = [](int volume) { return std::clamp((volume + 5) / 10, 0, 10); };
-    add("music_volume", "AUDIO", "Music volume", "", percent, step(s.music_volume), sound);
-    items.back().wraps = false;
-    items.back().slider = true;
-    add("sound_volume", "AUDIO", "Effects volume", "", percent, step(s.sound_volume), sound);
-    items.back().wraps = false;
-    items.back().slider = true;
-    add("sound_device", "AUDIO", "Effects device", "Sound Blaster samples or PC speaker tones.",
-        {"Sound Blaster", "PC speaker"},
-        s.sound_device == skyroads::GameplaySoundDevice::PcSpeaker ? 1 : 0, sound);
-    add("stereo", "AUDIO", "Stereo effects", "Effects follow the ship across the road.",
-        {"Off", "On"}, s.stereo ? 1 : 0, sound);
-    add("mute", "AUDIO", "Mute", "", {"Off", "On"}, s.muted ? 1 : 0);
+        items.push_back(setting_row(id, shown, display_hz));
+    }
     return items;
 }
 
-inline void apply_setting_item(const skyroads::SettingItem& item, skyroads::Settings& s) {
-    const int v = item.value;
-    if (item.key == "mode") {
-        s.presentation = v ? skyroads::ProductPresentationMode::EnhancedGeometry
-                           : skyroads::ProductPresentationMode::FaithfulIndexed;
-    } else if (item.key == "aspect") {
-        s.pixel_aspect = v ? skyroads::ProductPixelAspect::Square
-                           : skyroads::ProductPixelAspect::VgaCorrected4x3;
-    } else if (item.key == "widescreen") {
-        s.widescreen = v != 0;
-    } else if (item.key == "interpolation") {
-        s.interpolation = v != 0;
-    } else if (item.key == "frame_cap") {
-        s.frame_limit = static_cast<skyroads::FrameLimit>(
-            std::clamp(v, 0, int(skyroads::FrameLimit::Unlimited)));
-    } else if (item.key == "ghost") {
-        s.ghost = v != 0;
-    } else if (item.key == "run_timer") {
-        s.run_timer = v != 0;
-    } else if (item.key == "fullscreen") {
-        s.fullscreen = v != 0;
-    } else if (item.key == "crt") {
-        s.crt = std::clamp(v, 0, 2);
-    } else if (item.key == "wide_background") {
-        s.wide_background = static_cast<skyroads::WideBackground>(std::clamp(v, 0, 3));
-    } else if (item.key == "perf") {
-        s.show_frame_rate = v != 0;
-    } else if (item.key == "sound_device") {
-        s.sound_device = v ? skyroads::GameplaySoundDevice::PcSpeaker
-                           : skyroads::GameplaySoundDevice::SoundBlaster;
-    } else if (item.key == "music_volume") {
-        s.music_volume = std::clamp(v, 0, 10) * 10;
-    } else if (item.key == "sound_volume") {
-        s.sound_volume = std::clamp(v, 0, 10) * 10;
-    } else if (item.key == "stereo") {
-        s.stereo = v != 0;
-    } else if (item.key == "mute") {
-        s.muted = v != 0;
-    }
+inline void apply_setting_item(const SettingItem& item, Settings& s) {
+    (void)setting_row(item.id, s, 0.0, &item.value);
 }
 
 } // namespace skyroads

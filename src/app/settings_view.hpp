@@ -11,8 +11,17 @@
 
 namespace skyroads {
 
+// The settings a list can show, in the order it shows them. What each one is
+// (its row, and the field of the Settings record behind it) is said once, in
+// settings_menu.hpp.
+enum class SettingId {
+    Fullscreen, DisplayMode, PixelShape, Widescreen, WideBackground, SmoothMotion, FrameLimit, CrtEffect,
+    ShowFrameRate, Ghost, RunTimer, MusicVolume, EffectsVolume, EffectsDevice, StereoEffects, Mute,
+};
+inline constexpr int kSettingCount = int(SettingId::Mute) + 1;
+
 struct SettingItem {
-    std::string key;      // stable identifier used by the shell
+    SettingId id = SettingId::Fullscreen;  // which setting the row is
     std::string section;  // heading the item is grouped under
     std::string label;
     std::string help;     // one line shown for the cursor item; for a row that is not enabled, why

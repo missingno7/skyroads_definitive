@@ -87,7 +87,7 @@ int main() {
             view.draw(cv, {0, 0, 720, 600}, 0.0, false);
             int music = -1;
             for (std::size_t i = 0; i < view.items().size(); ++i) {
-                if (view.items()[i].key == "music_volume") music = int(i);
+                if (view.items()[i].id == SettingId::MusicVolume) music = int(i);
             }
             check(music >= 0 && view.items()[std::size_t(music)].slider, "music volume is a bar");
             const UiRect row = view.row_rect(music);
@@ -124,29 +124,31 @@ int main() {
         // dimmed, says what it needs, and stays as it is).
         {
             const auto waiting = [](const Settings& s) {
-                std::string keys;
+                std::vector<SettingId> ids;
                 for (const SettingItem& item : make_setting_items(s, 60.0)) {
-                    if (!item.enabled) keys += item.key + " ";
+                    if (!item.enabled) ids.push_back(item.id);
                 }
-                return keys;
+                return ids;
             };
+            using Ids = std::vector<SettingId>;
+            using Id = SettingId;
             check(waiting(desktop).empty(), "by default every row is enabled");
             Settings s = desktop;
             s.widescreen = false;
-            check(waiting(s) == "wide_background ", "the wide background needs Widescreen");
+            check(waiting(s) == Ids{Id::WideBackground}, "the wide background needs Widescreen");
             s.presentation = ProductPresentationMode::FaithfulIndexed;
-            check(waiting(s) == "widescreen wide_background interpolation frame_cap ",
+            check(waiting(s) == Ids{Id::Widescreen, Id::WideBackground, Id::SmoothMotion, Id::FrameLimit},
                   "the Faithful mode has no 3D view; its timer still shows the ghost's gap");
             s.run_timer = false;
             s.muted = true;
-            check(waiting(s) == "widescreen wide_background interpolation frame_cap ghost "
-                                "music_volume sound_volume sound_device stereo ",
+            check(waiting(s) == Ids{Id::Widescreen, Id::WideBackground, Id::SmoothMotion, Id::FrameLimit, Id::Ghost,
+                                    Id::MusicVolume, Id::EffectsVolume, Id::EffectsDevice, Id::StereoEffects},
                   "without the timer the ghost shows nowhere; muted, nothing sounds");
             SettingsView view;
             view.set_items(make_setting_items(s, 60.0));
             int ghost = -1;
             for (std::size_t i = 0; i < view.items().size(); ++i) {
-                if (view.items()[i].key == "ghost") ghost = int(i);
+                if (view.items()[i].id == SettingId::Ghost) ghost = int(i);
             }
             for (int i = 0; i < ghost; ++i) view.handle(LauncherInput(LauncherInput::Kind::Down));
             const int before = view.items()[std::size_t(ghost)].value;
