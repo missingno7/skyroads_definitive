@@ -15,6 +15,7 @@
 #include "file_io.hpp"
 #include "edition.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
@@ -361,8 +362,9 @@ void test_zip_hostile(const fs::path& scratch) {
     Bytes out;
     // A deflate stream (one stored block of 1000 bytes) in an entry that
     // declares 10: refused when the eleventh byte comes, not unpacked first.
-    Bytes block = {0x01, 0xE8, 0x03, 0x17, 0xFC};
-    block.resize(block.size() + 1000, 0x41);
+    Bytes block(5 + 1000, 0x41);
+    const std::uint8_t stored_header[5] = {0x01, 0xE8, 0x03, 0x17, 0xFC};  // final block, 1000 bytes
+    std::copy(stored_header, stored_header + 5, block.begin());
     const fs::path lying = scratch / "lying.zip";
     write_bytes(lying, hand_zip("BIG.DAT", block, 8, 0, 10, 0));
     check_throws<std::runtime_error>([&] { (void)skyroads::open_zip_provider(lying)->read("BIG.DAT", out); },
