@@ -501,7 +501,7 @@ public:
         const skyroads::GameplayScene& previous,
         const skyroads::GameplayScene& current,
         const skyroads::ProductEnhancedRasterLayers& raster_layers,
-        double alpha) {
+        double alpha, float palette_gain = 1.0f) {
         if (suspended_) return false;
         has_last_gameplay_ = true;
         last_mesh_ = mesh;
@@ -511,6 +511,7 @@ public:
         last_alpha_ = alpha;
         last_indexed_ = pixels;
         last_palette_ = palette;
+        last_palette_gain_ = palette_gain;
         int width = 0;
         int height = 0;
         if (!SDL_GetWindowSizeInPixels(
@@ -547,6 +548,7 @@ public:
         // Palette fades are presentation state. Keep the enhanced geometry
         // active while applying the exact palette supplied by the game.
         packet.sample.palette = palette;
+        packet.sample.palette_gain = palette_gain;
         renderer_.draw_enhanced(api_, packet, raster_layers);
         if (!enhanced_gameplay_diagnostic_reported_) {
             SDL_Log(
@@ -717,6 +719,7 @@ private:
     double last_alpha_ = 1.0;
     skyroads::IndexedFrame last_indexed_{};
     skyroads::GameplayPalette last_palette_{};
+    float last_palette_gain_ = 1.0f;
 
     void push_ui_event(UiEvent event) {
         if (ui_capture_) ui_events_.push_back(std::move(event));
@@ -1417,6 +1420,7 @@ private:
                 {width, height, skyroads::ProductPresentationMode::EnhancedGeometry,
                  settings_->pixel_aspect, settings_->widescreen});
             packet.sample.palette = last_palette_;
+            packet.sample.palette_gain = last_palette_gain_;
             renderer_.draw_enhanced(api_, packet, *last_layers_);
             return;
         }

@@ -105,6 +105,10 @@ struct ProductPresentationSample {
     uint64_t previous_tick = 0;
     uint64_t current_tick = 0;
     double alpha = 0.0;
+    // How far a palette fade has gone: palette is the game's palette scaled
+    // by this (1 = not faded, 0 = black). Colours the renderer adds itself
+    // (the ghost's pale tint) are scaled the same way.
+    float palette_gain = 1.0f;
 };
 
 // Continuous form of the original TREKDAT pseudo-perspective.  These values

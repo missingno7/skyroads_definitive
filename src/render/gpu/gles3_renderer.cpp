@@ -95,6 +95,7 @@ precision highp usampler2D;
 uniform highp usampler2D u_indices;
 uniform highp sampler2D u_palette;
 uniform int u_ghost;
+uniform float u_gain;
 in vec2 v_uv;
 layout(location = 0) out vec4 out_color;
 void main() {
@@ -108,7 +109,8 @@ void main() {
     if (u_ghost != 0 && ((p.x + p.y) & 1) != 0) discard;
     vec3 rgb = texelFetch(
         u_palette, ivec2(int(index_value), 0), 0).rgb;
-    if (u_ghost != 0) rgb = mix(rgb, vec3(0.75, 0.9, 1.0), 0.45);
+    // The tint fades with the palette (rgb already has).
+    if (u_ghost != 0) rgb = mix(rgb, vec3(0.75, 0.9, 1.0) * u_gain, 0.45);
     out_color = vec4(rgb, 1.0);
 }
 )";
@@ -808,7 +810,7 @@ void Gles3Renderer::draw_ghost_billboard(
     Gles3Api& api,
     const ProductEnhancedRasterLayers& layers,
     const ProductViewportRect& logical_viewport,
-    float alpha, float clip_depth) {
+    float alpha, float clip_depth, float palette_gain) {
     const ProductEnhancedRasterLayers::GhostBillboard ghost = layers.interpolated_ghost(alpha);
     const ProductViewportRect viewport = product_billboard_viewport(
         logical_viewport, ghost.x, ghost.y,
@@ -833,6 +835,7 @@ void Gles3Renderer::draw_ghost_billboard(
     api.uniform_1i(api.uniform_location(ship_program_, "u_palette"), 1);
     api.uniform_1f(api.uniform_location(ship_program_, "u_clip_depth"), clip_depth);
     api.uniform_1i(api.uniform_location(ship_program_, "u_ghost"), 1);
+    api.uniform_1f(api.uniform_location(ship_program_, "u_gain"), palette_gain);
     api.draw_arrays(gles3::kTriangles, 0, 3);
 }
 
@@ -1016,7 +1019,8 @@ void Gles3Renderer::draw_enhanced(
         const float alpha = static_cast<float>(packet.sample.alpha);
         draw_ghost_billboard(
             api, layers, packet.viewport.central_logical, alpha,
-            clip_depth(layers.interpolated_ghost(alpha).depth));
+            clip_depth(layers.interpolated_ghost(alpha).depth),
+            packet.sample.palette_gain);
     }
     if (layers.wide_cockpit && packet.viewport.uses_extended_sides) {
         // Widescreen: the extended cockpit across the whole width, then

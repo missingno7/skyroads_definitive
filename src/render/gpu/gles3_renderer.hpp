@@ -328,7 +328,7 @@ private:
         Gles3Api& api,
         const ProductEnhancedRasterLayers& layers,
         const ProductViewportRect& logical_viewport,
-        float alpha, float clip_depth);
+        float alpha, float clip_depth, float palette_gain);
     void draw_ship_billboard(
         Gles3Api& api,
         const std::array<uint8_t, kFaithfulCarBytes>& indices,

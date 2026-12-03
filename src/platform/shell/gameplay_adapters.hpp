@@ -294,7 +294,7 @@ public:
                 platform_->present_gameplay(
                     frame_, faded, picture_.mesh(),
                     picture_.previous_scene(), picture_.current_scene(),
-                    picture_.layers(), 1.0);
+                    picture_.layers(), 1.0, static_cast<float>(gain) / 100.0f);
                 platform_->pump_events();
                 if (step != steps) {
                     next_step_ns +=
