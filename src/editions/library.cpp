@@ -261,9 +261,14 @@ void GameLibrary::resolve_packs() {
             p.report = base->report;
             p.report.notes.clear();
             if (best < 5000) {
-                const std::string made = wanted ? wanted->title + " (" + wanted->edition + ")" : d.base_edition;
-                p.base_note = "Made with " + made + "; plays with your " + base->title + " (" + base->subtitle +
-                              "), the same game.";
+                // Two releases of one title are told apart by what kind each is.
+                std::string made = wanted ? wanted->title : std::string("another version");
+                std::string with = base->title;
+                if (wanted && wanted->title == base->title) {
+                    made += " (" + wanted->edition + ")";
+                    with += " (" + base->subtitle + ")";
+                }
+                p.base_note = "Made for " + made + "; playing with your " + with;
             }
         }
         describe(p);

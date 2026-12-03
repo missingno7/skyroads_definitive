@@ -4,11 +4,22 @@
 #pragma once
 
 #include <algorithm>
+#include <cstdint>
 #include <string>
 
+#include "replay.hpp"
+#include "road_stats.hpp"
 #include "ui_canvas.hpp"
 
 namespace skyroads {
+
+// How a replay ended and when, in the same words wherever one is listed or
+// watched: "Finished 0:42.31", "Crashed 0:04.31", "Stopped 0:02.12".
+inline std::string replay_outcome(const RunRecord& run) {
+    if (run.completed()) return "Finished " + RoadStats::format_ticks(run.finish_ticks);
+    return (run.exit == RunExit::Crashed ? "Crashed " : "Stopped ") +
+           RoadStats::format_ticks(static_cast<std::uint32_t>(run.ticks.size()));
+}
 
 struct ReplayBarState {
     std::string title;        // e.g. "Road 7"
@@ -17,7 +28,7 @@ struct ReplayBarState {
     bool paused = false;
     bool ended = false;
     std::string speed;        // "1x"
-    std::string outcome;      // shown at the end: "Finished 0:42.31" / "Crashed"
+    std::string outcome;      // shown at the end (replay_outcome)
 };
 
 struct ReplayBarHit {

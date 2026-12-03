@@ -111,11 +111,11 @@ int main() {
             press(view, canvas, K::Confirm);
             const LauncherCommand keep = press(view, canvas, K::Confirm);
             check(keep.kind == LauncherCommand::Kind::Run && keep.run_action == RunAction::Keep,
-                  "first choice of an old run is Keep a copy");
+                  "first choice of an old run is Save replay");
         }
 
         // A long list scrolls: End reaches the last run, the wheel moves the
-        // view, "Back to the list" returns to the same row.
+        // view, "Back" returns to the same row.
         {
             LibraryView view;
             const auto runs = sample_runs(60);

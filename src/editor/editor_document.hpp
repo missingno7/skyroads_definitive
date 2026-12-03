@@ -115,7 +115,7 @@ public:
     // derive_shades re-runs editor.c ray_trace() for the shades of a base
     // entry (1..15, 61, 68). Consecutive edits of one entry coalesce.
     bool set_palette_entry(std::uint8_t index, VgaColor color, bool derive_shades = true);
-    bool set_palette(const LevelPalette& palette, const std::string& label = "set palette");
+    bool set_palette(const LevelPalette& palette, const std::string& label = "colours");
     bool rederive_all_shades();  // editor.c ray_trace() over the whole palette
     // Consecutive changes of the same field coalesce into one undo step.
     bool set_config(const LevelConfig& config);
@@ -126,7 +126,8 @@ public:
 
     // --------------------------------------------------------------- history
     // Groups nest; everything between the outermost begin and end is one
-    // undo step (drag paints, multi-cell operations).
+    // undo step (drag paints, multi-cell operations). A step's label names
+    // what it did, so that "Undid " + label reads right: "paint", "fill".
     void begin_group(const std::string& label);
     void end_group();
     // Drops the open group: its changes are reverted and leave no undo step

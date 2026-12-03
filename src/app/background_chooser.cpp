@@ -28,10 +28,11 @@ void BackgroundChooser::show_base() {
         tiles.push_back({"World " + std::to_string(w + 1), world_key(base_, w),
                          !own_ && edition_.empty() && w == world_});
     }
-    tiles.push_back({own_ ? "Picture" : "Picture...", own_ ? own_key_ : std::string(), own_});
-    if (!others_.empty()) tiles.push_back({"Other games...", world_key(others_.front().edition, 0), false});
+    // A tile's name has 13 characters, 11 once it is marked current. The
+    // map's own picture: the tile always asks for a file.
+    tiles.push_back({"Picture...", own_ ? own_key_ : std::string(), own_});
+    if (!others_.empty()) tiles.push_back({"Other game...", world_key(others_.front().edition, 0), false});
     grid_.set_title("Background of " + map_name_);
-    grid_.set_message(own_ ? "Choose Picture again to pick a different file." : std::string());
     grid_.set_tiles(std::move(tiles));
 }
 
@@ -40,7 +41,6 @@ void BackgroundChooser::show_games() {
     std::vector<PictureTile> tiles;
     for (const auto& g : others_) tiles.push_back({g.title, world_key(g.edition, 0), !own_ && g.edition == edition_});
     grid_.set_title("Worlds from another game");
-    grid_.set_message({});
     grid_.set_tiles(std::move(tiles));
 }
 
@@ -54,7 +54,6 @@ void BackgroundChooser::show_worlds(std::size_t game) {
                          !own_ && g.edition == edition_ && w == world_});
     }
     grid_.set_title(g.title);
-    grid_.set_message({});
     grid_.set_tiles(std::move(tiles));
 }
 

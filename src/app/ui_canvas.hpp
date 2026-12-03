@@ -55,6 +55,8 @@ public:
     static int text_width(const std::string& s, int scale = 1) {
         return int(s.size()) * 8 * scale;
     }
+    // A text shortened to max_width, with an ellipsis.
+    static std::string clipped(const std::string& s, int scale, int max_width);
     // Draws text clipped (with an ellipsis) to max_width.
     void text_clipped(int x, int y, const std::string& s, Rgba color, int scale, int max_width);
     // The same for a list row whose whole text is shown beside the list

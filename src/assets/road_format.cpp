@@ -112,25 +112,28 @@ void normalize_road_cells(RoadDocument& road) {
 std::vector<RoadIssue> validate_road(const RoadDocument& road) {
     std::vector<RoadIssue> issues;
     using S = RoadIssue::Severity;
-    if (road.rows.empty()) issues.push_back({S::Error, "road has no rows", 0, 0});
+    // The messages are shown to the player (the editor's status line, a
+    // pack's export): plain words, about a map.
+    if (road.rows.empty()) issues.push_back({S::Error, "The map is empty", 0, 0});
     if (road.rows.size() * kRoadRowBytes > 0xFFFFu) {
-        issues.push_back({S::Error, "road exceeds the 16-bit decoded length", 0, 0});
+        issues.push_back({S::Error, "The map is too long", 0, 0});  // its cells need more than 16 bits of length
     }
     if (road.rows.size() > kOriginalMaxRoadRows) {
-        issues.push_back({S::Warning,
-                          "more than 500 rows: the original DOS road converter cannot pack this road", 0, 0});
+        // The original DOS road converter cannot pack it.
+        issues.push_back({S::Warning, "Over " + std::to_string(kOriginalMaxRoadRows) +
+                                          " rows - too long for the original game", 0, 0});
     }
     for (std::size_t i = 0; i < road.palette.size(); ++i) {
         const auto& c = road.palette[i];
         if (c.red > 63 || c.green > 63 || c.blue > 63) {
-            issues.push_back({S::Error, "palette entry " + std::to_string(i) + " exceeds 6-bit VGA range", 0, 0});
+            issues.push_back({S::Error, "Colour " + std::to_string(i) + " is out of range", 0, 0});  // VGA: 0..63
         }
     }
     for (std::size_t r = 0; r < road.rows.size(); ++r) {
         for (std::size_t l = 0; l < kRoadLanes; ++l) {
             const std::uint16_t cell = road.rows[r][l];
             if ((cell & 0xF800u) != 0 || (cell & 0x0F00u) > 0x0500u) {
-                issues.push_back({S::Error, "invalid road word", r, l});
+                issues.push_back({S::Error, "A cell is not valid", r, l});
             }
         }
     }
@@ -183,6 +186,10 @@ std::vector<std::uint8_t> encode_lzs(const std::vector<std::uint8_t>& in, LzsWid
     return bw.out;
 }
 
+// ROADS.LZS holds 64 KiB at most. Shown to the player when a pack's maps
+// do not fit one (Export for the original game).
+constexpr const char* kArchiveTooBig = "Too big together for the original game";
+
 std::vector<std::uint8_t> build_roads_archive(const std::vector<RoadDocument>& roads) {
     if (roads.empty()) throw std::runtime_error("archive needs at least one road");
     std::vector<std::vector<std::uint8_t>> records;
@@ -213,7 +220,7 @@ std::vector<std::uint8_t> build_roads_archive(const std::vector<RoadDocument>& r
     std::vector<std::uint8_t> out;
     std::size_t offset = roads.size() * kRoadsDirectoryEntryBytes;
     for (std::size_t i = 0; i < records.size(); ++i) {
-        if (offset > 0xFFFFu) throw std::runtime_error("ROADS.LZS exceeds 64 KiB");
+        if (offset > 0xFFFFu) throw std::runtime_error(kArchiveTooBig);
         if (!roads[i].present) {
             wr16(out, 0);
             wr16(out, 0);
@@ -223,7 +230,7 @@ std::vector<std::uint8_t> build_roads_archive(const std::vector<RoadDocument>& r
         wr16(out, decoded[i]);
         offset += records[i].size();
     }
-    if (offset > 0xFFFFu) throw std::runtime_error("ROADS.LZS exceeds 64 KiB");
+    if (offset > 0xFFFFu) throw std::runtime_error(kArchiveTooBig);
     for (const auto& r : records) out.insert(out.end(), r.begin(), r.end());
     return out;
 }

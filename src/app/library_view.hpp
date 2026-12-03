@@ -43,7 +43,7 @@ struct LauncherMap {
 // One stored run in the replay browser (the shell lists them).
 struct LauncherRun {
     std::string label;     // "Best time", a saved run's name, "1 Dec 22:10"
-    std::string detail;    // "0:42.31", "Crashed 0:12.40"
+    std::string detail;    // how it ended (replay_outcome): "Finished 0:42.31", "Crashed 0:12.40"
     std::string path;      // its file
     std::string name;      // a saved run's name (for Rename)
     bool watchable = true; // recorded on this version of the road
@@ -179,7 +179,7 @@ public:
     // Opens the selected card's page (game or pack) on a road or map.
     void open_page(std::size_t road = 0);
     // The replay browser of one road or map: its stored runs, each with
-    // Watch, Keep a copy, Rename and Delete. `cursor` reselects a row.
+    // Watch, Save replay, Rename and Delete. `cursor` reselects a row.
     void show_runs(const std::string& id, std::size_t road, std::string title,
                    std::vector<LauncherRun> runs, std::size_t cursor = 0);
 
@@ -210,14 +210,15 @@ private:
 
     // Clickable footer hints: each acts like its key.
     struct FooterButton {
-        std::string label;
+        std::string key;    // "Enter", "M"; empty: none
+        std::string label;  // "Play", "Options"
         LauncherInput::Kind kind;
         UiRect rect{};
-        bool keyless = false;  // the label names no key (shown as it is with touch)
+        std::string brief{};  // the label in a row too narrow for all of them ("Watch"); empty: the same
     };
-    // A row of buttons whose bottom edge is at `bottom`. With touch, the
-    // buttons are at least a touch target tall, share the width, and show the
-    // action without its key ("Enter Play" -> "Play").
+    // A row of buttons whose bottom edge is at `bottom`: "Enter Play". With
+    // touch, the buttons are at least a touch target tall, share the width,
+    // and show the action alone ("Play").
     void draw_footer(UiCanvas& canvas, int x, int bottom, int width, std::vector<FooterButton> buttons,
                      Rgba colour);
     // The footer row's height (for the layout above it).
@@ -276,7 +277,19 @@ private:
     void layout(int width, int height);
     void ensure_visible();
     int hit_test(float x, float y) const;
-    bool new_pack_tile() const { return filter_.empty() && copy_target_.empty(); }
+    // The New pack tile: not while searching or copying, nor in an empty
+    // library (a pack needs a game, and the page says how to add one).
+    bool new_pack_tile() const { return filter_.empty() && copy_target_.empty() && !cards_.empty(); }
+    // The folder an empty library names for the player's games. The shell
+    // lists the user's own games folder last; on Android that one is the
+    // app's private storage, and the one before it can be reached over USB.
+    std::string games_folder() const {
+        if (roots_.empty()) return {};
+#if defined(__ANDROID__)
+        if (roots_.size() >= 2) return roots_[roots_.size() - 2];
+#endif
+        return roots_.back();
+    }
     std::size_t grid_items() const { return visible_.size() + (new_pack_tile() ? 1 : 0); }
 
     std::vector<LauncherCard> cards_;

@@ -32,7 +32,7 @@ Controls
 
 In the library, on a road or a map:
   Enter             play it
-  R                 watch its best run
+  R                 watch its best replay
   M or right-click  its options: all its replays, copy to a pack, ...
   E                 edit the map (in one of your packs), or copy the road
                     into a pack (in a game)
@@ -52,7 +52,7 @@ Settings worth knowing
   Display mode   the original 320x200 picture, or the 3D view (default)
   Widescreen     the 3D view fills a wide screen
   CRT effect     scanlines like an old monitor
-  Ghost          race a see-through copy of your best run
+  Ghost          race your best time, see-through, in the 3D view
   Music volume, Effects volume, Effects device (Sound Blaster or PC speaker)
 
 

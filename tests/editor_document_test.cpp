@@ -104,7 +104,7 @@ void test_semantics() {
         if (c) check(roof_colour_for_key(roof_colour_key(c)) == c, "roof key inverse");
     }
     check(structure_catalog().size() == 6 && structure_catalog()[5].key == '6' &&
-              std::string(structure_catalog()[4].name) == "2*wall",
+              std::string(structure_catalog()[4].name) == "tall wall",
           "structure catalog");
     check(special_surface_catalog()[0].colour == 9 && special_surface_catalog()[0].key == 'q', "surface catalog");
 
@@ -135,7 +135,9 @@ void test_semantics() {
           "tunnel shades");
     check(!derive_shades_from(p, 16) && derive_shades_from(p, 61) && is_base_palette_entry(68), "base entries");
     check(palette_entry_role(24).find("front") != std::string::npos, "palette role");
-    check(describe_cell(0x0290).find("supplies") != std::string::npos, "describe");
+    check(describe_cell(0x0290) == "wall, top 9 (supplies)" && describe_cell(0x05CA) == "deck 10 (speed +), tall arch, top 12 (burning)" &&
+              describe_cell(0) == "empty" && describe_cell(0x0105) == "deck 5, tunnel",
+          "describe");
 
     CellBrush b;
     b.set_structure = true;
@@ -313,14 +315,14 @@ void test_validation() {
     EditorDocument w(r);
     const auto issues = w.validate();
     check(has(issues, S::Warning, "500 rows"), "500-row warning");
-    check(has(issues, S::Warning, "gravity 30"), "gravity range warning");
-    check(has(issues, S::Warning, "tunnel"), "tunnel roof warning");
-    check(has(issues, S::Warning, "trailing empty"), "trailing rows warning");
-    check(has(issues, S::Warning, "start position"), "start deck warning");
+    check(has(issues, S::Warning, "Gravity 30 - the original allowed 4 to 20"), "gravity range warning");
+    check(has(issues, S::Warning, "Tunnels can't have a top colour (1 cell)"), "tunnel roof warning");
+    check(has(issues, S::Warning, "1 empty row at the end"), "trailing rows warning");
+    check(has(issues, S::Warning, "Nothing under the start"), "start deck warning");
 
     RoadDocument bad = EditorDocument::blank_road(5);
     bad.rows[1][1] = 0x0700;
-    check(has(EditorDocument(bad).validate(), S::Error, "invalid road word"), "invalid word error");
+    check(has(EditorDocument(bad).validate(), S::Error, "A cell is not valid"), "invalid word error");
 
     // A road that cannot fit in a 64 KiB archive.
     RoadDocument huge = EditorDocument::blank_road(kMaxEditorRows);
@@ -329,7 +331,7 @@ void test_validation() {
         for (auto& c : row) c = std::uint16_t((rng() % 6) << 8 | (rng() % 16) << 4 | (rng() % 16));
     }
     EditorDocument hd(huge);
-    check(has(hd.validate(), S::Error, "64 KiB"), "archive size error");
+    check(has(hd.validate(), S::Error, "Too big for the original game"), "archive size error");
     std::vector<RoadDocument> two{EditorDocument::blank_road(4), huge};
     normalize_road_cells(two[1]);
     check_throws([&] { (void)build_roads_archive(two); }, "oversized archive throws");

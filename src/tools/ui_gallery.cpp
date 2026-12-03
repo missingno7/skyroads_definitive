@@ -1,8 +1,9 @@
 // skyroads-ui-gallery: draws every screen of the interface (launcher pages
 // and dialogs, settings, pause and results menus, the replay bar, the
-// editor) at common window sizes, sized as the shell sizes them. Each screen
-// is written as a PPM, and every text that did not fit (shortened with an
-// ellipsis, or off the canvas) is listed.
+// editor) at common window sizes and on two phones (the touch layouts),
+// sized as the shell sizes them. Each screen is written as a PPM, and every
+// text that did not fit (shortened with an ellipsis, or off the canvas) is
+// listed.
 //
 //   skyroads-ui-gallery [--out DIR] [--game DIR] [--check]
 //
@@ -33,14 +34,16 @@ namespace {
 struct Window {
     const char* name;
     int w, h;
+    int touch = 0;  // a phone: the 48 dp touch target in pixels (0: mouse and keys)
 };
 
 // Windows the interface has to work in. The launcher and the editor draw a
 // half-size canvas above 2400 pixels wide (launcher.hpp, editor_session.hpp).
+// The phones: 720p at two pixels a dp, 1080p at 2.625.
 const Window kWindows[] = {
     {"1280x720", 1280, 720},   {"1280x800", 1280, 800},   {"1366x768", 1366, 768},
     {"1920x1080", 1920, 1080}, {"2560x1440", 2560, 1440}, {"3440x1440", 3440, 1440},
-    {"3840x2160", 3840, 2160},
+    {"3840x2160", 3840, 2160}, {"phone-1280x720", 1280, 720, 96}, {"phone-2400x1080", 2400, 1080, 126},
 };
 
 int canvas_divisor(int window_w) { return window_w > 2400 ? 2 : 1; }
@@ -158,12 +161,18 @@ void library_screens(Gallery& g, const Window& win) {
     UiCanvas cv;
     cv.resize(win.w / d, win.h / d);
     const std::string at = std::string(win.name);
-    auto view_with = [&]() {
+    const std::vector<std::string> roots{"D:\\Games\\SkyRoads\\games",
+                                         "C:\\Users\\player\\AppData\\Roaming\\SkyRoadsDefinitive\\SkyRoads\\games"};
+    auto view_of = [&](std::vector<LauncherCard> cards) {
         LibraryView v;
-        v.set_cards(library());
-        v.set_library_roots({"D:\\Games\\SkyRoads", "C:\\Users\\player\\Documents\\SkyRoads collection"});
+        v.set_cards(std::move(cards));
+        v.set_library_roots(roots);
+        v.set_touch(win.touch > 0, win.touch / d);
+        // No pictures: the background chooser shows its tiles plain.
+        v.set_picture_source([](const std::string&) { return PictureRef{}; });
         return v;
     };
+    auto view_with = [&]() { return view_of(library()); };
     auto shot = [&](LibraryView& v, const std::string& name) {
         cv.clear(rgb(0));
         v.draw(cv, 1.0);
@@ -226,6 +235,66 @@ void library_screens(Gallery& g, const Window& win) {
         v.handle(LauncherInput(K::Mark));
         v.handle(LauncherInput(K::Context, -1, -1));
         shot(v, "launcher-marked-menu");
+        v.handle(LauncherInput(K::Back));
+        v.handle(LauncherInput(K::Editor));
+        shot(v, "launcher-copy-roads");
+    }
+    {
+        // Nothing in the library yet.
+        LibraryView v = view_of({});
+        shot(v, "launcher-empty");
+    }
+    {
+        // The unusual cards: an unknown version, a game with files missing,
+        // a pack without a game to play it with, somebody else's pack.
+        std::vector<LauncherCard> cards = library();
+        cards[1].compatibility = "compatible";
+        cards[2].compatibility = "incomplete";
+        cards[2].playable = false;
+        cards[9].playable = false;
+        cards[9].description.clear();
+        cards[8].own_pack = false;
+        cards[8].description.clear();
+        cards[8].base_note = "Made for SkyRoads Xmas Special; playing with your SkyRoads";
+        LibraryView v = view_of(cards);
+        v.select_id("classic-en");
+        shot(v, "launcher-grid-unknown");
+        v.select_id("classic-de");
+        shot(v, "launcher-grid-incomplete");
+        v.select_id("pack-b");
+        shot(v, "launcher-grid-needs-game");
+        v.select_id("pack-a");
+        shot(v, "launcher-grid-shared");
+        v.open_page(2);
+        shot(v, "launcher-shared-page");
+        v.handle(LauncherInput(K::Editor));
+        shot(v, "launcher-shared-edit");
+    }
+    {
+        // A new pack: no maps; then choosing where to copy maps from.
+        std::vector<LauncherCard> cards = library();
+        cards.push_back(pack("pack-c", "Empty pack", 0));
+        cards.back().description.clear();
+        LibraryView v = view_of(cards);
+        v.select_id("pack-c");
+        v.open_page(0);
+        shot(v, "launcher-pack-empty");
+        v.handle(LauncherInput(K::CopyIn));
+        shot(v, "launcher-copy-into");
+    }
+    {
+        // The map menu's dialogs: delete, the background chooser.
+        LibraryView v = view_with();
+        v.select_id("pack-a");
+        v.open_page(3);
+        v.handle(LauncherInput(K::Delete));
+        v.handle(LauncherInput(K::Confirm));
+        shot(v, "launcher-map-delete");
+        v.handle(LauncherInput(K::Back));
+        v.handle(LauncherInput(K::MapMenu));
+        for (int k = 0; k < 5; ++k) v.handle(LauncherInput(K::Down));  // Background...
+        v.handle(LauncherInput(K::Confirm));
+        shot(v, "launcher-background");
     }
 }
 
@@ -269,6 +338,7 @@ void menu_screens(Gallery& g, const Window& win) {
     const int pw = std::clamp(win.w * 42 / 100, std::min(win.w, 420), win.w);
     const int scale = std::max(1, pw / 260);
     auto shot = [&](MenuView& m, const std::string& name) {
+        m.set_touch(win.touch > 0, win.touch);
         const int ph = std::min(win.h, m.preferred_height(scale, pw));
         UiCanvas cv;
         cv.resize(pw, ph);
@@ -316,7 +386,8 @@ void replay_screens(Gallery& g, const Window& win) {
     // application.hpp watch_replay: the bar's width and height.
     const int margin = std::max(8, win.h / 60);
     const int bar_scale = ReplayBar::scale_for(win.h);
-    const ReplayBar sizing;
+    ReplayBar sizing;
+    sizing.set_touch(win.touch > 0, win.touch);
     const int bw = std::min(win.w - 2 * margin, std::max(win.w * 7 / 10, sizing.min_width(bar_scale)));
     const int bh = sizing.height_for(bar_scale);
     ReplayBarState st;
@@ -331,6 +402,7 @@ void replay_screens(Gallery& g, const Window& win) {
         UiCanvas cv;
         cv.resize(bw, bh);
         ReplayBar bar;
+        bar.set_touch(win.touch > 0, win.touch);
         bar.draw(cv, {0, 0, bw, bh}, st, bar_scale);
         g.save(std::string(win.name) + (ended ? "-replay-bar-end" : "-replay-bar"), cv);
     }
@@ -344,12 +416,46 @@ void editor_screens(Gallery& g, const Window& win, const std::string& game) {
     EditorView view(EditorDocument::import_from_archive(game + "/ROADS.LZS", 1));
     UiCanvas cv;
     cv.resize(w, h);
+    view.set_touch(win.touch > 0, win.touch / d);
     view.layout(w, h);
     view.set_title("Sunday drives: The long way round the burning sun  (3 of 12)");
-    view.draw(cv, 1.0);
-    (void)cv.take_text_problems();
-    view.draw(cv, 1.0);
-    g.save(std::string(win.name) + "-editor", cv);
+    view.set_background_label("own picture");
+    view.set_map_neighbours(true, true);
+    auto shot = [&](const std::string& name, double t = 1.0) {
+        view.draw(cv, t);
+        (void)cv.take_text_problems();
+        view.draw(cv, t);
+        g.save(std::string(win.name) + "-" + name, cv);
+    };
+    using Key = EditorInput::Key;
+    shot("editor");
+    // The largest brush in words, and every colour (Advanced).
+    view.set_brush(CellBrush::word(0x05CA));
+    view.set_palette_advanced(true);
+    view.select_palette_entry(24);
+    view.set_cursor({20, 2});
+    if (win.touch) {
+        view.set_panel(EditorView::Panel::Level);
+        shot("editor-map");
+        view.set_panel(EditorView::Panel::Colours);
+        shot("editor-colours");
+        view.set_panel(EditorView::Panel::Brush);
+    } else {
+        shot("editor-advanced");
+    }
+    // The 3D view (the shell draws the road into it), then its status.
+    view.handle(EditorInput::key_press(Key::F7));
+    shot("editor-3d");
+    view.handle(EditorInput::key_press(Key::F7));
+    // The question before rows with something on them are cut off.
+    view.request_rows(10);
+    shot("editor-shorten");
+    view.handle(EditorInput::key_press(Key::Escape));
+    // A status and a problem with a long text.
+    view.document().set_gravity(30);
+    view.document().set_cell(3, 3, 0);
+    view.handle(EditorInput::character('c', false, true));
+    shot("editor-status", 2.0);
 }
 
 } // namespace

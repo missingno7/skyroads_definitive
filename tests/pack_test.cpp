@@ -261,7 +261,7 @@ int main(int argc, char** argv) {
         lib.scan();
         const LibraryEntry* orphan_entry = by_title(lib, "Orphan");
         check(orphan_entry && orphan_entry->report.playable() && orphan_entry->base_entry_id == base.id &&
-                  orphan_entry->base_note.find("same game") != std::string::npos,
+                  orphan_entry->base_note.find("playing with your") != std::string::npos,
               "a pack of another edition plays with the installed one");
         own = by_title(lib, "Test Pack");
         check(own && own->base_note.empty(), "a pack of the installed edition needs no note");

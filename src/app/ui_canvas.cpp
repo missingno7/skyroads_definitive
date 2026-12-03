@@ -189,17 +189,18 @@ int UiCanvas::text_wrapped(int x, int y, const std::string& s, Rgba color, int s
     return int(lines.size());
 }
 
+std::string UiCanvas::clipped(const std::string& s, int scale, int max_width) {
+    const int max_chars = max_width / (8 * std::max(1, scale));
+    if (max_chars <= 0) return {};
+    if (int(s.size()) <= max_chars) return s;
+    if (max_chars > 3) return s.substr(0, std::size_t(max_chars - 3)) + "...";
+    return s.substr(0, std::size_t(max_chars));
+}
+
 void UiCanvas::text_clipped(int x, int y, const std::string& s, Rgba color, int scale, int max_width) {
-    const int max_chars = max_width / (8 * scale);
-    if (int(s.size()) > max_chars && text_problems_.size() < 256) text_problems_.push_back("shortened: " + s);
-    if (max_chars <= 0) return;
-    if (int(s.size()) <= max_chars) {
-        text(x, y, s, color, scale);
-    } else if (max_chars > 3) {
-        text(x, y, s.substr(0, std::size_t(max_chars - 3)) + "...", color, scale);
-    } else {
-        text(x, y, s.substr(0, std::size_t(max_chars)), color, scale);
-    }
+    const std::string shown = clipped(s, scale, max_width);
+    if (shown != s && text_problems_.size() < 256) text_problems_.push_back("shortened: " + s);
+    if (!shown.empty()) text(x, y, shown, color, scale);
 }
 
 void UiCanvas::blit_rgba(UiRect d, const std::vector<std::uint8_t>& rgba, int sw, int sh) {

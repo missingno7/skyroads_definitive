@@ -26,55 +26,50 @@ inline std::vector<skyroads::SettingItem> make_setting_items(const skyroads::Set
         item.value = value;
         items.push_back(std::move(item));
     };
+    const bool enhanced = s.presentation == skyroads::ProductPresentationMode::EnhancedGeometry;
 #if !defined(__ANDROID__)
-    add("fullscreen", "PRESENTATION", "Window", "Alt+Enter or F11 switches at any time.",
-        {"Windowed", "Fullscreen"}, s.fullscreen ? 1 : 0);
+    add("fullscreen", "DISPLAY", "Window", "Alt+Enter or F11", {"Windowed", "Fullscreen"}, s.fullscreen ? 1 : 0);
 #endif
-    add("mode", "PRESENTATION", "Display mode",
+    add("mode", "DISPLAY", "Display mode",
         "Original 320x200 picture, or 3D at any size.",
-        {"Faithful 320x200", "Enhanced 3D"},
-        s.presentation == skyroads::ProductPresentationMode::EnhancedGeometry ? 1 : 0);
-    add("aspect", "PRESENTATION", "Pixel shape", "4:3 matches the monitors the game was made for.",
+        {"Faithful 320x200", "Enhanced 3D"}, enhanced ? 1 : 0);
+    add("aspect", "DISPLAY", "Pixel shape", "4:3 is the shape the game was made for.",
         {"VGA 4:3", "Square pixels"},
         s.pixel_aspect == skyroads::ProductPixelAspect::Square ? 1 : 0);
-    add("widescreen", "PRESENTATION", "Widescreen", "Fills wide screens in the 3D view.",
+    add("widescreen", "DISPLAY", "Widescreen", "Fills wide screens in the 3D view.",
         {"Off", "On"}, s.widescreen ? 1 : 0);
-    add("wide_background", "PRESENTATION", "Wide background",
-        "How the picture behind the road fills a widescreen.",
+    add("wide_background", "DISPLAY", "Wide background",
+        "How the background fills a wide screen.",
         {"Mirrored sides", "Zoom to fill", "Stretch", "Black bars"},
         static_cast<int>(s.wide_background));
-    add("interpolation", "PRESENTATION", "Smooth motion",
-        "Smoother movement on high refresh rate displays.",
-        {"Off", "On"}, s.interpolation ? 1 : 0);
-    add("frame_cap", "PRESENTATION", "Frame rate limit", "How often the 3D view is redrawn.",
-        {"Display (" + std::to_string(std::max(1, int(std::lround(display_hz)))) + " Hz)",
+    add("interpolation", "DISPLAY", "Smooth motion", "", {"Off", "On"}, s.interpolation ? 1 : 0);
+    add("frame_cap", "DISPLAY", "Frame rate limit", "How often the 3D view is redrawn.",
+        {"Screen (" + std::to_string(std::max(1, int(std::lround(display_hz)))) + " Hz)",
          "60 Hz", "120 Hz", "144 Hz", "165 Hz", "240 Hz", "Unlimited"},
         static_cast<int>(s.frame_limit));
-    add("crt", "PRESENTATION", "CRT effect", "Scanlines like an old monitor.",
+    add("crt", "DISPLAY", "CRT effect", "Scanlines like an old monitor.",
         {"Off", "Light", "Strong"}, std::clamp(s.crt, 0, 2));
-    add("perf", "PRESENTATION", "Show frame rate", "Frames and game ticks per second while you drive.",
+    add("perf", "DISPLAY", "Show frame rate", "Shown in a corner while you drive.",
         {"Off", "On"}, s.show_frame_rate ? 1 : 0);
-    add("ghost", "RACING", "Ghost", "Your best run of the road, see-through, in the 3D view.",
-        {"Off", "Best run"}, s.ghost ? 1 : 0);
-    add("run_timer", "RACING", "Run timer", "Time so far and the gap to your ghost.",
+    add("ghost", "RACING", "Ghost", "Your best time, see-through, in the 3D view.",
+        {"Off", "Best time"}, s.ghost ? 1 : 0);
+    add("run_timer", "RACING", "Timer", "Time so far and the gap to your ghost.",
         {"Off", "On"}, s.run_timer ? 1 : 0);
     std::vector<std::string> percent;
     for (int v = 0; v <= 100; v += 10) percent.push_back(std::to_string(v) + "%");
     const auto step = [](int volume) { return std::clamp((volume + 5) / 10, 0, 10); };
-    add("music_volume", "AUDIO", "Music volume", "How loud the music plays.", percent, step(s.music_volume));
+    add("music_volume", "AUDIO", "Music volume", "", percent, step(s.music_volume));
     items.back().wraps = false;
     items.back().slider = true;
-    add("sound_volume", "AUDIO", "Effects volume", "How loud the sound effects play, on either device.", percent,
-        step(s.sound_volume));
+    add("sound_volume", "AUDIO", "Effects volume", "", percent, step(s.sound_volume));
     items.back().wraps = false;
     items.back().slider = true;
-    add("sound_device", "AUDIO", "Effects device",
-        "Sound Blaster samples, or the PC speaker's tones as on a machine without one.",
+    add("sound_device", "AUDIO", "Effects device", "Sound Blaster samples or PC speaker tones.",
         {"Sound Blaster", "PC speaker"},
         s.sound_device == skyroads::GameplaySoundDevice::PcSpeaker ? 1 : 0);
-    add("stereo", "AUDIO", "Sound effects", "Stereo follows the ship across the road.",
-        {"Centered", "Stereo"}, s.stereo ? 1 : 0);
-    add("mute", "AUDIO", "Mute", "Turns off music and sound effects.", {"Off", "On"}, s.muted ? 1 : 0);
+    add("stereo", "AUDIO", "Stereo effects", "Effects follow the ship across the road.",
+        {"Off", "On"}, s.stereo ? 1 : 0);
+    add("mute", "AUDIO", "Mute", "", {"Off", "On"}, s.muted ? 1 : 0);
     return items;
 }
 

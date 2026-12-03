@@ -1,8 +1,8 @@
 // Integrated track editor view: a top-down tile editor drawn into a
 // UiCanvas. Pure presentation/interaction model in the LibraryView mould:
 // the SDL shell feeds EditorInput events, draws the canvas each frame,
-// performs the returned EditorCommand (playtest, 3D preview, file dialogs)
-// and may paint a live 3D preview into preview_rect().
+// performs the returned EditorCommand (play, the 3D view in the side slot,
+// file dialogs) and may paint the live 3D view into preview_rect().
 #pragma once
 
 #include <cstdint>
@@ -66,8 +66,8 @@ struct EditorInput {
 struct EditorCommand {
     enum class Kind {
         None,
-        Playtest,         // play the current road starting at `row`
-        Preview3D,        // toggle the live 3D preview in preview_rect()
+        Playtest,         // play the map starting at `row`
+        Preview3D,        // F6: the live 3D view in preview_rect() on or off
         Save,             // save the map into its pack
         Background,       // choose the map's background
         Quit,             // leave the editor (shell checks for unsaved changes)
@@ -115,9 +115,9 @@ public:
     UiRect preview_rect() const { return preview_; }
     void set_preview_active(bool active) { preview_active_ = active; }
     bool preview_active() const { return preview_active_; }
-    // The road's length (the Rows field, its - and +): longer at once,
+    // The map's length (the Rows field, its - and +): longer at once,
     // shorter at once down to the last row with something on it, and below
-    // that only after asking (a dialog: Enter or APPLY, Esc or CANCEL).
+    // that only after asking (a dialog: Enter or SHORTEN, Esc or CANCEL).
     void request_rows(std::size_t rows);
     std::size_t rows_question() const { return pending_rows_; }  // 0: not asking
 
@@ -149,15 +149,15 @@ public:
     bool cell_center3d(std::size_t row, std::size_t lane, float& x, float& y) const;
 
     void set_status(std::string message, bool error = false);
-    // Undo / redo one step and say which ("undo fill").
+    // Undo / redo one step and say which ("Undid fill").
     void undo_step();
     void redo_step();
     void set_title(std::string title) { title_ = std::move(title); }
-    // While a text field (the road name, a level value) is being typed into,
-    // the shell turns on text input and sends EditorInput::Kind::Text.
+    // While a text field (the map's name, one of its settings) is being typed
+    // into, the shell turns on text input and sends EditorInput::Kind::Text.
     bool text_editing() const { return field_ != Field::None; }
-    // The map's background, shown in the level panel with a CHANGE button
-    // (empty: no row).
+    // The map's background ("World 3"), shown among the map's settings as a
+    // button that chooses another (empty: no row).
     void set_background_label(std::string label) { background_label_ = std::move(label); }
 
     // ---- state (also used by tests and the snapshot tool)
@@ -245,12 +245,17 @@ private:
     static CellPos start_cell();
     void draw_start_marker(UiCanvas& cv) const;
     // The BRUSH sample: what the brush makes of an empty cell, drawn as the
-    // structure buttons draw theirs.
+    // structure buttons draw theirs; and the brush in words, a line or two
+    // ("Tall wall," and "deck 5, top 3").
     void draw_brush_sample(UiCanvas& cv, UiRect r) const;
+    std::vector<std::string> brush_summary() const;
+    // Back to the colours the map was opened with, or to the editor's own.
+    void revert_colours();
+    void default_colours();
     void draw_minimap(UiCanvas& cv);
     void draw_right(UiCanvas& cv, double t);
     void draw_status(UiCanvas& cv, double t);
-    // The road check (left) and the status or cursor position (right).
+    // The map check (left) and the status or cursor position (right).
     void draw_status_line(UiCanvas& cv, UiRect r, int y, UiRect issue_hit, double t);
     int button(UiCanvas& cv, UiRect r, const std::string& label, bool active, Action a, int arg = 0,
                bool enabled = true);
@@ -355,7 +360,5 @@ private:
     int cell_w_ = 16, cell_h_ = 8;
     std::vector<Hit> hits_;
 };
-
-const char* editor_tool_name(EditorView::Tool t);
 
 } // namespace skyroads

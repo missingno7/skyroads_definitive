@@ -335,7 +335,7 @@ bool EditorDocument::duplicate_rows(std::size_t first, std::size_t count) {
     if (road_.rows.size() + count > kMaxEditorRows) return false;
     std::vector<RoadRow> copy(road_.rows.begin() + std::ptrdiff_t(first),
                               road_.rows.begin() + std::ptrdiff_t(first + count));
-    return splice_rows(first + count, {}, std::move(copy), "duplicate rows");
+    return splice_rows(first + count, {}, std::move(copy), "repeat rows");
 }
 
 // ---- rows
@@ -389,7 +389,7 @@ bool EditorDocument::set_palette_entry(std::uint8_t index, VgaColor color, bool 
     if (derive_shades) derive_shades_from(op.after, index);
     if (palette_equal(op.after, op.before)) return true;
     apply(op, true);
-    record(std::move(op), "palette " + std::to_string(index), "palette:" + std::to_string(index));
+    record(std::move(op), "colour " + std::to_string(index), "palette:" + std::to_string(index));
     return true;
 }
 
@@ -404,7 +404,7 @@ bool EditorDocument::set_palette(const LevelPalette& palette, const std::string&
 bool EditorDocument::rederive_all_shades() {
     LevelPalette p = road_.palette;
     ray_trace_palette(p);
-    return set_palette(p, "derive shades");
+    return set_palette(p, "shades");
 }
 
 bool EditorDocument::set_config(const LevelConfig& config) {
@@ -422,7 +422,7 @@ bool EditorDocument::set_config(const LevelConfig& config) {
     ConfigOp op{road_.config, config};
     apply(op, true);
     const std::string label = key == "config:gravity" ? "gravity" : key == "config:fuel" ? "fuel" :
-                              key == "config:oxygen" ? "oxygen" : "level settings";
+                              key == "config:oxygen" ? "oxygen" : "map settings";
     record(op, label, key);
     return true;
 }
@@ -472,18 +472,15 @@ std::vector<RoadIssue> EditorDocument::validate(std::size_t* packed_bytes) const
     using S = RoadIssue::Severity;
     std::vector<RoadIssue> issues = validate_road(road_);
     const LevelConfig& c = road_.config;
-    if (c.gravity < kEditorGravityMin || c.gravity > kEditorGravityMax) {
-        issues.push_back({S::Warning, "gravity " + std::to_string(c.gravity) +
-                                          " is outside the original editor range 4..20", 0, 0});
-    }
-    if (c.fuel_distance < kEditorFuelMin || c.fuel_distance > kEditorFuelMax) {
-        issues.push_back({S::Warning, "fuel " + std::to_string(c.fuel_distance) +
-                                          " is outside the original editor range 1..1000", 0, 0});
-    }
-    if (c.oxygen_time < kEditorOxygenMin || c.oxygen_time > kEditorOxygenMax) {
-        issues.push_back({S::Warning, "oxygen " + std::to_string(c.oxygen_time) +
-                                          " is outside the original editor range 1..800", 0, 0});
-    }
+    // A setting outside what the original's editor allowed.
+    const auto range = [&](const char* name, int value, int low, int high) {
+        if (value >= low && value <= high) return;
+        issues.push_back({S::Warning, std::string(name) + " " + std::to_string(value) + " - the original allowed " +
+                                          std::to_string(low) + " to " + std::to_string(high), 0, 0});
+    };
+    range("Gravity", c.gravity, kEditorGravityMin, kEditorGravityMax);
+    range("Fuel", c.fuel_distance, kEditorFuelMin, kEditorFuelMax);
+    range("Oxygen", c.oxygen_time, kEditorOxygenMin, kEditorOxygenMax);
     std::size_t tunnel_roofs = 0, first_r = 0, first_l = 0;
     for (std::size_t r = 0; r < road_.rows.size(); ++r) {
         for (std::size_t l = 0; l < kRoadLanes; ++l) {
@@ -497,19 +494,21 @@ std::vector<RoadIssue> EditorDocument::validate(std::size_t* packed_bytes) const
         }
     }
     if (tunnel_roofs) {
-        issues.push_back({S::Warning, std::to_string(tunnel_roofs) +
-                                          " tunnel cell(s) carry a top colour; ROADS.LZS packing clears it",
+        // Packing a road for the original game clears it.
+        issues.push_back({S::Warning, "Tunnels can't have a top colour (" + std::to_string(tunnel_roofs) +
+                                          (tunnel_roofs == 1 ? " cell)" : " cells)"),
                           first_r, first_l});
     }
     if (!road_.rows.empty() && stage_length() < road_.rows.size()) {
-        issues.push_back({S::Warning, std::to_string(road_.rows.size() - stage_length()) +
-                                          " trailing empty row(s): the original editor saves only up to the last "
-                                          "non-empty row",
+        // The original editor saves only up to the last row with something on it.
+        const std::size_t spare = road_.rows.size() - stage_length();
+        issues.push_back({S::Warning, std::to_string(spare) + (spare == 1 ? " empty row" : " empty rows") +
+                                          " at the end",
                           stage_length(), 0});
     }
     // The ship starts at row 3 (kGameplayStart = 3 << 16), mid-lane 3.
     if (road_.rows.size() > 3 && (road_.rows[3][3] & 0xFu) == 0 && (road_.rows[3][3] & 0xF00u) == 0) {
-        issues.push_back({S::Warning, "no deck under the start position (row 3, lane 4)", 3, 3});
+        issues.push_back({S::Warning, "Nothing under the start", 3, 3});
     }
     bool has_errors = false;
     for (const auto& i : issues) has_errors = has_errors || i.severity == S::Error;
@@ -517,8 +516,8 @@ std::vector<RoadIssue> EditorDocument::validate(std::size_t* packed_bytes) const
         const std::size_t packed = packed_size();
         if (packed_bytes) *packed_bytes = packed;
         if (packed + kRoadsDirectoryEntryBytes * 31 > kRoadsArchiveLimit) {
-            issues.push_back({S::Error, "packed road is " + std::to_string(packed) +
-                                            " bytes: it cannot fit a 64 KiB ROADS.LZS", 0, 0});
+            // Packed, it cannot fit a 64 KiB ROADS.LZS.
+            issues.push_back({S::Error, "Too big for the original game", 0, 0});
         }
     }
     return issues;

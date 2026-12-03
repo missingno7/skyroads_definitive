@@ -142,7 +142,7 @@ void ray_trace_palette(LevelPalette& palette);
 // false when `base` is not a base colour.
 bool derive_shades_from(LevelPalette& palette, std::uint8_t base);
 bool is_base_palette_entry(std::uint8_t index);
-// Name of what a palette entry colours ("slab 5 front", "wall top", ...).
+// Name of what a palette entry colours ("Deck 5 front", "Block top", ...).
 std::string palette_entry_role(std::uint8_t index);
 
 // ---- original editor key semantics (editor.c stage_editor default case) --
@@ -172,9 +172,9 @@ struct CellBrush {
 // ---- tool palette catalogues ------------------------------------------
 struct StructureInfo {
     CellStructure type;
-    const char* name;   // "tunnel"
-    const char* label;  // as the original legend: "  tunnel", "  2*wall"
-    char key;           // original editor key '1'..'6'
+    const char* name;        // "tunnel", "tall wall"
+    const char* short_name;  // for a small button, six characters at most: "t.wall"
+    char key;                // original editor key '1'..'6'
     const char* description;
 };
 const std::array<StructureInfo, kCellStructureCount>& structure_catalog();
@@ -197,7 +197,8 @@ char roof_colour_key(std::uint8_t colour);  // 0 = no printable key (original us
 int slab_colour_for_key(char key);
 int roof_colour_for_key(char key);
 
-// One-line human description of a cell word.
+// One-line description of a cell word: "deck 5 (burning), tall wall, top 3";
+// "empty" for a hole.
 std::string describe_cell(std::uint16_t word);
 
 } // namespace skyroads

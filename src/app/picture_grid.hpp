@@ -40,7 +40,6 @@ struct GridResult {
 class PictureGrid {
 public:
     void set_title(std::string title) { title_ = std::move(title); }
-    void set_message(std::string message) { message_ = std::move(message); }
     void set_tiles(std::vector<PictureTile> tiles);
     void set_cursor(std::size_t index);
     // Touch: a finger-sized close button. `target` in canvas pixels.
@@ -55,7 +54,6 @@ public:
 
 private:
     std::string title_;
-    std::string message_;
     std::vector<PictureTile> tiles_;
     std::size_t cursor_ = 0;
     int hover_ = -1;

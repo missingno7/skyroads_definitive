@@ -128,10 +128,11 @@ bool Pack::is_package(const AssetProvider& provider) {
 
 Pack Pack::read(const AssetProvider& provider) {
     const Json j = Json::parse(text_of(provider.read_required(kPackManifestName)));
-    if (!j.is_object()) throw std::runtime_error("PACK.JSON is not a JSON object");
+    // These messages can reach the launcher's status line: plain words.
+    if (!j.is_object()) throw std::runtime_error("This is not a pack");
     const std::string format = j["format"].as_string("");
     const int version = format_version(format, kPackFormatName);
-    if (version == 0) throw std::runtime_error("unsupported pack format: " + format);
+    if (version == 0) throw std::runtime_error("The pack was made for another program");
     if (version > kPackFormatVersion) throw NewerVersionError("this pack");
     for (const Json& feature : j["requires"].items()) {
         const std::string name = feature.as_string("");
@@ -284,7 +285,7 @@ const std::vector<std::uint8_t>* Pack::title_image() const {
 std::vector<RoadIssue> Pack::validate() const {
     using S = RoadIssue::Severity;
     std::vector<RoadIssue> issues;
-    if (details.name.empty()) issues.push_back({S::Error, "the pack needs a name", 0, 0});
+    if (details.name.empty()) issues.push_back({S::Error, "The pack needs a name", 0, 0});
     for (std::size_t i = 0; i < maps.size(); ++i) {
         const PackMap& m = maps[i];
         const std::string label = m.name + ": ";
@@ -371,7 +372,7 @@ std::vector<std::pair<std::string, std::vector<std::uint8_t>>> Pack::package_fil
 
 void Pack::save(const std::filesystem::path& folder) const {
     if (looks_like_distribution(folder)) {
-        throw std::runtime_error("refusing to write into a game distribution");
+        throw std::runtime_error("A game's folder can't hold a pack");
     }
     const auto all = package_files();  // the manifest, then every other file
 
@@ -407,7 +408,7 @@ void Pack::save(const std::filesystem::path& folder) const {
 
 void Pack::save_map(const std::filesystem::path& folder, std::size_t index) const {
     if (looks_like_distribution(folder)) {
-        throw std::runtime_error("refusing to write into a game distribution");
+        throw std::runtime_error("A game's folder can't hold a pack");
     }
     const PackMap& m = maps.at(index);
     for (const auto& issue : validate_road(m.road)) {
@@ -423,8 +424,8 @@ void Pack::export_zip(const std::filesystem::path& zip) const {
 
 std::vector<std::string> Pack::dos_export_problems(const std::vector<std::uint8_t>& base_archive) const {
     std::vector<std::string> problems;
-    if (maps.empty()) problems.push_back("the pack has no maps");
-    if (maps.size() > kPlayableLevelCount) problems.push_back("the original game has room for 30 roads");
+    if (maps.empty()) problems.push_back("The pack has no maps");
+    if (maps.size() > kPlayableLevelCount) problems.push_back("The original game has room for 30 roads");
     for (const auto& m : maps) {
         for (const auto& issue : validate_road(m.road)) {
             problems.push_back(m.name + ": " + issue.message);

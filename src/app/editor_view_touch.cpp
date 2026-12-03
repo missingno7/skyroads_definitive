@@ -1,6 +1,6 @@
 // The track editor laid out for fingers (EditorView::set_touch). Every key's
 // work has a button: the tools down the left, the edits that need a
-// selection or the clipboard along the bottom, and the brush, the level's
+// selection or the clipboard along the bottom, and the brush, the map's
 // settings and its colours on the pages of a side panel that a finger
 // scrolls. One finger draws on the grid; two fingers scroll and pinch.
 #include "editor_view.hpp"
@@ -23,7 +23,7 @@ UiRect intersect(UiRect r, UiRect clip) {
     return {x0, y0, std::max(0, x1 - x0), std::max(0, y1 - y0)};
 }
 
-const char* const kPanelNames[3] = {"BRUSH", "LEVEL", "COLOURS"};
+const char* const kPanelNames[3] = {"BRUSH", "MAP", "COLOURS"};
 
 } // namespace
 
@@ -59,8 +59,8 @@ void EditorView::draw_touch(UiCanvas& cv, double t) {
         cv.frame({view3d_rect_.x - 1, view3d_rect_.y - 1, view3d_rect_.w + 2, view3d_rect_.h + 2},
                  with_alpha(kAccent, 90), 1);
         cv.text_clipped(view3d_rect_.x, view3d_rect_.y - 12 * s,
-                        "3D  row " + std::to_string(std::lround(std::max(0.0, camera_row_))) +
-                            "  two fingers move",
+                        "Row " + std::to_string(std::lround(std::max(0.0, camera_row_))) +
+                            " - two fingers scroll",
                         kDim, s, view3d_rect_.w);
     } else {
         draw_grid(cv, t);
@@ -123,7 +123,7 @@ void EditorView::draw_top_bar_touch(UiCanvas& cv) {
     // The map's name: a tap renames it.
     const int room = rx - g - x;
     if (room > 4 * s) {
-        const std::string name = doc_.road().name.empty() ? std::string("untitled") : doc_.road().name;
+        const std::string name = doc_.road().name.empty() ? std::string("Untitled") : doc_.road().name;
         cv.text_clipped(x + 2 * s, (top_.h - 7 * s) / 2, name + (doc_.dirty() ? " *" : ""),
                         doc_.dirty() ? kWarn : kText, s, room - 4 * s);
         hit({x, g, room, bh}, Action::NameEdit);
@@ -245,7 +245,7 @@ int EditorView::draw_brush_page(UiCanvas& cv, int x0, int y, int w) {
     header("TOP COLOUR", Action::BrushTopToggle, brush_.set_roof);
     swatches(true);
 
-    header("SURFACES", Action::None, false);
+    header("EFFECTS", Action::None, false);
     const auto& surfaces = special_surface_catalog();
     for (std::size_t k = 0; k < surfaces.size(); ++k) {
         const auto& info = surfaces[k];
@@ -268,16 +268,11 @@ int EditorView::draw_brush_page(UiCanvas& cv, int x0, int y, int w) {
     {
         const UiRect r{x0, y, 24 * s, 16 * s};
         draw_brush_sample(cv, r);
-        std::string d;
-        if (tool_ == Tool::Erase) {
-            d = "erase";
-        } else {
-            if (brush_.set_structure) d += structure_name(std::uint8_t(brush_.structure));
-            if (brush_.set_slab) d += (d.empty() ? "" : " ") + std::string("deck ") + std::to_string(brush_.slab);
-            if (brush_.set_roof) d += (d.empty() ? "" : " ") + std::string("top ") + std::to_string(brush_.roof);
-            if (d.empty()) d = "(nothing)";
+        const std::vector<std::string> lines = brush_summary();
+        for (std::size_t k = 0; k < lines.size(); ++k) {
+            cv.text_clipped(r.x + r.w + 4 * s, y + (lines.size() > 1 ? int(k) * 9 * s : 4 * s), lines[k], kDim, s,
+                            w - r.w - 4 * s);
         }
-        cv.text_clipped(r.x + r.w + 4 * s, y + 4 * s, d, kDim, s, w - r.w - 4 * s);
         y += r.h + g;
     }
     return y;
@@ -299,7 +294,7 @@ int EditorView::draw_level_page(UiCanvas& cv, int x0, int y, int w, double t) {
         const bool editing = field_ == Field::Name;
         cv.fill(r, editing ? rgb(0x000000) : rgb(0x0a0c26));
         cv.frame(r, editing ? kAccent : kPanelEdge, 1);
-        const std::string name = doc_.road().name.empty() ? std::string("untitled") : doc_.road().name;
+        const std::string name = doc_.road().name.empty() ? std::string("Untitled") : doc_.road().name;
         cv.text_clipped(r.x + 3 * s, r.y + (r.h - 7 * s) / 2, editing ? field_text_ + blink() : name, kText, s,
                         r.w - 6 * s);
         hit(r, Action::NameEdit);
@@ -307,7 +302,7 @@ int EditorView::draw_level_page(UiCanvas& cv, int x0, int y, int w, double t) {
     }
 
     const LevelConfig& c = doc_.road().config;
-    // The three level settings, then the road's length in rows.
+    // The three settings, then the map's length in rows.
     const long values[4] = {c.gravity, c.fuel_distance, c.oxygen_time, long(doc_.rows())};
     const Field fields[4] = {Field::Gravity, Field::Fuel, Field::Oxygen, Field::Rows};
     const long lo[4] = {kEditorGravityMin, kEditorFuelMin, kEditorOxygenMin, 1};
@@ -332,21 +327,23 @@ int EditorView::draw_level_page(UiCanvas& cv, int x0, int y, int w, double t) {
     y += g;
 
     if (!background_label_.empty()) {
+        // The background is its own button: a tap chooses another.
         label("BACKGROUND", kAccent);
-        const int bw = std::max(row, UiCanvas::text_width("CHANGE", s) + 8 * s);
-        cv.text_clipped(x0, y + (row - 7 * s) / 2, background_label_, kDim, s, w - bw - g);
-        button(cv, {x0 + w - bw, y, bw, row}, "CHANGE", false, Action::Command,
-               int(EditorCommand::Kind::Background));
+        button(cv, {x0, y, w, row}, UiCanvas::clipped(sentence(background_label_), s, w - 2 * s), false,
+               Action::Command, int(EditorCommand::Kind::Background));
         y += row + g;
     }
 
+    // What the grid shows, in the order of the desktop layout.
     label("SHOW", kAccent);
-    const char* const names[4] = {"GRID", "ROWS", "EFFECTS", "BLOCKS"};
-    const bool on[4] = {show_grid, show_row_numbers, show_specials, show_structures};
     const int half = (w - g) / 2;
+    const bool wide = UiCanvas::text_width("ROW NUMBERS", s) + 4 * s <= half;
+    const char* const names[4] = {"BLOCKS", "GRID", "EFFECTS", wide ? "ROW NUMBERS" : "ROWS"};
+    const bool on[4] = {show_structures, show_grid, show_specials, show_row_numbers};
+    const int args[4] = {3, 0, 2, 1};  // Action::Overlay's numbers
     for (int i = 0; i < 4; ++i) {
         button(cv, {x0 + (i % 2) * (half + g), y + (i / 2) * (row + g), half, row}, names[i], on[i],
-               Action::Overlay, i);
+               Action::Overlay, args[i]);
     }
     y += 2 * (row + g);
     return y;
@@ -374,9 +371,7 @@ int EditorView::draw_colours_page(UiCanvas& cv, int x0, int y, int w) {
 
     const std::uint8_t e = palette_index_;
     const VgaColor c = doc_.road().palette[e];
-    std::string role = palette_entry_role(e);
-    if (is_special_colour(e) && e < 16) role += " - fixed";
-    cv.text_clipped(x0, y, role, kDim, s, w);
+    cv.text_clipped(x0, y, palette_entry_role(e), kDim, s, w);
     y += 11 * s;
 
     const char* const names[3] = {"R", "G", "B"};
@@ -401,7 +396,7 @@ int EditorView::draw_colours_page(UiCanvas& cv, int x0, int y, int w) {
     const int bw = (w - 2 * g) / 3;
     button(cv, {x0, y, bw, row}, derive_shades ? "AUTO" : "MANUAL", derive_shades, Action::DeriveToggle);
     button(cv, {x0 + bw + g, y, bw, row}, "SHADE", false, Action::DeriveAll);
-    button(cv, {x0 + 2 * (bw + g), y, w - 2 * (bw + g), row}, "RESET", false, Action::PaletteRestore);
+    button(cv, {x0 + 2 * (bw + g), y, w - 2 * (bw + g), row}, "REVERT", false, Action::PaletteRestore);
     y += row + g;
     return y;
 }
@@ -414,14 +409,16 @@ void EditorView::draw_bottom_touch(UiCanvas& cv) {
         Action action;
         bool enabled;
     };
+    // Eight buttons share the width: a short word each (select all or
+    // none, repeat the rows, a row more or less).
     const Item items[] = {
-        {has_selection_ ? "DESELECT" : "SELECT ALL", has_selection_ ? Action::Deselect : Action::SelectAll, true},
+        {has_selection_ ? "NONE" : "ALL", has_selection_ ? Action::Deselect : Action::SelectAll, true},
         {"COPY", Action::Copy, true},
         {"CUT", Action::Cut, true},
         {"PASTE", Action::Paste, !doc_.clipboard().empty()},
-        {"DUPLICATE", Action::Duplicate, true},
-        {"INSERT ROWS", Action::InsertRows, true},
-        {"DELETE ROWS", Action::DeleteRows, doc_.rows() > 1},
+        {"REPEAT", Action::Duplicate, true},
+        {"+ROWS", Action::InsertRows, true},
+        {"-ROWS", Action::DeleteRows, doc_.rows() > 1},
         {"CLEAR", Action::Clear, true},
     };
     constexpr int kItems = int(sizeof(items) / sizeof(items[0]));
