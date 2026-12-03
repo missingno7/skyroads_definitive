@@ -1,0 +1,52 @@
+# Release checks by hand
+
+What `tools/edition_sweep.sh`, the test suite and `tools/package_release.sh`
+cannot check. Do these with the release ZIP (`out/release/`), unpacked
+somewhere new, before handing it out.
+
+## Install and first start
+
+- [ ] A Windows PC that never had the build tools (no MSYS2, no Visual
+      Studio): unpack, start `skyroads.exe`. It opens without a console
+      window, shows the icon in the taskbar, and asks for games.
+- [ ] Windows 10, if available: the same.
+- [ ] Drop a game folder onto the window, then a game ZIP. Both appear.
+- [ ] Right-click `skyroads.exe` → Properties → Details: version 0.1.0.
+- [ ] SmartScreen: note what it says on the first start (the program is not
+      signed).
+
+## Input
+
+- [ ] A gamepad: steer, jump, menus, Start opens the settings.
+- [ ] Unplug the gamepad while driving, plug it back in.
+- [ ] Mouse: the volume bars drag; settings click and scroll.
+
+## Displays
+
+- [ ] Alt+Enter and F11: fullscreen and back, also while driving.
+- [ ] A second monitor: drag the window across, go fullscreen there.
+- [ ] Windows display scaling at 150% or more: the launcher and settings
+      are sharp and the right size.
+- [ ] A high refresh rate display: the frame rate (Settings → Show frame
+      rate) follows it in the 3D view.
+
+## Sound
+
+- [ ] Music and effects volume change while you listen.
+- [ ] Effects device → PC speaker during a road: the next effect beeps.
+- [ ] Unplug headphones (or switch the audio device) while playing: the
+      game goes on; note whether the sound follows.
+
+## Records
+
+- [ ] Finish a road: the result card, a new best time, the ghost on the next
+      attempt.
+- [ ] Watch a replay, seek and step.
+- [ ] Quit and start again: records, replays and settings are kept.
+- [ ] `%APPDATA%\SkyRoadsDefinitive\SkyRoads\skyroads.log` exists and shows
+      the version on its first line.
+
+## Editor
+
+- [ ] Make a pack, edit a map in 2D and 3D, playtest, save, play it from the
+      library.

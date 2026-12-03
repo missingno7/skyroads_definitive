@@ -16,7 +16,7 @@ are in the `licenses/` folder of a release.
 ## Nuked OPL3 (LGPL)
 
 The OPL3 emulator that plays the music is a separate library,
-`nuked-opl3.dll`, so you may replace it with your own build of Nuked OPL3
+`nuked-opl3.dll` (`libnuked-opl3.so` in the Android app), so you may replace it with your own build of Nuked OPL3
 (any version with the same `OPL3_*` functions). Its complete, unmodified
 source (`opl3.c`, `opl3.h`) and the licence text are in
 `licenses/nuked-opl3/`; the upstream project is

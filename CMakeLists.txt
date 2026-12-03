@@ -106,15 +106,19 @@ skyroads_warnings(skyroads-engine)
 
 
 # ----------------------------------------------------------------- audio
-# Nuked OPL3 is LGPL-2.1-or-later. On Windows it ships as its own
-# nuked-opl3.dll, so a player can replace it with their own build (the
-# licence's relinking terms); see docs/PROVENANCE.md and THIRD_PARTY.md.
-if(WIN32 AND NOT ANDROID)
+# Nuked OPL3 is LGPL-2.1-or-later. The game ships it as its own library
+# (nuked-opl3.dll on Windows, libnuked-opl3.so in the Android APK), so a
+# player can replace it with their own build (the licence's relinking
+# terms); see docs/PROVENANCE.md and THIRD_PARTY.md. Elsewhere (Linux
+# builds, nothing shipped) it is linked in.
+if(WIN32 OR ANDROID)
     add_library(nuked-opl3 SHARED third_party/nuked_opl3/opl3.c)
-    # nuked-opl3.dll (no "lib" prefix), with no MinGW runtime DLL of its own.
-    set_target_properties(nuked-opl3 PROPERTIES PREFIX "")
-    if(NOT MSVC)
-        target_link_options(nuked-opl3 PRIVATE -static-libgcc)
+    if(WIN32)
+        # nuked-opl3.dll (no "lib" prefix), with no MinGW runtime DLL of its own.
+        set_target_properties(nuked-opl3 PROPERTIES PREFIX "")
+        if(NOT MSVC)
+            target_link_options(nuked-opl3 PRIVATE -static-libgcc)
+        endif()
     endif()
 else()
     add_library(nuked-opl3 STATIC third_party/nuked_opl3/opl3.c)

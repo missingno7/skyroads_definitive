@@ -40,6 +40,7 @@ done
 
 # Documents.
 sed "s/@VERSION@/$version/" docs/release/README.txt > "$stage/README.txt"
+sed "s/@VERSION@/$version/" docs/release/RELEASE_NOTES.txt > "$stage/RELEASE_NOTES.txt"
 cp THIRD_PARTY.md "$stage/"
 
 # Licence texts, and Nuked OPL3's source.

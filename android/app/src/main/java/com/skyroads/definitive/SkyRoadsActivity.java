@@ -69,7 +69,9 @@ public final class SkyRoadsActivity extends SDLActivity {
 
     @Override
     protected String[] getLibraries() {
-        return new String[] {"SDL3", "main"};
+        // The OPL3 emulator before the game that needs it: Android before 6
+        // does not load a library's dependencies from the app by itself.
+        return new String[] {"SDL3", "nuked-opl3", "main"};
     }
 
     /** Runs on SDL's native thread, just before SDL_main. */

@@ -174,6 +174,12 @@ private:
 inline void show_fatal_error(const AppLog& log, const std::string& what) {
     if (log.terminal()) return;
     std::string text = "SkyRoads Definitive stopped:\n\n" + what;
+    // The usual cause of a window or graphics failure, in plain words.
+    if (what.find("EGL") != std::string::npos || what.find("GL") != std::string::npos ||
+        what.find("CreateWindow") != std::string::npos) {
+        text += "\n\nThe graphics card or its driver could not start the picture output the game "
+                "uses (Direct3D 11, through ANGLE). Updating the graphics driver usually helps.";
+    }
     if (!log.path().empty()) text += "\n\nDetails are in\n" + log.path().string();
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "SkyRoads Definitive", text.c_str(), nullptr);
 }

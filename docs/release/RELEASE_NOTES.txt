@@ -1,0 +1,50 @@
+SkyRoads Definitive @VERSION@ - release notes
+=============================================
+
+0.1.0 - the first release
+-------------------------
+A native port of SkyRoads that plays your own copy of the game.
+
+The game
+  - The original game, tick for tick: physics, roads, tunnels, crashes,
+    fuel and oxygen, the demo, the menus and the original settings screen.
+  - Every known edition: the 1993 and 1994 releases (English, French,
+    German), the Xmas Special (English, German), the shareware and Sony
+    demos, and the 1992 Cosmonaut 2 beta. Folders and ZIP files both work.
+  - Two pictures: the original 320x200 picture, exact to the pixel, or a 3D
+    view at any size, smooth at your display's refresh rate, with the same
+    lens as the original, widescreen with a generated wider cockpit, and an
+    optional CRT effect.
+  - Sound Blaster or PC speaker effects, stereo effects, music and effects
+    volume.
+
+Around it
+  - A library of your games and map packs, with a live 3D preview of each
+    road and per-road records.
+  - Every run is recorded: replays with seeking and stepping, and a ghost of
+    your best run to race in the 3D view.
+  - A track editor: top-down or through the game's own view, map packs with
+    their own backgrounds, playtesting from any row. A pack whose maps stay
+    within the original's limits can be exported as a ROADS.LZS for the
+    original game.
+  - Keyboard, mouse, gamepad and touch.
+  - No console window; a log of this run and the one before.
+
+
+Known issues
+------------
+  - Not yet compared with the original game, frame by frame: running out of
+    fuel and crashing in a tunnel, and the fades and menus of every edition.
+    They are built from the original's source and checked by tests, but
+    these comparisons are still to be done.
+  - The music for a road is picked at random, as in the original, but not
+    from the same timer readings, so a given moment can pick another song
+    than the original would.
+  - The 3D view needs Direct3D 11 (through ANGLE). On a graphics card or
+    driver without it the game stops with a message.
+  - Windows 10 and computers other than the developer's are not tested yet,
+    and the program is not signed: Windows SmartScreen may warn when it is
+    first started.
+  - The launcher uses a little CPU while idle (about 15% of one core, 5%
+    after half a minute untouched), as it draws its page in software.
+  - The Android build is experimental and not part of this release.

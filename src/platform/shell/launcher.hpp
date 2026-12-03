@@ -26,10 +26,14 @@ public:
         }());
         const std::uint64_t start = SDL_GetTicksNS();
         platform_.set_ui_capture(true);
+        std::uint64_t last_input = start;
+        std::uint64_t next_draw = start;
         while (true) {
             platform_.pump_events();
             if (platform_.quitting()) return 0;
+            bool input = false;
             for (const auto& event : platform_.take_ui_events()) {
+                input = true;
                 if (!dispatch(translate(event))) return 0;
             }
             using A = skyroads::ProductAction;
@@ -38,9 +42,13 @@ public:
                 {A::Up, K::Up}, {A::Down, K::Down}, {A::Left, K::Left},
                 {A::Right, K::Right}, {A::Confirm, K::Confirm},
                 {A::Back, K::Back}, {A::Jump, K::Mark}, {A::Menu, K::Context}};
-            while (auto choice = platform_.take_file_choice()) file_chosen(*choice);
+            while (auto choice = platform_.take_file_choice()) {
+                input = true;
+                file_chosen(*choice);
+            }
             for (const auto& [action, kind] : semantic) {
                 if (platform_.input().consume_pressed(action)) {
+                    input = true;
                     if (view_.filter_editing() &&
                         kind != K::Confirm && kind != K::Back) {
                         continue;
@@ -50,10 +58,26 @@ public:
             }
             // Start (gamepad) / F1 opens the settings, as S does.
             if (platform_.input().consume_pressed(A::Overlay) && !view_.filter_editing()) {
+                input = true;
                 if (!dispatch({K::Settings, -1, -1})) return 0;
             }
             update_menu_music();
-            draw((SDL_GetTicksNS() - start) / 1e9);
+            // The page is drawn in software: at full rate only while a 3D
+            // preview plays or just after input; otherwise 30 times a second
+            // (the cursor's pulse), 10 after half a minute untouched.
+            const std::uint64_t now = SDL_GetTicksNS();
+            if (input) last_input = now;
+            const std::uint64_t idle = now - last_input;
+            const std::uint64_t interval =
+                preview_shown_ || idle < UINT64_C(500000000) ? 0
+                : idle < UINT64_C(30000000000)              ? UINT64_C(1000000000) / 30
+                                                            : UINT64_C(1000000000) / 10;
+            if (now < next_draw) {
+                SDL_Delay(8);
+                continue;
+            }
+            next_draw = now + interval;
+            draw((now - start) / 1e9);
             if (!options_.capture_frame.empty() && platform_.capture_written()) {
                 // The platform has captured the presented framebuffer
                 // (canvas plus any GPU preview), after --capture-after.
@@ -1037,6 +1061,7 @@ private:
         const bool preview = !settings_open_ && !view_.modal_open() &&
                              view_.road_preview(preview_road, preview_rect) &&
                              update_road_preview(preview_road, t);
+        preview_shown_ = preview;
         if (settings_open_) {
             const int pw = std::min(canvas_.width() - 20, std::max(480, canvas_.width() * 60 / 100));
             const int ph = std::min(canvas_.height() - 20, std::max(400, canvas_.height() * 82 / 100));
@@ -1100,6 +1125,7 @@ private:
     skyroads::GameLibrary& library_;
     skyroads::LibraryView view_;
     skyroads::SettingsView settings_view_;
+    bool preview_shown_ = false;  // a live 3D preview was on the last frame
     bool settings_open_ = false;
     skyroads::UiRect settings_area_{};
     skyroads::UiCanvas canvas_;

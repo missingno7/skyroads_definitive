@@ -138,7 +138,8 @@ android {
                     // (libSDL3.so is built with stl=none), so a static C++
                     // runtime avoids having to load libc++_shared.so first.
                     "-DANDROID_STL=c++_static"
-                targets "skyroads"
+                // libnuked-opl3.so ships beside libmain.so (LGPL: replaceable).
+                targets "skyroads", "nuked-opl3"
             }
         }
 
