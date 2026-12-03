@@ -4,3 +4,5 @@
 *.zst binary
 *.sig binary
 *.png binary
+*.gif binary
+*.srrun binary

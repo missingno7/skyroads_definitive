@@ -98,6 +98,15 @@ int main(int argc, char** argv) {
         SessionRequest request;
         request.start_road = options.start_road;
         request.replay_at = options.replay_at;
+        request.capture_frames = options.capture_frames;
+        request.capture_seconds = options.capture_seconds;
+        request.capture_fps = options.capture_fps;
+        if (!options.ghost_file.empty()) {
+            auto ghost = skyroads::load_run(skyroads::path_from_utf8(options.ghost_file));
+            if (!ghost) throw std::runtime_error("not a readable run: " + options.ghost_file);
+            request.ghost = std::make_shared<const skyroads::RunRecord>(std::move(*ghost));
+        }
+        platform.script_keys(options.keys);
         if (!options.asset_directory.empty()) {
             auto provider = open_distribution(options.asset_directory);
             skyroads::LibraryEntry entry;

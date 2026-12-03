@@ -64,6 +64,12 @@ struct SessionRequest {
     // paused at (seconds; negative: it plays from its start).
     std::shared_ptr<const skyroads::RunRecord> replay;
     double replay_at = -1.0;
+    // The replay written as pictures instead of shown at its own pace: into
+    // this folder, from replay_at, for capture_seconds (0: to its end), at
+    // capture_fps. For screenshots and footage.
+    std::string capture_frames;
+    double capture_seconds = 0.0;
+    int capture_fps = 60;
     // A run to race against as the ghost on its road (otherwise your best).
     std::shared_ptr<const skyroads::RunRecord> ghost;
     // A pack: its maps are played instead of the game's roads. With it, its

@@ -42,6 +42,7 @@ done
 sed "s/@VERSION@/$version/" docs/release/README.txt > "$stage/README.txt"
 sed "s/@VERSION@/$version/" docs/release/RELEASE_NOTES.txt > "$stage/RELEASE_NOTES.txt"
 cp THIRD_PARTY.md "$stage/"
+cp LICENSE "$stage/LICENSE.txt"
 
 # Licence texts, and Nuked OPL3's source.
 licenses="third_party/prebuilt"

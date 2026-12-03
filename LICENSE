@@ -1,0 +1,126 @@
+SkyRoads Definitive - licensing
+===============================
+
+SkyRoads Definitive is an unofficial fan port of SkyRoads (Bluemoon
+Interactive, 1993). It is not affiliated with or endorsed by Bluemoon
+Interactive. It is made for preservation, for study, and so that the game
+can still be enjoyed on today's computers.
+
+Different parts of this repository are under different terms. Which file
+belongs to which part is recorded, directory by directory, in
+docs/PROVENANCE.md. Where that record leaves a file in doubt, treat the file
+as belonging to part 1.
+
+
+1. The original game, and what is reconstructed from it
+-------------------------------------------------------
+
+SkyRoads, its program, roads, pictures, music and sound effects are
+copyright (c) Bluemoon Interactive. Bluemoon distributes the game as
+freeware. Freeware is not an open-source licence, and Bluemoon has not
+released the game's source code or content under one.
+
+Part of this repository reproduces the original game: it was reconstructed
+from the behaviour of the original program and written to match the
+original's source, routine for routine. That part is
+
+  - the gameplay engine and its session (src/game),
+  - the original 320x200 renderer, the intro and the original's menu
+    pictures (src/render/faithful),
+  - the music sequencer and the sound mixers (src/audio),
+  - the decoders of the original's file formats (the *_archive, road_cell,
+    sfx_event and tunnel_profile files of src/assets, and
+    src/core/lzs_decoder.hpp),
+  - the original's menu flow, configuration record and road driver
+    (src/runtime: menu_flow.hpp, original_config.hpp, road_driver.*,
+    semantic_input.hpp),
+  - and the outputs of the original program kept for comparison
+    (tests/expected, reference/fingerprints).
+
+NO licence, open-source or otherwise, is granted or implied on that part,
+by this file or by anything else in this repository. We do not claim
+ownership of the original work or of what derives from it, and all rights
+in it remain with Bluemoon Interactive. It is published here so that the
+port can be read, checked against the original and built for personal use.
+
+The game's data is not part of this repository and is not included in any
+release of SkyRoads Definitive. The program plays the copy of SkyRoads you
+give it, and only reads it. Bluemoon's official freeware release is at
+
+    http://www.bluemoon.ee/history/skyroads/
+
+If you hold rights in SkyRoads and have any concern about this project,
+please open an issue at https://github.com/missingno7/skyroads_definitive
+or contact its maintainer through GitHub. We will answer, and will change or
+remove whatever is asked.
+
+
+2. What was written for SkyRoads Definitive
+-------------------------------------------
+
+Everything that is not in part 1 or part 3 was written for this project
+and does not derive from Bluemoon's work:
+
+  - the game library and the identification of editions (src/editions),
+  - running a road natively, recorded runs, replays, ghosts, statistics and
+    user data (the rest of src/runtime),
+  - map packs, their format and the track editor (src/editor, and the
+    road_format, asset_provider and music_layout files of src/assets),
+  - the 3D view (src/render/gpu), and the dashboard_extension and
+    world_picture files of src/render/faithful,
+  - the launcher, settings, menus and editor interface (src/app),
+  - the program itself and its platform layer (src/shell, src/platform),
+  - the general-purpose code (the rest of src/core),
+  - gameplay_sound.hpp and state_hash.hpp in src/game,
+  - the verification tools and the test suite's own code (src/tools, tests,
+    without the original program's outputs named in part 1),
+  - the Android application (android),
+  - the build, packaging and capture scripts, the CI workflow, and the
+    documentation and the pictures made with the port (CMakeLists.txt,
+    cmake, tools, .github, docs, README.md).
+
+Where one of these files also holds something of part 1 - a constant, a
+table, a behaviour reproduced from the original - this licence covers only
+what is ours.
+
+That work is copyright (c) 2026 missingno7 and released under the MIT
+License:
+
+    Permission is hereby granted, free of charge, to any person obtaining
+    a copy of this software and associated documentation files (the
+    "Software"), to deal in the Software without restriction, including
+    without limitation the rights to use, copy, modify, merge, publish,
+    distribute, sublicense, and/or sell copies of the Software, and to
+    permit persons to whom the Software is furnished to do so, subject to
+    the following conditions:
+
+    The above copyright notice and this permission notice shall be
+    included in all copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+    EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+    MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+    NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS
+    BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN
+    ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+    CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE.
+
+
+3. Third-party components
+-------------------------
+
+These keep their own licences, which nothing above changes. THIRD_PARTY.md
+lists what a release contains and where each licence text is.
+
+  - Nuked OPL3 1.8 (third_party/nuked_opl3), copyright (c) Nuke.YKT:
+    GNU LGPL 2.1 or later. It is built as its own library so that it can
+    be replaced.
+  - The VGA 8x8 font (third_party/font8x8), from SeaBIOS vgafonts.c:
+    public domain.
+  - EGL and OpenGL ES headers (third_party/khronos): Apache 2.0 and MIT
+    (Khronos), BSD-style (ANGLE's extension headers).
+  - The packages in third_party/packages, kept so that a build can be
+    repeated: SDL 3 (zlib licence), ANGLE (BSD 3-clause), zlib (zlib
+    licence), the GCC runtime libraries (GPL 3 with the GCC Runtime Library
+    Exception) and winpthreads (MIT and BSD-style).

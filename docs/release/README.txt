@@ -5,7 +5,10 @@ A native port of SkyRoads (Bluemoon Interactive, 1993) for today's PCs: the
 original game as it played, in its own 320x200 picture or in a smooth 3D
 view at any size, with replays, ghosts, a track editor and map packs.
 
-It contains no SkyRoads game data. You need your own copy of SkyRoads.
+It is an unofficial fan port, not affiliated with Bluemoon Interactive, and
+it contains no SkyRoads game data. You need your own copy of SkyRoads.
+Bluemoon offers the game as freeware at
+  http://www.bluemoon.ee/history/skyroads/
 
 
 Getting started
@@ -64,6 +67,9 @@ Command line
 
 Licences
 --------
+SkyRoads is copyright Bluemoon Interactive. LICENSE.txt has the terms of
+SkyRoads Definitive: the MIT License for what was written for it, and no
+licence on the parts that reproduce the original game.
 SkyRoads Definitive uses SDL, ANGLE, Nuked OPL3 and others: see
 THIRD_PARTY.md and the licenses folder. nuked-opl3.dll may be replaced with
 your own build of Nuked OPL3 (LGPL).

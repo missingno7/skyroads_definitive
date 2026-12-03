@@ -218,6 +218,11 @@ public:
     // ---- frame capture (--capture-frame)
 
     void set_capture_after(std::uint64_t presents) { capture_skip_ = presents; }
+    // The next picture presented is also written to this .ppm.
+    void capture_next_present(std::string path) { capture_once_ = std::move(path); }
+    // --keys: SDL key names, pressed in turn a few frames apart once the
+    // window is up ("-" waits a turn), so a capture can reach a page.
+    void script_keys(const std::string& names);
 
 private:
     struct OpenGamepad {
@@ -305,6 +310,11 @@ private:
     int panel_y_ = 0;
     std::uint64_t capture_skip_ = 0;
     bool capture_written_ = false;
+    std::string capture_once_;
+    std::vector<int> scripted_keys_;  // scancodes still to press; 0 waits
+    std::size_t scripted_next_ = 0;
+    std::uint64_t scripted_pumps_ = 0;
+    void write_capture(const std::string& path);
     bool quitting_ = false;
     bool suspended_ = false;
     bool gameplay_active_ = false;

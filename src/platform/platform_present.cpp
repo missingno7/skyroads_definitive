@@ -91,7 +91,7 @@ void Platform::present_indexed(
     // shown again only four times a second (in case the window needs it).
     const std::uint64_t now = SDL_GetTicksNS();
     const bool plain = panel_ == nullptr && !(gameplay_active_ && settings_->show_frame_rate) &&
-                       capture_frame_.empty();
+                       capture_frame_.empty() && capture_once_.empty();
     if (plain && indexed_serial_ == present_serial_ && width == indexed_w_ && height == indexed_h_ &&
         now - indexed_at_ < UINT64_C(250000000) && pixels == indexed_pixels_ &&
         palette == indexed_palette_) {
@@ -288,6 +288,50 @@ void Platform::draw_overlay_background(int width, int height,
     }
 }
 
+void Platform::write_capture(const std::string& path) {
+    int width = 0;
+    int height = 0;
+    if (!SDL_GetWindowSizeInPixels(
+            window_, &width, &height)) {
+        fail_sdl("SDL_GetWindowSizeInPixels");
+    }
+    std::vector<uint8_t> rgba(
+        static_cast<std::size_t>(width) *
+        static_cast<std::size_t>(height) * 4u);
+    glReadPixels(
+        0, 0, width, height,
+        GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+    if (glGetError() != GL_NO_ERROR) {
+        throw std::runtime_error(
+            "OpenGL ES frame capture failed");
+    }
+    std::ofstream output(
+        path,
+        std::ios::binary | std::ios::trunc);
+    if (!output) {
+        throw std::runtime_error(
+            "cannot create frame capture: " +
+            path);
+    }
+    output << "P6\n" << width << ' ' << height
+           << "\n255\n";
+    for (int y = height - 1; y >= 0; --y) {
+        const uint8_t* row = rgba.data() +
+            static_cast<std::size_t>(y) *
+            static_cast<std::size_t>(width) * 4u;
+        for (int x = 0; x < width; ++x) {
+            output.write(
+                reinterpret_cast<const char*>(
+                    row + static_cast<std::size_t>(x) * 4u),
+                3);
+        }
+    }
+    if (!output) {
+        throw std::runtime_error(
+            "cannot write complete frame capture");
+    }
+}
+
 void Platform::finish_present() {
     int panel_w = 0;
     int panel_h = 0;
@@ -314,48 +358,12 @@ void Platform::finish_present() {
         capture_skip_ > 0) {
         --capture_skip_;
     } else if (!capture_frame_.empty() && !capture_written_) {
-        int width = 0;
-        int height = 0;
-        if (!SDL_GetWindowSizeInPixels(
-                window_, &width, &height)) {
-            fail_sdl("SDL_GetWindowSizeInPixels");
-        }
-        std::vector<uint8_t> rgba(
-            static_cast<std::size_t>(width) *
-            static_cast<std::size_t>(height) * 4u);
-        glReadPixels(
-            0, 0, width, height,
-            GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
-        if (glGetError() != GL_NO_ERROR) {
-            throw std::runtime_error(
-                "OpenGL ES frame capture failed");
-        }
-        std::ofstream output(
-            capture_frame_,
-            std::ios::binary | std::ios::trunc);
-        if (!output) {
-            throw std::runtime_error(
-                "cannot create frame capture: " +
-                capture_frame_);
-        }
-        output << "P6\n" << width << ' ' << height
-               << "\n255\n";
-        for (int y = height - 1; y >= 0; --y) {
-            const uint8_t* row = rgba.data() +
-                static_cast<std::size_t>(y) *
-                static_cast<std::size_t>(width) * 4u;
-            for (int x = 0; x < width; ++x) {
-                output.write(
-                    reinterpret_cast<const char*>(
-                        row + static_cast<std::size_t>(x) * 4u),
-                    3);
-            }
-        }
-        if (!output) {
-            throw std::runtime_error(
-                "cannot write complete frame capture");
-        }
+        write_capture(capture_frame_);
         capture_written_ = true;
+    }
+    if (!capture_once_.empty()) {
+        write_capture(capture_once_);
+        capture_once_.clear();
     }
     SDL_GL_SwapWindow(window_);
     ++present_serial_;
